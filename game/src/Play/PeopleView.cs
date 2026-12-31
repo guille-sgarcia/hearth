@@ -355,6 +355,7 @@ public partial class PeopleView : Node3D
             Settle(rig, agent, snap);
             Reach(rig, agent);
             Runs(rig, agent);
+            Mount(rig);
             Bathe(rig, agent);
             if (rig.Person is not { } person)
             {
@@ -784,6 +785,7 @@ public partial class PeopleView : Node3D
             // (A chore is begun as soon as they stand there.)
             bool early = agent.Stage == "enter" && rig.Training != null && (clip is "snack" or "wash" or "dry") && agent.StageTime > Begun * ObjectActions.ENTER_SECONDS[clip];
             if (rig.Bath is { } bath) { if (bath.Move == "") return null; }
+            else if (rig.Visit is { } visit) { if (!visit.Acts) return null; }
             else if (agent.Stage is not (null or "hold") && !early && rig.Wears != Costume.Lowered || rig.Shower is { Washing: false } || rig.Toilet is { Stands: true }) return null;
             rig.Top ??= obj.Fixture == "chess" ? 0.73f : clip == "cook" && obj.Fixture == "grill" ? (Lidded(id) ? 0.88f : 0.85f) : clip == "rinse" && rig.Roll >= 0.5 && TapOf(obj) is { } tap ? tap.Tip.Y - rig.Floor - 0.22f : TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
             var act = FilmAct != null && rig.Training != null ? Acts.ById(FilmAct) : Acts.ForUse(clip, obj.Fixture, agent.UseLabel, rig.Roll);

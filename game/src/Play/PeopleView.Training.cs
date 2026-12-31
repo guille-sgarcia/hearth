@@ -19,10 +19,29 @@ public partial class PeopleView
         public (Vector2 At, Vector2 Ahead, Station Station)? Training;
         /// <summary>The whole of what there is to do there (sim minutes), and how fit they are (0..1).</summary>
         public double Workout;
+        /// <summary>Their visit to it, from the changing beside it to the walk back.</summary>
+        public MachineVisit? Visit;
     }
 
     /// <summary>The part of the way in to a chore that is walked; in the rest the hands begin.</summary>
     const float Begun = 0.5f;
+
+    /// <summary>What the uses that are training are called in a queue.</summary>
+    static readonly HashSet<string> WORKOUTS = Workouts();
+    static HashSet<string> Workouts()
+    {
+        var found = new HashSet<string>();
+        foreach (var (fixture, offer) in ObjectActions.EveryOffer) if (offer.Clip == "exercise" && Station.Of(Acts.ForUse("exercise", fixture).Id) != null) found.Add(offer.Label);
+        return found;
+    }
+
+    /// <summary>It is chosen: they are on the way to a piece to train on, or it waits its turn.</summary>
+    bool MeansToTrain(in AgentSnapshot agent)
+    {
+        if (agent.Action == "go" && agent.ObjectId is { } to && _objects.TryGetValue(to, out var goal) && Station.Of(Acts.ForUse("exercise", goal.Fixture).Id) != null) return true;
+        foreach (var label in agent.Queue) if (WORKOUTS.Contains(label)) return true;
+        return false;
+    }
 
     /// <summary>Before anyone is placed: whether they train, and on what.</summary>
     void Train(Rig rig, in AgentSnapshot agent)
@@ -34,8 +53,10 @@ public partial class PeopleView
             anim.Acts.Fit = 0.1f + 0.18f * agent.Fitness;
             anim.Acts.Worn = 0;
         }
-        // (On the way there: the clothes for it are cut by the time they come.)
-        if (rig.Person != null && agent.Action == "go" && agent.Wearing != "active" && agent.ObjectId is { } to && _objects.TryGetValue(to, out var goal) && Station.Of(Acts.ForUse("exercise", goal.Fixture).Id) != null) Ready(rig, agent.Appearance, Costume.Sport);
+        var visit = rig.Visit;
+        rig.Visit = null;
+        // (As soon as it is chosen: the clothes for it are cut by the time they come.)
+        if (rig.Person != null && agent.Wearing != "active" && MeansToTrain(agent)) Ready(rig, agent.Appearance, Costume.Sport);
         if (rig.Person == null || agent.Action != "use" || Posted.ContainsKey(agent.Id) || agent.ObjectId is not { } id || !_objects.TryGetValue(id, out var piece)) return;
         var clip = agent.Clip ?? "";
         // (Work at a piece with doors is stood at as a machine is, in whatever they have on.)
@@ -54,10 +75,11 @@ public partial class PeopleView
         }
         if (ahead.LengthSquared() < 1e-4f) return;
         rig.Training = (new Vector2((float)piece.X, (float)piece.Z), ahead.Normalized(), station);
+        if (!chore && !beside) Visits(rig, agent, visit, was != null, station, ahead.Length());
         if (rig.Workout > 0) rig.Person.Anim.Acts.Worn = (float)Math.Clamp((1 - agent.HoldLeft / rig.Workout - 0.4) / 0.6, 0, 1);
         var acts = rig.Person.Anim.Acts;
         // (Beside a piece nothing on it is driven from here: the water and the smoke there are another fitting's.)
-        if (!beside && (agent.Stage is null or "hold" || chore) && Beds is { } drawn)
+        if (!beside && (chore || rig.Visit is { Acts: true }) && Beds is { } drawn)
         {
             _fittings ??= new Fittings(drawn.Drawn, this);
             if (chore)
@@ -67,18 +89,37 @@ public partial class PeopleView
             }
             (_fittings.Had<MachineFitting>(id) ?? NewMachine(id, new Vector3(ahead.X, 0, ahead.Y).Normalized()))?.Drive(acts.Move, acts.Round, acts.Belt, acts.Has && Array.IndexOf(acts.With, "barbell") >= 0);
         }
-        if (chore || beside) return;
-        // Something to train in: changed into in a turn on the spot before they get on, unless the sim has them in it.
+    }
+
+    /// <summary>
+    /// One frame of a visit to a machine (<see cref="MachineVisit"/>). They change into something to train in beside it, in a
+    /// turn on the spot, unless the sim has them in it; where it is not ready they take their time over a stretch, and after a
+    /// few seconds of that train as they are, rather than change in the middle of it.
+    /// </summary>
+    void Visits(Rig rig, in AgentSnapshot agent, MachineVisit? visit, bool was, Station station, float use)
+    {
+        rig.Visit = visit = was && visit != null ? visit : new MachineVisit(station, use);
+        rig.ComeOut = 0;
         // (Out of a towel in any case, into their own things where there is nothing better.)
         bool dressed = agent.Wearing == "active";
-        if (dressed && rig.Wears == Costume.Own) return;
         if (!dressed) Ready(rig, agent.Appearance, Costume.Sport);
-        var into = !dressed && rig.Costumes[(int)Costume.Sport] != null ? Costume.Sport : Costume.Own;
-        if (was == null && rig.Wears != into && agent.Stage == "enter") { rig.Whirl = 0; rig.Person.Anim.Gesture(ActClips.For("whirl")); }
-        if (rig.Whirl < 1) rig.Whirl = MathF.Min(1, rig.Whirl + (float)_dt / 0.58f);
-        // (Not ready in time: they train as they are, rather than change in the middle of it.)
-        if (rig.Whirl is > 0.45f and < 1 && !Change(rig, into) && rig.Wears != Costume.Own) Change(rig, Costume.Own);
-        rig.ComeOut = 0;
+        bool cut = rig.Costumes[(int)Costume.Sport] != null;
+        var into = !dressed && cut ? Costume.Sport : Costume.Own;
+        var before = visit.Now;
+        float left = (float)(agent.HoldLeft / _minutesASecond);
+        visit.Step((float)_dt, agent.Stage, (float)agent.StageTime, left, dressed || cut || !rig.Asked[(int)Costume.Sport], rig.Wears != into, rig.Person!.Anim.Acts.Move == MachineVisit.GetOn);
+        if (visit.Now == MachineVisit.Part.Waits && before == visit.Now && visit.In - (float)_dt <= 0.35f && visit.In > 0.35f) rig.Person.Anim.Gesture(ActClips.For("stretch"));
+        if (visit.Now == MachineVisit.Part.Changes && before != visit.Now) rig.Person.Anim.Gesture(ActClips.For("whirl"));
+        rig.Whirl = visit.Now == MachineVisit.Part.Changes ? MathF.Min(1, visit.In / MachineVisit.Turn) : 1;
+        if (visit.Now == MachineVisit.Part.Changes ? rig.Whirl > 0.45f : before == MachineVisit.Part.Changes) Change(rig, into);
+    }
+
+    /// <summary>The act's own steps, once whoever else leads the body has let go of it: on and off a saddle.</summary>
+    static void Mount(Rig rig)
+    {
+        if (rig.Visit is not { Mounts: true } visit || rig.Person is not { } person) return;
+        person.Puppet.Carried = visit.Carried;
+        person.Anim.Acts.Led = visit.Led(person.Anim.Acts.Move);
     }
 
     ChoreFitting? NewDoors(string id) => _fittings!.Of(id, static node => new ChoreFitting(node));
@@ -88,6 +129,12 @@ public partial class PeopleView
     static void AtStation(Rig rig, in AgentSnapshot agent, ref Placement place)
     {
         if (rig.Training is not { } t) return;
+        if (rig.Visit is { } visit)
+        {
+            var there = t.At + new Vector2(t.Ahead.Y, -t.Ahead.X) * visit.At.X + t.Ahead * visit.At.Y;
+            place = new Placement { X = there.X, Z = there.Y, Yaw = MathF.Atan2(t.Ahead.X, t.Ahead.Y) + visit.Yaw, Kind = PoseKind.Idle, Talking = false };
+            return;
+        }
         float time = (float)agent.StageTime; bool chore = agent.Clip is "snack" or "wash" or "dry";
         float on = agent.Stage switch
         {

@@ -37,6 +37,28 @@ public sealed partial class MotionScript
                 },
             };
         }
+        if (name.StartsWith("visit "))
+        {
+            // (A visit to a machine: 0.8 s in, a hold and 0.6 s out, from where the sim has them stand.)
+            var act = Acts.ById(name["visit ".Length..]); var station = Station.Of(act.Id)!.Value;
+            float into = (float)ObjectActions.ENTER_SECONDS["exercise"], hold = 9, off = (float)ObjectActions.EXIT_SECONDS["exercise"], was = 0;
+            var visits = new System.Collections.Generic.Dictionary<Puppet, MachineVisit>();
+            return new MotionScript
+            {
+                Name = name, Seconds = into + hold + off + 0.4f, From = 0.1f, To = into + hold + off, Ground = (_, z) => station.Up > 0 && MathF.Abs(z) < 0.88f ? station.Up : 0,
+                Drive = (p, t) =>
+                {
+                    if (t <= 0 || !visits.ContainsKey(p)) { was = 0; visits[p] = new MachineVisit(station, 1.1f); p.SetPose(PoseKind.Idle, 0); p.Anim.Acts.Play(null); }
+                    var v = visits[p]; string stage = t < into ? "enter" : t < into + hold ? "hold" : "exit";
+                    v.Step(MathF.Max(0, t - was), stage, stage == "enter" ? t : stage == "hold" ? t - into : MathF.Min(off, t - into - hold), stage == "enter" ? hold : MathF.Max(0, into + hold - t), true, false, p.Anim.Acts.Move == MachineVisit.GetOn);
+                    was = t;
+                    p.Carried = v.Carried;
+                    p.Anim.Acts.Led = v.Led(p.Anim.Acts.Move);
+                    p.Anim.Acts.Play(v.Acts ? act : null);
+                    p.MoveTo(v.At.X, v.At.Y, v.Yaw);
+                },
+            };
+        }
         if (name != "toilet visit") return null;
         {
             float into = (float)ObjectActions.ENTER_SECONDS["toilet"], hold = 4, off = (float)ObjectActions.EXIT_SECONDS["toilet"];

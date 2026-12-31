@@ -18,7 +18,7 @@ public sealed partial class MachineFitting : Fitting
     readonly Transform3D _bagAt, _crankAt;
     readonly Vector3 _across;
     readonly float _long = 1, _back = 1;
-    float _swing, _going, _round, _ran, _belts, _idle;
+    float _swing, _going, _round, _ran, _belts, _idle, _turn;
 
     /// <param name="piece">The machine as it is drawn.</param>
     /// <param name="ahead">The way whoever trains on it faces (world).</param>
@@ -60,7 +60,9 @@ public sealed partial class MachineFitting : Fitting
                 if (_round <= round ? at > _round && at <= round : at > _round || at <= round) _going += hard;
         _round = round;
         _belts = belt;
-        if (_crank != null && move == "bike") Turned(_crank, _crankAt, MathF.Tau * round);
+        if (_crank != null && move == "bike") Turned(_crank, _crankAt, _turn = MathF.Tau * round);
+        // (Got onto and off with the left pedal up: it comes round to that.)
+        else if (_crank != null && move == MachineVisit.GetOn) Turned(_crank, _crankAt, _turn = _turn == 0 || _turn >= MathF.Tau ? 0 : MathF.Min(MathF.Tau, _turn + (float)GetProcessDeltaTime() * 9));
         if (_bar != null) _bar.Visible = !lifted;
     }
 

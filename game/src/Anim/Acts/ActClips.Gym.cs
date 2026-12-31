@@ -55,6 +55,40 @@ public static partial class ActClips
             .Hand(L, Space.Floor, With(0, default, 0.21f, 1.08f, 0.60f, Bars)).Hand(R, Space.Floor, With(0, default, 0.21f, 1.08f, 0.60f, Bars));
     }
 
+    /// <summary>A way through the room round a saddle, as it is from the body while that is taken over it (<see cref="MachineVisit.Over"/>); x is out to that side.</summary>
+    static Put[] Beside(int side, params Put[] way)
+    {
+        var track = new FootTrack { Side = side, Spots = way };
+        return Enumerable.Range(0, 41).Select(i => { float t = i / 40f; var a = track.At(t, false, 1).At; var o = MachineVisit.Over(t); return new Put(t, a.X - side * o.X, a.Y, a.Z - o.Y, track.At(t, false, 1).Pitch); }).ToArray();
+    }
+
+    static Stop[] Beside(int side, params Stop[] way)
+    {
+        Track Of(Func<Stop, float> part) => new() { Bone = 0, Ch = Ch.PX, Keys = way.Select(s => new Key(s.T, part(s))).ToArray() };
+        var (x, y, z) = (Of(s => s.X), Of(s => s.Y), Of(s => s.Z));
+        return Enumerable.Range(0, 41).Select(i => { float t = i / 40f; var o = MachineVisit.Over(t); return new Stop(t, x.Sample(t, false) - side * o.X, y.Sample(t, false), z.Sample(t, false) - o.Y, way.Last(s => s.T <= t).Hold); }).ToArray();
+    }
+
+    static readonly Hold ToBars = new(V(-0.25f, -0.35f, 0.9f), V(-0.2f, -0.9f, -0.3f), V(0.7f, -0.6f, -0.3f), Fist.Open);
+    /// <summary>
+    /// Onto a bike from its left: the near hand to the bars, the right foot up and through between them and the saddle and
+    /// down on its pedal, the body over and up onto the seat after it, and the left foot last. Backwards it is the way off.
+    /// Places from the saddle.
+    /// </summary>
+    static Clip BikeOn() => Step(MachineVisit.GetOn, MachineVisit.On)
+        .Borne(Bear.Limbs, new Put(0, 0, 1, 0), new Put(0.13f, 0.04f, 0.985f, 0, 0.06f), new Put(0.32f, 0.07f, 1.0f, -0.03f, 0.02f), new Put(0.46f, 0.06f, 1.01f, -0.02f, 0.06f), new Put(0.62f, 0.02f, 1.04f, 0, 0.16f), new Put(0.76f, 0, 1.10f, 0, 0.24f), new Put(0.88f, 0, 1.08f, 0, 0.28f), new Put(1, 0, 1.07f, 0, 0.28f))
+        .Foot(R, false, Beside(R, new Put(0, -0.24f, 0, 0.10f), new Put(0.10f, -0.24f, 0, 0.10f, 0.2f), new Put(0.20f, -0.28f, 0.24f, 0.08f, 0.8f), new Put(0.31f, -0.22f, 0.56f, 0.24f, 0.45f), new Put(0.39f, -0.08f, 0.62f, 0.33f, 0.15f), new Put(0.47f, 0.08f, 0.58f, 0.34f, 0.1f), new Put(0.57f, 0.15f, 0.36f, 0.32f, 0.15f), new Put(0.66f, 0.11f, 0.145f, 0.30f, 0.2f), new Put(1, 0.11f, 0.142f, 0.30f, 0.2f)))
+        .Foot(L, false, Beside(L, new Put(0, 0.44f, 0, 0.10f), new Put(0.56f, 0.44f, 0, 0.10f), new Put(0.66f, 0.43f, 0.04f, 0.10f, 0.6f), new Put(0.76f, 0.30f, 0.30f, 0.14f, 0.6f), new Put(0.87f, 0.15f, 0.49f, 0.25f, 0.2f), new Put(0.95f, 0.11f, 0.482f, 0.30f, 0.2f), new Put(1, 0.11f, 0.482f, 0.30f, 0.2f)))
+        .Hand(R, Space.Floor, Beside(R, S(0, -0.14f, 0.84f, 0.18f, ToBars), With(0.20f, default, -0.09f, 1.08f, 0.60f, Bars), With(0.60f, default, -0.09f, 1.08f, 0.60f, Bars), S(0.70f, 0.08f, 1.12f, 0.50f, ToBars), With(0.80f, default, 0.21f, 1.08f, 0.60f, Bars), With(1, default, 0.21f, 1.08f, 0.60f, Bars)))
+        .Hand(L, Space.Floor, Beside(L, S(0, 0.58f, 0.80f, 0.10f, ToBars), S(0.26f, 0.56f, 0.86f, 0.22f, ToBars), With(0.42f, default, 0.21f, 1.08f, 0.60f, Bars), With(1, default, 0.21f, 1.08f, 0.60f, Bars)))
+        .Keys(Rig.Spine, Ch.RX, (0, 0.02f), (0.15f, 0.16f), (0.36f, 0.05f), (0.6f, 0.2f), (1, 0.24f)).Keys(Rig.Spine, Ch.RZ, (0, 0), (0.35f, -0.12f), (0.6f, 0)).Keys(Rig.Chest, Ch.RX, (0, 0), (0.6f, 0.1f), (1, 0.14f))
+        .Keys(Rig.Neck, Ch.RX, (0, 0), (0.5f, -0.05f), (1, -0.25f)).Keys(Rig.Head, Ch.RX, (0, 0.10f), (0.4f, 0.22f), (0.7f, 0.12f), (1, -0.17f));
+
+    static readonly Hold OnSideRail = Stick(V(0.1f, 0.05f, 1), V(-0.35f, -0.93f, 0.05f), V(0.8f, -0.4f, -0.5f));
+    /// <summary>Both hands down on the rails at the sides while the belt gathers speed.</summary>
+    static Clip HoldTheRails() => Once("hold the rails", 2.6f).To(Rig.Head, Ch.RX, 0.18f, 0.2f, 0.6f).To(Rig.Spine, Ch.RX, 0.08f, 0.2f, 0.7f)
+        .Reach(L, Space.Floor, 0.16f, 0.72f, With(0, default, 0.34f, 0.90f, 0.30f, OnSideRail)).Reach(R, Space.Floor, 0.16f, 0.72f, With(0, default, 0.34f, 0.90f, 0.30f, OnSideRail));
+
     static readonly Hold Pressed = Stick(V(-1, 0, 0), V(0, 0.55f, -0.83f), V(0.85f, -0.5f, 0.3f));
     static Clip BenchPress(string name, float seconds, float down, bool shakes)
     {
@@ -165,7 +199,7 @@ public static partial class ActClips
     static Clip[] Gym() =>
     [
         TreadmillWalk("treadmill walk", false), TreadmillWalk("treadmill walk, new", true), TreadmillRun("treadmill run", false), TreadmillRun("treadmill run, new", true),
-        Bike("bike", 0.8f, 0.30f, 0.010f), Bike("bike, new", 1.15f, 0.28f, 0.022f),
+        BikeOn(), HoldTheRails(), Bike("bike", 0.8f, 0.30f, 0.010f), Bike("bike, new", 1.15f, 0.28f, 0.022f),
         BenchPress("bench press", 3.0f, 0.70f, false), BenchPress("bench press, new", 4.2f, 0.71f, true),
         Dumbbells("dumbbells", 3.6f, 0.01f), Dumbbells("dumbbells, new", 4.4f, 0.09f),
         PullUps("pull ups", 2.8f, 0.34f, 0), PullUps("pull ups, new", 3.8f, 0.50f, 0.35f),

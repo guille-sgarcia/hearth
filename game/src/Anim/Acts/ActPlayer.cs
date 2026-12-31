@@ -177,6 +177,8 @@ public sealed class ActPlayer
     {
         _left = 6 + 4 * (float)_rng.NextDouble();
         int next = to >= 0 ? to : act.InOrder ? Step(act) : _move < 0 || act.Moves.Length == 1 ? Pick(act.Moves.Length, i => act.Moves[i].Weight) : (_move + 1) % act.Moves.Length;
+        // (One of no weight is only for whoever leads them through it.)
+        for (int i = 0; to < 0 && act.Moves[next].Weight <= 0 && i < act.Moves.Length; i++) next = (next + 1) % act.Moves.Length;
         if (next == _move) return;
         _move = next;
         var clip = Small && ActClips.All.TryGetValue(act.Moves[next].Clip + ", small", out var small) ? small : ActClips.For(act.Moves[next].Clip, Fit);

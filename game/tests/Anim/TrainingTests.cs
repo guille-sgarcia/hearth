@@ -100,4 +100,63 @@ public class TrainingTests
         Assert.All(blows, b => Assert.True(b.Off < 0.02f, $"{look}: a blow at {b.T:0.00} is {b.Off * 1000:0} mm off"));
         Assert.All(Contact.Stops(parts, MotionScript.Find("do bench press"), "bench press"), b => Assert.True(b.Off < 0.02f, $"{look}: the bar at {b.T:0.00} is {b.Off * 1000:0} mm off"));
     }
+
+    /// <summary>A visit as the view steps it: 0.8 s in, a hold, 0.6 s out, sixty frames a second.</summary>
+    static System.Collections.Generic.List<(float T, MachineVisit.Part Now, System.Numerics.Vector2 At)> Visit(string move, float hold, float readyAt, bool changes, float called = float.PositiveInfinity)
+    {
+        var visit = new MachineVisit(Station.Of(move)!.Value, 1.1f); var seen = new System.Collections.Generic.List<(float, MachineVisit.Part, System.Numerics.Vector2)>();
+        float end = MathF.Min(0.8f + hold, called); bool changed = false;
+        for (float t = 0; t < end + 0.6f; t += 1 / 60f)
+        {
+            var (stage, at) = t < end ? t < 0.8f ? ("enter", t) : ("hold", t - 0.8f) : ("exit", t - end);
+            visit.Step(1 / 60f, stage, at, t < 0.8f ? hold : MathF.Max(0, 0.8f + hold - t), t >= readyAt, changes && !changed && t >= readyAt, true);
+            changed |= visit.Now == MachineVisit.Part.Changes && visit.In > 0.3f;
+            seen.Add((t, visit.Now, visit.At));
+        }
+        return seen;
+    }
+
+    [Theory]
+    [InlineData("bike", 20f)]
+    [InlineData("bike", 7f)]
+    [InlineData("treadmill run", 20f)]
+    [InlineData("bench press", 12f)]
+    public void AVisitGoesUpToTheMachineTrainsForMostOfItAndEndsWhereItBegan(string move, float hold)
+    {
+        var seen = Visit(move, hold, 0, false);
+        Assert.Contains(seen, s => s.Now == MachineVisit.Part.Trains);
+        Assert.True(seen.FindAll(s => s.Now == MachineVisit.Part.Trains).Count > hold * 60 * 0.45f, "little of it is training");
+        Assert.True((seen[^1].At - new System.Numerics.Vector2(0, -1.1f)).Length() < 0.05f, $"left at {seen[^1].At}");
+        for (int i = 1; i < seen.Count; i++) Assert.True((seen[i].At - seen[i - 1].At).Length() * 60 < 3.2f, $"{move}: {(seen[i].At - seen[i - 1].At).Length() * 60:0.0} m/s at {seen[i].T:0.00} s");
+    }
+
+    [Fact]
+    public void NobodyWalksThroughTheSaddle()
+    {
+        foreach (var s in Visit("bike", 20, 0, false))
+            if (s.Now is MachineVisit.Part.Comes or MachineVisit.Part.Goes && MathF.Abs(s.At.Y) < 0.6f) Assert.True(s.At.X > 0.28f, $"{s.Now}: {s.At}");
+    }
+
+    [Fact]
+    public void TheyChangeBeforeTheyBeginOrNotAtAll()
+    {
+        var late = Visit("bike", 30, 2.5f, true);
+        Assert.Contains(late, s => s.Now == MachineVisit.Part.Changes);
+        Assert.True(late.FindLastIndex(s => s.Now == MachineVisit.Part.Changes) < late.FindIndex(s => s.Now == MachineVisit.Part.Comes));
+        Assert.DoesNotContain(Visit("bike", 30, 9, true), s => s.Now == MachineVisit.Part.Changes);
+    }
+
+    [Theory]
+    [InlineData(1.5f)]
+    [InlineData(3.2f)]
+    [InlineData(8f)]
+    public void CalledAwayTheyAreBackInTime(float at) => Assert.True((Visit("bike", 30, 0, false, at)[^1].At - new System.Numerics.Vector2(0, -1.1f)).Length() < 0.06f);
+
+    /// <summary>The hands are at the bars and the feet on the pedals by the time they sit, on anyone.</summary>
+    [Theory]
+    [InlineData("jeans")]
+    [InlineData("shirt")]
+    [InlineData("skirt-heavy")]
+    public void OntoTheBikeTheHandsAreOnTheBars(string look) =>
+        Assert.All(Contact.Stops(Own(look), MotionScript.Find("do bike on"), "bike on").Where(b => b.T > 0.9f), b => Assert.True(b.Off < 0.03f, $"{look}: {b.Off * 1000:0} mm off at {b.T:0.00}"));
 }

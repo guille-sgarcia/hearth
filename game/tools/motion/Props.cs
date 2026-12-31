@@ -61,6 +61,17 @@ public static class Props
             Box(-0.85f, 0.85f, 0, 0.56f, -0.41f, -0.29f, enamel); Box(-0.85f, 0.85f, 0.50f, 0.56f, 0.29f, 0.41f, enamel);
             Box(-0.85f, -0.73f, 0, 0.56f, -0.29f, 0.29f, enamel); Box(0.73f, 0.85f, 0, 0.56f, -0.29f, 0.29f, enamel); Box(-0.73f, 0.73f, 0, 0.14f, -0.29f, 0.29f, foam);
         }
+        if (script == "visit bike")
+        {
+            var steel = new Rgb(0.45f, 0.5f, 0.55f); var pad = new Rgb(0.2f, 0.25f, 0.32f);
+            void Part(float x, float y0, float y1, float z0, float z1, Rgb c) => raster.Box(new(-x, y0, z0 - 0.22f), new(x, y1, z1 - 0.22f), c);
+            Part(0.12f, 0.84f, 0.95f, -0.18f, 0.15f, pad); Part(0.03f, 0.10f, 0.84f, 0.05f, 0.15f, steel); Part(0.07f, 0.2f, 0.4f, 0.12f, 0.55f, steel); Part(0.03f, 0.4f, 1.06f, 0.57f, 0.68f, steel); Part(0.23f, 1.065f, 1.095f, 0.585f, 0.615f, steel); Part(0.25f, 0, 0.06f, -0.33f, -0.28f, steel); Part(0.25f, 0, 0.06f, 0.67f, 0.72f, steel);
+        }
+        if (script.StartsWith("visit treadmill"))
+        {
+            var steel = new Rgb(0.45f, 0.5f, 0.55f); var pad = new Rgb(0.2f, 0.25f, 0.32f);
+            raster.Box(new(-0.38f, 0, -0.88f), new(0.38f, 0.18f, 0.88f), pad); foreach (int s in new[] { -1, 1 }) raster.Box(new(s * 0.34f - 0.02f, 1.06f, 0), new(s * 0.34f + 0.02f, 1.10f, 0.5f), steel);
+        }
         if (script.StartsWith("toilet visit"))
         {
             raster.Box(new(-0.18f, 0, -0.16f), new(0.18f, 0.46f, 0.29f), enamel); raster.Box(new(-0.17f, 0.30f, -0.30f), new(0.17f, 0.805f, -0.13f), enamel);

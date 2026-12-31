@@ -114,9 +114,9 @@ public static class Acts
         new("exercise", "effort", new[] { M("squat", 2), M("star jumps", 1.5), M("arm raises") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 11 },
 
         // ---- training (at a machine, on a mat; where the body is at each: Station in the view)
-        new("treadmill walk", "", new[] { M("treadmill walk") }) { Asides = new[] { A("look round", "") }, Every = 9 },
-        new("treadmill run", "effort", new[] { M("treadmill run") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 9 },
-        new("bike", "effort", new[] { M("bike") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 11 },
+        new("treadmill walk", "", new[] { M("treadmill walk") }) { Opening = "hold the rails", Asides = new[] { A("look round", "") }, Every = 9 },
+        new("treadmill run", "effort", new[] { M("treadmill run") }) { Opening = "hold the rails", Asides = new[] { A("wipe brow", "effort") }, Every = 9 },
+        new("bike", "effort", new[] { M("bike"), M("bike on", 0) }) { Asides = new[] { A("wipe brow", "effort") }, Every = 11 },
         new("bench press", "effort", new[] { M("bench press", 1, "barbell") }),
         new("dumbbells", "effort", new[] { M("dumbbells", 1, "dumbbell", "other dumbbell") }),
         new("pull ups", "effort", new[] { M("pull ups") }),

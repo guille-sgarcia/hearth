@@ -93,14 +93,14 @@ public sealed class FootTrack : PlaceTrack
 /// <summary>
 /// Where the body is at a piece it gets onto or up to, in the piece's own frame: <see cref="Ahead"/> metres from its middle
 /// away from where people come to it, on something <see cref="Up"/> high, and turned about (<see cref="Turned"/>: the head
-/// toward the far end, lying), <see cref="Aside"/> metres to their own left of it. A clip's places are measured from there.
+/// toward the far end, lying), <see cref="Aside"/> metres to their own left of it; one with a saddle is got onto from the side (<see cref="Beside"/>, <see cref="MachineVisit"/>). A clip's places are measured from there.
 /// </summary>
-public readonly record struct Station(float Ahead, float Up = 0, bool Turned = false, float Aside = 0)
+public readonly record struct Station(float Ahead, float Up = 0, bool Turned = false, float Aside = 0, bool Beside = false)
 {
     static readonly Dictionary<string, Station> OF = new()
     {
         ["treadmill walk"] = new(-0.10f, 0.18f), ["treadmill walk, new"] = new(0.08f, 0.18f), ["treadmill run"] = new(-0.10f, 0.18f),
-        ["bike"] = new(-0.22f), ["bench press"] = new(-0.18f, Turned: true), ["dumbbells"] = new(-0.95f),
+        ["bike"] = new(-0.22f, Beside: true), ["bench press"] = new(-0.18f, Turned: true), ["dumbbells"] = new(-0.95f),
         ["pull ups"] = new(0), ["punch bag"] = new(-0.80f), ["yoga"] = new(0, 0.02f), ["stretch down"] = new(0, 0.02f),
         // (Off the cabinet with the record on, and up to the board.)
         ["dance"] = new(-1.25f), ["chess"] = new(-0.52f),
