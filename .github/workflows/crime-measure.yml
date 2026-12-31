@@ -22,3 +22,12 @@ jobs:
       - run: |
           for s in 1 2 3 4 5 6 7 8 9 10 11 12; do echo "$((63000+s)) 28 ${{ matrix.how }}"; done |
             xargs -P3 -I{} sh -c 'HEARTH_SMALL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~SmallMeasure --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth"; true'
+  plays:
+    if: contains(github.event.head_commit.message, '[plays]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: HEARTH_PLAYS=all dotnet test game/tests -c Release -p:WarningLevel=0 --filter FullyQualifiedName~CrimePlayTests --logger "console;verbosity=detailed"
