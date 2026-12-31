@@ -26,7 +26,7 @@ public static class SmallWork
         if (file.State != "open") yield break;
         Lead? Ask(string? who, string topic, string? about = null) => who == null || who == by || file.Statements.Any((said) => said.Who == who && said.Topic == topic && said.About == about)
             || Detecting.MayAsk(world, file.Id, who, topic, "calm", about) != null ? null : new("ask", who, topic, "calm", about);
-        var spots = Detecting.Spots(world, file.Id).Where((spot) => spot.Done < 1).ToList();
+        var spots = Detecting.Spots(world, file.Id).Where((spot) => spot.Done < 1).OrderBy((spot) => spot.Done).ToList();
         if (file.Kind == "lost")
         {
             if (Settling.MayReturn(world, file.Id, by) == null) yield return new("return", file.Victim!);

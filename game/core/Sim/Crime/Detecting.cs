@@ -191,13 +191,15 @@ public static class Detecting
         else
         {
             var open = Openness(world, me, by, way, skill);
+            // (A small thing is easily told; and whoever came to the police with it wants to be heard.)
+            var bar = Crime.IsDark(item.Kind) ? 0.45 : who == item.Victim || who == item.ReportedBy ? double.NegativeInfinity : 0.3;
             var lines = new List<string>();
             foreach (var clue in Crime.StateOf(world).Clues)
             {
                 if (clue.CaseId != item.Id || clue.Holder != who || !On(clue, topic, about)) continue;
                 if (clue.State == "there")
                 {
-                    if (open + Side(world, me, clue.Points) < 0.45) { said.Kept = true; continue; }
+                    if (open + Side(world, me, clue.Points) < bar) { said.Kept = true; continue; }
                     Take(world, item, clue, by);
                 }
                 else if (clue.State != "found") continue;
