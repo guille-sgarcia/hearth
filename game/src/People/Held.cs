@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Hearth.Anim;
+using Hearth.Core.Sim;
 
 namespace Hearth.People;
 
@@ -131,27 +132,33 @@ public partial class Person
         _heldNode.GlobalBasis = _heldLevel ? turn.Scaled(_heldNode.GlobalBasis.Scale) : turn;
     }
 
-    static Queue<string>? _ahead;
+    static readonly Queue<string> _ahead = new();
+    static readonly HashSet<string> _asked = new();
 
     /// <summary>
-    /// The things acts are done with, had ready before the first act that takes them: the next of them, read from the disk, and
-    /// the copy it is drawn by from afar made. One step a frame, on the main thread (true: there are more). Never on a thread of
-    /// ours: Godot binds what is loaded to C# in two steps, and a second thread that comes for the same file between them
-    /// ends the game (once in forty starts).
+    /// Have the things these acts are done with ready by the time somebody is there. Asked for when they set off, and only then:
+    /// all there are at once are 130 MB and some fifty pipelines, most of them for nobody.
     /// </summary>
-    public static bool FetchTools()
+    public static void Fetch(IEnumerable<Act> acts)
     {
-        if (_ahead is null)
-        {
-            _ahead = new();
-            foreach (var tool in Tools.All.Values) if (!_ahead.Contains(tool.Model)) _ahead.Enqueue(tool.Model);
-        }
-        if (!_ahead.TryPeek(out var model)) return false;
+        foreach (var act in acts)
+            foreach (var move in act.Moves)
+                foreach (var tool in move.With)
+                    if (Tools.For(tool).Model is var model && _asked.Add(model)) _ahead.Enqueue(model);
+    }
+
+    /// <summary>
+    /// The next of the things asked for: read from the disk, and the copy it is drawn by from afar made. One step a frame, on
+    /// the main thread. Never on a thread of ours: Godot binds what is loaded to C# in two steps, and a second thread that
+    /// comes for the same file between them ends the game (once in forty starts).
+    /// </summary>
+    public static void FetchNext()
+    {
+        if (!_ahead.TryPeek(out var model)) return;
         // (Read in one frame, its copy made in the next: the first of all is slow at both.)
-        if (!_heldScenes.ContainsKey(model)) { HeldScene(model); return true; }
+        if (!_heldScenes.ContainsKey(model)) { HeldScene(model); return; }
         _ahead.Dequeue();
         if (HeldScene(model) is { } scene) { var one = scene.Instantiate<Node3D>(); one.Transform = Transform3D.Identity; Farther(one, model); one.Free(); }
-        return true;
     }
 
     static PackedScene? HeldScene(string model)

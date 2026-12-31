@@ -72,6 +72,20 @@ public class ActsTests
         }
     }
 
+    /// <summary>Whatever act a use turns out to be, the things for it were among those read on the way.</summary>
+    [Fact]
+    public void WhatAnActIsDoneWithIsKnownWhenTheySetOff()
+    {
+        foreach (var (fixture, clip, label) in Acts.Uses)
+            for (var roll = 0.05; roll < 1; roll += 0.1)
+            {
+                Assert.Contains(Acts.ForUse(clip, fixture, label, roll), Acts.At(fixture));
+                Assert.Contains(Acts.ForUse(clip, fixture, label, roll), Acts.At(fixture, clip));
+            }
+        // (And not everything there is.)
+        Assert.True(Acts.At("shower").SelectMany(a => a.Moves).SelectMany(m => m.With).Distinct().Count() < 4);
+    }
+
     // ---- the clips
 
     [Fact]

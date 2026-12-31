@@ -64,7 +64,7 @@ public static class HomeCopies
         if (HasDistanceMesh(meshes)) return;
         KeepPaint(meshes, stem);
         var key = (stem, finish, finish != null && propTint);
-        // (On the main thread only, those of things in hand too: <see cref="People.Person.FetchTools"/>.)
+        // (On the main thread only, those of things in hand too: <see cref="People.Person.FetchNext"/>.)
         if (!Made.TryGetValue(key, out var copy)) Made[key] = copy = Join(node, meshes, stem);
         if (copy is not { } made) return;
         // One culling decision for the entire assembly, including independently pivoted doors.

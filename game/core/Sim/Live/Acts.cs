@@ -277,6 +277,20 @@ public static class Acts
     public static IEnumerable<(string Fixture, string Clip, string Label)> Uses =>
         ObjectActions.EveryOffer.Concat(LiveOffers.EveryOffer).Select((o) => (o.Fixture, o.Offer.Clip, o.Offer.Label));
 
+    /// <summary>What a piece may be used for: every act of its offers (with <paramref name="clip"/>: of those done in that way), whichever way the roll falls.</summary>
+    public static HashSet<Act> At(string fixture, string? clip = null)
+    {
+        var acts = new HashSet<Act>();
+        foreach (var (at, way, label) in Uses)
+        {
+            if (at != fixture || clip != null && way != clip) continue;
+            for (var roll = 0.0; roll < 1; roll += 0.1) acts.Add(ForUse(way, at, label, roll));
+        }
+        if (acts.Contains(BY_ID["grill"])) acts.Add(BY_ID["grill, open"]);
+        if (acts.Contains(BY_ID["toilet"])) acts.Add(BY_ID["toilet, undone"]);
+        return acts;
+    }
+
     // ---- what is not a use
 
     /// <summary>The kinds of happening people stand about at (Happenings), and one a caller names.</summary>

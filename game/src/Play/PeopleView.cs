@@ -63,6 +63,9 @@ public partial class PeopleView : Node3D
         public double TouchStamp = double.NaN;
         /// <summary>How far they have made way for two at a touch.</summary>
         public Vector2 Give;
+        /// <summary>The piece and what is done there, and the bench's act, that the things in hand were last asked for.</summary>
+        public (string? Id, string? Clip) Brought;
+        public string? BroughtFor;
         public Person? SeenAs;
     }
     readonly Random _random = Person.Seed is { } seed ? new Random(seed) : new Random();
@@ -200,9 +203,6 @@ public partial class PeopleView : Node3D
 
     long _loose;
 
-    /// <summary>What acts are done with is ready (seen to once the first people are cut).</summary>
-    bool _fetched;
-
     void BuildLoop()
     {
         foreach (var job in _jobs.GetConsumingEnumerable())
@@ -339,7 +339,7 @@ public partial class PeopleView : Node3D
             }
         }
         TakeBuilt(snap);
-        if (!_fetched && Cuts > 0 && Volatile.Read(ref _pending) == 0) _fetched = !Person.FetchTools();
+        Person.FetchNext();
         foreach (var rig in _rigs.Values) if (rig.Morphing != null) StepMorph(rig);
 
         if (snap.TimeScale > 0) _minutesASecond = snap.TimeScale;
@@ -351,6 +351,7 @@ public partial class PeopleView : Node3D
         foreach (var agent in snap.Agents)
         {
             var rig = _rigs[agent.Id];
+            Bring(rig, agent);
             Train(rig, agent);
             Washroom(rig, agent);
             Settle(rig, agent, snap);
@@ -770,6 +771,16 @@ public partial class PeopleView : Node3D
             _touches.Add(begun);
             later:;
         }
+    }
+
+    /// <summary>What they mean to do at the piece they are off to, or at the bench: the things for it are read on the way (not across the street: nobody sees them in hand there).</summary>
+    void Bring(Rig rig, in AgentSnapshot agent)
+    {
+        if (rig.Person is not { } person || person.Position.DistanceTo(_eye) > 40) return;
+        if (rig.Nook is { } nook && rig.BroughtFor != nook.Act.Id) { rig.BroughtFor = nook.Act.Id; Person.Fetch(new[] { nook.Act }); }
+        if (agent.Action is not ("go" or "use") || agent.ObjectId is not { } id || rig.Brought == (id, agent.Clip) || !_objects.TryGetValue(id, out var piece)) return;
+        rig.Brought = (id, agent.Clip);
+        Person.Fetch(Acts.At(piece.Fixture, agent.Clip));
     }
 
     /// <summary>The act (core/Sim/Live/Acts) for what someone is doing now; null while they are on the way to it or asleep.</summary>
