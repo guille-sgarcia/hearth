@@ -539,7 +539,8 @@ public sealed partial class LaneBatches : Node3D
             if (ready != null) Finish(ready);
             if (!_told && Done && (_told = true)) GD.Print($"Lane batches: ready; {_waiting.Count} waiting for their walls; {_batches.Sum((b) => b.Drawn.Sum((d) => d.Mesh.GetSurfaceCount()))} surfaces drawn, {_batches.Count((b) => b.Shadow != null)} shadows, {_batches.Count((b) => b.Standing)} standing");
         }
-        if (_waiting.Count == 0 && _flying == 0) ClubRooms(eye, viewed == Hearth.Core.Sim.Club.ID);
+        // (Not before its own are merged: what is hidden then is left out of them.)
+        if (_clubReady |= _begun && _batches.TrueForAll((b) => b.Ready || b.Structure != Hearth.Core.Sim.Club.ID)) ClubRooms(eye, viewed == Hearth.Core.Sim.Club.ID);
         foreach (var batch in _batches)
         {
             if (!batch.Ready) continue;
@@ -560,6 +561,7 @@ public sealed partial class LaneBatches : Node3D
         }
     }
 
+    bool _clubReady;
     (bool Seen, bool Open, int Pieces) _rooms = (true, true, 0);
 
     /// <summary>
