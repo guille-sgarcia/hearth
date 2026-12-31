@@ -45,6 +45,8 @@ public sealed class MachineVisit
     public bool Acts => Now is Part.GetsOn or Part.Trains or Part.GetsOff;
     /// <summary>What moves the body about is the clip, not its feet.</summary>
     public bool Carried => Mounts && Acts;
+    /// <summary>On the way up onto a deck.</summary>
+    public bool StepsUp => _station.Up > 0 && Now is Part.Comes;
 
     static float Smooth(float v) { v = Math.Clamp(v, 0, 1); return v * v * (3 - 2 * v); }
     /// <summary>A few steps: soon at a walk, and only slowing at the end.</summary>

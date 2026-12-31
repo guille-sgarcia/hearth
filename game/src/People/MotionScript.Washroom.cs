@@ -52,7 +52,7 @@ public sealed partial class MotionScript
                     var v = visits[p]; string stage = t < into ? "enter" : t < into + hold ? "hold" : "exit";
                     v.Step(MathF.Max(0, t - was), stage, stage == "enter" ? t : stage == "hold" ? t - into : MathF.Min(off, t - into - hold), stage == "enter" ? hold : MathF.Max(0, into + hold - t), true, false, p.Anim.Acts.Move == MachineVisit.GetOn);
                     was = t;
-                    p.Carried = v.Carried;
+                    p.Carried = v.Carried; p.StepsUp = v.StepsUp;
                     p.Anim.Acts.Led = v.Led(p.Anim.Acts.Move);
                     p.Anim.Acts.Play(v.Acts ? act : null);
                     p.MoveTo(v.At.X, v.At.Y, v.Yaw);

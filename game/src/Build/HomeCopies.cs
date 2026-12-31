@@ -59,6 +59,7 @@ public static class HomeCopies
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish, bool propTint = false)
     {
+        People.MainThread.Only(stem);
         var meshes = BuildKit.Meshes(node).Where((m) => m.Mesh != null).ToList();
         if (HasDistanceMesh(meshes)) return;
         KeepPaint(meshes, stem);

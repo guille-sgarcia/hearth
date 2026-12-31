@@ -135,7 +135,7 @@ public partial class Person
 
     /// <summary>
     /// The things acts are done with, had ready before the first act that takes them: the next of them, read from the disk, and
-    /// the copy it is drawn by from afar made. One a frame, on the main thread (true: there are more). Never on a thread of
+    /// the copy it is drawn by from afar made. One step a frame, on the main thread (true: there are more). Never on a thread of
     /// ours: Godot binds what is loaded to C# in two steps, and a second thread that comes for the same file between them
     /// ends the game (once in forty starts).
     /// </summary>
@@ -146,7 +146,10 @@ public partial class Person
             _ahead = new();
             foreach (var tool in Tools.All.Values) if (!_ahead.Contains(tool.Model)) _ahead.Enqueue(tool.Model);
         }
-        if (!_ahead.TryDequeue(out var model)) return false;
+        if (!_ahead.TryPeek(out var model)) return false;
+        // (Read in one frame, its copy made in the next: the first of all is slow at both.)
+        if (!_heldScenes.ContainsKey(model)) { HeldScene(model); return true; }
+        _ahead.Dequeue();
         if (HeldScene(model) is { } scene) { var one = scene.Instantiate<Node3D>(); one.Transform = Transform3D.Identity; Farther(one, model); one.Free(); }
         return true;
     }

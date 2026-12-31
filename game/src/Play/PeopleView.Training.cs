@@ -121,7 +121,9 @@ public partial class PeopleView
     /// <summary>The act's own steps, once whoever else leads the body has let go of it: on and off a saddle.</summary>
     static void Mount(Rig rig)
     {
-        if (rig.Visit is not { Mounts: true } visit || rig.Person is not { } person) return;
+        if (rig.Visit is not { } visit || rig.Person is not { } person) return;
+        person.Puppet.StepsUp = visit.StepsUp;
+        if (!visit.Mounts) return;
         person.Puppet.Carried = visit.Carried;
         person.Anim.Acts.Led = visit.Led(person.Anim.Acts.Move);
     }

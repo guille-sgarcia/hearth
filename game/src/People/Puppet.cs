@@ -87,6 +87,8 @@ public sealed class Puppet
     public bool PlantFeet = true;
     /// <summary>What they do moves them about (over the rim of a bath): they do not walk for it.</summary>
     public bool Carried;
+    /// <summary>They step up onto something, once, rather than climb a stair: the body goes up with the feet instead of easing after them (which over one high step is a crouch).</summary>
+    public bool StepsUp;
     public PoseKind Kind = PoseKind.Idle;
     public Vector3? LookTarget;
 
@@ -304,7 +306,7 @@ public sealed class Puppet
         // The body stands over the lower of the two; its height above eases, so a stride's heel does not jolt it.
         float ground = PlantFeet ? MathF.Min(_feet[0].Under.Value, _feet[1].Under.Value) : Ground(Motion.X, Motion.Z);
         ground = Mathf.Lerp(Ground(Motion.X, Motion.Z), ground, up);
-        _visualY = _standing ? _base.Step(ground, 0.07f, dt) : (_base = new Spring(ground)).Value;
+        _visualY = _standing ? _base.Step(ground, StepsUp ? 0.02f : 0.07f, dt) : (_base = new Spring(ground)).Value;
         Root = new Transform3D(Root.Basis, new Vector3(Root.Origin.X, _visualY, Root.Origin.Z));
         float want = -lower * up;
         if (bed > 0) want += bed * (BedHeight - (Posing.Rests is { } rests ? Posing.Lowest(rests).Y * s : 0));

@@ -50,13 +50,27 @@ public sealed class BedFinder(LaneIndex lane, Node root)
         return top;
     }
 
-    /// <summary>The node a piece is drawn with (null: it is not). Looked for each time: keep it.</summary>
+    /// <summary>The node a piece is drawn with (null: it is not). Asked every frame by whoever works at it.</summary>
     public Node3D? Drawn(string id) => Find(id);
+
+    static bool Stands(Node node) => GodotObject.IsInstanceValid(node) && node.IsInsideTree() && node.ProcessMode != Node.ProcessModeEnum.Disabled;
+
+    /// <summary>What was found for each piece. (To look through everything there is takes 7 ms and most of a megabyte: once, while it stands.)</summary>
+    readonly Dictionary<string, (Node3D? Node, ulong When)> _found = new();
 
     Node3D? Find(string id)
     {
         // (A house of the player's own puts away the lane's drawing of what it draws itself.)
-        if (lane.Pieces.TryGetValue(id, out var piece) && GodotObject.IsInstanceValid(piece) && piece.IsInsideTree() && piece.ProcessMode != Node.ProcessModeEnum.Disabled) return piece;
+        if (lane.Pieces.TryGetValue(id, out var piece) && Stands(piece)) return piece;
+        ulong now = Time.GetTicksMsec();
+        if (_found.TryGetValue(id, out var had) && (had.Node is { } known ? Stands(known) : now - had.When < 500)) return had.Node;
+        var found = Search(id);
+        _found[id] = (found, now);
+        return found;
+    }
+
+    Node3D? Search(string id)
+    {
         var stack = new Stack<Node>();
         stack.Push(root);
         while (stack.Count > 0)
