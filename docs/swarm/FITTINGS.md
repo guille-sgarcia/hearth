@@ -53,10 +53,12 @@ Fridge | 3,464 | 3
 Range | 6,584 | 4
 Counter | 4,204 | 4
 Kitchen sink | 6,220 | 4
-Compact kitchen sink | 4,268 | 4
+Compact kitchen sink | 4,760 | 4
 Bathroom sink | 3,344 | 3
 Toilet | 3,348 | 3
 Tub | 4,052 | 3
+
+Counts above include all indexed triangles. The compact sink has 4,268 non-degenerate triangles. Across all fourteen models the 14 embedded images cost at most 1.17 MiB including mipmaps, or 427 KiB for the five distinct tiles.
 
 The narrow kitchen/sink prop used in all seven furnished homes fits 0.78 × 0.52 m. Its countertop is 0.90 m above the floor, with a closed bowl at 0.745 m and a strainer at 0.752 m. Its two oak tiles add at most 171 KiB including mipmaps before deduplication.
 

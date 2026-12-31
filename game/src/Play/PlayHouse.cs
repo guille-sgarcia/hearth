@@ -149,6 +149,7 @@ public partial class PlayHouse : Node3D
             shell.House.UseOriginal(_view, model, walls, roof, paint => _paint.Add((shell, paint)));
             shell.OverLane = roof;
             shell.Show(model);
+            if (!walls) shell.House.MountFront(_view, model);
             if (walls && model.AdoptedStructureId == AshBath.HOUSE)
                 AshParts.Match(shell.House, _view.City, ashBath, model.Walls.Any(w =>
                     w.Id == AshBath.WALL_ID && w.Interior is not (null or "plaster")));

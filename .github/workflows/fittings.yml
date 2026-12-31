@@ -33,6 +33,7 @@ jobs:
           python3 -B art/fittings/check.py
           git fetch --depth=1 origin 1ebc3b64043f98dbd1adf031838959f545a8d17f
           bash game/tools/sync-models.sh
+          cp game/tools/homes/HomeCheck.{cs,tscn} game/
           dotnet build game/Hearth.csproj
           cd game
           for version in after; do
@@ -44,6 +45,9 @@ jobs:
             fi
             mkdir -p ../out/$version-bin
             "$GODOT" --headless --import > ../import.log 2>&1 || { tail -80 ../import.log; exit 1; }
+            "$GODOT" --headless res://HomeCheck.tscn > ../homes.log 2>&1 || { tail -80 ../homes.log; exit 1; }
+            grep -E "PASS |Home checks completed" ../homes.log
+            python3 -B -c 'import sys;sys.path.insert(0,"../art/fittings");from engine import check_log;check_log(open("../homes.log").read())'
             "$GODOT" --headless --export-release Linux "$PWD/../out/$version-bin/Hearth.x86_64" > ../export.log 2>&1 || { tail -80 ../export.log; exit 1; }
           done
           tar czf ../out.tgz -C ../out .

@@ -42,7 +42,7 @@ public partial class BuildMode
     void PointerDown()
     {
         var ray = RayAt(_mouse);
-        var point = FloorPoint(ray);
+        var point = RawFloor(ray, _level);
         if (ray is not { } r || point is not { } p) return;
         switch (_hand)
         {
@@ -65,6 +65,9 @@ public partial class BuildMode
                 return;
         }
         if (_tool == null) return;
+        // Pick at the pointer, even on a narrow exposed edge beside a tabletop item.
+        // Only placement and the drag destinations below belong on the build grid.
+        if (_tool.Tool is not ("cloth" or "erase")) p = Edit.Snap(p);
         if (Drawing(_tool) && _draft == null)
         {
             // A roof click on this story's roof changes its form instead of starting a new one.

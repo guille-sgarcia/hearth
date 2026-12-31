@@ -286,7 +286,7 @@ public sealed class WallCutaway
         foreach (var (mesh, walls) in _dressings)
         {
             var shown = true;
-            foreach (var wall in walls) if (Lowered(wall)) { shown = false; break; }
+            foreach (var wall in walls) if (Lowered(wall, _surrounds.Contains(mesh))) { shown = false; break; }
             Put(mesh, shown);
         }
 
@@ -306,10 +306,11 @@ public sealed class WallCutaway
         return false;
     }
 
-    bool Lowered(MeshInstance3D wall)
+    bool Lowered(MeshInstance3D wall, bool surround)
     {
         var rest = RestOf(wall);
-        if (!rest.Stubbed && !rest.Hidden) return !wall.Visible;
+        // A window edit retires one run without cutting the door alongside it.
+        if (!rest.Stubbed && !rest.Hidden) return !surround && !wall.Visible;
         return wall.Scale.Y < rest.Sy * 0.62f;
     }
 
