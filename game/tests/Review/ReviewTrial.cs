@@ -70,6 +70,7 @@ public class ReviewTrial : IDisposable
         var start = Life.Now(world);
         double next = start, shift = -1;
         var (blocked, orders, refused) = (0, 0, 0);
+        var (led, lost) = (false, 0);
         var story = new List<string>();
         var hearings = new List<string>();
         var ended = "open";
@@ -95,6 +96,8 @@ public class ReviewTrial : IDisposable
                 }
             }
             var order = me.Action?.PoliceOrder;
+            // (The file was theirs, and has gone to somebody else.)
+            if (item.Lead == me.Id) led = true; else if (led) { led = false; lost++; }
             // (Who stands how, just before a hearing is held.)
             var hearing = item.State == "charged" && item.Hearing is { Guilty: null } set && set.At - now is < 12 and > -40 ? item.Hearing : null;
             var before = hearing != null ? Standing(world, item) : "";
@@ -118,7 +121,7 @@ public class ReviewTrial : IDisposable
             foreach (var clue in state.Clues.Where((clue) => clue.CaseId == item.Id)) Kit.Out($"TELL {seed} {how} CLUE {clue.State} {clue.Kind}/{clue.Shows} {clue.Strength:0.00} points {clue.Points} holder {clue.Holder} src {clue.Source}{(clue.Mistaken == true ? " MISTAKEN" : "")}: {clue.Text} / {clue.Reading}");
             foreach (var said in item.Statements) Kit.Out($"TELL {seed} {how} SAID {said.Who} {said.Topic} {said.About} claims {said.Claims} backs {said.Backs} denies {said.Denies} false {said.False} kept {said.Kept}: {said.Text}");
         }
-        return $"{ended}{(ended == "open" && item.State != "open" ? "-" + item.State : "")} arrests {arrests.Count(who => who != real.Doer)}/{arrests.Count} heard {heard} orders {orders} refused {refused} blocked {blocked} {string.Join(" ", hearings)} END {Standing(world, item)} WHY {(ended == "right" || !world.Agents.Exists((agent) => agent.Id == real.Doer) ? "-" : Law.MayArrest(world, item.Id, real.Doer, Crime.TOWN) ?? "could be arrested")} best {(world.Agents.Exists((agent) => agent.Id == real.Doer) ? NaturalCases.Most(world, item.Id, real.Doer) : 0):0}";
+        return $"{ended}{(ended == "open" && item.State != "open" ? "-" + item.State : "")} arrests {arrests.Count(who => who != real.Doer)}/{arrests.Count} heard {heard} orders {orders} refused {refused} blocked {blocked} lost {lost} manner {state.Clues.Count((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Source == "guilt")}/{state.Clues.Count((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Source == "fear")} {string.Join(" ", hearings)} END {Standing(world, item)} WHY {(ended == "right" || !world.Agents.Exists((agent) => agent.Id == real.Doer) ? "-" : Law.MayArrest(world, item.Id, real.Doer, Crime.TOWN) ?? "could be arrested")} best {(world.Agents.Exists((agent) => agent.Id == real.Doer) ? NaturalCases.Most(world, item.Id, real.Doer) : 0):0}";
     }
 
     /// <summary>Everybody's weight, the highest first: "doer 71 named, nia 40".</summary>

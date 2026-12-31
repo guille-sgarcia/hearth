@@ -145,4 +145,63 @@ public class ReviewScenes : IDisposable
             File.WriteAllText(Path.Combine(folder, "uniform-walk", "save.json"), texts.Peek());
         }
     }
+
+    /// <summary>The second round. A new case while the player sits at the desk; and somebody of the player's own house whom nobody has found.</summary>
+    [Fact]
+    public void MoreFolders()
+    {
+        if (Environment.GetEnvironmentVariable("REVIEW_SCENES") is not { Length: > 0 } folder) return;
+        {
+            var world = CrimeSample.Lane(56);
+            Crime.SetDark(world, "everyone");
+            var me = world.Agents.First((agent) => agent.Role == "player");
+            Kit.Detective(world, me);
+            while (Calendar.WeekdayIndex(world.Clock.Day) > 3) world.Clock.Day += 1;
+            world.Clock.Minute = 9 * 60;
+            Actions.CancelAction(world, me);
+            (me.X, me.Z, me.Story) = (76, -16.5, 0);
+            Shift.BeginShift(me, Station.Id, world);
+            Keep(world, folder, "duty-none");
+            var item = CrimeSample.Stage(world, "attempt");
+            Keep(world, folder, "duty-case");
+            Crime.Lead(world, item.Id, me.Id);
+            foreach (var clue in Crime.StateOf(world).Clues.Where((clue) => clue.CaseId == item.Id)) (clue.State, clue.Read, clue.FoundBy, clue.FoundAt) = ("found", true, me.Id, Life.Now(world));
+            foreach (var (who, shows, strength) in new[] { ("ren", "motive", .8), ("ren", "chance", .75), ("ren", "means", .7) }) { var clue = Crime.Leave(world, new Clue { CaseId = item.Id, Kind = "thing", Shows = shows, Strength = strength, Points = who, Maker = who, Source = "review", Text = "A thing of Ren's", Place = item.Place, Spot = item.Place + "/ground" }); (clue.State, clue.FoundBy, clue.FoundAt) = ("found", me.Id, Life.Now(world)); }
+            foreach (var who in new[] { "maren", "ren" }) Detecting.Name(world, item.Id, who, me.Id);
+            foreach (var line in PoliceDay.View(world)!.Choices.Take(6)) Kit.Out($"SCENE duty {line.Label} / {line.Detail}");
+            Keep(world, folder, "duty-two");
+        }
+        {
+            var world = CrimeSample.Lane(57);
+            Crime.SetDark(world, "everyone");
+            var me = world.Agents.First((agent) => agent.Role == "player");
+            var mate = world.Agents.First((agent) => agent != me && Grown.Is(agent) && agent.HouseholdId == me.HouseholdId);
+            world.Clock.Minute = 20 * 60 + 40;
+            Keep(world, folder, "mate-before");
+            var item = Crime.Happened(world, "killing", me.HomeChunkId, 14, 7, 0, mate.Id, "maren");
+            Aftermath.Killed(world, Crime.StateOf(world), item, mate, Life.Now(world));
+            Keep(world, folder, "mate-after");
+            foreach (var bond in Hearth.Hud.HudCapture.Capture(world, me.Id)!.Bonds) Kit.Out($"SCENE people {bond.FirstName} | {bond.Stage} | {bond.Activity} | {bond.Place}");
+            Kit.Out($"SCENE card of the dead: {(Hearth.Hud.HudCapture.CardFor(world, me, "person:" + mate.Id) == null ? "none" : "a card")}");
+        }
+        // How long somebody of the player's house lies there, killed at home of an evening with nobody else in.
+        var waits = new System.Collections.Generic.List<string>();
+        for (var seed = 985001; seed < 985013; seed++)
+        {
+            BuildLife.ResetPublished();
+            var world = CrimeSample.NewGame(seed);
+            world.Clock.TimeScale = Time.PACE_SCALE[2];
+            Go(world, 6 * 1440, () => world.Clock.Day >= 3 && world.Clock.Minute > 1140);
+            var me = world.Agents.First((agent) => agent.Role == "player");
+            if (world.Agents.Find((agent) => agent != me && Grown.Is(agent) && agent.HouseholdId == me.HouseholdId && !Plots.OnlyCarer(world, agent)) is not { } mate) { waits.Add("none"); continue; }
+            Go(world, 360, () => Trail.PlaceOf(mate) == mate.HomeChunkId && !world.Agents.Exists((agent) => agent != mate && Trail.PlaceOf(agent) == mate.HomeChunkId));
+            var alone = !world.Agents.Exists((agent) => agent != mate && Trail.PlaceOf(agent) == mate.HomeChunkId);
+            var at = Life.Now(world);
+            var item = Crime.Happened(world, "killing", mate.HomeChunkId, mate.X, mate.Z, mate.Story ?? 0, mate.Id, world.Agents.First((agent) => agent != me && agent != mate && Grown.Is(agent) && agent.HouseholdId != me.HouseholdId).Id);
+            Aftermath.Killed(world, Crime.StateOf(world), item, mate, at);
+            Go(world, 960, () => item.Found != null);
+            waits.Add($"{Time.FormatClock(at % 1440)}{(alone ? "" : "*")} +{item.Found - at:0} by {item.FoundBy ?? "constable"}{(item.FoundBy == me.Id ? "(player)" : "")}");
+        }
+        Kit.Out($"SCENE waits {string.Join("; ", waits)}");
+    }
 }

@@ -200,4 +200,78 @@ public class ReviewSecondTests : IDisposable
         Assert.Contains(world.Agents, (agent) => agent.Memory.Exists((memory) => memory.Kind == "dark_convicted"));
         Assert.DoesNotContain(heard, (text) => Regex.IsMatch(text, @"\b(killed|kill|murder|attacked|arrested|jail|did it|had a hand)\b"));
     }
+
+    /// <summary>
+    /// The card of somebody of the player's house, which is where a walk is truly shown: what it says and whether it offers to stop them, on every
+    /// walk with nothing to do at its end. One line of output for each sort, counted for the one with the plan and for the others.
+    /// </summary>
+    [Fact]
+    public void AHousematesCardOnAWalk()
+    {
+        var seen = new SortedDictionary<string, (int Doer, int Other)>(StringComparer.Ordinal);
+        for (var seed = 983201; seed < 983207; seed++)
+        {
+            BuildLife.ResetPublished();
+            var world = CrimeSample.NewGame(seed);
+            world.Clock.TimeScale = Time.PACE_SCALE[3];
+            while (world.Clock.Day < 5) SimLoop.Simulate(world, 1);
+            var me = world.Agents.First((agent) => agent.Role == "player");
+            var doer = world.Agents.First((agent) => agent != me && Grown.Is(agent));
+            foreach (var one in world.Agents.Where((agent) => agent != me && Grown.Is(agent)).Take(4).ToList()) if (one.HouseholdId != me.HouseholdId) Life.Relocate(world, one, me.HouseholdId);
+            var target = world.Agents.First((agent) => agent != me && agent != doer && Grown.Is(agent) && agent.HouseholdId != me.HouseholdId && !Plots.OnlyCarer(world, agent));
+            CrimeMotiveTests.Feud(world, doer.Id, target.Id, 20);
+            doer.Life!.Traits = new() { "hot-headed", "grudge-holder" };
+            var state = Crime.StateOf(world);
+            state.Grudges.Add(new Grudge { Who = doer.Id, Target = target.Id, Kind = "feud", Text = "x", Heat = 95, Since = 0, Eased = Life.Now(world) });
+            if (Plots.Begin(world, doer, target).Plan is not { } plan) continue;
+            var end = Life.Now(world) + 10 * 1440;
+            while (Life.Now(world) < end && world.Agents.Contains(me))
+            {
+                SimLoop.Simulate(world, 0.3);
+                if (plan.State != "over") { plan.Doubt = 0; if (Brooding.GrudgeOf(world, doer.Id, target.Id) is { } hot) hot.Heat = 95; }
+                foreach (var mate in world.Agents.Where((agent) => agent != me && agent.HouseholdId == me.HouseholdId && Grown.Is(agent) && agent.Action is { Type: "go", Next.Type: "idle" }))
+                {
+                    var card = HudCapture.CardFor(world, me, "person:" + mate.Id)!;
+                    var what = card.Doing is { } doing ? Regex.Replace(doing.Label, @"\b(to|at) .*", "$1 ..") + " · " + (doing.Hint.StartsWith("Ask", StringComparison.Ordinal) ? "can be stopped" : doing.Hint) : "nothing said, cannot be stopped";
+                    var had = seen.GetValueOrDefault(what);
+                    seen[what] = mate == doer ? (had.Doer + 1, had.Other) : (had.Doer, had.Other + 1);
+                }
+            }
+        }
+        foreach (var (what, (mine, theirs)) in seen) Kit.Out($"WALK {mine} {theirs} {what}");
+        var (d, o) = seen.GetValueOrDefault("nothing said, cannot be stopped");
+        Assert.True(d < 10 || o * 3 > d, $"walks of which the card says nothing and which cannot be stopped: the one with the plan {d}, three others {o}");
+    }
+
+    /// <summary>What the lab says of a print is put the same way whoever left it. A shoe print is "the size and the tread of" the one who did it, and simply "X's" of anybody else.</summary>
+    [Fact]
+    public void TheLabPutsItTheSameWayForEverybody()
+    {
+        var (doer, others) = (new HashSet<string>(), new HashSet<string>());
+        for (var seed = 983301; seed < 983312 && (doer.Count == 0 || others.Count == 0); seed++)
+        {
+            BuildLife.ResetPublished();
+            foreach (var real in NaturalCases.Natural(seed, 2))
+            {
+                var world = SaveFormat.LoadWorld(real.Save);
+                foreach (var clue in Crime.StateOf(world).Clues.Where((clue) => clue.CaseId == real.CaseId && clue.Kind == "trace" && clue.Points != null))
+                    (clue.Points == real.Doer ? doer : others).Add(clue.Reading!.Replace(Family.NameOf(world, clue.Points), "X", StringComparison.Ordinal));
+            }
+        }
+        Assert.True(doer.SetEquals(others), $"the one who did it: “{string.Join("”, “", doer)}”; others: “{string.Join("”, “", others)}”");
+    }
+
+    /// <summary>Others who are frightened must not use up the two there may be of "has not been right since": what guilt does to the one who did it is a real trace.</summary>
+    [Fact]
+    public void OthersFrightDoesNotHideAGuiltyConscience()
+    {
+        var world = Lane(75);
+        var item = Attempt(world, "tess", "hugo");
+        world.Clock.Day += 1;
+        foreach (var (who, holder) in new[] { ("nia", "ren"), ("soren", "adele") }) { var clue = Hold(world, item, "manner", "chance", 0.34, who, holder, false); clue.Source = "fear"; }
+        var mate = Kit.P(world, "jonah");
+        Life.Relocate(world, mate, Kit.P(world, "hugo").HouseholdId);
+        for (var day = 0; day < 40; day++) { world.Clock.Day += 1; Traces.Manner(world, item, Kit.P(world, "hugo"), 90, Life.Now(world)); }
+        Assert.Contains(Crime.StateOf(world).Clues, (clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Points == "hugo");
+    }
 }

@@ -26,39 +26,15 @@ jobs:
           - {back: 'none', from: 981241}
           - {back: 'none', from: 981281}
           - {back: 'none', from: 981321}
-          - {back: 'all', from: 981001}
-          - {back: 'all', from: 981041}
-          - {back: 'all', from: 981081}
-          - {back: 'all', from: 981121}
-          - {back: 'all', from: 981161}
-          - {back: 'all', from: 981201}
-          - {back: 'all', from: 981241}
-          - {back: 'all', from: 981281}
-          - {back: 'all', from: 981321}
-          - {back: 'nolead', from: 981001}
-          - {back: 'nolead', from: 981041}
-          - {back: 'nolead', from: 981081}
-          - {back: 'nolead', from: 981121}
-          - {back: 'nolead', from: 981161}
-          - {back: 'nolead', from: 981201}
-          - {back: 'oldseen', from: 981001}
-          - {back: 'oldseen', from: 981041}
-          - {back: 'oldseen', from: 981081}
-          - {back: 'oldseen', from: 981121}
-          - {back: 'oldseen', from: 981161}
-          - {back: 'oldseen', from: 981201}
-          - {back: 'oldclaim', from: 981001}
-          - {back: 'oldclaim', from: 981041}
-          - {back: 'oldclaim', from: 981081}
-          - {back: 'oldclaim', from: 981121}
-          - {back: 'oldclaim', from: 981161}
-          - {back: 'oldclaim', from: 981201}
           - {back: 'noextra', from: 981001}
           - {back: 'noextra', from: 981041}
           - {back: 'noextra', from: 981081}
           - {back: 'noextra', from: 981121}
           - {back: 'noextra', from: 981161}
           - {back: 'noextra', from: 981201}
+          - {back: 'noextra', from: 981241}
+          - {back: 'noextra', from: 981281}
+          - {back: 'noextra', from: 981321}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
