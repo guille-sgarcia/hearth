@@ -62,7 +62,7 @@ static class PlayLight
 		// the lamp round the near side, still falling off with the light.
 		lit += vec3(0.36, 0.47, 0.61) * deep * play_distance * facing_eye * (1.0 - furry);
 		// Only the painted face gets the stronger reflection, not arms or hands.
-		cheek *= 1.0 + 2.0 * face_w;
+		cheek *= 1.0 + 5.0 * face_w;
 		SPECULAR_LIGHT += vec3(0.060, 0.053, 0.046) * cheek * min(vec3(1.5), ATTENUATION * LIGHT_COLOR / PI);
 	}
 ";
