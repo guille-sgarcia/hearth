@@ -135,7 +135,7 @@ public partial class Bench : Node
     {
         // (While they are cut everyone is out, so a hidden or sleeping figure is not left unbuilt.)
         var cast = Now?.People ?? (_stops[0].Name == "morning" ? Cast.Sim : _stops[0].People is Cast.Wardrobe or Cast.Kitchen ? Cast.Wardrobe : _stops[0].People == Cast.Faces ? Cast.Faces : Cast.All);
-        if (Now?.Name == "cab-scale") cast = Cast.Three; if (cast == Cast.Sim) return sim;
+        if (cast == Cast.Sim) return sim;
         _cast.Agents.Clear();
         _cast.Objects.Clear();
         _cast.Objects.AddRange(sim.Objects);
@@ -166,7 +166,6 @@ public partial class Bench : Node
                 yaw = Math.Atan2(-Math.Sin(turn), Math.Cos(turn) * 0.8);
                 action = "go";
             }
-            if (Now?.Name == "cab-scale") { if (i > 0) continue; (x, z, yaw, partner, action) = (9.6, -4.05, 1.2, null, null); }
             _cast.Agents.Add(agent with
             {
                 X = x, Z = z, Yaw = yaw, Story = 0, Action = action, Clip = null, ObjectId = null, PartnerId = partner, HandsObjectId = null, HandsClip = null,
@@ -381,7 +380,6 @@ public partial class Bench : Node
         if (_trace) _frames.EnsureCapacity(_sample);
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
-        Festival(s.Name);
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
