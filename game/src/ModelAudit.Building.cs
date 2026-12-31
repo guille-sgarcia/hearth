@@ -21,8 +21,15 @@ public partial class ModelAudit
         AddChild(root);
         try
         {
-            var (rooms, _, _, _) = StationShell.Prepare(root, null);
-            if (rooms.IsVisibleInTree()) throw new InvalidDataException("Rooms visible outside");
+            if (Path.GetFileName(path) == "police-station.glb")
+            {
+                var (rooms, _, _, _) = StationShell.Prepare(root, null);
+                foreach (var group in new[] { "Rooms", "WallArt", "Grille" })
+                    if (((Node3D)root.FindChild(group, true, false)).IsVisibleInTree())
+                        throw new InvalidDataException($"{group} visible outside");
+            }
+            else if (root.FindChild("Rooms", true, false) is Node3D { Visible: true })
+                throw new InvalidDataException("Rooms visible outside");
             foreach (var m in root.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>())
             {
                 CheckLevels(m, limit);
@@ -30,7 +37,7 @@ public partial class ModelAudit
 
             // Rebuild a real group without index levels, as a broken import
             // would. The same inspection must reject it even with paint intact.
-            var source = (MeshInstance3D)root.FindChild("Yard", true, false);
+            var source = root.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>().First();
             using var flat = new ArrayMesh();
             flat.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, source.Mesh.SurfaceGetArrays(0));
             flat.SurfaceSetMaterial(0, source.GetActiveMaterial(0));

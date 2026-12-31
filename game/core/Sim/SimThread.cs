@@ -139,8 +139,9 @@ public sealed class SimSnapshot
     public List<ObjectSnapshot> Objects { get; } = new();
     /// <summary>The children too small to be about on their own (Family).</summary>
     public List<InfantSnapshot> Infants { get; } = new();
-    /// <summary>Recent knocks from visitors calling at house doors (transient audio cue).</summary>
+    /// <summary>Public scene locations and phases, without actor identities.</summary>
     public IReadOnlyList<CrimeScene> Scenes { get; internal set; } = Array.Empty<CrimeScene>();
+    /// <summary>Recent knocks from visitors calling at house doors (transient audio cue).</summary>
     public List<DoorKnock> DoorKnocks { get; } = new();
     public List<string> ActiveChunks { get; } = new();
     /// <summary>The street's calendar, happenings and notices (Town). Shared between snapshots; never edited.</summary>
