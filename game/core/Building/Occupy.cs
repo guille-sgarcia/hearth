@@ -69,11 +69,13 @@ public sealed record FieldTerrain(string Id, string Kind, double X, double Z, do
         foreach (var (id, polygon) in Buildings())
             if (!models.Any(m => m.AdoptedStructureId == id)) outlines.Add(polygon);
         var result = new List<FieldTerrain>();
-        var reachOfSlope = Apron + patches.Sum(p => Math.Abs(p.Height)) / Grade;
+
         foreach (var p in patches)
         {
             var t = new FieldTerrain(p.Id, p.Kind, p.X, p.Z, p.Radius, p.Height);
-            var reach = p.Radius + reachOfSlope;
+            var sum = patches.Where(q => Math.Abs(q.X - p.X) <= p.Radius + q.Radius &&
+                Math.Abs(q.Z - p.Z) <= p.Radius + q.Radius).Sum(q => Math.Abs(q.Height));
+            var reach = p.Radius + Apron + sum / Grade;
             foreach (var poly in outlines)
                 if (poly.Count > 0 && poly.Min(v => v.X) < p.X + reach && poly.Max(v => v.X) > p.X - reach
                     && poly.Min(v => v.Z) < p.Z + reach && poly.Max(v => v.Z) > p.Z - reach)
@@ -93,6 +95,14 @@ public sealed record FieldTerrain(string Id, string Kind, double X, double Z, do
         double nearest = double.PositiveInfinity;
         foreach (var poly in _foundations)
         {
+            if (poly.Count == 4 && poly[0].X == poly[3].X && poly[1].X == poly[2].X &&
+                poly[0].Z == poly[1].Z && poly[2].Z == poly[3].Z && poly[0].X <= poly[2].X && poly[0].Z <= poly[2].Z)
+            {
+                var dx = x - Math.Clamp(x, poly[0].X, poly[2].X);
+                var dz = z - Math.Clamp(z, poly[0].Z, poly[2].Z);
+                nearest = Math.Min(nearest, Math.Sqrt(dx * dx + dz * dz));
+                continue;
+            }
             if (Geom.PointInPolygon(point, poly)) return 0;
             for (int i = 0; i < poly.Count; i++)
                 nearest = Math.Min(nearest, Geom.DistToSegment(poly[i], poly[(i + 1) % poly.Count], point));

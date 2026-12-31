@@ -19,34 +19,62 @@ public class TerrainTests
     public void LoadedLawnAndPointerFollowTheWalkField(string kind, double radius, double height)
     {
         var model = Sample.SampleHousehold();
-        model.Terrain = [new TerrainPatch { Id = "lawn", Kind = kind, X = 10, Z = 16, Radius = radius, Height = height }];
+        model.Terrain = [new TerrainPatch { Id = "lawn", Kind = kind, X = 10, Z = 20, Radius = radius, Height = height }];
         var loaded = BuildingIndex.DeserializeBuilding(BuildingIndex.SerializeBuilding(model));
         Occupy.SetWalkField(Occupy.FieldFromModel(loaded));
         try
         {
             var patches = Occupy.WalkField().Terrain;
             Assert.Single(patches);
-            var vertices = new Dictionary<double, double>();
-            TerrainGrid.Visit(patches, -4, 8, 21, 33, (l, t, r, b) =>
-            {
-                if (t != 16 && b != 16) return;
-                vertices[l] = Occupy.TerrainHeight(patches, l, 16);
-                vertices[r] = Occupy.TerrainHeight(patches, r, 16);
-            });
+            var faces = new List<(Vec3, Vec3, Vec3)>();
+            TerrainGrid.Surface(patches, -4, 8, 21, 33, (a, b, c) => faces.Add((a, b, c)));
             foreach (double fraction in new[] { 0, .5, 1 })
             {
                 double x = 10 + radius * fraction;
                 double expected = fraction == 1 ? 0 : kind == "terrace" ? height : height * Math.Cos(fraction * Math.PI / 2);
-                Assert.Equal(expected, Occupy.TerrainHeight(x, 16), 8);
-                var a = Math.Floor(x / TerrainGrid.Step) * TerrainGrid.Step;
-                var b = Math.Ceiling(x / TerrainGrid.Step) * TerrainGrid.Step;
-                double drawn = vertices[a] + (vertices[b] - vertices[a]) * (x - a) / TerrainGrid.Step;
-                Assert.InRange(Math.Abs(drawn - expected), 0, .02);
-                var picked = TerrainGrid.Pick(patches, new(x, 5, 16), new(0, -1, 0));
+                Assert.Equal(expected, Occupy.TerrainHeight(x, 20), 8);
+                Assert.InRange(Math.Abs(Drawn(faces, x, 20) - expected), 0, .02);
+                var picked = TerrainGrid.Pick(patches, new(x, 5, 20), new(0, -1, 0));
                 Assert.Equal(expected, picked.Y, 4);
             }
         }
         finally { Occupy.SetWalkField(null); }
+    }
+
+    static double Drawn(List<(Vec3, Vec3, Vec3)> faces, double x, double z)
+    {
+        foreach (var (a, b, c) in faces)
+        {
+            var area = (b.Z - c.Z) * (a.X - c.X) + (c.X - b.X) * (a.Z - c.Z);
+            var u = ((b.Z - c.Z) * (x - c.X) + (c.X - b.X) * (z - c.Z)) / area;
+            var v = ((c.Z - a.Z) * (x - c.X) + (a.X - c.X) * (z - c.Z)) / area;
+            if (u >= -1e-8 && v >= -1e-8 && u + v <= 1.00000001) return a.Y * u + b.Y * v + c.Y * (1 - u - v);
+        }
+        throw new InvalidOperationException("Gap in the lawn mesh");
+    }
+
+    [Theory]
+    [InlineData("rise", 1.1)]
+    [InlineData("dip", -.7)]
+    [InlineData("terrace", .28)]
+    public void FeetStayWithinTwoCentimetresAcrossTheRim(string kind, double height)
+    {
+        foreach (double radius in new[] { 1.2, 3.2 })
+        {
+            var patch = new FieldTerrain("off grid", kind, .037, .059, radius, height);
+            var field = new[] { patch };
+            var faces = new List<(Vec3, Vec3, Vec3)>();
+            TerrainGrid.Surface(field, -5, -5, 5, 5, (a, b, c) => faces.Add((a, b, c)));
+            double worst = 0;
+            for (int angle = 0; angle < 24; angle++)
+                for (int i = 0; i <= 105; i++)
+                {
+                    var x = patch.X + Math.Cos(angle * Math.PI / 12) * radius * i / 100;
+                    var z = patch.Z + Math.Sin(angle * Math.PI / 12) * radius * i / 100;
+                    worst = Math.Max(worst, Math.Abs(Drawn(faces, x, z) - Occupy.TerrainHeight(field, x, z)));
+                }
+            Assert.InRange(worst, 0, .02);
+        }
     }
 
     [Fact]
@@ -83,7 +111,7 @@ public class TerrainTests
         var model = Sample.CreateHousehold("garden", "cinder-green");
         model.CityAnchor = new CityAnchor(10, 18, Math.PI / 2);
         model.Floors = [new FloorSpan { Id = "pad", A = new(-1, -1), B = new(1, 1), Story = 0 }];
-        var centre = Geom.LocalToCity(model.CityAnchor, new Vec2(0, 2.5));
+        var centre = Geom.LocalToCity(model.CityAnchor, new Vec2(0, 3));
         model.Terrain = [new TerrainPatch { Id = "hill", Kind = "rise", X = centre.X, Z = centre.Z, Radius = 3.2, Height = 1.1 }];
         var patches = FieldTerrain.Of(model);
         Assert.Equal(0, Occupy.TerrainHeight(patches, 10, 18));

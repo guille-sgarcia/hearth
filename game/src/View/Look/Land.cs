@@ -350,6 +350,23 @@ void fragment() {
     readonly List<Vector2> _uv = new();
     readonly List<int> _indices = new();
 
+    // Cache the tessellation by ten-metre square. An edit only resamples
+    // squares it touches. Pack the cached triangles into the one lawn draw.
+    sealed class Tile
+    {
+        public readonly List<FieldTerrain> Patches = new();
+        public readonly List<Vec3> Corners = new();
+
+        public bool Matches(List<FieldTerrain> next)
+        {
+            if (Patches.Count != next.Count) return false;
+            for (int i = 0; i < next.Count; i++) if (!Patches[i].SameShape(next[i])) return false;
+            return true;
+        }
+    }
+
+    readonly Dictionary<(int, int), Tile> _tiles = new();
+    LawnHeights? _heights;
     IReadOnlyList<FieldTerrain> _terrain = System.Array.Empty<FieldTerrain>();
 
     public void Shape(IReadOnlyList<FieldTerrain> patches, Tufts? tufts, Flora.FloraView? flora = null)
@@ -359,7 +376,8 @@ void fragment() {
         for (int i = 0; !changed && i < patches.Count; i++) changed = !_terrain[i].SameShape(patches[i]);
         _terrain = patches;
         if (!changed) return;
-        var lawn = patches.Count == 0 ? null : new LawnHeights(patches);
+        if (patches.Count == 0) _tiles.Clear();
+        var lawn = _heights = patches.Count == 0 ? null : new LawnHeights(patches, _heights);
         Mesh = lawn == null ? _level : Build(_material, lawn);
         tufts?.Shape(lawn);
         flora?.Shape(lawn);
@@ -375,12 +393,12 @@ void fragment() {
         var index = new List<int>();
         var vertices = new Dictionary<(float, float), int>();
         float Lift(float x, float z) => lawn?.At(x, z) ?? 0;
-        int Vertex(float x, float z)
+        int Vertex(float x, float z, float lift = 0)
         {
             if (vertices.TryGetValue((x, z), out int id)) return id;
             vertices[(x, z)] = id = at.Count;
             var height = HeightAt(x, z);
-            at.Add(new Vector3(x, Mathf.Max(height, Sea) + Lift(x, z), z));
+            at.Add(new Vector3(x, Mathf.Max(height, Sea) + lift, z));
             // UV carries the coastline. A hollow in the lawn is still grass.
             uv.Add(new Vector2(height, 0));
             const float e = 1.5f, step = (float)TerrainGrid.Step;
@@ -409,13 +427,43 @@ void fragment() {
         {
             at.AddRange(_country); normal.AddRange(_normals); uv.AddRange(_uv); index.AddRange(_indices);
         }
-        for (int j = 1; j < zs.Length; j++)
-            for (int i = 1; i < xs.Length; i++)
-            {
-                if (!Lawn(i, j)) continue;
-                if (lawn != null) TerrainGrid.Visit(lawn.Patches, xs[i - 1], zs[j - 1], xs[i], zs[j], Quad);
-                else Quad(xs[i - 1], zs[j - 1], xs[i], zs[j]);
-            }
+        if (lawn == null)
+        {
+            for (int j = 1; j < zs.Length; j++)
+                for (int i = 1; i < xs.Length; i++)
+                    if (Lawn(i, j)) Quad(xs[i - 1], zs[j - 1], xs[i], zs[j]);
+        }
+        else
+        {
+            const int side = 10;
+            var local = new List<FieldTerrain>();
+            for (int x = (int)MinX; x < MaxX; x += side)
+                for (int z = (int)MinZ; z < MaxZ; z += side)
+                {
+                    local.Clear();
+                    foreach (var p in lawn.Patches)
+                        if (p.X + p.Radius > x && p.X - p.Radius < x + side &&
+                            p.Z + p.Radius > z && p.Z - p.Radius < z + side) local.Add(p);
+                    if (local.Count == 0)
+                    {
+                        _tiles.Remove((x, z));
+                        Quad(x, z, x + side, z + side);
+                        continue;
+                    }
+                    if (!_tiles.TryGetValue((x, z), out var tile) || !tile.Matches(local))
+                    {
+                        _tiles[(x, z)] = tile = new Tile();
+                        tile.Patches.AddRange(local);
+                        TerrainGrid.Surface(local, x, z, x + side, z + side, (a, b, c) =>
+                        {
+                            tile.Corners.Add(a);
+                            tile.Corners.Add(b);
+                            tile.Corners.Add(c);
+                        });
+                    }
+                    foreach (var point in tile.Corners) index.Add(Vertex((float)point.X, (float)point.Z, (float)point.Y));
+                }
+        }
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = at.ToArray();

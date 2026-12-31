@@ -43,12 +43,71 @@ public static class TerrainGrid
         return At(from);
     }
 
-    public static void Visit(IReadOnlyList<FieldTerrain> patches, double left, double top, double right, double bottom,
+    // Start with half-metre cells. Both faces of a shared edge ask exactly
+    // the same question, so they agree on extra vertices at a bank or rim.
+    const double Cell = .5;
+    const double Error = .011;
+
+    public static void Surface(IReadOnlyList<FieldTerrain> patches, double left, double top, double right, double bottom,
+        Action<Vec3, Vec3, Vec3> face)
+    {
+        var samples = new Dictionary<Vec2, double>();
+        Vec3 Sample(double x, double z)
+        {
+            var key = new Vec2(x, z);
+            if (!samples.TryGetValue(key, out var y)) samples[key] = y = Occupy.TerrainHeight(patches, x, z);
+            return new(x, y, z);
+        }
+
+        Vec3 Mid(Vec3 a, Vec3 b) => Sample((a.X + b.X) / 2, (a.Z + b.Z) / 2);
+        double Split(Vec3 a, Vec3 b)
+        {
+            double dx = a.X - b.X, dz = a.Z - b.Z;
+            double length2 = dx * dx + dz * dz;
+            if (length2 < .0002) return 0;
+            var mid = Mid(a, b);
+            double chord = (a.Y + b.Y) / 2;
+            if (Math.Abs(mid.Y - chord) > Error ||
+                Math.Abs(Mid(a, mid).Y - (a.Y + chord) / 2) > Error ||
+                Math.Abs(Mid(mid, b).Y - (chord + b.Y) / 2) > Error) return length2;
+            return 0;
+        }
+        void Triangle(Vec3 a, Vec3 b, Vec3 c, int depth)
+        {
+            var ab = Split(a, b);
+            var bc = Split(b, c);
+            var ca = Split(c, a);
+            var longest = Math.Max(ab, Math.Max(bc, ca));
+            if (longest == 0 || depth >= 16) { face(a, b, c); return; }
+            if (longest == bc) (a, b, c) = (b, c, a);
+            else if (longest == ca) (a, b, c) = (c, a, b);
+            var mid = Mid(a, b);
+            Triangle(a, mid, c, depth + 1);
+            Triangle(mid, b, c, depth + 1);
+        }
+        Visit(patches, left, top, right, bottom, (l, t, r, b) =>
+        {
+            var a = Sample(l, t);
+            var east = Sample(r, t);
+            var opposite = Sample(r, b);
+            var south = Sample(l, b);
+            if (r - l > Cell || b - t > Cell)
+            {
+                face(a, east, opposite);
+                face(a, opposite, south);
+                return;
+            }
+            Triangle(a, east, opposite, 0);
+            Triangle(a, opposite, south, 0);
+        });
+    }
+
+    static void Visit(IReadOnlyList<FieldTerrain> patches, double left, double top, double right, double bottom,
         Action<double, double, double, double> quad)
     {
         var width = right - left;
         var depth = bottom - top;
-        if (width > Step || depth > Step)
+        if (width > Cell || depth > Cell)
         {
             for (var i = 0; i < patches.Count; i++)
             {
@@ -58,13 +117,13 @@ public static class TerrainGrid
                 if (dx * dx + dz * dz >= p.Radius * p.Radius) continue;
                 if (width >= depth)
                 {
-                    var mid = left + Math.Max(Step, Math.Floor(width / (2 * Step)) * Step);
+                    var mid = left + Math.Max(Cell, Math.Floor(width / (2 * Cell)) * Cell);
                     Visit(patches, left, top, mid, bottom, quad);
                     Visit(patches, mid, top, right, bottom, quad);
                 }
                 else
                 {
-                    var mid = top + Math.Max(Step, Math.Floor(depth / (2 * Step)) * Step);
+                    var mid = top + Math.Max(Cell, Math.Floor(depth / (2 * Cell)) * Cell);
                     Visit(patches, left, top, right, mid, quad);
                     Visit(patches, left, mid, right, bottom, quad);
                 }
