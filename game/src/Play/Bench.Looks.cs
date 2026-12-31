@@ -120,6 +120,8 @@ public partial class Bench
         new("scale", new(10f,0.81f,-4.8f), 0.52f, 0.28f, 5f, 12f, WeatherKind.Clear, Cast.Sim, "Street"),
         new("glass", new(10f,0.89f,-5.2f), 0.72f, 0.16f, 2.68f, 12f, WeatherKind.Clear, Cast.Sim, "Street"),
         new("near", new(10f,0.68f,-5.2f), 1f, 0.34f, 3.3f, 12f, WeatherKind.Clear, Cast.Sim, "Street"),
+        new("near-evening", new(10f,0.68f,-5.2f), 1f, 0.34f, 3.3f, 19f, WeatherKind.Clear, Cast.Sim, "Street"),
+        new("follow-evening", new(10f,0.69f,-5.2f), -1.16f, 0.87f, 5.6f, 19f, WeatherKind.Clear, Cast.Sim, "Street"),
         new("rear", new(10f,0.69f,-5.2f), -0.86f, 0.32f, 3.3f, 22f, WeatherKind.Clear, Cast.Sim, "Street"),
         new("far", new(10f,0.69f,-5.2f), -1f, 0.48f, 15f, 12f, WeatherKind.Clear, Cast.Sim, "Street"),
         new("wheel", new(10f,0.44f,-5.2f), 0.28f, 0.22f, 2.2f, 12f, WeatherKind.Clear, Cast.Sim, "Street"),

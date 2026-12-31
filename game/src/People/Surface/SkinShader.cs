@@ -10,7 +10,10 @@ namespace Hearth.People.Surfaces;
 /// </summary>
 static class SkinShader
 {
-    public static string Code => @"shader_type spatial;
+    // (Less of it than on cloth and hair, or it draws a white line down the side of a nose; and none in the dark of a mouth.)
+    static string Edge => PlayLight.Edge.Replace("* edge_light * edge_light\n", "* edge_light * edge_light * 0.45 * smoothstep(0.02, 0.05, dot(ALBEDO, vec3(0.333)))\n");
+    public static string Code => FaceForm.Calmed(Written);
+    static string Written => @"shader_type spatial;
 render_mode skip_vertex_transform;
 uniform float roughness_base = 0.52;
 uniform float specular_amount = 0.35;
@@ -21,8 +24,6 @@ uniform float regions = 1.0;
 uniform float sheen = 1.0;
 // How far from life it is drawn (Style): 0 as skin is, 1 strongly.
 uniform float drawn = 0.0;
-// 1: a sculpted head's skin, one even colour with no pigment noise and hardly a pore.
-uniform float clean = 0.0;
 // 0 a young adult's skin, 1 an old person's.
 uniform float age = 0.0;
 // How grey the brows have gone, with the hair.
@@ -70,8 +71,9 @@ void vertex() {
 void fragment() {
 	vec3 along_x = dFdx(VERTEX), along_y = dFdy(VERTEX), rx = dFdx(rest), ry = dFdy(rest);
 	vec3 side = hearth_sides(rx, ry);
-	vec3 c = COLOR.rgb + ink.x * pal_skin + ink.y * pal_socket + ink.z * pal_lip;
-	float lip = ink.z, w = smoothstep(0.0, 0.3, face_w), depth = 1.0 - smoothstep(0.03, 0.3, dot(pal_skin, vec3(0.33)));
+	vec4 ink_ = ink;
+" + FaceForm.Mouth.Replace("CUSTOM0_w", "face_w") + @"	vec3 c = COLOR.rgb + ink_.x * pal_skin + ink_.y * pal_socket + ink_.z * pal_lip;
+	float lip = ink_.z, w = smoothstep(0.0, 0.3, face_w), depth = 1.0 - smoothstep(0.03, 0.3, dot(pal_skin, vec3(0.33)));
 
 	// ---- pores and creases, wrapped on from three sides
 	const float tile = 25.0;
@@ -82,15 +84,16 @@ void fragment() {
 	// Blood and pigment, in patches from the size of a hand down to a freckle: what holds more blood is redder, not only darker.
 	float broad = hearth_noise(rest * 23.0) * 0.6 + hearth_noise(rest * 61.0) * 0.4;
 	float patch_ = (broad - 0.5) * 0.7 + (pores.a - 0.5) * 0.9;
-	c *= vec3(1.0) + patch_ * mix(vec3(0.07, 0.21, 0.22), vec3(0.20, 0.24, 0.26), depth) * (1.0 - lip) * (1.0 - 0.7 * drawn) * (1.0 - 0.9 * clean);
-	c *= mix(1.0, pores.b, 0.2 * (1.0 - drawn) * (1.0 - clean));
+	c *= vec3(1.0) + patch_ * mix(vec3(0.07, 0.21, 0.22), vec3(0.20, 0.24, 0.26), depth) * (1.0 - lip) * (1.0 - 0.7 * drawn) * 0.1;
 
 	float region = 0.05 * (1.0 - w), oil = 0.0, hair = 0.0, pore_deep = mix(0.8, 1.5, w);
-" + PlayLight.Skin + @"
+" + PlayLight.Skin + FaceForm.Fragment + @"
 	if (face_on && face_w > 0.001) {
 		vec2 uv = vec2((rest.x - face_rect.x) / face_rect.z, (face_rect.y - rest.y) / face_rect.z);
 		vec4 tone = texture(face_base, uv);
-		c *= mix(vec3(1.0), vec3(1.0) + (tone.rgb * 2.0 - vec3(1.0)) * 1.2, w);
+		// (The painted warmth of cheeks, nose and ears: by day it is a flush, by a blue night two red patches, so most of its colour is left out and its shade kept.)
+		vec3 laid_ = tone.rgb * 2.0; laid_ = mix(vec3(dot(laid_, vec3(0.3, 0.6, 0.1))), laid_, 0.62);
+		c *= mix(vec3(1.0), vec3(1.0) + (laid_ - vec3(1.0)) * 1.2, w);
 		oil = (tone.a * 2.0 - 1.0) * w;
 		region = oil * -0.13;
 		pore_deep += oil * 0.5;
@@ -139,36 +142,44 @@ void fragment() {
 	// Roots under the scalp, denser away from the hairline; at the line itself they are a hair here and there.
 	if (line_b.w > 0.0 && rest.y > line_a.x + line_b.z - 0.012) {
 		float in_hair = hairline(rest);
-		if (in_hair > -0.008) {
+		if (in_hair > -0.016) {
 			vec3 unshaved = c;
 			float stubble = hearth_noise(rest * vec3(1500.0, 900.0, 1500.0)), dense = smoothstep(-0.005, 0.011, in_hair + (stubble - 0.5) * 0.008);
 			hair = max(hair, dense * 0.8 * line_b.w);
 			c = mix(c, mix(scalp_color, vec3(0.36, 0.355, 0.345), grey) * (0.55 + 0.6 * stubble) + c * 0.12, dense * line_b.w * (0.55 + 0.45 * smoothstep(0.35, 0.7, stubble)));
 			// (Well under a close crop the skin is the hair's colour: from far off, where both are cut coarse, a corner of it may come through.)
 			c = mix(c, scalp_color, smoothstep(0.018, 0.03, in_hair) * step(0.85, line_b.w));
-" + PlayLight.Roots + @"
+" + Hairline.Roots + @"
 		}
 	}
 	if (freckles > 0.0) {
-		vec3 cell = rest * 470.0;
-		vec3 id = floor(cell);
-		vec3 at = fract(cell) - 0.5;
+		// Where the sun has been: the nose and the cheeks most, the shoulders and the outsides of the forearms a little, nowhere else.
+		float up = rest.y - line_a.x, side = abs(rest.x);
+		float sun = smoothstep(-0.005, 0.02, up) * (0.35 + 0.65 * smoothstep(0.075, 0.02, abs(up - 0.075)) * smoothstep(0.075, 0.03, side));
+		sun = max(sun, 0.40 * smoothstep(0.075, 0.12, side) * smoothstep(-0.20, -0.13, up) * smoothstep(-0.03, -0.07, up));
+		sun = max(sun, 0.36 * smoothstep(0.34, 0.40, side) * smoothstep(0.66, 0.60, side));
+		// (Some two millimetres apart, uneven in size and strength, in drifts; soft at the edge, and gone into the skin's tone where a pixel is wider than one.)
+		float fade = 1.0 - smoothstep(0.25, 0.9, max(length(dFdx(rest)), length(dFdy(rest))) * 430.0);
+		vec3 cell = rest * 430.0, id = floor(cell), at = fract(cell) - 0.5;
 		float pick = hearth_hash(id);
 		vec3 jitter = vec3(hearth_hash(id + 7.0), hearth_hash(id + 13.0), hearth_hash(id + 29.0)) - 0.5;
-		float spot = 1.0 - smoothstep(0.1 + pick * 0.14, 0.22 + pick * 0.14, length(at - jitter * 0.5));
-		float on = step(1.0 - freckles * 0.75, hearth_hash(id + 3.0));
+		float size = 0.12 + 0.20 * pick * pick, spot = 1.0 - smoothstep(size * 0.25, size + 0.10, length(at - jitter * 0.45));
+		float drift = 0.45 + 1.1 * hearth_noise(rest * 75.0);
+		float on = step(1.0 - freckles * 0.78 * sun * drift, hearth_hash(id + 3.0));
 		float fair = smoothstep(0.08, 0.35, dot(c, vec3(0.33)));
-		vec3 fleck = mix(vec3(0.72, 0.64, 0.6), vec3(0.62, 0.42, 0.3), fair);
-		c = mix(c, c * fleck, spot * on * COLOR.a * mix(0.45, 0.75, fair) * (1.0 - lip));
+		vec3 fleck = mix(vec3(0.80, 0.72, 0.68), vec3(0.78, 0.60, 0.47), fair);
+		float much = mix(0.10 * freckles * sun * drift, spot * on * (0.45 + 0.45 * hearth_hash(id + 19.0)), fade);
+		c = mix(c, c * fleck, much * COLOR.a * (1.0 - lip));
 	}
 
-	// ---- the lips: soft upright folds, moister than the skin about them
-	if (lip > 0.02) {
+	// ---- the lips: soft upright folds, moister than the skin about them (from afar finer than a pixel: only noise)
+	float folded = lip * " + FaceForm.Near + @";
+	if (folded > 0.02) {
 		vec2 at = vec2(rest.x * 9.0 + 0.02 * sin(rest.y * 700.0), rest.y * 7.0);
 		float fold = texture(strand_map, at).r, next = texture(strand_map, at + vec2(0.003, 0.0)).r;
-		tilt = mix(tilt * 0.5, vec3((next - fold) * 0.55, 0.0, 0.0), lip);
-		c *= mix(1.0, 0.86 + 0.2 * fold, lip);
-		c *= 1.0 + (broad - 0.5) * 0.18 * lip;
+		tilt = mix(tilt * 0.5, vec3((next - fold) * 0.55, 0.0, 0.0), folded);
+		c *= mix(1.0, 0.86 + 0.2 * fold, folded);
+		c *= 1.0 + (broad - 0.5) * 0.18 * folded;
 	}
 
 	// ---- age: less even skin, brown spots (its lines are SkinRelief's)
@@ -187,7 +198,7 @@ void fragment() {
 	if (drawn > 0.0) {
 		float grey_ = dot(c, vec3(0.3, 0.6, 0.1));
 		c = max(mix(vec3(grey_), c, 1.0 + 0.36 * drawn) * mix(vec3(1.0), vec3(1.05, 0.99, 0.93), drawn), vec3(0.0));
-		pore_deep *= (1.0 - 0.75 * drawn) * (1.0 - 0.8 * clean);
+		pore_deep *= (1.0 - 0.75 * drawn) * 0.2;
 	}
 
 	// ---- folds, lines and the shape of what is under the skin (SkinRelief)
@@ -196,8 +207,8 @@ void fragment() {
 	NORMAL = hearth_bend(NORMAL, tilt * pore_deep * (1.0 - hair * 0.7), along_x, along_y, rx, ry);
 	thin = ink.w;
 	furry = hair;
-	ROUGHNESS = clamp(mix(roughness_base - 0.06 + region * regions + (1.0 - pores.b) * 0.1 + 0.06 * age, 0.41, lip * 0.8) + hair * 0.12, 0.2, 1.0);
-	SPECULAR = specular_amount * mix(1.0, 0.75, hair) * (1.0 - 0.45 * clean);
+	ROUGHNESS = clamp(mix(roughness_base - 0.06 + region * regions + (1.0 - pores.b) * 0.1 + 0.06 * age + 0.13, 0.50, lip * 0.8) + hair * 0.12, 0.2, 1.0);
+	SPECULAR = specular_amount * mix(1.0, 0.75, hair) * 0.42;
 	// (What faces the ground sees little of the sky: without this a face in the shade has no form at all.)
 	AO = mix(1.0, pores.b, 0.3) * mix(0.42, 1.0, smoothstep(-1.0, 0.45, dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
 	AO_LIGHT_AFFECT = 0.2;
@@ -210,7 +221,7 @@ void light() {
 	reach += vec3(0.30, 0.20, 0.16) * drawn;
 	vec3 facing = mix(vec3(ndl), vec3(bdl), vec3(0.8, 0.45, 0.3));
 	vec3 lit = pow(clamp((facing + reach) / (1.0 + reach), 0.0, 1.0), vec3(1.0) + reach);
-" + PlayLight.Key + PlayLight.Edge + @"
+" + PlayLight.Key + Edge + @"
 	// A shadow's edge is soft the same way: red reaches a little into it.
 	vec3 through = LIGHT_IS_DIRECTIONAL ? pow(vec3(ATTENUATION), vec3(0.72, 1.0, 1.12)) : vec3(ATTENUATION);
 	DIFFUSE_LIGHT += lit * through * LIGHT_COLOR / PI;

@@ -334,7 +334,7 @@ public static class Freezer
                 return Set(mesh);
             }
             if (type == typeof(Image)) return Set(Picture());
-            if (type == typeof(ImageTexture)) { using var image = Picture(); return Set(ImageTexture.CreateFromImage(image)); }
+            if (type == typeof(ImageTexture)) { var image = Picture(); var texture = ImageTexture.CreateFromImage(image); Surfaces.Pictures.LetGo(image); return Set(texture); }
             if (type == typeof(Shader)) return Set(ShaderOf(ReadString()));
             if (typeof(Resource).IsAssignableFrom(type))
             {

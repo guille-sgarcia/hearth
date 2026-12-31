@@ -32,7 +32,7 @@ public partial class Bench : Node
     public sealed record Stop(string Name, Vector3 At, float Yaw, float Pitch, float Distance, float Hour, WeatherKind Weather, Cast People, string Note);
 
     /// <summary>Who the bench stands where: as the sim has them, three close together, or everyone out on the lane.</summary>
-    public enum Cast { Sim, Three, All, Wardrobe, Kitchen }
+    public enum Cast { Sim, Three, All, Wardrobe, Kitchen, Faces }
 
     public static readonly Stop[] Stops =
     [
@@ -106,7 +106,7 @@ public partial class Bench : Node
         _out = output;
         _shots = shots;
         var wanted = stops?.Split(',');
-        _stops = wanted == null ? Stops : Stops.Concat(LooksStops).Where(s => wanted.Contains(s.Name)).ToArray();
+        _stops = wanted == null ? Stops : Stops.Concat(LooksStops).Concat(FaceStops).Concat(AskedFaces).Where(s => wanted.Contains(s.Name) || s.People == Cast.Faces && wanted.Contains("faces") && FaceStops.Contains(s)).ToArray();
         if (wanted?.Contains("morning") == true) _stops = [.. _stops, .. FirstMorning(game.Session.Snapshot)];
         (_settle, _sample) = frames;
         Name = "Bench";
@@ -147,11 +147,13 @@ public partial class Bench : Node
     public SimSnapshot People(SimSnapshot sim)
     {
         // (While they are cut everyone is out, so a hidden or sleeping figure is not left unbuilt.)
-        var cast = Now?.People ?? (_stops[0].Name == "morning" ? Cast.Sim : _stops[0].People is Cast.Wardrobe or Cast.Kitchen ? Cast.Wardrobe : Cast.All);
-        if (Now?.Name=="scale") cast=Cast.Three; if (cast == Cast.Sim) return sim;
+        var cast = Now?.People ?? (_stops[0].Name == "morning" ? Cast.Sim : _stops[0].People is Cast.Wardrobe or Cast.Kitchen ? Cast.Wardrobe : _stops[0].People == Cast.Faces ? Cast.Faces : Cast.All);
+        if (Now?.Name=="scale") cast=Cast.Three;
+        if (cast == Cast.Sim) return sim;
         _cast.Agents.Clear();
         _cast.Objects.Clear();
         _cast.Objects.AddRange(sim.Objects);
+        if (cast == Cast.Faces) return Sitting(sim);
         if (cast is Cast.Wardrobe or Cast.Kitchen) return DressRehearsal(sim, cast);
         var rain = Now?.Weather == WeatherKind.Rain;
         for (var i = 0; i < sim.Agents.Count; i++)
@@ -209,6 +211,7 @@ public partial class Bench : Node
             Print($"first frame at {_firstFrameMs} ms");
         }
         if (!_done) Tick(wall);
+        Pose();
         _beginPause = GC.GetTotalPauseDuration();
         _beginBuilds = _builds.Count;
         _beginBytes = GC.GetAllocatedBytesForCurrentThread();
@@ -411,8 +414,10 @@ public partial class Bench : Node
         stalls!.Sync(festival?new HappeningSpot[]{new("test"+s.Name,s.Name,s.At.X,s.At.Z,3,false)}:Array.Empty<HappeningSpot>());
         cars.SetPolice("b",s.Name is "police" or "patrol",s.Name=="police");
         for(int k=0;k<12;k++)cars.Sync(new Rider[]{new("a",10,-5.2f,1.57f),new("b",16,-5.2f,1.57f),new("c",5,-8.3f,-1.57f)},.125f,LampClock.Darkness(s.Hour)>.4f);
-        cars.Visible=stop%2==0;
-        if(stop>0)return;
+        // Swap stops: one unmoved camera, the three cabs shown in turn and hidden in turn.
+        bool swap=s.Name.StartsWith("swap");
+        cars.Visible=!swap||int.Parse(s.Name[4..])%2==0;
+        if(swap&&stop>0&&_stops[stop-1].Name.StartsWith("swap"))return;
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
