@@ -72,8 +72,8 @@ New games with nothing staged and "Everyone" (`HEARTH_CAUSES="seed 112"`), 24 la
 | plans on lanes with no sworn enmity | 0 | 0 | 0 |
 | people on a lane at the end | | 10.9 | |
 
-- **What it comes from:** being cheated on 13 of the 21, left 3, ruined 2, an old feud 2, slights 1.
-- **How it ends otherwise:** talked out of it by friends 6, too much doubt 5, one of the two left the lane or died 4 (counted by what `Plan.Because` says), a word from the police 2, never the right moment 2, a change of heart at the last 1.
+- **What it comes from:** being cheated on 12 of the 21, left 4, ruined 2, an old feud 2, slights 1.
+- **How it ends otherwise:** talked out of it by friends 6, too much doubt 4, one of the two left the lane or died 4, a word from the police 2, never the right moment 2, a change of heart at the last 1.
 - **What was wrong before:** 368 cheatings and 92 thefts or breakages in those lanes, and half of the grief was gone within a day, because it lived only as long as the memory was fresh. A wrong is a wound now, which heals over weeks.
 - **Not met:** attempts. Four settings close to each other gave 5 of 17, 4 of 22, 4 of 22 and 2 of 21; with so few plans that is chance as much as tuning. The seeds are the ones it was tuned on. It wants one more pass when story is merged.
 
@@ -84,3 +84,4 @@ New games with nothing staged and "Everyone" (`HEARTH_CAUSES="seed 112"`), 24 la
 | clumsy | 24 of 24 | 12 | 12 | 8 (7 killings, 1 attempt) |
 | careful | 24 of 24 | 9 | 15 | 13 (8 killings, 5 attempts) |
 
+**What a tick costs now** (6 boiling lanes of 45 days, 3 lanes with a played officer): the crime part 7 to 12 us a sim minute, the longest single one 25.9 ms with a garbage collection in it, 21.4 ms without. Nothing lost in the saves, no hard line crossed.
