@@ -218,6 +218,12 @@ public partial class Bench : Node
             return;
         }
         _frame++;
+        if (_at > 0 && _frame == 35) _frame = _settle;
+        if (_shots != null && _at == 0 && (_frame is 4 or 16 or 28 or 37 or 80 or 150))
+        {
+            Directory.CreateDirectory(_shots);
+            GetViewport().GetTexture()?.GetImage()?.SavePng(Path.Combine(_shots, $"early-{_frame}.png"));
+        }
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
         if (_frame > _settle + 1 && _frame <= _settle + _sample + 1)
@@ -416,7 +422,7 @@ public partial class Bench : Node
         GetTree().Quit();
         // (Software Vulkan sometimes hangs on the way out: the numbers are written, so end it.)
         var pid = OS.GetProcessId();
-        _ = System.Threading.Tasks.Task.Delay(1000).ContinueWith(_ => OS.Kill(pid));
+        _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
     }
 
     /// <summary>The same world's sim by itself on this thread: a minute of play at the default pace, after a warm-up.</summary>

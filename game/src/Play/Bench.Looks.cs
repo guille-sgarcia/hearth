@@ -31,6 +31,8 @@ public partial class Bench
         new("inside-window", new(13.2f,1.23f,4.45f), 0.23f, 0.56f, 4.9f, 12, WeatherKind.Clear, Cast.Sim, "Room"),
         new("inside-inside", new(10f,1.42f,3.73f), 0.24f, 0.42f, 3.43f, 12, WeatherKind.Clear, Cast.Sim, "Room"),
         new("maple-play", new(11.72f,1.39f,-22.92f), 1.09f, 0.54f, 5.8f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
+        new("maple-dusk", new(11.72f,1.39f,-22.92f), 1.09f, 0.54f, 5.8f, 19, WeatherKind.Clear, Cast.Sim, "Tests"),
+        new("maple-return", new(11.72f,1.39f,-22.92f), 1.09f, 0.54f, 5.8f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
         new("maple-near", new(11.72f,1.39f,-22.92f), 1.14f, 0.38f, 3.05f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
         new("new-sink", new(7.95f,1.14f,7.55f), 3.63f, 0.58f, 2.54f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
         new("new-laundry", new(4.59f,.92f,5.7f), 1.26f, 0.51f, 4.8f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
