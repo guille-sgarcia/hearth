@@ -262,13 +262,14 @@ public class ReviewSecondTests : IDisposable
     }
 
     /// <summary>Others who are frightened must not use up the two there may be of "has not been right since": what guilt does to the one who did it is a real trace.</summary>
-    [Fact]
-    public void OthersFrightDoesNotHideAGuiltyConscience()
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void OthersFrightDoesNotHideAGuiltyConscience(bool frightened)
     {
         var world = Lane(75);
         var item = Attempt(world, "tess", "hugo");
         world.Clock.Day += 1;
-        foreach (var (who, holder) in new[] { ("nia", "ren"), ("soren", "adele") }) { var clue = Hold(world, item, "manner", "chance", 0.34, who, holder, false); clue.Source = "fear"; }
+        if (frightened) foreach (var (who, holder) in new[] { ("nia", "ren"), ("soren", "adele") }) { var clue = Hold(world, item, "manner", "chance", 0.34, who, holder, false); clue.Source = "fear"; }
         var mate = Kit.P(world, "jonah");
         Life.Relocate(world, mate, Kit.P(world, "hugo").HouseholdId);
         for (var day = 0; day < 40; day++) { world.Clock.Day += 1; Traces.Manner(world, item, Kit.P(world, "hugo"), 90, Life.Now(world)); }
