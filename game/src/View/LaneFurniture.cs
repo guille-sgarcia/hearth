@@ -22,9 +22,6 @@ public static class LaneFurniture
     /// </summary>
     static readonly string[] Replaced = { "ash_plant", "ash_plant_pot", "ash_table_top", "ash_table_leg_0", "ash_table_leg_1", "ash_table_leg_2", "ash_table_leg_3", "ash_table_chair", "ash_table_chair_back" };
 
-    /// <summary>What stands on the bedside table with its lamp: one piece in five nodes and a light.</summary>
-    static readonly string[] Bedside = { "ash_stand", "ash_stand_top", "ash_lamp_base", "ash_lamp_stem", "ash_lamp", "ash_bed_light" };
-
     /// <summary>Before the lane is indexed: take out what is replaced, and part the desk's chair from the desk (the sim has it as its own piece).</summary>
     public static void Sort(Node3D city)
     {
@@ -34,18 +31,25 @@ public static class LaneFurniture
             node.GetParent().RemoveChild(node);
             node.Free();
         }
-        // Keep the baked root's id, rotation and transform. BuiltinDrawing still moves, hides
-        // and restores this exact node, including the near and far fridge meshes.
-        if (city.FindChild("ash-fridge", true, false) is Node3D fridge && BuildKit.Shared.Make("fridge") is { } model)
+        // Keep the baked roots. BuiltinDrawing still moves, hides and restores each by id.
+        Replace("fridge", 1f);
+        // The upholstered kit has a 445 mm seat. Ash's two existing contacts sit at 390 mm.
+        if (HomeCopies.Has("sofa")) Replace("sofa", .39f / .445f);
+
+        void Replace(string stem, float heightScale)
         {
-            foreach (var old in fridge.GetChildren().OfType<MeshInstance3D>().Where(m => m.Name.ToString().StartsWith("fridge_")).ToList())
+            if (city.FindChild("ash-" + stem, true, false) is not Node3D root ||
+                BuildKit.Shared.Make(stem) is not { } model) return;
+            foreach (var old in root.GetChildren().OfType<MeshInstance3D>().Where(m => m.Name.ToString().StartsWith(stem + "_")).ToList())
             {
-                fridge.RemoveChild(old);
+                root.RemoveChild(old);
                 old.Free();
             }
-            fridge.AddChild(model);
-            HomeCopies.Add(model, "fridge", null);
+            root.AddChild(model);
+            HomeCopies.Add(model, stem, null);
+            model.Scale *= new Vector3(1f, heightScale, 1f);
         }
+
         if (city.FindChild("ash-desk", true, false) is not Node3D desk) return;
         var parts = desk.GetChildren().OfType<Node3D>().Where((part) => part.Name.ToString().StartsWith("chair_")).ToList();
         if (parts.Count == 0) return;
@@ -69,7 +73,7 @@ public static class LaneFurniture
             if (Lift(lane, new List<Node3D> { piece })) lifted++;
             LegsToFloor(lane, piece);
         }
-        var bedside = Bedside.Select((name) => lane.City.FindChild(name, true, false)).OfType<Node3D>().ToList();
+        var bedside = Builtins.ById("ash-lamp")!.Nodes.Select((name) => lane.City.FindChild(name, true, false)).OfType<Node3D>().ToList();
         if (bedside.Count > 0 && Lift(lane, bedside)) lifted++;
         GD.Print($"Lane furniture: {lifted} pieces stood on their floors");
     }

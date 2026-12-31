@@ -1,5 +1,6 @@
 using Godot;
 using Hearth.Build;
+using Hearth.Core.Building;
 using System;
 using System.IO;
 using System.Linq;
@@ -14,7 +15,7 @@ public partial class ModelAudit : Node
 
     public override void _Ready()
     {
-        int checkedModels = 0, copies = 0;
+        int checkedModels = 0, copies = 0, liners = 0;
         foreach (var entry in File.ReadLines(OS.GetCmdlineUserArgs()[0]))
         {
             var parts = entry.Split('\t');
@@ -27,8 +28,34 @@ public partial class ModelAudit : Node
                 AddChild(model);
                 try
                 {
+                    if (parts[0] == "@lane")
+                    {
+                        var lane = Hearth.View.LaneIndex.Build(model);
+                        var expected = lane.Meshes.Select(pair => pair.Mesh)
+                            .Where(m => m.Name.ToString().Contains("-house_wall_") && m.Name.ToString().EndsWith("_inside"))
+                            .ToDictionary(m => m, m => Corners(m) + 6 + (m.Name.ToString() switch
+                            {
+                                "ash-house_wall_s_0_inside" => 18,
+                                "ash-house_wall_s_1_inside" => 6,
+                                _ => 0,
+                            }));
+                        HouseholdView.DressOpenings(lane);
+                        foreach (var (mesh, count) in expected)
+                        {
+                            if (mesh.Mesh.GetSurfaceCount() != 1 || Corners(mesh) != count)
+                                throw new InvalidDataException($"{mesh.Name} needs {count} indexed corners in one plaster surface");
+                            liners++;
+                        }
+                        CheckWallLayers(lane, expected.Keys);
+                        CheckStairSides();
+                        CheckJoinery();
+                        if (liners != 35) throw new InvalidDataException($"expected 35 house liners, found {liners}");
+                        continue;
+                    }
                     var near = BuildKit.Meshes(model).Where(m => m.Mesh != null).ToList();
                     if (!near.Any()) throw new InvalidDataException("empty model");
+                    if (parts.Length > 2 && parts[2] == "1" && !HomeCopies.Has(parts[0]))
+                        throw new InvalidDataException($"unregistered distant mesh {parts[0]}");
                     if (HomeCopies.Has(parts[0]))
                     {
                         HomeCopies.Add(model, parts[0], null);
@@ -40,6 +67,20 @@ public partial class ModelAudit : Node
                                 throw new InvalidDataException("independent visibility ranges can leave a gap");
                         Compare(parts[0], model, near, far);
                         if (parts[0] == "bookcase") CheckRejections(model, near, far);
+                        if (parts[0] == "study/bookshelf")
+                        {
+                            var shelf = near.Single();
+                            var wood = Enumerable.Range(0, shelf.Mesh.GetSurfaceCount())
+                                .Single(i => shelf.Mesh.SurfaceGetMaterial(i).ResourceName == "WalnutWood");
+                            HouseholdView.TintProp(model, null);
+                            var walnut = ((BaseMaterial3D)shelf.GetActiveMaterial(wood)).AlbedoColor;
+                            if (walnut.R <= walnut.G || walnut.G <= walnut.B || walnut.R > .8f)
+                                throw new InvalidDataException("missing default walnut finish");
+                            HouseholdView.TintProp(model, "chalk");
+                            var white = ((BaseMaterial3D)shelf.GetActiveMaterial(wood)).AlbedoColor;
+                            if (white.R < .8f || white.G < .8f || white.B < .8f)
+                                throw new InvalidDataException("missing chalk paint");
+                        }
                         copies++;
                     }
                     else if (near.Any(m => m.VisibilityRangeEnd > 0))
@@ -51,8 +92,85 @@ public partial class ModelAudit : Node
             catch (Exception ex) { errors.Add($"{parts[1]}: {ex.Message}"); }
         }
         foreach (var error in errors) GD.PushError(error);
-        GD.Print($"Checked {checkedModels} models including {copies} combined copies");
+        GD.Print($"Checked {checkedModels} models including {copies} combined copies and {liners} house liners");
         GetTree().Quit(errors.Count == 0 && copies > 0 ? 0 : 1);
+    }
+
+    static void CheckJoinery()
+    {
+        foreach (var design in Joinery.All)
+        {
+            var node = HouseholdView.JoineryMesh(BuildKit.Shared, design.Kind, design.Style)
+                ?? throw new InvalidDataException($"Missing {design.Id}");
+            try
+            {
+                var leaf = node.GetNode<MeshInstance3D>("Joinery").Mesh.GetFaces();
+                // A coplanar trim face flickers even on a thin partition, since both
+                // the casing and the wall scale by thickness / WallThickness.
+                if (leaf.Any(v => Mathf.IsEqualApprox(Mathf.Abs(v.Z), BuildKit.WallThickness / 2)))
+                    throw new InvalidDataException($"{design.Id} has trim flush with the wall");
+                if (design.Kind != "door") continue;
+                // Sample the installed dimensions at <= 5 mm. Only the clear opening
+                // above the lower panel can be transparent. Check the stiles and top too.
+                var panel = design.Style switch { "plank" => 1f, "glazed" => .48f, _ => design.Panel };
+                int nx = (int)Math.Ceiling(design.Width / .005);
+                int ny = (int)Math.Ceiling(design.Height / .005);
+                for (int j = 0; j < ny; j++)
+                for (int i = 0; i < nx; i++)
+                {
+                    var at = new Vector2((i+.5f)/nx, (j+.5f)*BuildKit.DoorHeight/ny);
+                    if (at.Y > BuildKit.DoorHeight * panel && at.Y < BuildKit.DoorHeight - .085f
+                        && at.X > .085f && at.X < 1 - .085f) continue;
+                    Vector2 Corner(int k) => new(leaf[k].X, leaf[k].Y);
+                    bool covered = false;
+                    for (int k = 0; k < leaf.Length && !covered; k += 3)
+                    {
+                        var a = Corner(k);
+                        var b = Corner(k+1);
+                        var c = Corner(k+2);
+                        if (Mathf.Abs((b-a).Cross(c-a)) < 1e-8f) continue;
+                        var ab = (b-a).Cross(at-a);
+                        var bc = (c-b).Cross(at-b);
+                        var ca = (a-c).Cross(at-c);
+                        const float tolerance = 1e-7f;
+                        covered = (ab >= -tolerance && bc >= -tolerance && ca >= -tolerance) ||
+                                  (ab <= tolerance && bc <= tolerance && ca <= tolerance);
+                    }
+                    if (!covered) throw new InvalidDataException($"{design.Id} has a gap at {at}");
+                }
+            }
+            finally { node.Free(); }
+        }
+    }
+
+    static void CheckStairSides()
+    {
+        foreach (double yaw in new[] { 0, Math.PI / 2, -.6 })
+        {
+            var flight = new StairRun { Width = 1, Run = 3.2, Rotation = yaw, Story = 1 };
+            var edge = Stories.StairOpening(flight, 0);
+            var house = new HouseholdModel();
+            house.Walls.Add(new WallSegment { A = edge[0], B = edge[1], Story = 0 });
+            void Expect(bool plus, bool minus)
+            {
+                if (HouseholdView.OpenSides(house, flight) != (plus, minus))
+                    throw new InvalidDataException($"wrong rail side at yaw {yaw}");
+            }
+            Expect(true, true);
+            house.Walls.Add(new WallSegment { A = edge[3], B = edge[2], Story = 1 });
+            Expect(false, true);
+            house.Walls.Add(new WallSegment { A = edge[0], B = edge[1], Story = 1 });
+            Expect(false, false);
+            house.Walls.RemoveAt(1);
+            Expect(true, false);
+        }
+    }
+
+    static int Corners(MeshInstance3D mesh)
+    {
+        var arrays = mesh.Mesh.SurfaceGetArrays(0);
+        var indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        return indices.Length > 0 ? indices.Length : arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length;
     }
 
     void CheckRejections(Node3D root, List<MeshInstance3D> near, MeshInstance3D far)
@@ -80,6 +198,52 @@ public partial class ModelAudit : Node
     const float Step = .04f;
     static Vector3I Cell(Vector3 p) => (Vector3I)(p / Step).Floor();
     static Vector3 RGB(Color c) => new(c.R, c.G, c.B);
+
+    // A camera just inside or outside a reveal can hit only the liner.
+    // Inspect both the transition and the settled wall in each camera mode.
+    static void CheckWallLayers(View.LaneIndex lane, IEnumerable<MeshInstance3D> liners)
+    {
+        var cut = new View.WallCutaway(lane);
+        var surrounds = lane.Dressings.Where(m => View.LaneIndex.IsDoorSurround(m.Name.ToString()))
+            .ToDictionary(m => m, m => m.Transform);
+        if (surrounds.Count < 27) throw new InvalidDataException("missing outside door surrounds");
+        foreach (var frame in surrounds.Keys)
+        {
+            var plan = lane.Structures[frame.Name.ToString().Split('_')[0]].Plan;
+            var at = View.LaneIndex.WorldBox(frame).GetCenter();
+            float outside = Mathf.Sign(at.Z - plan.GetCenter().Y);
+            var camera = new Vector3(at.X, at.Y, plan.GetCenter().Y);
+            foreach (float dx in new[] { -.4f, 0f, .4f })
+                cut.Update(new Vector3(at.X + dx, .34f, at.Z + outside * .8f), camera, View.WallMode.Cut, .05f);
+            cut.Update(null, camera, View.WallMode.Up, 10);
+            foreach (var wall in lane.Walls)
+                if (!cut.AtRest(wall))
+                    throw new InvalidDataException($"{wall.Name} still cut after walking past {frame.Name}");
+        }
+        foreach (var liner in liners)
+        {
+            string name = liner.Name.ToString();
+            var solid = liner.GetParent().GetNode<MeshInstance3D>(name[..^6] + "solid");
+            var centre = lane.Structures[name.Split('_')[0]].Plan.GetCenter();
+            var inside = new Vector3(centre.X, .34f, centre.Y);
+            var at = View.LaneIndex.WorldBox(solid).GetCenter();
+            var outward = (at - inside) with { Y = 0 };
+            outward = outward.Normalized();
+            foreach (var mode in Enum.GetValues<View.WallMode>())
+            foreach (var feet in new[] { inside, at + outward * .16f })
+            foreach (float dt in new[] { .05f, 10f })
+            {
+                cut.Update(feet, at + outward * 2f + Vector3.Up, mode, dt);
+                foreach (var (frame, rest) in surrounds)
+                    if (!frame.Transform.IsEqualApprox(rest))
+                        throw new InvalidDataException($"{frame.Name}: distorted casing in {mode}");
+                if (liner.Visible != solid.Visible ||
+                    solid.Visible && Mathf.Abs(liner.Scale.Y - solid.Scale.Y) > .01f)
+                    throw new InvalidDataException($"{name}: exposed cladding in {mode} at {feet}");
+            }
+            cut.Update(null, at, View.WallMode.Up, 10);
+        }
+    }
 
     static Color Diffuse(BaseMaterial3D material)
     {
@@ -110,7 +274,10 @@ public partial class ModelAudit : Node
                 var p = far.Transform * positions[i];
                 var cell = Cell(p);
                 if (!points.TryGetValue(cell, out var list)) points[cell] = list = new();
-                list.Add((p, RGB(material.VertexColorUseAsAlbedo ? colors[i] : material.AlbedoColor)));
+                var tint = material.VertexColorUseAsAlbedo
+                    ? (material.VertexColorIsSrgb ? colors[i] : colors[i].LinearToSrgb())
+                    : material.AlbedoColor;
+                list.Add((p, RGB(tint)));
             }
         }
         if (points.Count == 0) throw new InvalidDataException("empty distant mesh");
@@ -121,6 +288,9 @@ public partial class ModelAudit : Node
             var material = (BaseMaterial3D)mesh.Mesh.SurfaceGetMaterial(s);
             if (material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled && material.AlbedoColor.A < .9f) continue;
             var paint = Diffuse(material);
+            if (far.Mesh.SurfaceGetMaterial(0)?.ResourceName == "fitting_copy" &&
+                RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility")
+                paint = paint.LinearToSrgb();
             var at = HomeCopies.Under(mesh, root);
             var arrays = mesh.Mesh.SurfaceGetArrays(s);
             var positions = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();

@@ -69,6 +69,15 @@ public abstract partial class Fitting : Node3D
     public bool Holds => IsInstanceValid(Piece) && Piece.IsInsideTree();
     /// <summary>One frame; true once all is at rest and it can go.</summary>
     public abstract bool Step(float dt);
+
+    bool _moved;
+    /// <summary>Whether a part of the piece is out of its place, so that its copy for far off does not show it shut.</summary>
+    protected void Moved(bool moved)
+    {
+        if (moved == _moved) return;
+        _moved = moved;
+        if (Holds) Hearth.Build.HomeCopies.Moved(Piece, moved);
+    }
 }
 
 /// <summary>A shower in use: its glass door, the water, the splashes on the tray, the steam and the mist on the glass.</summary>
@@ -275,6 +284,7 @@ void fragment() {
             _swing = Math.Clamp(spring.Step(want, 0.11f, dt), 0, 1);
             _going = spring.Velocity;
             _door.Rotation = new Vector3(0, -_swing * MathF.PI / 2, 0);
+            Moved(_swing > 0.004f);
         }
         _wet = Mathf.MoveToward(_wet, _waterWant ? 1 : 0, dt / (_waterWant ? 0.3f : 0.18f));
         // (Drawn clear only once nobody is behind it: the mist comes with the first of the water and stays a while.)
@@ -304,6 +314,7 @@ void fragment() {
     public override void _ExitTree()
     {
         Mist(false);
+        Moved(false);
         if (_door != null && IsInstanceValid(_door)) _door.Rotation = Vector3.Zero;
     }
 }

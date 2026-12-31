@@ -45,6 +45,7 @@ public sealed partial class ChoreFitting : Fitting
             _open = Math.Clamp(spring.Step(_want, _idle > 0.1f ? 0.16f : 0.05f, dt), 0, 1);
             _going = spring.Velocity;
             _door.Rotation = new Vector3(0, _way * _open * Wide, 0);
+            Moved(_open > 0.004f);
         }
         if (_load != null)
         {
@@ -59,6 +60,7 @@ public sealed partial class ChoreFitting : Fitting
 
     public override void _ExitTree()
     {
+        Moved(false);
         if (_door != null && IsInstanceValid(_door)) _door.Rotation = Vector3.Zero;
     }
 }

@@ -23,6 +23,7 @@ def tile(kind):
         return struct.pack('>I', len(data)) + name + data + struct.pack('>I', zlib.crc32(name+data))
 
     def pixel(x, y):
+        if callable(kind): return kind(x,y)
         u, v = tau*x/128, tau*y/128
         if kind == 'heartwood':
             grain = 32*v+1.8*sin(u+2*sin(v))+.7*cos(3*u+7*v)
@@ -55,6 +56,7 @@ class Piece:
         self.pivots = {name: (0,0,0)}
         self.materials = {}
         self.base_colors = {}
+        self.diffuse = {}
         self.group = self.groups[name]
 
     def material(self, name, roughness, metal=0, opacity=1, relief=None, base=None):
@@ -88,7 +90,7 @@ class Piece:
                     a,b,c = d-width-1,d-width,d-1
                     indices.extend((a,c,b,b,c,d) if reverse else (a,b,c,b,d,c))
 
-    def box(self, m, color, x,y,z, w,h,d, r=0, angle=0, warp=None):
+    def box(self, m, color, x,y,z, w,h,d, r=0, angle=0, warp=None, upright=False):
         half = [w/2,h/2,d/2]
         r = min(r,min(half)*.98)
         def rotate(p):
@@ -110,6 +112,8 @@ class Piece:
                         n = unit([c-e for c,e in zip(p,q)])
                         p = [e+r*f for e,f in zip(q,n)]
                     uv = (a,b) if half[u]>=half[v] else (b,a)
+                    if upright and axis == 2:
+                        uv = (b,a)
                     shade = .88+.12*(p[1]/h+.5)
                     if warp:
                         p,shade = warp(*p)
@@ -182,6 +186,12 @@ class Piece:
                     g.setdefault('images',[]).append(dict(bufferView=view(tile(kind)),mimeType='image/png',name=kind))
                     g.setdefault('textures',[]).append(dict(source=textures[kind]))
                 mat['normalTexture'] = dict(index=textures[kind])
+            if name in self.diffuse:
+                index = len(textures)
+                textures[name] = index
+                g.setdefault('images',[]).append(dict(bufferView=view(self.diffuse[name]),mimeType='image/png',name=name))
+                g.setdefault('textures',[]).append(dict(source=index))
+                mat['pbrMetallicRoughness']['baseColorTexture'] = dict(index=index)
             if name == 'clay' or kind == 'oak':
                 paint = 'quilt' if name == 'clay' else 'heartwood'
                 index = len(textures)

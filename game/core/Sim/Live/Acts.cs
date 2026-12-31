@@ -59,7 +59,9 @@ public static class Acts
         new("cook", "focus", new[] { M("stir", 3, "spoon", "pan"), M("chop", 3, "knife", "board") }) { Opening = "reach out", Asides = new[] { A("taste", "savour", 3), A("wipe brow", "effort"), A("season", "focus", 2) } },
         new("cook with care", "focus", new[] { M("stir", 2, "spoon", "pan"), M("chop", 2, "knife", "board") }) { Opening = "reach out", Asides = new[] { A("taste", "savour", 3), A("season", "focus", 2) }, Every = 5 },
         new("cook angrily", "stern", new[] { M("chop hard", 1, "knife", "board") }) { Opening = "reach out", Asides = new[] { A("head shake", "stern"), A("huff", "stern", 2) }, Every = 5 },
-        new("grill", "focus", new[] { M("turn food", 1, "turner", "griddle") }) { Asides = new[] { A("wave smoke", "disgust", 2), A("wipe brow", "effort") } },
+        new("grill", "focus", new[] { M("open lid", 1, "turner", "griddle"), M("turn food", 4, "turner", "griddle"), M("shut lid", 1, "turner", "griddle") }) { InOrder = true, Asides = new[] { A("wave smoke", "disgust", 2), A("wipe brow", "effort") }, Every = 9 },
+        // (One built of brick has no lid.)
+        new("grill, open", "focus", new[] { M("turn food", 1, "turner", "griddle") }) { Asides = new[] { A("wave smoke", "disgust", 2), A("wipe brow", "effort") } },
         new("fridge snack", "", new[] { M("open fridge", 1), M("take from fridge", 1.5, "bowl in hand"), M("nibble", 1.7, "bowl in hand") }) { InOrder = true, Asides = new[] { A("bite", "savour") }, Every = 2.4 },
         new("eat standing", "", new[] { M("pick at plate", 1, "fork", "plate in hand") }) { Opening = "reach up", Asides = new[] { A("fork bite", "savour") }, Every = 2.6 },
         new("eat", "", new[] { M("fork and plate", 1, "fork", "plate") }) { Asides = new[] { A("fork bite", "savour", 5), A("look up", "") }, Every = 2.6 },

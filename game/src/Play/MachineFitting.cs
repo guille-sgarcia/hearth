@@ -17,7 +17,7 @@ public sealed partial class MachineFitting : Fitting
     readonly StandardMaterial3D? _beltIs;
     readonly Transform3D _bagAt, _crankAt;
     readonly Vector3 _across;
-    readonly float _long = 1;
+    readonly float _long = 1, _back = 1;
     float _swing, _going, _round, _ran, _belts, _idle;
 
     /// <param name="piece">The machine as it is drawn.</param>
@@ -37,7 +37,18 @@ public sealed partial class MachineFitting : Fitting
             _beltIs = (StandardMaterial3D)was.Duplicate();
             _belt.SetSurfaceOverrideMaterial(0, _beltIs);
             _long = MathF.Max(0.5f, mesh.GetAabb().GetLongestAxisSize());
+            _back = Backward(mesh, _belt.GlobalBasis.Orthonormalized().Transposed() * ahead);
         }
+    }
+
+    /// <summary>Which way the picture on a belt is shifted for it to go back under the feet: 1 where it is drawn from the back to the front, else -1.</summary>
+    static float Backward(Mesh mesh, Vector3 ahead)
+    {
+        var made = mesh.SurfaceGetArrays(0);
+        var (spots, picture) = (made[(int)Mesh.ArrayType.Vertex].AsVector3Array(), made[(int)Mesh.ArrayType.TexUV].AsVector2Array());
+        int first = 0, last = 0;
+        for (int i = 1; i < picture.Length; i++) { if (picture[i].Y < picture[first].Y) first = i; if (picture[i].Y > picture[last].Y) last = i; }
+        return picture.Length > 0 && (spots[last] - spots[first]).Dot(ahead) < 0 ? -1 : 1;
     }
 
     /// <summary>This frame of someone on it: the move and how far round it is, how fast the belt goes, and whether the bar is in their hands.</summary>
@@ -68,6 +79,8 @@ public sealed partial class MachineFitting : Fitting
     {
         if (_idle > 0) { _belts = 0; if (_bar != null) _bar.Visible = true; }
         _idle += dt;
+        // (The picture on a belt cannot be told from afar.)
+        Moved(_bag != null || (_crank != null || _bar != null) && _idle < 0.5f);
         if (_bag != null && dt > 0)
         {
             (_swing, _going) = Swung(_swing, _going, dt);
@@ -77,7 +90,7 @@ public sealed partial class MachineFitting : Fitting
         if (_beltIs != null && _belts > 0.01f)
         {
             _ran = (_ran + _belts * dt / _long) % 1;
-            _beltIs.Uv1Offset = new Vector3(0, _ran, 0);
+            _beltIs.Uv1Offset = new Vector3(0, _back * _ran, 0);
         }
         return _idle > 0.5f && MathF.Abs(_swing) < 0.003f && MathF.Abs(_going) < 0.01f;
     }
@@ -94,6 +107,7 @@ public sealed partial class MachineFitting : Fitting
 
     public override void _ExitTree()
     {
+        Moved(false);
         if (_bag != null && IsInstanceValid(_bag)) _bag.Transform = _bagAt;
         if (_crank != null && IsInstanceValid(_crank)) _crank.Transform = _crankAt;
         if (_bar != null && IsInstanceValid(_bar)) _bar.Visible = true;

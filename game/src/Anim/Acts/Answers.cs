@@ -18,6 +18,17 @@ public static class Answers
         _ => 0,
     };
 
+    /// <summary>The same for a lid that is lifted: it stays up while they work under it.</summary>
+    public static float Lid(string move, float round) => move switch
+    {
+        "open lid" => Smooth((round - 0.30f) / 0.55f),
+        "turn food" => 1,
+        "shut lid" => 1 - Smooth((round - 0.25f) / 0.55f),
+        _ => 0,
+    };
+    /// <summary>How far a lid goes back (radians).</summary>
+    public const float LidGoes = 1.1f;
+
     /// <summary>The machine is set going by this move, once it is this far on.</summary>
     public static bool Starts(string move, float round) => move == "set dial" && round > 0.4f;
 }

@@ -81,15 +81,14 @@ def sprigs():
 
 
 def griddle():
-    """A plate of iron on the grill with the dinner on it: four rounds of meat, two of corn. Its underside at Y 0."""
+    """What is on the grate, laid on the bars: four rounds of meat, two cobs. The underside at Y 0."""
     p = Piece('Griddle.kit')
-    iron,food = p.material('Iron',.55,.3),p.material('Food',.7)
-    p.box(iron,'2b2c2e',0,.007,0,.40,.014,.28,.006)
-    for z in (-.137,.137): p.box(iron,'2b2c2e',0,.017,z,.40,.012,.007,.003)
-    for x in (-.197,.197): p.box(iron,'2b2c2e',x,.017,0,.007,.012,.28,.003)
+    food = p.material('Food',.7)
     for i,(x,z) in enumerate(((-.045,-.06),(.055,-.065),(-.05,.05),(.05,.045))):
-        p.turn(food,('7a4128','8a4a2c','6d3922','844629')[i],x,.014,z,[(.001,0),(.040,0),(.045,.008),(.042,.017),(.030,.020),(.001,.021)],18,True)
-    for x in (-.14,.145): p.tube(food,'e3b23c',[(x,.031,-.08),(x+.002,.032,0),(x,.031,.075)],.017,9)
+        p.turn(food,('7a4128','8a4a2c','6d3922','844629')[i],x,0,z,[(.001,0),(.040,0),(.045,.008),(.042,.017),(.030,.020),(.001,.021)],18,True)
+        # The marks of the bars.
+        for k in (-1,0,1): p.box(food,'3a2016',x+.018*k,.0205,z,.004,.0025,.066-.02*abs(k),.001)
+    for x in (-.14,.145): p.tube(food,'e3b23c',[(x,.017,-.082),(x,.017,-.078),(x+.002,.018,0),(x,.017,.073),(x,.016,.078)],.0165,9)
     return p
 
 
@@ -137,7 +136,7 @@ def notepad():
     paper = p.material('Paper',.85)
     p.box(paper,'26313d',0,.003,0,.096,.006,.146,.002)
     p.box(paper,'f6f1e2',0,.009,.002,.088,.007,.136,.001)
-    for i in range(6): p.box(paper,'9fb0c0',0,.0128,-.045+.017*i,.070,.0006,.0011)
+    for i in range(6): p.box(paper,'9fb0c0',0,.0129,-.045+.017*i,.070,.001,.0022)
     for x in (-.030,-.010,.010,.030): p.box(paper,'aeb4ba',x,.012,.072,.004,.012,.006,.001)
     return p
 
@@ -150,10 +149,10 @@ def camera():
     p.box(body,'2d3136',.070,.004,.006,.112,.084,.044,.007)
     p.box(body,'24272b',.070,.054,.004,.048,.026,.040,.006)
     p.box(body,'c8392f',.0,.047,.016,.010,.006,.010,.002)
-    path = [(.070,.002,.026),(.070,.002,.082)]
-    p.tube(body,'1c1e21',path,.031,20)
-    p.tube(body,'3b4046',[(.070,.002,.080),(.070,.002,.092)],.034,20)
-    p.tube(glass,'41607c',[(.070,.002,.0915),(.070,.002,.0935)],.026,20)
+    # The barrel, a ring to turn on its end, and the glass domed inside that.
+    p.turn(body,'1c1e21',.070,.002,0,[(.031,.026),(.031,.082),(.026,.082)],20)
+    p.turn(body,'3b4046',.070,.002,0,[(.031,.076),(.034,.078),(.034,.092),(.029,.0935),(.026,.088)],20)
+    p.turn(glass,'41607c',.070,.002,0,[(.026,.086),(.019,.0895),(.009,.0915),(0,.092)],20)
     return p
 
 

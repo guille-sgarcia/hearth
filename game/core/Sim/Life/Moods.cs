@@ -112,7 +112,8 @@ public static class Moods
         var night = Time.PhaseOf(minute) == "night";
         var chunk = Layout.ChunkContaining(agent.X, agent.Z);
         var indoors = chunk?.Kind == "house" || Weathers.IsSheltered(agent.X, agent.Z);
-        var sky = Weathers.WeatherAt(world.Seed, world.Clock.Day, minute);
+        // Keep the original season length for mood replays, including custom-season saves.
+        var sky = Weathers.WeatherAt(world.Seed, world.Clock.Day, minute, Seasons.DEFAULT_SEASON_DAYS, world.Town?.FairStart == true);
         if (sky.Wet && !indoors) list.Add(new Moodlet { Id = "rain", Label = sky.Kind == "storm" ? "Out in the storm" : "Caught in the rain", Value = sky.Kind == "storm" ? -8 : -5, Emotion = "sad", Source = "place" });
         else if (sky.Kind == "clear" && !indoors && !night) list.Add(new Moodlet { Id = "sun", Label = "Sunshine", Value = 3, Emotion = "happy", Source = "place" });
         var afraidOfDark = life?.Fears.Contains("dark") == true;
@@ -174,7 +175,10 @@ public static class Moods
         var remembered = new List<Moodlet>();
         foreach (var memory in agent.Memory)
         {
-            if (memory.Kind == null) continue;
+            if (memory.Kind == null || memory.Repaired == true || memory.Kind == "feud") continue;
+            // Remorse can affect the speaker’s mood without being a grievance against the listener.
+            if (SocialStories.Unattributed(memory)) continue;
+            if (SocialStories.OwnAct(memory) && !SocialStories.Stories[memory.Kind].Remorse) continue;
             var value = (memory.Slant ?? 0) * (memory.Weight ?? 0) * 0.2 * (memory.Heard != null ? 0.5 : 1);
             if (Math.Abs(value) < 2) continue;
             remembered.Add(new Moodlet { Id = memory.Id ?? memory.Text, Label = memory.Text, Value = Math.Round(Math.Max(-14, Math.Min(14, value)), 1), Emotion = MemoryEmotion(memory), Source = "memory" });

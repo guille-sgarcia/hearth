@@ -36,8 +36,12 @@ void fragment() {
     Vector3 _from, _over;
     float _low, _pour, _rise, _dry = 1, _cold = 1;
 
-    public WorkFitting()
+    readonly Node3D? _lid;
+    float _up, _lifts, _wide, _left = 1;
+
+    public WorkFitting(Node3D piece)
     {
+        _lid = piece.FindChild("Lid", true, false) as Node3D;
         Name = "Work under way";
         TopLevel = true;
         AddChild(_stream = Part("Stream", BathFitting.Rod, new ShaderMaterial { Shader = BathFitting.Stream }));
@@ -57,8 +61,28 @@ void fragment() {
         (_over, _cold) = (over, 0);
     }
 
+    /// <summary>How far back its lid is wanted this frame (0..1).</summary>
+    public void Lift(float up) => (_wide, _left) = (up, 0);
+
+    public override void _ExitTree()
+    {
+        Moved(false);
+        if (_lid != null && IsInstanceValid(_lid)) _lid.Rotation = Vector3.Zero;
+    }
+
     public override bool Step(float dt)
     {
+        if (_lid != null && dt > 0)
+        {
+            // (Let go of: it falls to.)
+            if (_left > 0.1f) _wide = 0;
+            _left += dt;
+            var spring = new Hearth.Anim.Spring(_up) { Velocity = _lifts };
+            _up = Math.Clamp(spring.Step(_wide, _left > 0.2f ? 0.16f : 0.04f, dt), 0, 1);
+            _lifts = spring.Velocity;
+            _lid.Rotation = new Vector3(-_up * Hearth.Anim.Answers.LidGoes, 0, 0);
+            Moved(_up > 0.004f);
+        }
         _pour = Mathf.MoveToward(_pour, _dry < 0.1f ? 1 : 0, dt / 0.12f);
         _rise = Mathf.MoveToward(_rise, _cold < 0.1f ? 1 : 0, dt / 0.8f);
         _dry += dt; _cold += dt;
@@ -71,7 +95,7 @@ void fragment() {
         }
         _steam.Visible = _rise > 0.01f;
         if (_steam.Visible) { _steam.Position = _over; _steamIs.SetShaderParameter(Amount, _rise); }
-        return _dry > 0.5f && _cold > 0.5f && _pour <= 0 && _rise <= 0;
+        return _dry > 0.5f && _cold > 0.5f && _pour <= 0 && _rise <= 0 && _up < 0.004f && _left > 0.5f;
     }
 
     /// <summary>

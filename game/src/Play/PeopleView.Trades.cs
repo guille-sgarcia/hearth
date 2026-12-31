@@ -70,10 +70,10 @@ public partial class PeopleView
     {
         if (rig.Person is not { Visible: true, Figure: { } figure } person || agent.Action != "use" || agent.Stage is not (null or "hold") || agent.ObjectId is not { } id) return;
         var acts = person.Anim.Acts;
-        if (acts.Move is not ("rub hands" or "pour" or "stir" or "turn food") || !_objects.TryGetValue(id, out var piece) || Beds is not { } drawn) return;
+        if (acts.Move is not ("rub hands" or "pour" or "stir" or "turn food" or "open lid" or "shut lid") || !_objects.TryGetValue(id, out var piece) || Beds is not { } drawn) return;
         if (person.Position.DistanceSquaredTo(_eye) > 26 * 26) return;
         _fittings ??= new Fittings(drawn.Drawn, this);
-        WorkFitting? work = _fittings.Had<WorkFitting>(id) ?? _fittings.Of(id, static _ => new WorkFitting());
+        WorkFitting? work = _fittings.Had<WorkFitting>(id) ?? _fittings.Of(id, static node => new WorkFitting(node));
         if (work == null) return;
         switch (acts.Move)
         {
@@ -88,8 +88,9 @@ public partial class PeopleView
                 if (rose.Y < can.Origin.Y - 0.10f && new Vector2(rose.X - (float)piece.X, rose.Z - (float)piece.Z).LengthSquared() < 0.16f * 0.16f) work.Pour(rose, MathF.Min(rose.Y - 0.05f, rig.Floor + 0.32f));
                 break;
             default:
-                bool grill = acts.Move == "turn food";
-                if (!acts.Has) break;
+                bool grill = acts.Move is "turn food" or "open lid" or "shut lid";
+                if (grill) work.Lift(Answers.Lid(acts.Move, acts.Round));
+                if (!acts.Has || acts.Move is "open lid" && acts.Round < 0.4f || acts.Move is "shut lid" && acts.Round > 0.6f) break;
                 var ahead = new Vector3(MathF.Sin(person.Rotation.Y), 0, MathF.Cos(person.Rotation.Y));
                 work.Steam(person.Position with { Y = rig.Floor + figure.Posing.Top + (grill ? 0.04f : 0.08f) } + ahead * (grill ? 0.56f : 0.38f), grill);
                 break;

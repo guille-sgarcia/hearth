@@ -1,3 +1,5 @@
+using Hearth.Core.Sim.Look;
+
 namespace Hearth.Core.Sim;
 
 /// <summary>
@@ -10,18 +12,29 @@ namespace Hearth.Core.Sim;
 /// </summary>
 public static partial class Worlds
 {
-    /// <summary>createWorld(seed) as the game plays it: the town's rhythm on and every house furnished. Deterministic per seed.</summary>
+    /// <summary>Start a new game. Saves already contain their own layouts.</summary>
+    public static World CreateFurnishedLane(double seed = 1)
+    {
+        var world = CreateLane(seed);
+        LaneInteriors.Arrange(world);
+        return world;
+    }
+
+    /// <summary>The original lane before fitting out the houses, also used to replay older scenarios.</summary>
     public static World CreateLane(double seed = 1)
     {
         var world = CreateWorld(seed);
+        foreach (var resident in world.Agents) PlayWardrobe.Classic(resident);
         Furnish.Ensure(world);
         Furnish.Enjoy(world);
         var town = Town.Ensure(world);
         town.Rhythm = true;
         town.AshBath = true;
         town.Costs = true;
+        town.FairStart = true;
         BuildLife.SettleBath(world);
         Furnish.Settle(world, "ash");
+        SocialStories.FirstImpressions(world);
         return world;
     }
 

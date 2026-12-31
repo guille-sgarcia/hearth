@@ -173,7 +173,7 @@ public static class ActivityRules
         // Ongoing activity cues during "hold" or standing acts: MinEverySec >= ClipDurationSec + breathing gap!
         switch (actId)
         {
-            case "cook" or "cook with care" or "cook angrily" or "grill":
+            case "cook" or "cook with care" or "cook angrily" or "grill" or "grill, open":
                 if (tool == "knife") return new ActivityCue("act-chop", 2.9f, 4.3f, -5f);
                 if (tool == "spoon")
                     return (roll % 3) == 0

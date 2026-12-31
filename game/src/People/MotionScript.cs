@@ -109,7 +109,7 @@ public sealed partial class MotionScript
     /// <summary>The pose, seat and top the game has an act at.</summary>
     public static (PoseKind Kind, float? Seat, float? Top) Stage(string act) => act switch
     {
-        "cook" or "cook with care" or "cook angrily" or "grill" or "fold clothes" or "load clothes" or "wash hands" or "brush teeth" or "shift" or "market" or "bakery" or "dye-works" or "orchard-rows" or "kiln-market" or "ellison-stall" or "press" or "clinic" or "harbor" => (PoseKind.Work, null, 0.91f),
+        "cook" or "cook with care" or "cook angrily" or "grill" or "grill, open" or "fold clothes" or "load clothes" or "wash hands" or "brush teeth" or "shift" or "market" or "bakery" or "dye-works" or "orchard-rows" or "kiln-market" or "ellison-stall" or "press" or "clinic" or "harbor" => (PoseKind.Work, null, 0.91f),
         "ferry" => (PoseKind.Idle, null, 1.25f),
         "take prints" => (PoseKind.Idle, null, 0.90f),
         "review board" => (PoseKind.Idle, null, 1.45f),

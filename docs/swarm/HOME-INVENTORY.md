@@ -4,7 +4,7 @@ Fresh layout including comforts and loft. One optional bath door is included. Ea
 
 **Urgent repair completed** — kit/tub had visible gaps around its inner basin. Of 81 vertical probe rays on a 9 × 9 grid inside the central 80% of the envelope, 28 went through, including two complete rows. The repaired basin misses zero. The original shower missed 49 and the new tray misses zero. The sink and toilet miss only at rounded corners. Table, counter, desk, yard bench, grill, washer, dryer, bookcase, fridge and sofa have continuous overhead coverage on this test. This check cannot establish attachment or see every missing side. The original loose dining chair without legs and submerged plant are already replaced in LaneFurniture.Sort.
 
-The six beds in the lane and its six cupboards deserve attention first by frequency. The graded home furniture is available separately. Inspect bed-good, sofa-good and fridge-good before remodelling, keeping their different sizes and use points in mind. The living bookshelf is already used in three houses. The study bookshelf is over budget. No separate laundry washer was found.
+The six beds in the lane and its six cupboards deserve attention first by frequency. The graded home furniture is available separately. Inspect bed-good, sofa-good and fridge-good before remodelling, keeping their different sizes and use points in mind. The living bookshelf is already used in three houses. The study bookshelf now uses one mesh, three materials and a shared atlas. No separate laundry washer was found.
 
 Source | Triangles | Materials | Count | Locations
 ---|---:|---:|---:|---
@@ -166,6 +166,6 @@ props/home/fridge-good | 2466 | 7 | — | catalog only
 props/home/sofa-good | 3570 | 5 | — | catalog only
 props/kitchen/dishwasher | 1416 | 3 | — | catalog only
 props/living/plant | 5304 | 5 | 1 | ash
-props/study/bookshelf | 28580 | 21 | — | catalog only
+props/study/bookshelf | 5386 | 3 | — | catalog only
 runtime kit door detail | 216 | 2 | 1 | ash
 runtime straight stair (HouseholdView.StairMesh, 14 treads and risers) | 980 | 4 | 1 | ash

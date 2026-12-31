@@ -122,7 +122,7 @@ public sealed partial class Appearance : JsObject
 /// <summary>appearance.ts functions and tables.</summary>
 public static class Appearances
 {
-    public static readonly string[] HAIR_STYLES = { "long", "waves", "bob", "pony", "tie", "curls", "crop", "sidepart", "buzz", "bald" };
+    public static readonly string[] HAIR_STYLES = { "long", "waves", "bob", "pony", "tie", "curls", "crop", "sidepart", "buzz", "bald", "coils", "locs" };
     public static readonly string[] TOP_STYLES = { "tee", "tank", "sweater", "croptop", "cardigan", "collar", "hoodie", "dress" };
     public static readonly string[] BOTTOM_STYLES = { "jeans", "trousers", "leggings", "shorts", "mini", "skirt" };
     public static readonly string[] SHOE_STYLES = { "sneakers", "flats", "heels", "boots", "barefoot" };

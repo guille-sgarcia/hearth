@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Godot;
 using Hearth.People.LookData;
+using PlayWardrobe = Hearth.Core.Sim.Look.PlayWardrobe;
 
 namespace Hearth.People;
 
@@ -69,13 +70,26 @@ public partial class Studio : Node3D
                 }
                 break;
             case "hair":
-                string[] styles = ["long", "waves", "bob", "pony", "tie", "curls", "crop", "sidepart", "buzz", "bald"];
+                string[] styles = Hearth.Core.Sim.Appearances.HAIR_STYLES;
                 for (int i = 0; i < styles.Length; i++)
                 {
                     var l = i >= 6 ? a[1].Clone() : Fem(i);
                     l.Hair = styles[i];
+                    if (i >= 10) { l.HairColor = "#38271e"; l.Skin = "#835233"; }
                     list.Add(l);
                 }
+                break;
+            case "cuts":
+                foreach (int person in new[] { 0, 1 })
+                    foreach (string cut in new[] { "skinny", "straight", "wide" })
+                    {
+                        var l = a[person].Clone();
+                        l.TopStyle = "tee";
+                        l.BottomStyle = "trousers";
+                        l.Bottom = "#826452";
+                        l.SetExtra("bottomCut", cut);
+                        list.Add(l);
+                    }
                 break;
             case "tops":
                 // Every top: the masculine frame wears the shirt, the hoodie and the sweater.

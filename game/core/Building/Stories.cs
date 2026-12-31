@@ -35,14 +35,16 @@ public static class Stories
 
     /// <summary>
     /// Top of the full-height walls on a story. Fences and rails stay out of it.
-    /// A run set above the story module does not lift the floor.
+    /// Include the measured lift of the adopted exterior, including copies above it.
+    /// A taller decorative run still does not lift the floor.
     /// </summary>
     public static double StoryWallHeight(HouseholdModel model, double story)
     {
         double top = 0;
+        var exteriorTop = GROUND_WALL_TOP + LaneOpenings.Lift(model.AdoptedStructureId ?? "");
         foreach (var wall in model.Walls)
         {
-            if (StoryOf(wall.Story) != story || wall.Height < 2 || wall.Height > GROUND_WALL_TOP) continue;
+            if (StoryOf(wall.Story) != story || wall.Height < 2 || wall.Height > (wall.Exterior == null ? GROUND_WALL_TOP : exteriorTop)) continue;
             top = Math.Max(top, wall.Height);
         }
         return top > 0 ? top : STORY_HEIGHT;
@@ -303,11 +305,9 @@ public static class Stories
             foreach (var wall in next.Walls.ToList())
             {
                 if (StoryOf(wall.Story) != from || !WallBoundsRoom(wall, room)) continue;
-                var copy = wall with { Id = $"{wall.Id}@{JsMath.Str(to)}" };
+                var copy = Cost.WithPaid(wall with { Id = $"{wall.Id}@{JsMath.Str(to)}" }, 0);
                 JsJson.AddKey(copy, "story");
                 copy.Story = to;
-                JsJson.AddKey(copy, "paid");
-                copy.Paid = 0;
                 if (Geom.Dist(copy.A, copy.B) < 0.35) continue;
                 var added = Validate.TryAddWall(next, copy);
                 if (added.Ok) next = added.Value;

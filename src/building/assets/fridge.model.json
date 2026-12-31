@@ -14,5 +14,10 @@
     ]
   },
   "far": "HomeCopies",
-  "stem": "fridge"
+  "stem": "fridge",
+  "front": "+Z",
+  "moving_parts": [
+    "DoorTop",
+    "DoorLow"
+  ]
 }

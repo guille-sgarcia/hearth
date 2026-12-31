@@ -1,0 +1,26 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/grill.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "grate": [
+      0,
+      0.88,
+      0
+    ],
+    "handle": [
+      0,
+      0.955,
+      0.237
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "grill",
+  "moving_parts": [
+    "Lid"
+  ]
+}

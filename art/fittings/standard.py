@@ -1,6 +1,7 @@
 """Repository-wide model checks. No editor or third-party Python packages needed."""
 import json
 import math
+import re
 import struct
 import subprocess
 from pathlib import Path
@@ -9,7 +10,7 @@ from kit import ROOT, cross
 
 HERE = Path(__file__).resolve().parent
 LEGACY = 'art/fittings/legacy.json'
-# Near triangles, materials, minimum fraction of corners with blended normals.
+# Near triangles, materials, minimum fraction of corners along curved or bevelled edges.
 LIMITS = {'accessory': (120, 3000, 3, .025), 'held': (300, 4500, 4, .025),
           'garden': (240, 6500, 5, .015), 'street': (500, 9000, 5, .025),
           'furniture': (3000, 12000, 6, .025), 'vehicle': (4000, 24000, 8, .02),
@@ -45,7 +46,7 @@ def legacy_names(base=None):
 def section(data,doc,offset,index):
     a = doc['accessors'][index]
     v = doc['bufferViews'][a['bufferView']]
-    fmt = '<'+{'VEC3':'3','VEC4':'4','SCALAR':'1'}[a['type']]+{
+    fmt = '<'+{'VEC2':'2','VEC3':'3','VEC4':'4','SCALAR':'1'}[a['type']]+{
         5126:'f',5125:'I',5123:'H',5121:'B',5120:'b',5122:'h'}[a['componentType']]
     at = offset+v.get('byteOffset',0)+a.get('byteOffset',0)
     step = v.get('byteStride',struct.calcsize(fmt))
@@ -60,6 +61,26 @@ def sub(a,b):
 
 def length(v):
     return math.sqrt(sum(x*x for x in v))
+
+
+def mesh_budget(doc, contract, materials):
+    """Count placements, including instances sharing the same glTF mesh."""
+    nodes = doc['nodes']
+    moving = contract.get('moving_parts', [])
+    require(isinstance(moving, list) and all(isinstance(n, str) and n.strip() for n in moving),
+            'moving_parts must list named pivots')
+    require(len(moving) == len(set(moving)), 'duplicate moving part')
+    def has_mesh(i):
+        return 'mesh' in nodes[i] or any(has_mesh(c) for c in nodes[i].get('children', []))
+    pivots = {c['target']['node'] for a in doc.get('animations', []) for c in a['channels']
+              if 'node' in c['target'] and has_mesh(c['target']['node'])}
+    for name in moving:
+        ids = [i for i,n in enumerate(nodes) if n.get('name') == name]
+        require(len(ids) == 1 and has_mesh(ids[0]), f'unknown or ambiguous moving part {name}')
+        pivots.add(ids[0])
+    instances = sum('mesh' in n for n in nodes)
+    require(instances <= materials + len(pivots),
+            f'{instances} mesh nodes exceed {materials} materials + {len(pivots)} moving parts')
 
 
 def inspect(path, contract):
@@ -114,6 +135,10 @@ def inspect(path, contract):
             mat = mats[prim['material']]
             pbr = mat.get('pbrMetallicRoughness',{})
             colors.add(tuple(round(c*30) for c in pbr.get('baseColorFactor',[1]*4)[:3]))
+            # Match split UV/normal seams by position. A softened edge has two
+            # different planes at least 5 degrees apart. Ignore shallow surface ripples.
+            edges = {}
+            curved = set()
             for k in range(0,len(ids),3):
                 tri=ids[k:k+3]
                 a,b,c=(pos[i] for i in tri)
@@ -121,13 +146,19 @@ def inspect(path, contract):
                 area=length(normal)
                 if area<1e-11: continue
                 count+=1
-                for i in tri:
-                    dot=sum(x*y for x,y in zip(normal,normals[i]))/area
-                    corners+=1
-                    softened+=.1<dot<.999
+                direction=tuple(v/area for v in normal)
+                corners+=3
+                for j in range(3):
+                    edge=tuple(sorted((pos[tri[j]],pos[tri[(j+1)%3]])))
+                    other=edges.setdefault(edge,(direction,k,j))
+                    if .1 < sum(x*y for x,y in zip(direction,other[0])) < .996:
+                        for offset,start in ((k,j),other[1:]):
+                            curved.update((offset+start,offset+(start+1)%3))
                 if mat.get('alphaMode','OPAQUE')=='OPAQUE' and abs(normal[1])>1e-9:
                     faces.append((a,b,c,normal[1]))
+            softened+=len(curved)
     for i in doc['scenes'][doc.get('scene',0)]['nodes']: visit(i,(0,0,0))
+    mesh_budget(doc, contract, len(used))
     review(low<=count<=high, f'{count} non-degenerate triangles, expected {low}–{high}')
     review(corners and softened/corners>=bevel, 'too few softened corners, check bevels and normals')
     review(len(colors)>1 or doc.get('textures'),'single flat colour')
@@ -163,12 +194,13 @@ def inspect(path, contract):
     far=contract.get('far')
     if far=='HomeCopies':
         stem=contract.get('stem','')
-        review(stem and (stem.startswith('home/') or '"'+stem+'"' in (ROOT/'game/src/Build/HomeCopies.cs').read_text()),'register the stem in HomeCopies.Has')
+        source=(ROOT/'game/src/Build/HomeCopies.cs').read_text()
+        registry=source.split('public static bool Has(string stem) =>',1)[1].split(';',1)[0]
+        review(stem and (stem.startswith('home/') or stem in re.findall(r'"([^"]+)"',registry)),
+               'register the stem in HomeCopies.Has')
         review(str(path).endswith('/'+stem+'.glb'),'stem does not match model')
     else:
-        review(far and (ROOT/far).is_file() and str(far).endswith('.cs') and
-                any(k in (ROOT/far).read_text() for k in ('VisibilityRangeEnd','GenerateLods','LodBias','HomeCopies.Add')),
-                'point far at the runtime LOD implementation')
+        review(False,'register a verified distant mesh in HomeCopies')
     require(not faults,'\n'.join(faults))
     return f'{count} triangles, {len(mats)} materials, {softened/corners:.1%} softened corners'
 

@@ -34,8 +34,10 @@ public static partial class ActClips
         .Hand(L, Space.Floor, S(0, 0.40f, 0.52f, 0.12f, Pushing), S(0.22f, 0.40f, 0.48f, 0.12f, Pushing), S(0.5f, 0.12f, 0.47f, 0.16f, Pushing), S(0.84f, -0.06f, 0.46f, 0.39f, Pushing), S(1, -0.02f, 0.52f, 0.32f, Pushing))
         .Hand(R, Space.Chest, S(0, 0.0f, -0.24f, 0.2f, Hold.Across), S(1, 0.0f, -0.22f, 0.2f, Hold.Across));
     static readonly Hold Dial = Stick(V(-0.9f, 0.4f, 0), V(-0.1f, 0, 1)), DialTurned = Stick(V(-0.35f, 0.94f, 0), V(-0.1f, 0, 1));
-    static Clip SetDial() => Step("set dial", 1.0f).Keys(Rig.Spine, Ch.RX, (0, 0.16f), (0.5f, 0.30f), (1, 0.1f)).Keys(Rig.Chest, Ch.RY, (0, 0.1f), (0.35f, 0.3f), (0.62f, 0.3f), (1, 0)).Keys(Rig.Head, Ch.RX, (0, 0.22f), (0.6f, 0.26f), (1, 0.12f)).Keys(Rig.Hips, Ch.PZ, (0, 0.02f), (0.32f, 0.15f), (0.66f, 0.15f), (1, 0))
-        .Hand(R, Space.Floor, S(0, 0.02f, 0.80f, 0.34f, Dial), S(0.3f, -0.10f, 0.81f, 0.42f, Dial), S(0.62f, -0.10f, 0.81f, 0.42f, DialTurned), S(1, 0.10f, 0.84f, 0.26f, DialTurned));
+    /// <summary>The middle of the knob on the front panel, ahead of where they stand.</summary>
+    const float DialAt = 0.527f;
+    static Clip SetDial() => Step("set dial", 1.0f).Keys(Rig.Spine, Ch.RX, (0, 0.16f), (0.3f, 0.32f), (0.66f, 0.32f), (1, 0.1f)).Keys(Rig.Chest, Ch.RY, (0, 0.1f), (0.3f, 0.34f), (0.66f, 0.34f), (1, 0)).Keys(Rig.Head, Ch.RX, (0, 0.22f), (0.6f, 0.26f), (1, 0.12f)).Keys(Rig.Hips, Ch.PZ, (0, 0.02f), (0.3f, 0.15f), (0.68f, 0.15f), (1, 0))
+        .Hand(R, Space.Floor, S(0, 0.02f, 0.80f, 0.34f, Dial), With(0.3f, default, -0.10f, 0.806f, DialAt, Dial), With(0.38f, default, -0.10f, 0.806f, DialAt, Dial), With(0.64f, default, -0.10f, 0.806f, DialAt, DialTurned), S(1, 0.10f, 0.84f, 0.26f, DialTurned));
     static readonly Hold UnderCloth = new(V(-0.5f, 0.05f, 0.87f), V(0, 0.99f, 0.05f), V(0.6f, -0.9f, 0)), OverCloth = new(V(-0.6f, 0, 0.8f), V(0, -0.99f, 0.05f), V(0.8f, -0.6f, 0), Fist.Flat);
     /// <summary>A towel over the left palm and forearm, one half brought over the other and smoothed down.</summary>
     static Clip FoldInHands() => Loop("fold in hands", 1.8f).Set(Rig.Head, Ch.RX, 0.24f).Set(Rig.Neck, Ch.RX, 0.08f).Keys(Rig.Spine, Ch.RX, (0, 0.03f), (0.5f, 0.07f))

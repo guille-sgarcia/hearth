@@ -31,6 +31,7 @@ uniform float grey = 0.0;
 uniform vec3 pal_skin = vec3(0.6, 0.4, 0.3);
 uniform vec3 pal_socket = vec3(0.2, 0.1, 0.06);
 uniform vec3 pal_lip = vec3(0.5, 0.15, 0.15);
+uniform float deep_skin = 0.0;
 // The face's painting: its tone (a multiplier, halved; A how oily), hair and lines about the eyes, and makeup laid over.
 uniform bool face_on = false;
 uniform bool face_has_over = false;
@@ -49,6 +50,7 @@ varying vec4 ink;
 varying vec3 broad_n;
 varying float thin;
 varying float furry;
+varying float play_distance;
 " + ShaderParts.Noise + ShaderParts.Relief + ShaderParts.Gloss + SkinRelief.Uniforms + Hairline.Shader + Beard.Shader + @"
 // The hair's colour, for the roots that show through the scalp.
 uniform vec3 scalp_color = vec3(0.1, 0.06, 0.04);
@@ -138,6 +140,7 @@ void fragment() {
 	if (line_b.w > 0.0 && rest.y > line_a.x + line_b.z - 0.012) {
 		float in_hair = hairline(rest);
 		if (in_hair > -0.008) {
+			vec3 unshaved = c;
 			float stubble = hearth_noise(rest * vec3(1500.0, 900.0, 1500.0)), dense = smoothstep(-0.005, 0.011, in_hair + (stubble - 0.5) * 0.008);
 			hair = max(hair, dense * 0.8 * line_b.w);
 			c = mix(c, mix(scalp_color, vec3(0.36, 0.355, 0.345), grey) * (0.55 + 0.6 * stubble) + c * 0.12, dense * line_b.w * (0.55 + 0.45 * smoothstep(0.35, 0.7, stubble)));

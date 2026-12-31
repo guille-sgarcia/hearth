@@ -15,5 +15,9 @@
   },
   "far": "HomeCopies",
   "stem": "dryer",
-  "front": "+X"
+  "front": "+X",
+  "moving_parts": [
+    "Door",
+    "Load"
+  ]
 }

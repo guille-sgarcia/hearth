@@ -28,6 +28,28 @@ public static partial class ActClips
             .Keys(Rig.Hips, Ch.PX, (0, -0.01f), (0.35f, 0.015f), (0.7f, -0.02f)).Keys(Rig.Chest, Ch.RY, (0, 0.02f), (0.3f, 0.10f), (0.7f, -0.03f)).Keys(Rig.Head, Ch.RX, (0, 0.14f), (0.3f, 0.08f), (0.6f, 0.16f));
     }
 
+    static readonly Hold OnLidBar = new(V(-0.12f, 0.35f, 0.93f), V(0.05f, -0.93f, 0.36f), V(0.75f, -0.6f, -0.35f));
+    static readonly Hold UnderLidBar = new(V(-0.10f, 0.86f, 0.5f), V(0.05f, -0.5f, 0.86f), V(0.75f, -0.65f, -0.2f));
+    /// <summary>
+    /// The left hand on the lid's wooden bar, 0.105 to the left of its middle: 0.237 before the grill's middle and 0.955 high when it is
+    /// down (art/fittings/grill.py), and from there round the hinge as far as <see cref="Answers.Lid"/> has it.
+    /// </summary>
+    static Stop OnLid(float t, float open)
+    {
+        float a = open * Answers.LidGoes, dz = 0.433f, dy = 0.063f;
+        float z = dz * MathF.Cos(a) - dy * MathF.Sin(a), y = dy * MathF.Cos(a) + dz * MathF.Sin(a);
+        var hold = new Hold(Vector3.Lerp(OnLidBar.Fingers, UnderLidBar.Fingers, open), Vector3.Lerp(OnLidBar.Palm, UnderLidBar.Palm, open), Vector3.Lerp(OnLidBar.Elbow, UnderLidBar.Elbow, open));
+        return With(t, default, 0.105f, 0.892f + y, 0.58f + 0.196f - z, hold);
+    }
+    static Clip OpenLid() => Step("open lid", 1.15f).Bent(0.12f)
+        .Hand(L, Space.Floor, S(0, 0.17f, 0.94f, 0.20f, OnLidBar), OnLid(0.2f, 0), OnLid(0.30f, 0), OnLid(0.42f, Answers.Lid("open lid", 0.42f)), OnLid(0.54f, Answers.Lid("open lid", 0.54f)), OnLid(0.66f, Answers.Lid("open lid", 0.66f)), OnLid(0.78f, Answers.Lid("open lid", 0.78f)), OnLid(0.88f, 1), S(1, 0.20f, 1.12f, 0.36f, OnLidBar))
+        .Hand(R, Space.Chest, S(0, 0.06f, -0.27f, 0.22f, Hold.Across), S(1, 0.04f, -0.24f, 0.26f, Hold.Across))
+        .Keys(Rig.Hips, Ch.PZ, (0, 0.01f), (0.3f, 0.02f), (0.8f, 0.06f), (1, 0.02f)).Keys(Rig.Chest, Ch.RY, (0, -0.04f), (0.3f, -0.10f), (0.8f, -0.18f), (1, -0.02f)).Keys(Rig.Head, Ch.RX, (0, 0.16f), (0.3f, 0.18f), (0.7f, 0.0f), (1, 0.14f));
+    static Clip ShutLid() => Step("shut lid", 1.1f).Bent(0.12f)
+        .Hand(L, Space.Floor, S(0, 0.20f, 1.12f, 0.36f, OnLidBar), OnLid(0.17f, 1), OnLid(0.25f, 1), OnLid(0.37f, Answers.Lid("shut lid", 0.37f)), OnLid(0.49f, Answers.Lid("shut lid", 0.49f)), OnLid(0.61f, Answers.Lid("shut lid", 0.61f)), OnLid(0.72f, Answers.Lid("shut lid", 0.72f)), OnLid(0.82f, 0), S(1, 0.17f, 0.92f, 0.20f, OnLidBar))
+        .Hand(R, Space.Chest, S(0, 0.04f, -0.24f, 0.26f, Hold.Across), S(1, 0.06f, -0.27f, 0.22f, Hold.Across))
+        .Keys(Rig.Hips, Ch.PZ, (0, 0.02f), (0.22f, 0.06f), (0.8f, 0.02f), (1, 0)).Keys(Rig.Chest, Ch.RY, (0, -0.02f), (0.22f, -0.18f), (0.8f, -0.08f), (1, 0)).Keys(Rig.Head, Ch.RX, (0, 0.14f), (0.22f, 0.0f), (0.8f, 0.18f), (1, 0.08f));
+
     // ---- herbs -----------------------------------------------------------------------------------
 
     static readonly Hold Bunch = Stick(V(-0.15f, 0.95f, 0.25f), V(-0.75f, -0.05f, 0.65f));
@@ -106,5 +128,5 @@ public static partial class ActClips
         .Hand(L, Space.Top, S(0, 0.20f, 0.045f, 0.28f, Hold.Flat), S(0.5f, 0.21f, 0.045f, 0.275f, Hold.Flat))
         .Keys(Rig.Chest, Ch.RY, (0, 0.10f), (0.3f, 0), (0.66f, -0.24f), (0.85f, -0.05f)).Keys(Rig.Head, Ch.RX, (0, 0.08f), (0.35f, 0.14f), (0.7f, 0.12f)).Keys(Rig.Head, Ch.RY, (0, 0.02f), (0.35f, -0.02f), (0.66f, -0.22f), (0.85f, 0)).Keys(Rig.Hips, Ch.PX, (0, 0.01f), (0.66f, -0.035f));
 
-    static Clip[] Trades() => [TurnFood(), PickLeaf(), SingOut(), Knead(), Steer(), StirVat(), ShapePot(), GradeFruit()];
+    static Clip[] Trades() => [OpenLid(), TurnFood(), ShutLid(), PickLeaf(), SingOut(), Knead(), Steer(), StirVat(), ShapePot(), GradeFruit()];
 }

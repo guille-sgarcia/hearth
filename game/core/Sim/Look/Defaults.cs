@@ -355,6 +355,8 @@ public static partial class LookDefaults
                 if (it != null) wear[slot] = DressItem(cat, it, pal, next, liveOnly);
             }
         }
+        if (liveOnly && cat == LookData.CATALOGUE && occasion is "everyday" or "party" or "sleep")
+            OneOf(next, PlayWardrobe.Collection).Colour(wear, occasion);
         return wear;
     }
 

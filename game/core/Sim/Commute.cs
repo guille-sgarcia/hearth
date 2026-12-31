@@ -10,6 +10,8 @@ public readonly record struct CommuteChoice(double Meters, bool Wet, bool Late);
 /// <summary>commute.ts `LaneJob` (renamed: lane-jobs.ts has a LaneJob of its own).</summary>
 public sealed record CommuteJob(WorkSite Site, double Start, double End);
 
+internal readonly record struct WorkJourney(CommuteJob Job, string Mode, double Minutes, double LeaveBy);
+
 /// <summary>commute.ts: walk or ride between home and a Cinder Lane workplace.</summary>
 public static class Commute
 {
@@ -28,12 +30,29 @@ public static class Commute
         return meters > WALK_WHEN_FAIR ? "ride" : "walk";
     }
 
-    public static bool LaneIsWet(double seed, double day, double minute) => Weathers.WeatherAt(seed, day, minute).Wet;
+    public static bool LaneIsWet(World world) => Weathers.WeatherOf(world).Wet;
+
+    public static bool LaneIsWet(double seed, double day, double minute, bool fairStart = false) =>
+        Weathers.WeatherAt(seed, day, minute, Seasons.DEFAULT_SEASON_DAYS, fairStart).Wet;
 
     public static CommuteJob? LaneJob(World world, Agent agent) =>
         agent.Role == "player" ? null : Schedule(world, agent);
 
-    // Everyone keeps the same hours, but only residents use the automatic commute.
+    // The timetable belongs to the catalogue. Only the person's current
+    // employment needs to be read again at each substep.
+    static readonly Dictionary<string, CommuteJob> Timetable = BuildTimetable();
+
+    static Dictionary<string, CommuteJob> BuildTimetable()
+    {
+        var shifts = new Dictionary<string, CommuteJob>(StringComparer.Ordinal);
+        foreach (var site in Workplaces.WORK_SITES)
+        foreach (var career in Catalog.CAREERS)
+            if (site.CareerId == career.Id)
+                shifts.TryAdd(career.Id, new(site, career.ShiftStartSeconds / 60, career.ShiftEndSeconds / 60));
+        return shifts;
+    }
+
+    // Only residents keep an attendance record. The player earns pay in blocks of time on site.
     internal static CommuteJob? Schedule(World world, Agent agent)
     {
         if (agent.Life != null && LifeStages.Young(agent.Life.Stage)) return null;
@@ -43,14 +62,105 @@ public static class Commute
             Employment? job = null;
             foreach (var item in household.Employments) if (item.CharacterId == agent.Id) { job = item; break; }
             if (job == null) continue;
-            WorkSite? site = null;
-            foreach (var item in Workplaces.WORK_SITES) if (item.CareerId == job.CareerId) { site = item; break; }
-            Career? career = null;
-            foreach (var item in Catalog.CAREERS) if (item.Id == job.CareerId) { career = item; break; }
-            if (site == null || career == null) return null;
-            return new CommuteJob(site, career.ShiftStartSeconds / 60, career.ShiftEndSeconds / 60);
+            return job.CareerId == null ? null : Timetable.GetValueOrDefault(job.CareerId);
         }
         return null;
+    }
+
+    internal static CommuteJob? Today(World world, Agent agent)
+    {
+        if (world.LifeOff || !Rhythm.On(world) || agent.Life?.OffDay == world.Clock.Day ||
+            Jobs.LettingShiftRun(world, agent.Id) || Schedule(world, agent) is not { } job ||
+            !Town.WorkDay(job.Site.CareerId, world.Clock.Day)) return null;
+        return job;
+    }
+
+    // The resident lead is a minimum. A longer ride also needs time to reach the
+    // street and walk from the stop. Allow for getting out of the house and the
+    // pause between choices, then give the player a stable five-minute clock time.
+    internal static WorkJourney Plan(World world, Agent agent, CommuteJob job, bool onFoot = false, Spot? afterUse = null)
+    {
+        var site = job.Site;
+        if (onFoot)
+        {
+            // A direct walk joins the lane at the house door. The cab graph
+            // goes back to a junction, a detour the pedestrian never makes.
+            var start = AtHome(agent) ? HomeDoor(agent) :
+                Layout.InsideClosedHouse(agent.X, agent.Z) is { } host && Households.DoorStep(host.Id) is { } door
+                    ? new Spot(door.X, door.Z) : new Spot(agent.X, agent.Z);
+            var metres = double.Hypot(agent.X - start.X, agent.Z - start.Z) +
+                double.Hypot(site.DoorX - start.X, start.Z) + site.MinZ;
+            var duration = metres * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
+            // At faster paces rounding each corner consumes a longer step.
+            var turns = 5 + Math.Max(1, world.Clock.TimeScale / Time.DEFAULT_TIMESCALE);
+            return new(job, "walk", duration, job.Start - Math.Ceiling(duration + turns));
+        }
+        // The horizontal distance alone can already guarantee the ride.
+        var from = afterUse ?? new Spot(agent.X, agent.Z);
+        var dx = Math.Abs(site.UseX - from.X);
+        var distance = dx > WALK_WHEN_FAIR ? dx
+            : CommuteMeters(from, new Spot(site.UseX, site.UseZ));
+        var late = RunningLate(world.Clock.Minute, job.Start, false);
+        var mode = ChooseCommute(new CommuteChoice(distance, Weathers.WeatherOf(world).Wet, late));
+        var minutes = distance * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
+        if (mode == "ride")
+        {
+            var stopX = Math.Clamp(from.X, -40, 118);
+            var walk = Math.Abs(stopX - from.X) + Math.Abs(from.Z - StreetMap.LANE_Z) + Math.Abs(site.UseZ - StreetMap.LANE_Z);
+            // Stops follow the road. From Alder, the first stop can be in
+            // the opposite direction, so straight-line time misses half the ride.
+            var ride = RideDistance(world, stopX, site.DoorX);
+            minutes = Time.DEFAULT_TIMESCALE * (walk / Actions.WALK_SPEED + ride / Actions.RIDE_SPEED);
+        }
+        var margin = agent.Role != "player" ? 4 + 12 * Needs.TraitAxis(agent.Traits.Diligence, .5) : 18;
+        // Keep the same deadline in rain. On a fine day any time actually
+        // left over after boarding can go towards walking the last stretch.
+        if (mode == "ride" && agent.Role == "resident" && Autonomy.Full(agent) && agent.Needs.Hunger >= 29)
+            margin += 15;
+        var lead = Math.Max(COMMUTE_LEAD_MINUTES, 5 * Math.Ceiling((minutes + margin) / 5));
+        return new WorkJourney(job, mode, minutes, job.Start - lead);
+    }
+
+    // The street graph is fixed. Keep the distance, not the mutable stops
+    // that a passenger consumes. Bound transient origins along a walk.
+    static double RideDistance(World world, double from, double to)
+    {
+        var distances = world.RideDistances;
+        if (distances.TryGetValue((from, to), out var ride)) return ride;
+        var last = new Spot(from, StreetMap.LANE_Z);
+        foreach (var stop in RideStops(from, to))
+        {
+            ride += JsMath.Hypot(stop.X - last.X, stop.Z - last.Z);
+            last = stop;
+        }
+        if (distances.Count >= 512) distances.Clear();
+        return distances[(from, to)] = ride;
+    }
+
+    internal readonly record struct DepartureKey(double Minute, CommuteJob Job, double X, double Z,
+        bool Wet, bool ExtraTime, double Diligence);
+
+    // Early shift checks can run many times during one minute at a gathering.
+    // Replan immediately if the worker moves or a travel condition changes.
+    internal static double EarlyLeaveBy(World world, Agent agent, CommuteJob job)
+    {
+        var key = new DepartureKey(Math.Floor(Life.Now(world)), job, agent.X, agent.Z,
+            Weathers.WeatherOf(world).Wet, Autonomy.Full(agent) && agent.Needs.Hunger >= 29, agent.Traits.Diligence);
+        if (agent.EarlyDeparture is { } cached && cached.Key == key) return cached.LeaveBy;
+        var due = Plan(world, agent, job).LeaveBy;
+        agent.EarlyDeparture = (key, due);
+        return due;
+    }
+
+    public static string? WorkReminder(World world, Agent agent)
+    {
+        if (agent.Role != "player" || Autonomy.Acts(agent) || Today(world, agent) is not { } job ||
+            world.Clock.Minute >= job.Start || AtWorkplace(agent, job.Site) ||
+            WorkTrip(agent.Action) || agent.Action?.Next?.WorkplaceId == job.Site.Id) return null;
+        // A manual "Attend" order walks straight there.
+        var walk = Plan(world, agent, job, onFoot: true);
+        if (world.Clock.Minute < walk.LeaveBy - 45) return null;
+        return $"Work at {Time.FormatClock(job.Start)}, leave by {Time.FormatClock(walk.LeaveBy)}";
     }
 
     static Structure? HouseOf(Agent agent)

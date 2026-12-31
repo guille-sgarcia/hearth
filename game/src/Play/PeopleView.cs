@@ -142,6 +142,7 @@ public partial class PeopleView : Node3D
         HumanAsset.Load();
         FigureShaders.Ready();
         FittingShaders.Ready(this);
+        Person.Copied = Hearth.Build.HomeCopies.AddHeld;
         // While figures are cut beside the game, full collections run beside it too rather than stop it.
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         Figure.Lines = Math.Max(720, GetTree().Root.Size.Y);
@@ -490,6 +491,7 @@ public partial class PeopleView : Node3D
     {
         if (person.Figure is not { } figure) return;
         var away = _camera == null ? 0 : person.Visible ? person.Position.DistanceTo(_eye) : float.PositiveInfinity;
+        figure.UseDistantShade(PictureSettings.Applied == PictureQuality.Medium);
         figure.KeepNear(away);
         // (Their file is gone or spoilt: a new cut makes it again.)
         if (figure.NearLost && !rig.Queued && !rig.Failed && rig.LookRef != null) Queue(rig, rig.LookRef);
@@ -737,8 +739,9 @@ public partial class PeopleView : Node3D
             bool early = agent.Stage == "enter" && rig.Training != null && (clip is "snack" or "wash" or "dry") && agent.StageTime > Begun * ObjectActions.ENTER_SECONDS[clip];
             if (rig.Bath is { } bath) { if (bath.Move == "") return null; }
             else if (agent.Stage is not (null or "hold") && !early && rig.Wears != Costume.Lowered || rig.Shower is { Washing: false } || rig.Toilet is { Stands: true }) return null;
-            rig.Top ??= obj.Fixture == "chess" ? 0.73f : clip == "rinse" && rig.Roll >= 0.5 && TapOf(obj) is { } tap ? tap.Tip.Y - rig.Floor - 0.22f : TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
+            rig.Top ??= obj.Fixture == "chess" ? 0.73f : clip == "cook" && obj.Fixture == "grill" ? (Lidded(id) ? 0.88f : 0.85f) : clip == "rinse" && rig.Roll >= 0.5 && TapOf(obj) is { } tap ? tap.Tip.Y - rig.Floor - 0.22f : TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
             var act = FilmAct != null && rig.Training != null ? Acts.ById(FilmAct) : Acts.ForUse(clip, obj.Fixture, agent.UseLabel, rig.Roll);
+            if (act.Id == "grill" && !Lidded(id)) act = Acts.ById("grill, open");
             if (act.Id == "toilet" && rig.Wears == Costume.Lowered) return Acts.ById("toilet, undone");
             // (Free hands on a seat go by the mood.)
             if (act.Id == "sit") return IdleOf(person, agent, snap);
@@ -820,7 +823,7 @@ public partial class PeopleView : Node3D
         {
             var floor = rig.Floor;
             float y = place.Working || place.Eating ? 0.8f : place.Kind == PoseKind.Sit ? 1.1f : 1.0f;
-            if (obj.Fixture is "television" or "screen") y = 1.0f;
+            if (obj.Fixture is "television" or "screen") return ScreenOf(id) ?? new Vector3((float)obj.X, floor + 0.9f, (float)obj.Z);
             if (place.Kind == PoseKind.Sit && obj.Fixture is "seat" or "bench" or "lounge") return null;
             return new Vector3((float)obj.X, floor + y, (float)obj.Z);
         }

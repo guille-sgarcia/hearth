@@ -46,6 +46,16 @@ public sealed partial class AsideColumn : VBoxContainer
         AddChild(question);
         World.AddChild(tangle);
         tangle.Visible = false;
+        tangle.MouseFilter = MouseFilterEnum.Stop;
+        tangle.MouseDefaultCursorShape = CursorShape.PointingHand;
+        tangle.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+            {
+                tangle.AcceptEvent();
+                hud.ToggleFeelings();
+            }
+        };
         tangle.PivotOffset = tangle.Size / 2;
     }
 
@@ -65,6 +75,8 @@ public sealed partial class AsideColumn : VBoxContainer
 
     // Invites have their own lifetime. A camera move or a new alert must not replace a focused answer.
     QuestionView? pending;
+    MeetingReminder? reminder;
+    string? work;
     bool showRent;
     Control? rent;
     WovenLabel? switcher;
@@ -79,23 +91,38 @@ public sealed partial class AsideColumn : VBoxContainer
     {
         var now = s.Day * 1440 + s.Minute;
         var keys = s.Question == null ? default : (Hearth.Menu.Prefs.Keys.ActionOf("Y") == null, Hearth.Menu.Prefs.Keys.ActionOf("X") == null);
-        if (s.Question != pending || keys != bindings)
+        if (s.Question != pending || keys != bindings || s.Reminder != reminder || s.WorkReminder != work)
         {
             if (pending is { } prior && prior.To == s.AgentId && prior.Until <= now && answered != prior.Until)
                 hud.Toast($"{sender}’s question has passed without an answer.");
             bindings = keys;
-            if (pending != s.Question) showRent = false;
+            if (pending != s.Question || reminder != s.Reminder || work != s.WorkReminder) showRent = false;
             pending = s.Question;
+            reminder = s.Reminder;
+            work = s.WorkReminder;
             answered = null;
             Clear(question);
             countdown = null;
             minutes = -1;
-            question.Visible = pending != null;
+            question.Visible = pending != null || work != null;
+            if (pending == null && (reminder != null || work != null))
+            {
+                var details = Kit.Column(9);
+                if (work != null) details.AddChild(Kit.Words(work, 20, 620, Kit.Ink, most: 330, wrap: true));
+                if (reminder is { } meeting)
+                {
+                    details.AddChild(Kit.Words(meeting.Line, 20, 620, Kit.Ink, most: 330, wrap: true));
+                    details.AddChild(LifePanel.Button("Go to it", "check-circle", () => hud.Post(new HudCommand.GoToMeeting(meeting.EventId)), Kit.Butter));
+                }
+                question.AddChild(details);
+                question.Visible = true;
+            }
             if (pending is not { } q) return;
             var who = s.People.GetValueOrDefault(q.From);
             sender = who?.First ?? q.Line.Split(':')[0];
             var cloth = Kit.Wool(who?.Wool);
             var rows = Kit.Column(9);
+            if (work != null) rows.AddChild(Kit.Words(work, 20, 620, Kit.Ink, most: 330, wrap: true));
             var name = new WovenLabel(sender, cloth, 22, 740) { Icon = "chats", Most = 180 }.Plain();
             countdown = Kit.Words("", 18, 580, name.Words, figures: true);
             name.Add(countdown);
@@ -147,6 +174,8 @@ public sealed partial class AsideColumn : VBoxContainer
     public void Paint(HudState s)
     {
         Ask(s);
+        var low = s.Life?.AllCauses.FirstOrDefault(c => c.Value < 0);
+        tangle.TooltipText = low?.Evidence?.Text ?? low?.Label ?? "See how they feel";
         var ids = s.Alerts.Select(a => a.Id).ToHashSet();
         put.RemoveWhere(id => !ids.Contains(id));
         told.RemoveWhere(id => !ids.Contains(id));
@@ -155,7 +184,7 @@ public sealed partial class AsideColumn : VBoxContainer
         if (live.Count(a => told.Add(a.Id)) > 0) Alerted?.Invoke();
         var item = s.Town.Events.FirstOrDefault(e => e.State == "planned" && e.Id != passed &&
             (e.Day - s.Day) * 1440 + e.Start - s.Minute is > 0 and <= 30);
-        var next = $"{s.AgentId}|{item?.Id}|{s.Question}|{string.Join("/", live.Select(a => a.Id + a.Text))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
+        var next = $"{s.AgentId}|{item?.Id}|{s.Question}|{s.Reminder}|{s.WorkReminder}|{string.Join("/", live.Select(a => a.Id + a.Text))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
         if (next == stamp)
         {
             for (int i = 0; i < values.Count; i++)
@@ -321,14 +350,14 @@ public sealed partial class AsideColumn : VBoxContainer
 
     public void Place(Vector2 corner)
     {
-        var asking = pending != null && !answered.HasValue;
+        var asking = (pending != null || reminder != null || work != null) && !answered.HasValue;
         var compact = asking && rent != null && Kit.Narrow(hud.FrameSize);
         question.Visible = asking && !(compact && showRent);
         if (rent != null && switcher != null)
         {
             rent.Visible = !compact || showRent;
             switcher.Visible = compact;
-            switcher.Text = showRent ? "+1  Question" : "+1  Rent";
+            switcher.Text = showRent ? (pending != null ? "+1  Question" : reminder != null ? "+1  Meeting" : "+1  Work") : "+1  Rent";
         }
         Size = GetCombinedMinimumSize();
         Position = corner - Size;

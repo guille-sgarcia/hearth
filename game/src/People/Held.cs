@@ -134,7 +134,9 @@ public partial class Person
     /// <summary>The things acts are done with, read from the disk ahead of the first act that takes them (on a thread of the caller's).</summary>
     public static void FetchTools()
     {
-        foreach (var tool in Tools.All.Values) HeldScene(tool.Model);
+        foreach (var tool in Tools.All.Values)
+            // (And the copies they are drawn by from afar: made once each, so not when somebody first takes one up.)
+            if (HeldScene(tool.Model) is { } scene) { var one = scene.Instantiate<Node3D>(); one.Transform = Transform3D.Identity; Farther(one, tool.Model); one.Free(); }
     }
 
     static PackedScene? HeldScene(string model)

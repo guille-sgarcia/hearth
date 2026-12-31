@@ -35,6 +35,7 @@ public sealed record CityAnchor : JsonRecord
 public interface IPaid
 {
     double? Paid { get; set; }
+    double? Transferred { get; set; }
 }
 
 public sealed record WallSegment : JsonRecord, IPaid
@@ -52,6 +53,7 @@ public sealed record WallSegment : JsonRecord, IPaid
     public string? Interior { get; set; }
     /// <summary>Marks already taken from the purse for this wall. A kept city wall is 0.</summary>
     public double? Paid { get; set; }
+    public double? Transferred { get; set; }
 }
 
 public sealed record Opening : JsonRecord, IPaid
@@ -69,6 +71,7 @@ public sealed record Opening : JsonRecord, IPaid
     /// <summary>Glazed is the paneled door. Plank is boarded. Sash is the multi-pane window. Casement is two tall lights.</summary>
     public string? Style { get; set; }
     public double? Paid { get; set; }
+    public double? Transferred { get; set; }
 }
 
 public sealed record Footprint : JsonRecord
@@ -97,6 +100,7 @@ public sealed record FloorSpan : JsonRecord, IPaid
     public double? Story { get; set; }
     public string? Finish { get; set; }
     public double? Paid { get; set; }
+    public double? Transferred { get; set; }
 }
 
 /// <summary>
@@ -125,6 +129,7 @@ public sealed record RoofSpan : JsonRecord, IPaid
     /// <summary>Set when the roof was generated for a closed room.</summary>
     public string? RoomId { get; set; }
     public double? Paid { get; set; }
+    public double? Transferred { get; set; }
 }
 
 /// <summary>A straight run. Local +X is the climb, from the bottom of the first step.</summary>
@@ -147,6 +152,7 @@ public sealed record StairRun : JsonRecord, IPaid
     /// <summary>Missing means the run climbs. Down opens the story below.</summary>
     public string? Direction { get; set; }
     public double? Paid { get; set; }
+    public double? Transferred { get; set; }
 }
 
 public sealed record FurniturePiece : JsonRecord, IPaid
@@ -165,6 +171,7 @@ public sealed record FurniturePiece : JsonRecord, IPaid
     /// <summary>Shared by a run of counters or seats that meet along an edge.</summary>
     public string? Join { get; set; }
     public double? Paid { get; set; }
+    public double? Transferred { get; set; }
     /// <summary>
     /// The lane's own piece this is (a sim object id like "ash-bed", or the lane's decor like "ash-rug"; see Sim.Builtins),
     /// taken into the shell when the house was adopted so it can be moved, finished or cleared. Null for a placed piece.
@@ -181,6 +188,7 @@ public sealed record YardPath : JsonRecord, IPaid
     public Vec2 B { get; set; }
     public double Width { get; set; }
     public double? Paid { get; set; }
+    public double? Transferred { get; set; }
 }
 
 public sealed record YardRail : JsonRecord, IPaid
@@ -189,6 +197,7 @@ public sealed record YardRail : JsonRecord, IPaid
     public Vec2 A { get; set; }
     public Vec2 B { get; set; }
     public double? Paid { get; set; }
+    public double? Transferred { get; set; }
 }
 
 /// <summary>A run of fence. Posts repeat along the span and continue below the ground.</summary>
@@ -200,6 +209,7 @@ public sealed record YardFence : JsonRecord, IPaid
     /// <summary>'picket' or 'wood'.</summary>
     public string Kind { get; set; } = "";
     public double? Paid { get; set; }
+    public double? Transferred { get; set; }
 }
 
 /// <summary>A trimmed hedge run. The mesh sits on the ground and can edge a yard.</summary>
@@ -209,6 +219,7 @@ public sealed record YardHedge : JsonRecord, IPaid
     public Vec2 A { get; set; }
     public Vec2 B { get; set; }
     public double? Paid { get; set; }
+    public double? Transferred { get; set; }
 }
 
 public sealed record Yard : JsonRecord
@@ -220,6 +231,7 @@ public sealed record Yard : JsonRecord
     /// <summary>Missing means the yard is still bare ground. 'lawn' or 'herb'.</summary>
     public string? Plant { get; set; }
     public double? PlantPaid { get; set; }
+    public double? PlantTransferred { get; set; }
 
     public Yard DeepCopy() => this with
     {
@@ -242,6 +254,7 @@ public sealed record TerrainPatch : JsonRecord, IPaid
     /// <summary>Meters above the street. A dip is negative.</summary>
     public double Height { get; set; }
     public double? Paid { get; set; }
+    public double? Transferred { get; set; }
 }
 
 /// <summary>A residence claimed on empty lane ground. Other households can walk to it.</summary>
@@ -252,6 +265,7 @@ public sealed record AddressClaim : JsonRecord, IPaid
     public double X { get; set; }
     public double Z { get; set; }
     public double? Paid { get; set; }
+    public double? Transferred { get; set; }
 }
 
 public sealed record StoredFood : JsonRecord
@@ -282,12 +296,13 @@ public sealed record BedState : JsonRecord
 /// and writes back as `null`; a missing key is a null reference.
 /// </summary>
 [JsonConverter(typeof(FoundationConverter))]
-public sealed record Foundation : JsonRecord
+public sealed record Foundation : JsonRecord, IPaid
 {
     public static readonly Foundation Cleared = new() { IsCleared = true };
 
     public double Height { get; set; }
     public double? Paid { get; set; }
+    public double? Transferred { get; set; }
 
     [JsonIgnore]
     public bool IsCleared { get; private init; }
@@ -317,6 +332,8 @@ public sealed record HouseholdModel : JsonRecord
     public string? ObjectPrefix { get; set; }
     /// <summary>Ground-floor windows were brought into the model. Older saves infer them from the lane.</summary>
     public bool? AdoptedWindows { get; set; }
+    /// <summary>Window layout used to compare each wall with the lane. Absent on pre-existing whole-house redraws.</summary>
+    public string? LaneFacade { get; set; }
     /// <summary>Lift under the shell. The lane beside it is not part of the pad.</summary>
     public Foundation? Foundation { get; set; }
     public Yard? Yard { get; set; }
