@@ -439,13 +439,6 @@ public static class Occupy
         else if (story == stair.ToStory && along <= last - 1.5 / Math.Max(1, stair.Steps)) person.Story = stair.FromStory;
     }
 
-    /// <summary>
-    /// The tread under the feet of somebody on a flight, or null: they are on none, or only pass underneath it. They are on it when they
-    /// are on their way to the other floor (<paramref name="climbing"/>), or when it is a step from where their feet were last.
-    /// </summary>
-    public static double? TreadUnder(double x, double z, double story, double last, bool climbing) =>
-        StairVisual(x, z, story) is { } tread && (climbing || Math.Abs(tread - last) < 0.5) ? tread : null;
-
     public static double? PlateTopAt(double x, double z, double story)
     {
         foreach (var plate in field.Floors)

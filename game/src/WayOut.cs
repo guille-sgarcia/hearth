@@ -20,13 +20,11 @@ public static class WayOut
     static volatile bool _told;
     /// <summary>The system has told the game to end (log-out, restart, <c>kill</c>): it saves the day and goes, and asks nothing.</summary>
     public static bool Told => _told;
-    /// <summary>The system's word, however it came.</summary>
-    public static void Tell() => _told = true;
     static readonly System.Collections.Generic.List<IDisposable> _heeding = new();
 
     /// <summary>
     /// Hear the system's word to end. Unheard, .NET answers it with <c>exit()</c> on a thread of its own: that takes the engine down under the main thread,
-    /// the two then wait for each other for ever, and the day is not saved. (Windows has no such word for a game with a window, and a Mac logs out another way: <see cref="LogOff"/>.)
+    /// the two then wait for each other for ever, and the day is not saved. (Windows has no such word for a game with a window.)
     /// </summary>
     public static void Heed()
     {

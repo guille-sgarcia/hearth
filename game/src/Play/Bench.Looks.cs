@@ -14,9 +14,30 @@ public partial class Bench
 {
     StreetRides? _cars;
 
+    /// <summary>An empty lane for some seconds, then one cab: how long each frame about its coming took.</summary>
+    sealed partial class FirstCab : Node
+    {
+        readonly StreetRides _rides = new();
+        readonly List<double> _took = new();
+        ulong _was;
+        public override void _Ready() => AddChild(_rides);
+        public override void _Process(double delta)
+        {
+            var now = Time.GetTicksUsec();
+            if (_was > 0) _took.Add((now - _was) / 1000.0);
+            _was = now;
+            var come = _took.Count >= 240;
+            _rides.Sync(come ? new Rider[] { new("a", 10, -5.2f, 1.57f) } : Array.Empty<Rider>(), (float)delta, false);
+            if (_took.Count != 330) return;
+            var before = _took.GetRange(120, 119);
+            GD.Print($"FirstCab: before, longest {System.Linq.Enumerable.Max(before):0.0} ms; from its coming on {string.Join(" ", System.Linq.Enumerable.Select(_took.GetRange(239, 60), (ms) => ms.ToString("0")))}");
+        }
+    }
+
     /// <summary>Three cars that stand on the lane, one of them a patrol car.</summary>
     void Festival(string stop)
     {
+        if (stop == "cab-first") { AddChild(new FirstCab()); return; }
         if (_cars == null) AddChild(_cars = new StreetRides());
         _cars.SetPolice("b", true, true);
         for (var k = 0; k < 12; k++) _cars.Sync(new Rider[] { new("a", 10, -5.2f, 1.57f), new("b", 16, -5.2f, 1.57f), new("c", 5, -8.3f, -1.57f) }, .125f, LampClock.Darkness(_stops[_at].Hour) > .4f);
@@ -123,6 +144,7 @@ public partial class Bench
         new("cab-night", new(10f,0.7f,-5.2f), 1.0f, 0.34f, 4.5f, 22f, WeatherKind.Clear, Cast.Sim, "Cab"),
         new("cab-patrol", new(16f,0.7f,-5.2f), 1.0f, 0.34f, 3.6f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
         new("cab-lane", new(8f,0.7f,-6.5f), 0.3f, 0.7f, 9f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
+        new("cab-first", new(10f,0.7f,-5.2f), 0.95f, 0.75f, 8f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
         new("cab-scale", new(10f,0.8f,-4.8f), 0.52f, 0.28f, 5f, 12f, WeatherKind.Clear, Cast.Sim, "Cab"),
         new("morning", new(10, 1, 8), 0, PlayPitch, 11, 9.4f, WeatherKind.Clear, Cast.Sim, "Ash on the first morning"),
         new("ash-rain", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 11, WeatherKind.Rain, Cast.Kitchen, "Ash in rain"),
