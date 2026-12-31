@@ -20,11 +20,13 @@ public sealed partial class DrawnHouse
         if (_checked) return;
         _checked = true;
         var initial = _model!;
-        if (PlayHouse.OnFetched(true, false, false, 1, 2, 1, 2) != PlayHouse.FetchResult.Retry)
+        if (HouseFetch.Judge(true, false, false, 1, 2, 1, 2) != FetchResult.Retry)
             throw new Exception("Aborted build open lost the completed fetch");
-        if (PlayHouse.OnFetched(false, true, true, 1, 2, 2, 1) != PlayHouse.FetchResult.Retry ||
-            PlayHouse.OnFetched(false, true, false, 1, 2, 1, 3) != PlayHouse.FetchResult.Retry ||
-            PlayHouse.OnFetched(false, true, false, 2, 1, 2, 1) != PlayHouse.FetchResult.Present)
+        if (HouseFetch.Judge(false, true, true, 1, 2, 2, 1) != FetchResult.Retry ||
+            HouseFetch.Judge(false, true, false, 1, 2, 1, 3) != FetchResult.Retry ||
+            HouseFetch.Judge(false, true, false, 2, 1, 2, 1) != FetchResult.Present ||
+            HouseFetch.Judge(false, true, true, 2, 1, 2, 1) != FetchResult.Present ||
+            HouseFetch.Judge(false, true, false, 2, 1, 1, 9) != FetchResult.Present)
             throw new Exception("Immediate presentation accepted a stale fetch or rejected its replacement");
         BuildMode.CheckPreview(initial);
         var bookcase = new Card { Kind = "prop", Catalog = "bookcase", Finish = "walnut" };

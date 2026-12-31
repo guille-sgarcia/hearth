@@ -87,18 +87,6 @@ public partial class PlayHouse : Node3D
     internal static bool CanPresent(bool dirty, long fetchedWorld, double fetchedRevision, long world, double revision) =>
         !dirty && world == fetchedWorld && revision == fetchedRevision;
 
-    internal enum FetchResult { Retry, Present, Defer }
-
-    internal static FetchResult OnFetched(bool building, bool immediate, bool dirty,
-        long fetchedWorld, double fetchedRevision, long world, double revision)
-    {
-        // Opening can fail without a Changed event. Never acknowledge a drawing
-        // we could neither show nor retain, even when the revisions match.
-        if (building || !CanPresent(dirty, fetchedWorld, fetchedRevision, world, revision))
-            return FetchResult.Retry;
-        return immediate ? FetchResult.Present : FetchResult.Defer;
-    }
-
     public override void _Process(double delta)
     {
         if (_build.Active) return;
@@ -109,7 +97,7 @@ public partial class PlayHouse : Node3D
             if (CanPresent(_dirty, _version, _revision, snap.WorldVersion, snap.BuildRevision))
                 Show(pending.Models, pending.Bath);
         }
-        if ((_dirty || snap.BuildRevision != _revision || snap.WorldVersion != _version) && !_fetching) Fetch(snap.BuildRevision, snap.WorldVersion);
+        if ((_dirty || snap.BuildRevision != _revision || snap.WorldVersion != _version) && !_fetching) Fetch();
         if (_detached) return;
         foreach (var shell in _shells.Views) shell.Step((float)delta);
         foreach (var (house, paint, outside) in _paint)
@@ -120,16 +108,17 @@ public partial class PlayHouse : Node3D
         _ash.Step((float)delta);
     }
 
-    async void Fetch(double revision, long version)
+    async void Fetch()
     {
         _fetching = true;
         _dirty = false;
         try
         {
-            var (models, bath) = await _session.Sim.Ask((world) =>
-                (world.Buildings.Values.Where(Occupy.Placed).Select(Hearth.Core.Building.Model.CloneModel).ToList(), Hearth.Core.Sim.BuildLife.AshBathOn(world)));
+            var (models, bath, version, revision) = await _session.Sim.Ask((world) =>
+                (world.Buildings.Values.Where(Occupy.Placed).Select(Hearth.Core.Building.Model.CloneModel).ToList(), Hearth.Core.Sim.BuildLife.AshBathOn(world),
+                    _session.Sim.CommandWorldVersion, world.BuildRevision));
             var snap = _session.Snapshot;
-            var result = OnFetched(_build.Active, _shells.Views.Length == 0 || _detached, _dirty,
+            var result = HouseFetch.Judge(_build.Active, _shells.Views.Length == 0 || _detached, _dirty,
                 version, revision, snap.WorldVersion, snap.BuildRevision);
             if (result == FetchResult.Retry)
             {
