@@ -56,7 +56,7 @@ public static class Danger
             var name = Family.NameOf(world, about);
             var ways = new List<WayOut> { new("lock", Locked(world, agent.HouseholdId) ? "Keep the door locked" : "Lock the door", "Nobody comes in who does not live here"), new("company", "Stay with others", "Nothing is tried where anybody could see") };
             if (about != null) ways.Add(new("peace", $"Make peace with {name}", "An apology that is meant takes the ground from under it"));
-            var told = world.Life.Crime.Cases.Exists((item) => item.Kind == "threat" && item.State is "open" or "cold" && signs.Exists((sign) => sign.PlanId == item.PlanId));
+            var told = world.Life.Crime.Cases.Exists((item) => item.Kind == "threat" && item.State is "open" or "cold" && signs.Any((sign) => sign.PlanId == item.PlanId));
             ways.Add(told ? new("police", "The police know", "They are looking into it, and will have a word with whoever it is") : new("police", "Tell the police", "They look into it, and have a word"));
             list.Add(new(agent.Id, signs.DistinctBy((sign) => sign.Text).TakeLast(5).ToList(), ways));
         }
