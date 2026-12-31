@@ -64,6 +64,7 @@ public partial class Bench : Node
     readonly JsonArray _rows = new();
     readonly List<(string Id, double Ms)> _builds = new();
 
+    bool _pictureFailed;
     int _at = -1, _frame;
     double _clock;
     ulong _firstFrameMs;
@@ -247,10 +248,16 @@ public partial class Bench : Node
         if (_frame == _settle + _sample + 1) GetViewport().Scaling3DScale = _scale;
         if (_frame <= _settle + _sample + 4) return;
         Row(view);
-        if (_shots != null)
+        var name = _stops[_at].Name;
+        if (_shots != null || name.EndsWith("-play", StringComparison.Ordinal))
         {
-            Directory.CreateDirectory(_shots);
-            GetViewport().GetTexture()?.GetImage()?.SavePng(Path.Combine(_shots, $"{_stops[_at].Name}.png"));
+            using var image = GetViewport().GetTexture()?.GetImage();
+            if (_shots != null)
+            {
+                Directory.CreateDirectory(_shots);
+                image?.SavePng(Path.Combine(_shots, $"{name}.png"));
+            }
+            CheckWallShade(name, image);
         }
         Next();
     }
@@ -429,7 +436,7 @@ public partial class Bench : Node
         var text = _report.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         if (_out != "") { File.WriteAllText(_out, text); File.Delete(_out + ".part"); }
         Print(Table());
-        GetTree().Quit();
+        GetTree().Quit(_pictureFailed ? 1 : 0);
         // (Software Vulkan sometimes hangs on the way out: the numbers are written, so end it.)
         var pid = OS.GetProcessId();
         _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
