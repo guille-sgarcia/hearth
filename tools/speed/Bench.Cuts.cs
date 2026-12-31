@@ -54,6 +54,32 @@ public partial class Bench
         GD.Print($"TWINS {group} {twins} other casters {small}");
     }
 
+    // Inspect source geometry outside sampling. Actual rasterized totals (including LOD)
+    // come from the viewport counters in the bench report.
+    void CountResidents()
+    {
+        var camera = GetViewport().GetCamera3D();
+        if (camera == null) return;
+        int residents = 0, visible = 0, surfaces = 0, triangles = 0;
+        foreach (var (_, person) in _game.People.People())
+        {
+            residents++;
+            if (!camera.IsPositionInFrustum(person.GlobalPosition + Vector3.Up)) continue;
+            visible++;
+            foreach (var instance in person.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+            {
+                if (!instance.IsVisibleInTree() || instance.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly ||
+                    instance.Mesh is not ArrayMesh mesh || instance.Skin == null) continue;
+                for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+                {
+                    surfaces++;
+                    triangles += mesh.SurfaceGetArrayIndexLen(i) / 3;
+                }
+            }
+        }
+        GD.Print($"CAST {_at} {Variant} {_frame} {residents} {visible} {surfaces} {triangles}");
+    }
+
     void TrialFrame()
     {
         if (_shots != null && _at >= 0 && _stops[_at].Name == "maple-play" && _frame is 1 or 2 or 4 or 8 or 16 or 30 or 60 or 90 or 120 or 180)
@@ -66,6 +92,7 @@ public partial class Bench
             System.IO.Directory.CreateDirectory(_shots);
             GetViewport().GetTexture()?.GetImage()?.SavePng(System.IO.Path.Combine(_shots, $"{(_frame - _settle) / 2:000}.png"));
         }
+        if (_at >= 0 && (_frame == _settle - 5 || _frame == _settle + _sample + 2)) CountResidents();
         if (_firstLook && _at >= 0 && _frame <= _settle + _sample)
             GD.Print($"FIRST {_stops[_at].Name} {_frame} {Compiled(Performance.Monitor.PipelineCompilationsDraw)} {Compiled(Performance.Monitor.PipelineCompilationsMesh)} {Compiled(Performance.Monitor.PipelineCompilationsSurface)} {Compiled(Performance.Monitor.PipelineCompilationsSpecialization)}");
         if (_cuts.Length == 0) return;
