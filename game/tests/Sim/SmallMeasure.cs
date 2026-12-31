@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Hearth.Core.Building;
+using BuildLife = Hearth.Core.Sim.BuildLife;
+using Occupy = Hearth.Core.Building.Occupy;
 using Hearth.Core.Menu;
 using Hearth.Core.Sim;
 using Xunit;
