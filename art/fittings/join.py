@@ -27,6 +27,31 @@ def rotate(v, quaternion):
     return a+w*u+y*t-z*v, b+w*v+z*u-x*t, c+w*t+x*v-y*u
 
 
+def finish_hutch(batches, materials):
+    # The back faces the bedroom when the partition drops. Reuse the two
+    # existing wood surfaces, leaving the painted china recess intact.
+    from kit import Piece
+    back = Piece('HutchBack')
+    oak = back.material('Oak', .5)
+    walnut = back.material('Walnut', .48)
+    back.box(walnut, 'ffffff', 0, 1.37, -.203, 1.04, 1.1, .018, .003)
+    for y, height, width in ((.44,.64,1.13), (1.074,.46,.99), (1.61,.52,.99)):
+        for sign in (-1,1):
+            cx = sign * width / 4
+            for edge in (-1,1):
+                back.box(oak, 'ffffff', cx + edge*(width/4-.025), y, -.215, .038, height, .018, .003)
+                back.box(oak, 'ffffff', cx, y+edge*(height/2-.019), -.215, width/2-.088, .038, .018, .003)
+    for material, (vertices, indices) in back.group.items():
+        index = next(i for i,m in enumerate(materials) if m['name']==material)
+        batch = batches[index, ('NORMAL','POSITION','TEXCOORD_0')]
+        offset = len(batch['POSITION'])
+        for xyz, normal, uv, _ in vertices:
+            batch['POSITION'].append(xyz)
+            batch['NORMAL'].append(normal)
+            batch['TEXCOORD_0'].append(uv)
+        batch['indices'].extend((i+offset,) for i in indices)
+
+
 def join(data):
     size, = struct.unpack_from('<I', data, 12)
     start = 28+size
@@ -61,7 +86,7 @@ def join(data):
         out['accessors'].append(acc)
         return len(out['accessors'])-1
 
-    def mesh(leaves, bake):
+    def mesh(leaves, bake, name=None):
         batches = defaultdict(lambda: defaultdict(list))
         for leaf in leaves:
             shift = leaf.get('translation', (0,0,0))
@@ -80,6 +105,8 @@ def join(data):
                             rows = [tuple(x+y for x,y in zip(p,shift)) for p in rows]
                     batch[key].extend(rows)
                 batch['indices'].extend((i+offset,) for i, in section(data,src,start,prim['indices']))
+        if name == 'hutch-fixed':
+            finish_hutch(batches, src['materials'])
         primitives = []
         for (mat,keys),batch in batches.items():
             primitives.append(dict(material=mat, attributes={k:accessor(k,batch[k]) for k in keys},
@@ -106,7 +133,7 @@ def join(data):
                     require(set(n)<=set('name translation rotation extras mesh'.split()),'unexpected transform')
                     groups[part or node['name']+'-fixed'].append(n)
             for name,leaves in groups.items():
-                static = dict(name=name,mesh=mesh(leaves,True))
+                static = dict(name=name,mesh=mesh(leaves,True,name))
                 if 'extras' in leaves[0]:
                     require(all(n.get('extras')==leaves[0]['extras'] for n in leaves),'different metadata')
                     static['extras'] = leaves[0]['extras']
