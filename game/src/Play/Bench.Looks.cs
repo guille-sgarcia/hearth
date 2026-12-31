@@ -23,7 +23,7 @@ public partial class Bench
         public override void _Ready() => AddChild(_rides);
         public override void _Process(double delta)
         {
-            var now = Time.GetTicksUsec();
+            var now = Godot.Time.GetTicksUsec();
             if (_was > 0) _took.Add((now - _was) / 1000.0);
             _was = now;
             var come = _took.Count >= 240;
