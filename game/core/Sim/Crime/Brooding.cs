@@ -167,13 +167,16 @@ public static class Brooding
                     Life.Remember(world, me, "dark_sworn", $"{Life.First(them)} and I are sworn enemies", them.Id, -0.7, 62);
                     SocialModel.Nudge(world, me.Id, them.Id, ("resentment", 10), ("friendship", -10), ("trust", -10));
                 }
-                Crime.Say(world, $"{Life.First(sore)} and {Life.First(with)} are sworn enemies now", new() { sore.Id, with.Id }, 82, $"{Life.First(sore)} and {Life.First(with)} are sworn enemies. What it came of: {worst.Text}");
+                Crime.Say(world, $"{Life.First(sore)} and {Life.First(with)} are sworn enemies now", new() { sore.Id, with.Id }, 82, $"{Life.First(sore)} and {Life.First(with)} are sworn enemies. {Life.First(sore)} will not let go of it: “{worst.Text}”");
                 continue;
             }
             // The way back: one of them says sorry, or nothing new comes between them for long enough.
             var last = Math.Max(since, Hurts(a, b.Id, b, a.Id));
             var sorry = Sorry(a, b.Id, last) || Sorry(b, a.Id, last);
-            if (!sorry && now - last < SWORN_QUIET * 1440 && bond.Feud != "")
+            // (Nothing has gone quiet while one of them is at something, or after they have gone for the other.)
+            var grave = state.Plans.Exists((plan) => plan.State != "over" && (plan.Who == a.Id && plan.Target == b.Id || plan.Who == b.Id && plan.Target == a.Id))
+                || a.Memory.Exists((memory) => memory.Kind == "dark_attack" && memory.About == b.Id && memory.Repaired != true) || b.Memory.Exists((memory) => memory.Kind == "dark_attack" && memory.About == a.Id && memory.Repaired != true);
+            if (!sorry && (grave || now - last < SWORN_QUIET * 1440) && bond.Feud != "")
             {
                 // Time alone does little until it has been quiet a good while: it is held where it was.
                 foreach (var (me, them) in new[] { (a, b), (b, a) })

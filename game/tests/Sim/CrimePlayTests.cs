@@ -30,6 +30,13 @@ public class CrimePlayTests : IDisposable
         readonly HashSet<string> told = new();
         public Agent Me(World world) => world.Agents.First((agent) => agent.Role == "player");
 
+        string? group;
+        public string Board(IEnumerable<DutyChoice> rows)
+        {
+            group = null;
+            return string.Join("", rows.Select((row) => (row.Group != group ? $"\n      {group = row.Group}" : "") + $"\n        {(row.NoteOnly ? "·" : ">")} {row.Label}{(row.Detail != null ? $" — {row.Detail}" : "")}"));
+        }
+
         public void Say(World world, string line) => Lines.Add($"   [day {world.Clock.Day:0} {Time.FormatClock(world.Clock.Minute)}] {line}");
 
         void Card(World world, string id, string? text)
@@ -227,7 +234,7 @@ public class CrimePlayTests : IDisposable
             }
             if (me.Action is not { Type: "shift", WorkplaceId: Station.Id, PoliceOrder: null, Waypoints: null } || minute > 930) return;
             var choices = PoliceDay.View(world)!.Choices.Where((row) => row.Id.Contains('|')).ToList();
-            var text = string.Join("", choices.Take(26).Select((row) => $"\n        {(row.NoteOnly ? "·" : ">")} {row.Label}{(row.Detail != null ? $" — {row.Detail}" : "")}")) + (choices.Count > 26 ? $"\n        … {choices.Count - 26} more" : "");
+            var text = screen.Board(choices.Take(26)) + (choices.Count > 26 ? $"\n        … {choices.Count - 26} more" : "");
             DutyChoice? First(string kind, Func<DutyChoice, bool>? also = null) => choices.FirstOrDefault((row) => !row.NoteOnly && row.Id.StartsWith(kind + "|", StringComparison.Ordinal) && also?.Invoke(row) != false);
             var pick = First("take") ?? First("arrest", (row) => careful ? row.Detail?.StartsWith("Enough", StringComparison.Ordinal) == true : row.Detail?.Contains("can arrest now") == true || row.Detail?.StartsWith("Enough", StringComparison.Ordinal) == true)
                 ?? First("name") ?? First("statement", (row) => !careful || row.Label.Contains("Survivor") || row.Label.Contains("Lives there") || row.Label.Contains("Reported it"));

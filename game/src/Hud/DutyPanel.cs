@@ -213,8 +213,11 @@ public sealed class DutyPanel
             caseScroll.Visible = scrolling;
         }
         foreach (Node child in choices.GetChildren()) { choices.RemoveChild(child); child.QueueFree(); }
+        string? group = null;
         foreach (var choice in view.Choices)
         {
+            if (choice.Group != group && (group = choice.Group) != null)
+                choices.AddChild(Words(choice.Group!, 19, 640, Ink, most: 398, wrap: true));
             if (choice.NoteOnly || choice.Detail != null)
                 choices.AddChild(Words(choice.NoteOnly ? choice.Label : choice.Detail!, 17, 540, Ink, most: 398, wrap: true));
             if (choice.NoteOnly) continue;

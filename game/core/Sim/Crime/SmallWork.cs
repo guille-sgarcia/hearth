@@ -43,7 +43,7 @@ public static class SmallWork
         Lead? Settle(double least) => ranked.Count > 0 && ranked[0].Weight.Total >= least && ranked[0].Weight.Total - (ranked.Count > 1 ? ranked[1].Weight.Total : 0) >= 6
             && Settling.Fit(world, Crime.CaseOf(world, file.Id)!, ranked[0].Who, by) is var how && Settling.May(world, file.Id, ranked[0].Who, how, by) == null ? new("settle", ranked[0].Who, how) : null;
         if (Settle(Settling.SURE) is { } sure) yield return sure;
-        foreach (var who in new[] { file.Victim, file.ReportedBy }) foreach (var topic in new[] { "saw", "heard" }) if (Ask(who, topic) is { } first) yield return first;
+        foreach (var who in new[] { file.Victim, file.ReportedBy }) foreach (var topic in file.Kind == "noise" ? new[] { "heard", "saw" } : new[] { "saw", "heard" }) if (Ask(who, topic) is { } first) yield return first;
         var near = Near(world, file, by).ToList();
         // A word about the noise needs no more than somebody who is sure of it.
         if (file.Kind == "noise")
@@ -81,6 +81,9 @@ public static class SmallWork
         return false;
     }
 
+    /// <summary>" · 80% gone through", or nothing for a spot nobody has touched.</summary>
+    internal static string Looked(SearchSpot spot) => spot.Done > 0 ? $" · {Math.Round(spot.Done * 100):0}% gone through" : "";
+
     /// <summary>What the player's officer may do about it, for the duty board.</summary>
     internal static IEnumerable<(DutyChoice Choice, string File, string Task, string Target)> Choices(World world, Agent me, CaseFile file)
     {
@@ -107,14 +110,14 @@ public static class SmallWork
         var contacts = PoliceRound.Contacts(world, me, file).ToArray();
         // (Whoever lives with somebody on the board is worth asking too, however far off.)
         foreach (var contact in contacts.Take(6).Concat(contacts.Skip(6).Where((one) => file.Suspects.Any((row) => Crime.Find(world, row.Who)?.HouseholdId == Crime.Find(world, one.Who)?.HouseholdId))))
-            foreach (var topic in file.Kind == "lost" ? new[] { "saw" } : new[] { "saw", "heard" })
+            foreach (var topic in file.Kind switch { "lost" => new[] { "saw" }, "noise" => new[] { "heard", "saw" }, _ => new[] { "saw", "heard" } })
                 if (!file.Statements.Any((said) => said.Who == contact.Who && said.Topic == topic))
                     yield return Line($"statement|{file.Id}|{contact.Who}|{topic}", $"{(contact.Phone ? "Call" : "Ask")} {Family.NameOf(world, contact.Who)} · {(contact.Reason == "Survivor" ? file.Kind == "lost" ? "Lost it" : "It was done to them" : contact.Reason)} · What they {topic}", "statement", contact.Who);
         foreach (var who in file.Clues.Select((clue) => clue.Points).OfType<string>().Distinct())
             if (who != me.Id && who != file.Victim && !file.Suspects.Any((row) => row.Who == who)) yield return Line($"name|{file.Id}|{who}", $"Name {Family.NameOf(world, who)} · {file.Title}", "name", who);
         foreach (var ask in PoliceRound.Compare(file, contacts))
             yield return Line($"compare|{file.Id}|{ask.Who}|{ask.Topic}|calm|{ask.About}", $"Ask {Life.NameOf(world, ask.Who)} {(ask.About == null ? "where they were" : $"again about {Life.NameOf(world, ask.About)}")}", "ask", ask.Who, ask.Reason);
-        foreach (var spot in Detecting.Spots(world, file.Id).Where((spot) => spot.Done < 1).Take(6)) yield return Line($"search|{file.Id}|{spot.Id}", $"Search · {spot.Label} · {spot.Done:P0}", "search", spot.Id);
+        foreach (var spot in Detecting.Spots(world, file.Id).Where((spot) => spot.Done < 1).Take(6)) yield return Line($"search|{file.Id}|{spot.Id}", $"Search · {spot.Label}{Looked(spot)}", "search", spot.Id);
         foreach (var clue in file.Clues.Where((clue) => clue.NeedsLab)) yield return Line($"lab|{file.Id}|{clue.Id}", "Read the sample in the lab", "lab", clue.Id, clue.Text);
         foreach (var lead in PoliceLeads.Places(world, file)) yield return Line(lead.Choice, $"{file.Title} · {lead.Reason}", "search", lead.Spot.Id);
     }

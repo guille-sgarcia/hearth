@@ -19,6 +19,11 @@ public static class Danger
     /// <summary>Signs, and minutes since the first, before anything may happen to somebody of the played household; and the least notice on the day.</summary>
     const int SIGNS = 2;
     const double WARNED = 1440, NOTICE = 75;
+    static readonly string[] NOTES =
+    {
+        "A note under the door: “You know what you did”", "Another note under the door: “Tonight you will be sorry”", "Another note under the door: “You were lucky last night”",
+        "Another note under the door: “I can wait”", "Another note under the door: “It will not be long now”",
+    };
 
     static bool Played(World world, Agent agent) => Family.Played(world, agent.HouseholdId);
 
@@ -51,8 +56,9 @@ public static class Danger
             var name = Family.NameOf(world, about);
             var ways = new List<WayOut> { new("lock", Locked(world, agent.HouseholdId) ? "Keep the door locked" : "Lock the door", "Nobody comes in who does not live here"), new("company", "Stay with others", "Nothing is tried where anybody could see") };
             if (about != null) ways.Add(new("peace", $"Make peace with {name}", "An apology that is meant takes the ground from under it"));
-            ways.Add(new("police", "Tell the police", "They look into it, and have a word"));
-            list.Add(new(agent.Id, signs, ways));
+            var told = world.Life.Crime.Cases.Exists((item) => item.Kind == "threat" && item.State is "open" or "cold" && signs.Exists((sign) => sign.PlanId == item.PlanId));
+            ways.Add(told ? new("police", "The police know", "They are looking into it, and will have a word with whoever it is") : new("police", "Tell the police", "They look into it, and have a word"));
+            list.Add(new(agent.Id, signs.DistinctBy((sign) => sign.Text).TakeLast(5).ToList(), ways));
         }
         return list;
     }
@@ -117,7 +123,7 @@ public static class Danger
         // They want them to know: a note goes under the door, and lies there.
         var note = new Clue { CaseId = state.Cases.Find((item) => item.Kind == "threat" && item.PlanId == plan.Id)?.Id ?? "", PlanId = plan.Id, Kind = "thing", Shows = "motive", Strength = 0.5, Points = plan.Who, Maker = plan.Who, Source = "note", Lab = true, Place = target.HomeChunkId, Spot = $"{target.HomeChunkId}/way", X = target.X, Z = target.Z, Text = "A note, pushed under the door", Reading = $"It is in {Family.NameOf(world, plan.Who)}'s hand" };
         Crime.Leave(world, note);
-        Give(world, plan, "note", signs.Count == 0 ? "A note under the door: “You know what you did”" : "Another note under the door: “Tonight you will be sorry”", null);
+        Give(world, plan, "note", NOTES[Math.Min(NOTES.Length - 1, signs.Count((sign) => sign.Kind == "note"))], null);
         return false;
     }
 

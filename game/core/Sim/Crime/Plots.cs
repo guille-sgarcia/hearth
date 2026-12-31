@@ -74,7 +74,8 @@ public static class Plots
         var deed = how is "attempt" or "killing";
         if (Crime.Find(world, plan.Who) is not { } who) return;
         if (who.Role != "player" || deed) state.Calm = Math.Max(state.Calm, Life.Now(world) + (deed ? CALM_AFTER_DEED : CALM_AFTER) * 1440);
-        if (deed) return;
+        // (It has happened, and the one it was meant for knows it: nothing is left to be warned of.)
+        if (deed) { state.Signs.RemoveAll((sign) => sign.PlanId == plan.Id); return; }
         who.Life?.Moodlets.RemoveAll((moodlet) => moodlet.Id == "dark:thoughts");
         if (Brooding.GrudgeOf(world, plan.Who, plan.Target) is { } grudge) grudge.Heat *= how is "talked" or "heart" ? 0.35 : 0.6;
         // (Nothing of it came to anything: those who wondered stop wondering, and the signs lead nowhere.)
@@ -194,6 +195,20 @@ public static class Plots
     internal static void OnFoot(Agent who, PlanErrand errand, double now)
     {
         if (who.Role == "player" && errand.Sent > 0 && now - errand.Sent < 900 && Channels.RunningActivities(who).Exists((action) => action.Type == "go")) errand.Until = Math.Max(errand.Until, now + 60);
+    }
+
+    /// <summary>
+    /// The player's person is on the way to something of this that was asked for (a step, an errand after it, somebody in jail): that trip
+    /// keeps up with the clock at every pace, as the way to work does. Any other walk of theirs does not.
+    /// </summary>
+    internal static bool Booked(World world, Agent agent)
+    {
+        if (world.Life?.Crime is not { } state || agent.Role != "player" || agent.Action is not { Type: "go", Waypoints: { Count: > 0 } way }) return false;
+        bool To(double x, double z) => Math.Abs(way[^1].X - x) + Math.Abs(way[^1].Z - z) < 3;
+        foreach (var plan in state.Plans) if (plan.Who == agent.Id && plan.Errand is { Sent: > 0 } step && To(step.X, step.Z)) return true;
+        foreach (var item in state.Cases) if (item.Doer == agent.Id && item.Errand is { Sent: > 0 } errand && To(errand.X, errand.Z)) return true;
+        foreach (var row in state.Custody) if (row.Visitor is { Sent: > 0 } visit && visit.Who == agent.Id && way[^1].X > 74 && way[^1].Z < -13) return true;
+        return false;
     }
 
     internal static bool There(Agent who, PlanErrand errand) =>

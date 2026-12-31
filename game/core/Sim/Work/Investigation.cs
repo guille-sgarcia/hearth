@@ -30,7 +30,7 @@ public static class Investigation
         if (shift.PoliceOrder != null || shift.Waypoints != null) return true;
         if (!Careers.HasPoliceRank(w, a, PoliceDuty.Calls)) return false;
         var detective = Careers.HasPoliceRank(w, a, PoliceDuty.SearchScene);
-        foreach (var file in Crime.Files(w))
+        foreach (var file in Crime.Files(w).OrderBy(f => Crime.IsDark(f.Kind) ? 0 : 1))
         {
             if (file.State != "open" || file.Lead != null && file.Lead != a.Id && file.Lead != Crime.TOWN ||
                 Crime.MayLead(w, file.Id, a.Id) != null) continue;
@@ -221,7 +221,29 @@ public static class Investigation
         shift.PoliceOrder = null;
         if (why == null) why = Complete(w, a, o, file!);
         shift.Label = why ?? "Filed the notes";
-        if (a.Role == "player") Actions.Notify(w, shift.Label);
+        if (a.Role == "player" && (why ?? Outcome(w, a, o, file!)) is { } told) Actions.Notify(w, told);
+    }
+
+    /// <summary>What came of it, for the one who asked, searched or read. (An arrest, a word or a thing handed back tells itself.)</summary>
+    static string? Outcome(World w, Agent a, PoliceOrder o, CaseFile before)
+    {
+        if (Crime.File(w, o.File) is not { } file) return null;
+        switch (o.Task)
+        {
+            case "take":
+            case "answer": return $"The case is yours: {file.Title}";
+            case "name": return $"{Family.NameOf(w, o.Target)} is on the board: {file.Title}";
+            case "ask":
+            case "statement":
+                return file.Statements.LastOrDefault(s => s.Who == o.Target && s.TakenBy == a.Id) is { } said ? $"{Family.NameOf(w, said.Who)}: “{said.Text}”" : null;
+            case "search":
+                var fresh = file.Clues.Where(c => before.Clues.All(had => had.Id != c.Id)).Select(c => c.Text).ToList();
+                if (fresh.Count > 0) return $"Found: {string.Join("; ", fresh)}";
+                return PoliceLeads.Find(w, file, o.Target) is { Done: < 1 } ? "Nothing yet. Something small could still be missed" : "There is nothing there";
+            case "lab": return file.Clues.FirstOrDefault(c => c.Id == o.Target)?.Text;
+            case "settle" or "return" or "arrest": return null;
+            default: return "Filed the notes";
+        }
     }
 
     static string? Complete(World w, Agent a, PoliceOrder o, CaseFile file)

@@ -143,7 +143,7 @@ public static class SimLoop
             // Booked trips follow the timetable even at fast speed, a manual Follow order
             // and a routed shift duty too. Direct steering and ordinary clicks still run in real time.
             var step = agent.Role == "player" && !Autonomy.PlayingSelf(agent) &&
-                agent.Action is not { Type: "shift", Waypoints: not null } &&
+                agent.Action is not { Type: "shift", Waypoints: not null } && !Plots.Booked(world, agent) &&
                 !(Rhythm.On(world) && (Commute.WorkTrip(agent.Action) ||
                     agent.Action is { Type: "go", EventId: not null })) ? realSeconds : residentMotion;
             if (seen)

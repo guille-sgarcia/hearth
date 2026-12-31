@@ -196,7 +196,7 @@ public static class Detecting
             var lines = new List<string>();
             foreach (var clue in Crime.StateOf(world).Clues)
             {
-                if (clue.CaseId != item.Id || clue.Holder != who || !On(clue, topic, about)) continue;
+                if (clue.CaseId != item.Id || clue.Holder != who || !On(item, clue, topic, about)) continue;
                 if (clue.State == "there")
                 {
                     if (open + Side(world, me, clue.Points) < bar) { said.Kept = true; continue; }
@@ -244,7 +244,12 @@ public static class Detecting
     /// <summary>TRUTH: they were at the place at that hour, by the lane's own record.</summary>
     static bool There(Case item, string who, string place) => item.Stays.Exists((stay) => stay.Who == who && stay.Place == place && stay.From <= item.At && stay.Until >= item.At - 1);
 
-    static bool On(Clue clue, string topic, string? about) => topic switch { "saw" => clue.Kind == "seen", "heard" => clue.Kind != "seen" || clue.Source == "heard", _ => clue.Points == about };
+    static bool On(Case item, Clue clue, string topic, string? about)
+    {
+        // (What was heard through a wall is not seen. In the dark cases it has always counted with what they saw, and stays there.)
+        var seen = clue.Kind == "seen" && (Crime.IsDark(item.Kind) || clue.Source != "heard");
+        return topic switch { "saw" => seen, "heard" => !seen, _ => clue.Points == about };
+    }
 
     static void Where(World world, Case item, Agent me, Statement said)
     {

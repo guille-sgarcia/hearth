@@ -11,6 +11,8 @@ public sealed record DutyChoice(string Id, string Label)
 {
     public string? Detail { get; init; }
     public bool NoteOnly { get; init; }
+    /// <summary>What it belongs to, where there is more than one thing on the board: a case's title. Lines of one group stand together.</summary>
+    public string? Group { get; init; }
 }
 
 public sealed record DutyView(

@@ -56,7 +56,10 @@ public static class PoliceDay
             foreach (var option in Options)
                 if (Careers.HasPoliceRank(w, player, option.Duty)) choices.Add(new(option.Duty.ToString(), option.Label));
         if (player != null && Careers.HasPoliceRank(w, player, PoliceDuty.Desk))
-            choices.AddRange(CaseChoices(w, player).Select(c => c.Choice));
+        {
+            var titles = Crime.Files(w).ToDictionary(file => file.Id, file => file.Title);
+            choices.AddRange(CaseChoices(w, player).Select(c => c.Choice with { Group = titles.GetValueOrDefault(c.File) }));
+        }
         return new(Station.Id, Station.Site.Name, "desk", post?.Attendance ?? "watch",
             "Read the notice board", true, $"{desk.Name} has the {(desk.Night ? "night" : "day")} desk. Today’s priority is {desk.Priority}.",
             new() { new(desk.Name, "officer", 76, -16.5) }, choices, post?.Choice, !desk.Night, true, null);
@@ -75,7 +78,8 @@ public static class PoliceDay
 
     static IEnumerable<(DutyChoice Choice, string File, string Task, string Target)> CaseChoices(World w, Agent a)
     {
-        foreach (var file in Crime.Files(w))
+        // The gravest first, then the newest.
+        foreach (var file in Crime.Files(w).OrderBy(f => Crime.IsDark(f.Kind) ? 0 : 1))
         {
             if (file.State is not ("open" or "charged") || !Careers.HasPoliceRank(w, a, SmallWork.Rank(file.Kind))) continue;
             if (file.Suspects.Any(s => s.Who == a.Id && s.State != "cleared"))
@@ -145,7 +149,7 @@ public static class PoliceDay
             }
             if (!Careers.HasPoliceRank(w, a, PoliceDuty.SearchScene)) continue;
             foreach (var spot in Detecting.Spots(w, file.Id).Where(s => s.Done < 1))
-                yield return (new($"search|{file.Id}|{spot.Id}", $"Search · {spot.Label} · {spot.Done:P0}"), file.Id, "search", spot.Id);
+                yield return (new($"search|{file.Id}|{spot.Id}", $"Search · {spot.Label}{SmallWork.Looked(spot)}"), file.Id, "search", spot.Id);
             foreach (var clue in file.Clues.Where(c => c.NeedsLab))
                 yield return (new($"lab|{file.Id}|{clue.Id}", "Read the sample in the lab") { Detail = clue.Text }, file.Id, "lab", clue.Id);
             foreach (var lead in PoliceLeads.Places(w, file))

@@ -58,7 +58,7 @@ static class Traces
         (clue.PlanId, clue.Holder) = (plan.Id, other.Id);
         Crime.Leave(world, clue);
         Life.Remember(world, other, "dark_saw", text.Replace("I saw", "Saw", StringComparison.Ordinal), who.Id, -0.3, 40);
-        if (other.Role == "player") Actions.Notify(world, step == "habits" ? $"{Life.First(who)} has been standing across from {target}'s house for a while" : $"{Life.First(who)} is buying {Way.Of(plan.Way)?.Thing ?? "something"}, and looks round while doing it");
+        if (other.Role == "player" && other.Id != plan.Target) Actions.Notify(world, step == "habits" ? $"{Life.First(who)} has been standing across from {target}'s house for a while" : $"{Life.First(who)} is buying {Way.Of(plan.Way)?.Thing ?? "something"}, and looks round while doing it");
     }
 
     // ---- the deed

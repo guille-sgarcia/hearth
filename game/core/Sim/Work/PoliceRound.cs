@@ -42,7 +42,7 @@ public static class PoliceRound
             var account = f.Statements.FirstOrDefault(s => s.Who == who && s.Topic == "where");
             if (account == null)
             {
-                yield return new(who, "where", "calm", null, $"No account yet for {Time.FormatClock(f.At % 1440)}");
+                yield return new(who, "where", "calm", null, $"They have not said yet where they were at {Time.FormatClock(f.At % 1440)}");
                 continue;
             }
             foreach (var person in people)
