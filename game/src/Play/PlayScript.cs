@@ -120,22 +120,6 @@ public partial class PlayScript : Node
         switch (verb)
         {
             case "click" or "hover": return await Click(kind, rest, verb == "click");
-            case "tvcheck":
-            {
-                if (kind=="old") { GD.Print("LOADED DAY ",_session.Snapshot.Day); return _session.Snapshot.Day==9 ? null : "wrong day"; }
-                if (kind=="begin") { _build.Open(); await Frames(60); return _build.Build.Active ? null : "build not open"; }
-                if (kind=="done") { _build.Build.Done(); await Frames(65); return _build.Build.Active ? "still open" : null; }
-                if (kind=="list")
-                {
-                    var root=GetTree().Root;
-                    foreach(var tv in root.FindChildren("*","Node3D",true,false).OfType<TelevisionView>())
-                        GD.Print("TVSTATE ",tv.GetPath()," ",tv.IsVisibleInTree()," ",tv.GlobalPosition," ",tv.Powered);
-                    foreach(var lamp in root.FindChildren("*","Node3D",true,false).OfType<LampView>().Where(l=>l.IsVisibleInTree()))
-                        GD.Print("LAMPSTATE ",lamp.GetPath()," ",lamp.GlobalPosition," ",lamp.Lit);
-                    return null;
-                }
-                return _build.Build.TryTelevision(kind);
-            }
             case "inspect":
                 if (kind == "close") { _hud.CloseCard(); return null; }
                 if (kind == "bottom")

@@ -16,7 +16,6 @@ public partial class TelevisionView : Node3D
     string _id = "";
     bool _on;
     OmniLight3D? _light;
-    public bool Powered => _on;
     Main? _game;
 
     public static void Attach(Node3D model, string stem, string id)
