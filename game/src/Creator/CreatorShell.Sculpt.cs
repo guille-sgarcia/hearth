@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using Hearth.Core.Creator;
 using Hearth.Hud;
+using Hearth.Hud.Glass;
 
 namespace Hearth.Creator;
 
@@ -34,7 +35,8 @@ public partial class CreatorShell
 
         public override void _Draw()
         {
-            var font = ThemeDB.FallbackFont;
+            var font = GetThemeFont("font", "CrValue");
+            var letters = Kit.SizeOf(19);
             for (int i = 0; i < Spots.Count; i++)
             {
                 var s = Spots[i];
@@ -54,36 +56,37 @@ public partial class CreatorShell
             if (Hover >= 0 && Hover < Spots.Count && Hint != "")
             {
                 var s = Spots[Hover];
-                var size = font.GetStringSize(Hint, HorizontalAlignment.Left, -1, 13);
-                var at = s.At + new Vector2(s.Radius + 10, -s.Radius - 4);
-                if (at.X + size.X + 16 > Size.X) at.X = s.At.X - s.Radius - 10 - size.X - 16;
-                var box = new Rect2(at, size + new Vector2(16, 10));
-                DrawRect(box, new Color(CreatorStyle.Paper, 0.94f));
-                DrawString(font, at + new Vector2(8, 5 + font.GetAscent(13)), Hint, HorizontalAlignment.Left, -1, 13, CreatorStyle.Ink);
+                var size = font.GetStringSize(Hint, HorizontalAlignment.Left, -1, letters);
+                var at = s.At + new Vector2(s.Radius + 12, -s.Radius - 6);
+                if (at.X + size.X + 28 > Size.X) at.X = s.At.X - s.Radius - 12 - size.X - 28;
+                DrawStyleBox(CreatorStyle.Box(new Color(1, 1, 1, 0.94f), 16), new Rect2(at, size + new Vector2(28, 14)));
+                DrawString(font, at + new Vector2(14, 7 + font.GetAscent(letters)), Hint, HorizontalAlignment.Left, -1, letters, CreatorStyle.Ink);
             }
         }
     }
 
-    SpotLayer? spots;
-    Button? sculptBtn;
-    PanelContainer? hotChips;
+    readonly SpotLayer spots = new();
+    GlassSheet? sculptBar;
+    Pill? sculptBtn;
+    /// <summary>The figure may stand elsewhere, or something else be lit.</summary>
+    bool spotsStale = true;
+    GlassSheet? hotChips;
     string hotFor = "";
     SculptDrag? sculpt;
     Vector2 sculptFrom;
     bool sculptAlt;
 
-    /// <summary>Set up the spot layer and the "Shape by hand" switch (called once from the layout).</summary>
-    void SculptControls(Control stageArea, Control bottomRow)
+    /// <summary>The "Shape by hand" switch (called once from the layout).</summary>
+    void SculptControls(Control bottomRow)
     {
-        spots = new SpotLayer();
-        stageArea.AddChild(spots);
-        sculptBtn = Btn("CrTab", CreatorText.Sculpt, () =>
+        sculptBtn = Btn(Of.Choice, CreatorText.Sculpt, () =>
         {
             var on = !session.Draft().View.Sculpt;
             Run(new VmAction { View = new ViewPatch { Sculpt = on }, Toast = on ? (session.Draft().View.Zone == "face" ? CreatorText.SculptHintFace : CreatorText.SculptHint) : null });
         }, "sculpt");
-        sculptBtn.ToggleMode = true;
-        bottomRow.AddChild(Glass(sculptBtn));
+        sculptBtn.Icon = "hand";
+        sculptBar = OnGlass(sculptBtn);
+        bottomRow.AddChild(sculptBar);
     }
 
     bool SculptOn
@@ -100,12 +103,14 @@ public partial class CreatorShell
     /// <summary>Each frame: where the regions or hotspots are now.</summary>
     void UpdateSpots()
     {
-        if (spots == null) return;
+        // (Nobody moves and nothing changed: they are where they were.)
+        if (!Stage.Awake && !spotsStale) return;
+        spotsStale = false;
         var view = session.Draft().View;
-        if (sculptBtn != null)
+        if (sculptBtn != null && sculptBar != null)
         {
-            sculptBtn.Visible = view.Zone is "body" or "face";
-            sculptBtn.SetPressedNoSignal(SculptOn);
+            sculptBar.Visible = view.Zone is "body" or "face";
+            sculptBtn.On = SculptOn;
         }
         spots.Sculpting = SculptOn;
         var frame = session.Current().Look.Person.Frame;
@@ -120,15 +125,16 @@ public partial class CreatorShell
             var places = Regions.HOT_PLACES.Select((h) => (h.Hot, h.Hot, true, h.At));
             list = Stage.Spots(places);
         }
-        // (The stage's pixels are the container's: it stretches without shrinking.)
-        spots.Spots = list;
+        // (The stage has the window's pixels, and this the interface's units.)
+        spots.Spots = list.ConvertAll((s) => s with { At = s.At * Unit, Radius = s.Radius * Unit });
         if (spots.Hover >= list.Count) spots.Hover = -1;
         spots.QueueRedraw();
     }
 
+    float Unit => Size.X / Math.Max(1, Stage.Size.X);
+
     int SpotAt(Vector2 p)
     {
-        if (spots == null) return -1;
         int best = -1;
         float bestD = float.PositiveInfinity;
         for (int i = 0; i < spots.Spots.Count; i++)
@@ -142,7 +148,7 @@ public partial class CreatorShell
 
     void SetHover(int i)
     {
-        if (spots == null) return;
+        spotsStale = true;
         spots.Hover = i;
         if (i < 0) { spots.Hint = ""; return; }
         var s = spots.Spots[i];
@@ -158,7 +164,6 @@ public partial class CreatorShell
     /// <summary>The stage's pointer, first offered here: true when a sculpt drag or a hotspot took it.</summary>
     bool SpotInput(InputEvent e)
     {
-        if (spots == null) return false;
         switch (e)
         {
             case InputEventMouseMotion m when sculpt != null:
@@ -169,6 +174,7 @@ public partial class CreatorShell
                 spots.Dragging = true;
                 var keys = string.Join(", ", sculpt.Patch.Select((kv) => $"{Core.Sim.Look.ShapeKeys.SHAPE_DEF[kv.Key].Label} {kv.Value * 100:0}"));
                 spots.Hint = keys;
+                spotsStale = true;
                 return true;
             }
             case InputEventMouseMotion m when (m.ButtonMask & MouseButtonMask.Left) == 0:
@@ -192,7 +198,7 @@ public partial class CreatorShell
                     return true;
                 }
                 // Outward is more: the side of the figure's middle the region is on.
-                var side = s.At.X >= Stage.Middle.X ? 1 : -1;
+                var side = s.At.X >= Stage.Middle.X * Unit ? 1 : -1;
                 sculpt = new SculptDrag(session.Current().Look, s.Id, axes, side);
                 sculptFrom = b.Position;
                 sliderDrag = true;
@@ -225,7 +231,6 @@ public partial class CreatorShell
     /// <summary>For screenshots: light the first spot with this id as a hover would (false while it is not on screen).</summary>
     public bool HoverSpot(string id)
     {
-        if (spots == null) return false;
         var i = spots.Spots.FindIndex((s) => s.Id == id);
         if (i < 0) return false;
         SetHover(i);
@@ -237,7 +242,6 @@ public partial class CreatorShell
     /// <summary>Chips for what is worn at a hotspot (hair, hat, top, shoes...), next to it.</summary>
     void ShowHotChips(int i)
     {
-        if (spots == null) return;
         var id = i >= 0 ? spots.Spots[i].Id : "";
         if (id == hotFor) return;
         // (Leaving the spot for its chips keeps them.)
@@ -246,11 +250,11 @@ public partial class CreatorShell
         hotChips?.QueueFree();
         hotChips = null;
         if (id == "" || !Regions.HOTSPOT_CHIPS.TryGetValue(id, out var chips)) return;
-        var row = HudParts.Row(4);
+        var row = Kit.Row(2);
         foreach (var c in chips)
         {
             var chip = c;
-            row.AddChild(Btn("CrSeg", chip.Label, () =>
+            row.AddChild(Btn(Of.Tab, chip.Label, () =>
             {
                 if (lastVm == null) return;
                 var go = lastVm.GoZone(chip.Zone);
@@ -260,9 +264,10 @@ public partial class CreatorShell
                 hotFor = "";
             }, $"hot:{id}:{chip.Zone}:{chip.Tab}"));
         }
-        hotChips = Glass(row);
+        hotChips = OnGlass(row);
         hotChips.Name = "HotChips";
-        spots.GetParent().AddChild(hotChips);
+        AddChild(hotChips);
+        MoveChild(hotChips, stageArea.GetIndex() + 1);
         var s = spots.Spots[i];
         hotChips.Position = s.At + new Vector2(s.Radius + 8, -18);
     }

@@ -5,94 +5,70 @@ using Godot;
 using Hearth.Core.Creator;
 using Hearth.Core.Sim.Look;
 using Hearth.Hud;
+using Hearth.Hud.Glass;
 
 namespace Hearth.Creator;
 
 /// <summary>ui/drawer.ts and its section views: the drawer head (crumb, title, dice, padlock, reset), tabs, filters and sections.</summary>
 public partial class CreatorShell
 {
-    readonly Label crumb = HudParts.Text("CrCrumb");
-    readonly Label drawerTitle = HudParts.Text("CrTitle");
-    Button dice = null!, lockBtn = null!, resetBtn = null!;
-    readonly HFlowContainer tabs = new() { Name = "Tabs" };
-    readonly VBoxContainer filters = HudParts.Column(6);
-    readonly ScrollContainer scroll = new() { Name = "Scroll", HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = SizeFlags.ExpandFill };
-    readonly VBoxContainer body = HudParts.Column(14);
+    readonly GlassPanel drawer = new("") { Name = "Drawer", Stays = true };
+    MiniButton dice = null!, lockBtn = null!, resetBtn = null!;
+    readonly HFlowContainer tabs = Flow(6);
+    readonly VBoxContainer filters = Kit.Column(8);
+    readonly VBoxContainer body = Kit.Column(18);
     bool filtersOpen;
     string libKind = "person";
     string lastPlace = "";
 
-    public const float DrawerWidth = 440;
+    static HFlowContainer Flow(int gap)
+    {
+        var flow = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
+        flow.AddThemeConstantOverride("h_separation", gap);
+        flow.AddThemeConstantOverride("v_separation", gap);
+        return flow;
+    }
 
     Control DrawerPanel()
     {
-        var panel = new PanelContainer { ThemeTypeVariation = "CrDrawer", Name = "Drawer", CustomMinimumSize = new Vector2(DrawerWidth, 0) };
-        var col = HudParts.Column(10);
-        panel.AddChild(col);
-        var headPad = new MarginContainer();
-        foreach (var (side, v) in new[] { ("left", 18), ("right", 12), ("top", 14) }) headPad.AddThemeConstantOverride($"margin_{side}", v);
-        var head = HudParts.Row(6);
-        var where = HudParts.Column(0);
-        where.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        where.AddChild(crumb);
-        where.AddChild(drawerTitle);
-        head.AddChild(where);
-        dice = IconButton("CrIcon", "dice", "", () => { if (lastVm?.Drawer.Shuffle is { } s) Run(s(Seed())); }, CreatorText.SectionShuffle, "drawer:dice");
-        lockBtn = IconButton("CrIcon", "unlock", "", () => { if (lastVm?.Drawer.ToggleLock is { } a) Run(a); }, CreatorText.SectionLock, "drawer:lock");
-        lockBtn.ToggleMode = true;
-        resetBtn = IconButton("CrIcon", "reset", "", () => { if (lastVm?.Drawer.Reset is { } a) Run(a); }, CreatorText.SectionReset, "drawer:reset");
-        head.AddChild(dice);
-        head.AddChild(lockBtn);
-        head.AddChild(resetBtn);
-        headPad.AddChild(head);
-        col.AddChild(headPad);
-        var tabPad = new MarginContainer();
-        foreach (var side in new[] { "left", "right" }) tabPad.AddThemeConstantOverride($"margin_{side}", 14);
-        tabs.AddThemeConstantOverride("h_separation", 2);
-        tabs.AddThemeConstantOverride("v_separation", 2);
-        tabPad.AddChild(tabs);
-        col.AddChild(tabPad);
-        var filterPad = new MarginContainer();
-        foreach (var side in new[] { "left", "right" }) filterPad.AddThemeConstantOverride($"margin_{side}", 16);
-        filterPad.AddChild(filters);
-        col.AddChild(filterPad);
-        col.AddChild(new HSeparator());
-        var bodyPad = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        foreach (var (side, v) in new[] { ("left", 18), ("right", 16), ("bottom", 18), ("top", 2) }) bodyPad.AddThemeConstantOverride($"margin_{side}", v);
-        body.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        bodyPad.AddChild(body);
-        scroll.AddChild(bodyPad);
-        col.AddChild(scroll);
-        return panel;
+        dice = Small("dice-five", CreatorText.SectionShuffle, () => { if (lastVm?.Drawer.Shuffle is { } s) Run(s(Seed())); }, "drawer:dice", Kit.White);
+        lockBtn = Small("lock-key-open", CreatorText.SectionLock, () => { if (lastVm?.Drawer.ToggleLock is { } a) Run(a); }, "drawer:lock", Kit.White);
+        resetBtn = Small("arrow-counter-clockwise", CreatorText.SectionReset, () => { if (lastVm?.Drawer.Reset is { } a) Run(a); }, "drawer:reset", Kit.White);
+        foreach (var b in new[] { dice, lockBtn, resetBtn }) drawer.OnHeading(b);
+        tabs.Name = "Tabs";
+        drawer.Top.AddChild(tabs);
+        drawer.Top.AddChild(filters);
+        drawer.Body.AddChild(body);
+        foreach (var part in new Control[] { drawer.Top, body }) part.MinimumSizeChanged += ArrangeSoon;
+        return drawer;
     }
 
     void RenderDrawer(ShellVM vm)
     {
         var d = vm.Drawer;
         var place = $"{d.Zone}/{d.Tab}";
-        var keep = place == lastPlace ? scroll.ScrollVertical : 0;
+        var keep = place == lastPlace ? drawer.Down : 0;
         if (place != lastPlace) filtersOpen = false;
         lastPlace = place;
-        crumb.Text = d.Crumb;
-        drawerTitle.Text = d.Title;
+        // (Which of its pages is open, the green tab says.)
+        drawer.Title = vm.Tabs.Count >= 2 || d.Title == "" ? d.Crumb : d.Title;
         dice.Visible = d.Shuffle != null;
         lockBtn.Visible = d.Part != null;
-        resetBtn.Visible = d.Part != null;
-        resetBtn.Disabled = !d.CanReset;
-        lockBtn.SetPressedNoSignal(d.Locked);
-        lockBtn.TooltipText = d.Locked ? CreatorText.SectionUnlock : CreatorText.SectionLock;
-        if (lockBtn.GetChild(0).GetChild(0).GetChild(0) is Glyph g) g.Icon = d.Locked ? "lock" : "unlock";
+        resetBtn.Visible = d.Part != null && d.CanReset;
+        lockBtn.Tip = d.Locked ? CreatorText.SectionUnlock : CreatorText.SectionLock;
+        lockBtn.Icon = d.Locked ? "lock-key" : "lock-key-open";
 
         HudParts.Clear(tabs);
         foreach (var t in vm.Tabs)
         {
             var id = t.Id;
-            tabs.AddChild(Btn("CrTab", t.Label, () => Run(vm.GoTab(id)), $"tab:{t.Id}", null, t.Selected));
+            tabs.AddChild(Btn(Of.Choice, t.Label, () => Run(vm.GoTab(id)), $"tab:{t.Id}", null, t.Selected));
         }
-        tabs.GetParent<Control>().Visible = vm.Tabs.Count >= 2;
+        tabs.Visible = vm.Tabs.Count >= 2;
 
         HudParts.Clear(filters);
-        filters.GetParent<Control>().Visible = d.Filters != null;
+        filters.Visible = d.Filters != null;
+        drawer.Top.Visible = tabs.Visible || filters.Visible;
         if (d.Filters != null) FilterBar(d.Filters);
 
         HudParts.Clear(body);
@@ -100,7 +76,7 @@ public partial class CreatorShell
         Pictures.Clear();
         foreach (var s in d.Sections)
             if (SectionView(s) is { } c) body.AddChild(c);
-        Callable.From(() => scroll.ScrollVertical = keep).CallDeferred();
+        Callable.From(() => drawer.Down = keep).CallDeferred();
     }
 
     /// <summary>Open the filter panel (for previews).</summary>
@@ -117,54 +93,52 @@ public partial class CreatorShell
         var state = ui.Filters;
         void Set(FilterState f) => Run(new VmAction { Ui = new UiPatch { Filters = f } });
         var bar = HudParts.Row(8);
-        var search = new LineEdit { Text = vm.Text, PlaceholderText = CreatorText.Search, ThemeTypeVariation = "CrInput", SizeFlagsHorizontal = SizeFlags.ExpandFill, ClearButtonEnabled = true };
+        var search = new TextField(CreatorText.Search, null, 200) { Text = vm.Text, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        search.Changed += (t) => Set(state with { Text = t });
         search.SetMeta("fk", "filter:search");
-        search.TextChanged += (t) => Set(state with { Text = t });
         bar.AddChild(search);
-        var toggle = IconButton("CrSoft", "filter", vm.Active > 0 ? $"{CreatorText.Filters} {vm.Active}" : CreatorText.Filters, () =>
+        var toggle = Btn(Of.Choice, CreatorText.Filters, () =>
         {
             filtersOpen = !filtersOpen;
             if (lastVm != null) RenderDrawer(lastVm);
-        }, null, "filter:toggle");
-        toggle.ToggleMode = true;
-        toggle.SetPressedNoSignal(filtersOpen || vm.Active > 0);
+        }, "filter:toggle", null, filtersOpen || vm.Active > 0);
+        toggle.Icon = "funnel";
+        if (vm.Active > 0) toggle.Note = $"{vm.Active}";
         bar.AddChild(toggle);
         filters.AddChild(bar);
         if (!filtersOpen) return;
         var panel = HudParts.Column(8);
         if (vm.Everything is { } every)
         {
-            var cb = new CheckBox { Text = CreatorText.ShowEverything, ButtonPressed = every, ThemeTypeVariation = "CrCheck" };
+            var cb = new CheckRow(CreatorText.ShowEverything, every, (on) => Set(state with { Everything = on }));
             cb.SetMeta("fk", "filter:everything");
-            cb.Toggled += (on) => Set(state with { Everything = on });
             panel.AddChild(cb);
         }
         foreach (var g in vm.Groups)
         {
             panel.AddChild(HudParts.Text("CrHead", g.Label));
-            var row = new HFlowContainer();
-            row.AddThemeConstantOverride("h_separation", 4);
-            row.AddThemeConstantOverride("v_separation", 4);
+            var row = Flow(6);
             foreach (var o in g.Options)
             {
                 var gid = g.Id;
                 var oid = o.Id;
-                Button b;
+                KitButton b;
                 if (g.Id == "family" && o.Hex != null)
                 {
-                    b = SwatchButton(o.Hex, o.On, $"{g.Label}: {o.Label}", () => Set(CreatorVM.ToggleFilter(state, gid, oid)));
+                    b = new Swatch(o.Hex, o.On, $"{g.Label}: {o.Label}", () => Set(CreatorVM.ToggleFilter(state, gid, oid)));
                     b.SetMeta("fk", $"filter:{g.Id}:{o.Id}");
                 }
                 else
                 {
-                    b = Btn("CrSeg", o.Count is { } n ? $"{o.Label}  {n}" : o.Label, () => Set(CreatorVM.ToggleFilter(state, gid, oid)), $"filter:{g.Id}:{o.Id}", null, o.On);
+                    var one = Btn(Of.Choice, o.Label, () => Set(CreatorVM.ToggleFilter(state, gid, oid)), $"filter:{g.Id}:{o.Id}", null, o.On);
+                    if (o.Count is { } n) one.Note = $"{n}";
+                    b = one;
                 }
                 row.AddChild(b);
             }
             panel.AddChild(row);
         }
-        var clear = Btn("CrLink", CreatorText.ClearFilters, () => Set(FilterState.EMPTY));
-        clear.Disabled = vm.Active == 0 && vm.Text == "";
+        var clear = Shut(Btn(Of.Plain, CreatorText.ClearFilters, () => Set(FilterState.EMPTY)), vm.Active == 0 && vm.Text == "");
         clear.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         panel.AddChild(clear);
         filters.AddChild(panel);
@@ -198,7 +172,7 @@ public partial class CreatorShell
                 return PadView(p);
             case Section.Sliders sl:
             {
-                var col = HudParts.Column(10);
+                var col = Kit.Column(12);
                 if (sl.Title != null) col.AddChild(Head(sl.Title));
                 foreach (var r in sl.Rows) col.AddChild(SliderRow(r));
                 if (sl.Rows.Count == 0) col.AddChild(HudParts.Text("CrNote", CreatorText.NothingYet));
@@ -210,15 +184,12 @@ public partial class CreatorShell
             {
                 var col = HudParts.Column(6);
                 if (sg.Label != "") col.AddChild(Head(sg.Label));
-                var row = new HFlowContainer();
-                row.AddThemeConstantOverride("h_separation", 3);
-                row.AddThemeConstantOverride("v_separation", 3);
+                var row = Flow(6);
                 foreach (var o in sg.Options)
                 {
                     var id = o.Id;
-                    var b = Btn("CrSeg", o.Planned ? $"{o.Label} · {CreatorText.Soon}" : o.Label, () => Run(sg.Choose(id)), $"seg:{sg.Id}:{o.Id}", null, o.Selected);
-                    b.Disabled = o.Disabled || o.Planned;
-                    row.AddChild(b);
+                    var b = Btn(Of.Choice, o.Planned ? $"{o.Label} · {CreatorText.Soon}" : o.Label, () => Run(sg.Choose(id)), $"seg:{sg.Id}:{o.Id}", null, o.Selected);
+                    row.AddChild(Shut(b, o.Disabled || o.Planned));
                 }
                 col.AddChild(row);
                 return col;
@@ -227,9 +198,8 @@ public partial class CreatorShell
                 return SwatchRow(sw);
             case Section.Toggle tg:
             {
-                var cb = new CheckButton { Text = tg.Label, ButtonPressed = tg.On, ThemeTypeVariation = "CrCheck" };
+                var cb = new CheckRow(tg.Label, tg.On, (on) => Run(tg.Set(on)));
                 cb.SetMeta("fk", $"toggle:{tg.Id}");
-                cb.Toggled += (on) => Run(tg.Set(on));
                 return cb;
             }
             case Section.Presets pr:
@@ -239,33 +209,31 @@ public partial class CreatorShell
             case Section.Bodymap bm:
             {
                 var col = HudParts.Column(6);
-                var grid = new HFlowContainer();
-                grid.AddThemeConstantOverride("h_separation", 4);
-                grid.AddThemeConstantOverride("v_separation", 4);
+                var grid = Flow(6);
                 foreach (var r in bm.Regions)
                 {
                     var go = r.Go;
-                    grid.AddChild(Btn("CrSeg", r.Marked ? $"{r.Label} •" : r.Label, () => Run(go), $"map:{bm.Id}:{r.Id}", null, r.Selected));
+                    grid.AddChild(Btn(Of.Choice, r.Marked ? $"{r.Label} •" : r.Label, () => Run(go), $"map:{bm.Id}:{r.Id}", null, r.Selected));
                 }
                 col.AddChild(grid);
                 return col;
             }
             case Section.Chips ch:
             {
-                var col = HudParts.Column(4);
+                var col = Kit.Column(8);
                 col.AddChild(Head(ch.Title));
                 foreach (var c in ch.List)
                 {
                     var face = HudParts.Row(10);
-                    face.AddChild(new Dot(c.Colour != null ? Color.FromHtml(c.Colour) : CreatorStyle.InkA(0.15f), 12));
+                    face.AddChild(new Dot(c.Colour != null ? Color.FromHtml(c.Colour) : CreatorStyle.InkA(0.15f), 18));
                     var text = HudParts.Column(0);
                     text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                     text.AddChild(HudParts.Text("CrSmall", c.Label));
                     text.AddChild(HudParts.Text("CrValue", c.Value));
                     face.AddChild(text);
-                    face.AddChild(new Glyph("right", 14, CreatorStyle.InkA(0.4f)));
+                    face.AddChild(Kit.Icon("caret-right", 18, Kit.IconInk));
                     var go = c.Go;
-                    var b = HudParts.Composed("CrTile", face, () => Run(go));
+                    var b = new GlassCard(face, () => Run(go));
                     b.SetMeta("fk", $"chip:{c.Id}");
                     col.AddChild(b);
                 }
@@ -273,14 +241,11 @@ public partial class CreatorShell
             }
             case Section.Buttons bs:
             {
-                var row = new HFlowContainer();
-                row.AddThemeConstantOverride("h_separation", 4);
+                var row = Flow(6);
                 foreach (var b in bs.List)
                 {
                     var act = b.Act;
-                    var btn = Btn("CrSoft", b.Label, () => Run(act), $"btn:{bs.Id}:{b.Id}");
-                    btn.Disabled = b.Disabled;
-                    row.AddChild(btn);
+                    row.AddChild(Shut(Btn(Of.Plain, b.Label, () => Run(act), $"btn:{bs.Id}:{b.Id}"), b.Disabled));
                 }
                 return row;
             }
@@ -294,7 +259,7 @@ public partial class CreatorShell
                 text.AddChild(HudParts.Text("CrValue", pk.Label));
                 if (!string.IsNullOrEmpty(pk.Detail)) text.AddChild(HudParts.Text("CrSmall", pk.Detail));
                 row.AddChild(text);
-                var pick = new OptionButton { ThemeTypeVariation = "CrSoft", FitToLongestItem = false, CustomMinimumSize = new Vector2(176, 0) };
+                var pick = new OptionButton { ThemeTypeVariation = "CrList", FitToLongestItem = false, CustomMinimumSize = new Vector2(210, 46) };
                 pick.SetMeta("fk", $"pick:{pk.Id}");
                 var ids = new List<string>();
                 foreach (var o in pk.Options)
@@ -313,7 +278,7 @@ public partial class CreatorShell
             {
                 var col = HudParts.Column(4);
                 col.AddChild(HudParts.Text("CrSmall", wd.Label));
-                var line = new LineEdit { Text = wd.Value, PlaceholderText = wd.Placeholder, MaxLength = wd.Max, ThemeTypeVariation = "CrInput" };
+                var line = new LineEdit { Text = wd.Value, PlaceholderText = wd.Placeholder, MaxLength = wd.Max, CustomMinimumSize = new Vector2(0, 46) };
                 line.SetMeta("fk", $"words:{wd.Id}");
                 var set = wd.Set;
                 void Keep()
@@ -336,13 +301,13 @@ public partial class CreatorShell
         var label = HudParts.Text("CrValue", r.Planned ? $"{r.Label} · {CreatorText.Soon}" : r.Label);
         label.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         head.AddChild(label);
-        var value = HudParts.Text("CrSmall", Show(r.Value, r));
+        var value = HudParts.Text("CrFigure", Show(r.Value, r));
         head.AddChild(value);
         col.AddChild(head);
         var slider = new HSlider
         {
-            ThemeTypeVariation = "CrSlider", MinValue = r.Min, MaxValue = r.Max, Step = r.Step > 0 ? r.Step : 0.01, Value = r.Value,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 20), Editable = !r.Planned, TooltipText = r.Label,
+            MinValue = r.Min, MaxValue = r.Max, Step = r.Step > 0 ? r.Step : 0.01, Value = r.Value,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 26), Editable = !r.Planned, TooltipText = r.Label,
         };
         slider.SetMeta("fk", $"slider:{r.Key}");
         var group = $"drag:{r.Key}";
@@ -422,8 +387,8 @@ public partial class CreatorShell
             return col;
         }
         var grid = new GridContainer { Columns = t.Wide ? 2 : 3 };
-        grid.AddThemeConstantOverride("h_separation", 6);
-        grid.AddThemeConstantOverride("v_separation", 6);
+        grid.AddThemeConstantOverride("h_separation", 8);
+        grid.AddThemeConstantOverride("v_separation", 8);
         foreach (var tile in t.List)
         {
             var face = HudParts.Column(2);
@@ -437,13 +402,10 @@ public partial class CreatorShell
                 MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(100, 0), ClipText = true,
                 TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
             };
-            if (tile.Selected) name.AddThemeColorOverride("font_color", CreatorStyle.InkDeep);
+            if (tile.Selected) name.AddThemeColorOverride("font_color", CreatorStyle.Ink);
             face.AddChild(name);
             var id = tile.Id;
-            var b = HudParts.Composed("CrTile", face, () => Run(t.Choose(id)), tile.Label);
-            b.ToggleMode = true;
-            b.SetPressedNoSignal(tile.Selected);
-            b.Disabled = tile.Disabled || tile.Planned;
+            var b = Shut(new GlassCard(face, () => Run(t.Choose(id)), tile.Label) { On = tile.Selected }, tile.Disabled || tile.Planned);
             b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             b.SetMeta("fk", $"tile:{t.Id}:{tile.Id}");
             grid.AddChild(b);
@@ -485,59 +447,35 @@ public partial class CreatorShell
         return icon;
     }
 
-    static Button SwatchButton(string hex, bool on, string label, Action pick, float size = 28)
-    {
-        var b = new Button { TooltipText = label, CustomMinimumSize = new Vector2(size, size), ToggleMode = true, FocusMode = FocusModeEnum.All, MouseDefaultCursorShape = CursorShape.PointingHand };
-        b.SetPressedNoSignal(on);
-        var c = Color.FromHtml(hex);
-        StyleBoxFlat Face(bool sel, bool hover)
-        {
-            var box = CreatorStyle.Box(c, 999, 0, 0, sel ? CreatorStyle.Green : hover ? CreatorStyle.InkA(0.4f) : CreatorStyle.InkA(0.14f), sel ? 3 : 1);
-            if (sel) box.SetExpandMarginAll(2);
-            return box;
-        }
-        b.AddThemeStyleboxOverride("normal", Face(on, false));
-        b.AddThemeStyleboxOverride("hover", Face(on, true));
-        b.AddThemeStyleboxOverride("pressed", Face(true, false));
-        b.AddThemeStyleboxOverride("hover_pressed", Face(true, true));
-        b.AddThemeStyleboxOverride("focus", CreatorStyle.FocusBox(999));
-        b.Pressed += pick;
-        HudParts.Juice(b);
-        return b;
-    }
-
     Control SwatchRow(Section.Swatches sw)
     {
         var col = HudParts.Column(6);
         col.AddChild(Head(sw.Label == "" ? CreatorText.ColourLabel : sw.Label, sw.Custom ? CreatorText.Custom : null));
-        var row = new HFlowContainer();
-        row.AddThemeConstantOverride("h_separation", 6);
-        row.AddThemeConstantOverride("v_separation", 6);
+        var row = Flow(4);
         var groupAt = (sw.Groups ?? Array.Empty<SwatchGroup>()).GroupBy((g) => g.From).ToDictionary((g) => g.Key, (g) => g.First().Label);
         for (int i = 0; i < sw.List.Count; i++)
         {
             if (groupAt.TryGetValue(i, out var gl) && gl != "")
             {
                 var l = HudParts.Text("CrSmall", gl);
-                l.CustomMinimumSize = new Vector2(380, 0);
+                l.CustomMinimumSize = new Vector2(430, 0);
                 row.AddChild(l);
             }
             var s = sw.List[i];
             var hex = s.Hex;
-            var b = SwatchButton(s.Hex, s.Selected, s.Label, () => Run(sw.Choose(hex)));
+            var b = new Swatch(s.Hex, s.Selected, s.Label, () => Run(sw.Choose(hex)));
             b.SetMeta("fk", $"swatch:{sw.Id}:{s.Hex}");
             row.AddChild(b);
         }
         if (sw.Custom && sw.Value != "")
         {
-            var b = SwatchButton(sw.Value, true, $"{CreatorText.Custom} {sw.Value}", () => { });
-            row.AddChild(b);
+            row.AddChild(new Swatch(sw.Value, true, $"{CreatorText.Custom} {sw.Value}", null));
         }
         // "+": the free colour picker.
         var picker = new ColorPickerButton
         {
             Color = sw.Value != "" ? Color.FromHtml(sw.Value) : new Color(0.53f, 0.53f, 0.53f), EditAlpha = false, TooltipText = CreatorText.AddColour,
-            CustomMinimumSize = new Vector2(28, 28), Text = "+", ThemeTypeVariation = "CrPip",
+            CustomMinimumSize = new Vector2(40, 40), ThemeTypeVariation = "CrPick",
         };
         picker.SetMeta("fk", $"swatch:{sw.Id}:add");
         picker.PopupClosed += () =>
@@ -545,6 +483,9 @@ public partial class CreatorShell
             var hex = "#" + picker.Color.ToHtml(false).ToLowerInvariant();
             if (hex != sw.Value.ToLowerInvariant()) Run(sw.Choose(hex));
         };
+        var plus = Kit.Icon("plus", 18, Kit.IconInk);
+        plus.SetAnchorsAndOffsetsPreset(LayoutPreset.Center);
+        picker.AddChild(plus);
         row.AddChild(picker);
         col.AddChild(row);
         return col;
@@ -560,8 +501,8 @@ public partial class CreatorShell
             return col;
         }
         var grid = new GridContainer { Columns = 3 };
-        grid.AddThemeConstantOverride("h_separation", 6);
-        grid.AddThemeConstantOverride("v_separation", 6);
+        grid.AddThemeConstantOverride("h_separation", 8);
+        grid.AddThemeConstantOverride("v_separation", 8);
         foreach (var p in pr.List)
         {
             var face = HudParts.Column(2);
@@ -569,9 +510,7 @@ public partial class CreatorShell
             face.AddChild(PresetIcon(pr, p));
             face.AddChild(new Label { Text = p.Label, ThemeTypeVariation = "CrSmall", HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(100, 0) });
             var id = p.Id;
-            var b = HudParts.Composed("CrTile", face, () => Run(pr.Choose(id)), p.Label);
-            b.ToggleMode = true;
-            b.SetPressedNoSignal(p.Selected);
+            var b = new GlassCard(face, () => Run(pr.Choose(id)), p.Label) { On = p.Selected };
             b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             b.SetMeta("fk", $"preset:{pr.Id}:{p.Id}");
             grid.AddChild(b);
@@ -587,19 +526,17 @@ public partial class CreatorShell
         if (ly.Rows.Count == 0) col.AddChild(HudParts.Text("CrNote", ly.Empty, true));
         foreach (var r in ly.Rows)
         {
-            var panel = new PanelContainer { ThemeTypeVariation = "CrRow" };
-            if (r.Selected) panel.AddThemeStyleboxOverride("panel", CreatorStyle.Box(new Color(CreatorStyle.Green, 0.08f), 12, 10, 8, CreatorStyle.Green, 1));
+            var panel = new GlassSheet(12) { Glaze = r.Selected ? Glaze.Chosen with { Radius = 18 } : Glaze.Card };
             var c = HudParts.Column(4);
             panel.AddChild(c);
             var top = HudParts.Row(8);
-            top.AddChild(new Dot(r.Colour != null ? Color.FromHtml(r.Colour) : CreatorStyle.InkA(0.15f), 12));
+            top.AddChild(new Dot(r.Colour != null ? Color.FromHtml(r.Colour) : CreatorStyle.InkA(0.15f), 18));
             var sel = r.Select;
-            var name = Btn("CrLink", r.Detail != "" ? $"{r.Label} · {r.Detail}" : r.Label, () => Run(sel), $"layer:{ly.Id}:{r.Id}");
+            var name = Btn(Of.Link, r.Detail != "" ? $"{r.Label} · {r.Detail}" : r.Label, () => Run(sel), $"layer:{ly.Id}:{r.Id}");
             name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            name.Alignment = HorizontalAlignment.Left;
             top.AddChild(name);
             var rem = r.Remove;
-            top.AddChild(IconButton("CrIcon", "trash", "", () => Run(rem), CreatorText.Remove, $"layer-rm:{ly.Id}:{r.Id}"));
+            top.AddChild(Small("trash", CreatorText.Remove, () => Run(rem), $"layer-rm:{ly.Id}:{r.Id}"));
             c.AddChild(top);
             c.AddChild(SliderRow(r.Amount));
             col.AddChild(panel);
@@ -646,7 +583,7 @@ public partial class BuildPad : Control
             this.x = x.Value;
             this.y = y.Value;
         }
-        CustomMinimumSize = new Vector2(0, 170);
+        CustomMinimumSize = new Vector2(0, 200);
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
         FocusMode = FocusModeEnum.All;
         MouseDefaultCursorShape = CursorShape.Cross;
@@ -666,7 +603,7 @@ public partial class BuildPad : Control
         QueueRedraw();
     }
 
-    Rect2 Inner() => new(new Vector2(14, 10), Size - new Vector2(28, 28));
+    Rect2 Inner() => new(new Vector2(2, 2), Size - new Vector2(4, 4));
 
     public override void _GuiInput(InputEvent e)
     {
@@ -710,21 +647,23 @@ public partial class BuildPad : Control
     public override void _Draw()
     {
         var r = Inner();
-        DrawStyleBox(CreatorStyle.Box(new Color(1, 1, 1, 0.6f), 12, 0, 0, CreatorStyle.InkA(0.12f), 1), r);
+        DrawStyleBox(CreatorStyle.Box(new Color(1, 1, 1, 0.62f), 18, 0, 0, CreatorStyle.InkA(0.16f), 1), r);
         for (int i = 1; i < 4; i++)
         {
             float gx = r.Position.X + r.Size.X * i / 4, gy = r.Position.Y + r.Size.Y * i / 4;
-            DrawLine(new Vector2(gx, r.Position.Y + 4), new Vector2(gx, r.End.Y - 4), CreatorStyle.InkA(0.06f), 1);
-            DrawLine(new Vector2(r.Position.X + 4, gy), new Vector2(r.End.X - 4, gy), CreatorStyle.InkA(0.06f), 1);
+            DrawLine(new Vector2(gx, r.Position.Y + 4), new Vector2(gx, r.End.Y - 4), CreatorStyle.InkA(0.09f), 1.5f);
+            DrawLine(new Vector2(r.Position.X + 4, gy), new Vector2(r.End.X - 4, gy), CreatorStyle.InkA(0.09f), 1.5f);
         }
-        var font = GetThemeFont("font", "Label");
-        DrawString(font, new Vector2(r.Position.X, r.End.Y + 14), xs?.Label ?? "", HorizontalAlignment.Left, -1, 10, CreatorStyle.InkA(0.55f));
-        DrawString(font, new Vector2(r.Position.X + 6, r.Position.Y + 14), ys?.Label ?? "", HorizontalAlignment.Left, -1, 10, CreatorStyle.InkA(0.55f));
+        var font = GetThemeFont("font", "CrSmall");
+        var size = Kit.SizeOf(18);
+        // (What is more of it stands at the side where it is more.)
+        DrawString(font, new Vector2(r.Position.X, r.End.Y - 12), xs?.Label ?? "", HorizontalAlignment.Right, r.Size.X - 14, size, Kit.Soft);
+        DrawString(font, new Vector2(r.Position.X + 14, r.Position.Y + 10 + size * 0.8f), ys?.Label ?? "", HorizontalAlignment.Left, -1, size, Kit.Soft);
         if (xs == null) return;
         var p = new Vector2(r.Position.X + (float)Nx * r.Size.X, r.Position.Y + (1 - (float)Ny) * r.Size.Y);
-        DrawCircle(p, 10, Colors.White, true, -1, true);
-        DrawArc(p, 10, 0, Mathf.Tau, 32, CreatorStyle.Green, 3, true);
-        if (HasFocus()) DrawArc(p, 14, 0, Mathf.Tau, 32, new Color(CreatorStyle.Green, 0.4f), 2, true);
+        DrawCircle(p, 12, Colors.White, true, -1, true);
+        DrawArc(p, 11, 0, Mathf.Tau, 40, CreatorStyle.Green, 4, true);
+        if (Nav.On && HasFocus()) KitButton.Ring(this, r, 18);
     }
 }
 

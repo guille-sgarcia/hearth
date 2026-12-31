@@ -5,6 +5,7 @@ using Hearth.Core.Creator;
 using Hearth.Core.Js;
 using Hearth.Core.Sim.Look;
 using Hearth.Hud;
+using Hearth.Hud.Glass;
 
 namespace Hearth.Creator;
 
@@ -51,13 +52,13 @@ public partial class CreatorShell
     Control LibraryPanel()
     {
         var col = HudParts.Column(10);
-        var kinds = HudParts.Row(2);
+        var kinds = Kit.Row(6);
         foreach (var (k, label) in new[] { ("person", CreatorText.LibPeople), ("outfit", CreatorText.LibOutfits), ("styled", CreatorText.LibStyles) })
         {
             var id = k;
-            kinds.AddChild(Btn("CrSeg", label, () => { libKind = id; if (lastVm != null) RenderDrawer(lastVm); }, $"lib:kind:{k}", null, libKind == k));
+            kinds.AddChild(Btn(Of.Choice, label, () => { libKind = id; if (lastVm != null) RenderDrawer(lastVm); }, $"lib:kind:{k}", null, libKind == k));
         }
-        col.AddChild(Seg(kinds));
+        col.AddChild(kinds);
         if (store == null)
         {
             col.AddChild(HudParts.Text("CrNote", CreatorText.LibNoStore, true));
@@ -65,18 +66,20 @@ public partial class CreatorShell
         }
         var saveLabel = libKind == "person" ? CreatorText.LibSavePerson : libKind == "outfit" ? CreatorText.LibSaveOutfit : CreatorText.LibSaveStyle;
         var kind = libKind;
-        col.AddChild(IconButton("CrPrimary", "save", saveLabel, () => SaveFlow(kind), null, $"lib:save:{libKind}"));
+        var save = Btn(Of.Main, saveLabel, () => SaveFlow(kind), $"lib:save:{libKind}");
+        save.Icon = "floppy-disk";
+        col.AddChild(save);
 
         if (libKind == "styled")
         {
             col.AddChild(Head(CreatorText.StyledApplyTo));
-            var row = HudParts.Row(2);
+            var row = Kit.Row(6);
             foreach (var (id, label) in new[] { ("all", CreatorText.StyledAll), ("here", CreatorText.StyledHere) })
             {
                 var w = id;
-                row.AddChild(Btn("CrSeg", label, () => Run(new VmAction { Ui = new UiPatch { StyledWhere = w } }), $"lib:where:{id}", null, ui.StyledWhere == id));
+                row.AddChild(Btn(Of.Choice, label, () => Run(new VmAction { Ui = new UiPatch { StyledWhere = w } }), $"lib:where:{id}", null, ui.StyledWhere == id));
             }
-            col.AddChild(Seg(row));
+            col.AddChild(row);
         }
 
         var (m, at) = Here();
@@ -84,7 +87,7 @@ public partial class CreatorShell
         if (entries.Count == 0) col.AddChild(HudParts.Text("CrNote", CreatorText.LibEmpty));
         foreach (var e in entries)
         {
-            var panel = new PanelContainer { ThemeTypeVariation = "CrRow" };
+            var panel = new GlassSheet(10) { Glaze = Glaze.Card };
             var row = HudParts.Row(6);
             panel.AddChild(row);
             var icon = new TileIcon(null, Array.Empty<string>(), false);
@@ -102,34 +105,34 @@ public partial class CreatorShell
             text.AddChild(HudParts.Text("CrSmall", sub));
             row.AddChild(text);
             var entry = e;
-            row.AddChild(Btn("CrSoft", CreatorText.LibApply, () => Run(CreatorVM.ApplySavedAction(entry, m.Look, at, false, ui.StyledWhere)), $"lib:use:{e.Id}"));
+            row.AddChild(Btn(Of.Plain, CreatorText.LibApply, () => Run(CreatorVM.ApplySavedAction(entry, m.Look, at, false, ui.StyledWhere)), $"lib:use:{e.Id}"));
             if (e.Kind == "person")
-                row.AddChild(IconButton("CrIcon", "person", "", () => Run(CreatorVM.ApplySavedAction(entry, m.Look, at, true)), CreatorText.LibAddMember, $"lib:add:{e.Id}"));
-            row.AddChild(IconButton("CrIcon", "copy", "", () =>
+                row.AddChild(Small("person", CreatorText.LibAddMember, () => Run(CreatorVM.ApplySavedAction(entry, m.Look, at, true)), $"lib:add:{e.Id}"));
+            row.AddChild(Small("copy", CreatorText.LibExport, () =>
             {
                 string exported;
                 try { exported = LookLibrary.ExportLook(entry); }
                 catch { Toast(CreatorText.LibUnavailable); return; }
                 DisplayServer.ClipboardSet(exported);
                 Toast(CreatorText.LibCopied);
-            }, CreatorText.LibExport, $"lib:export:{e.Id}"));
-            row.AddChild(IconButton("CrIcon", "trash", "", () => Confirm(CreatorText.Fmt(CreatorText.LibDeleteQ, entry.Name), CreatorText.LibDeleteBody, CreatorText.ConfirmDelete, true, () =>
+            }, $"lib:export:{e.Id}"));
+            row.AddChild(Small("trash", CreatorText.LibDelete, () => Confirm(CreatorText.Fmt(CreatorText.LibDeleteQ, entry.Name), CreatorText.LibDeleteBody, CreatorText.ConfirmDelete, true, () =>
             {
                 try { LookLibrary.RemoveFromLibrary(store, entry.Id); }
                 catch { Toast(CreatorText.LibUnavailable); }
                 CreatorLibrary.Forget(store);
                 Run(VmAction.NONE);
-            }), CreatorText.LibDelete, $"lib:delete:{e.Id}"));
+            }), $"lib:delete:{e.Id}"));
             col.AddChild(panel);
         }
 
         // Paste a look (import).
         col.AddChild(Head(CreatorText.LibImport));
-        var area = new TextEdit { ThemeTypeVariation = "CrArea", PlaceholderText = CreatorText.LibImportHint, CustomMinimumSize = new Vector2(0, 64), WrapMode = TextEdit.LineWrappingMode.Boundary };
+        var area = new TextEdit { ThemeTypeVariation = "CrArea", PlaceholderText = CreatorText.LibImportHint, CustomMinimumSize = new Vector2(0, 84), WrapMode = TextEdit.LineWrappingMode.Boundary };
         area.SetMeta("fk", "lib:import");
         col.AddChild(area);
         var go = HudParts.Row(6);
-        go.AddChild(Btn("CrSoft", CreatorText.LibImportGo, () => Import(area.Text), "lib:import:go"));
+        go.AddChild(Btn(Of.Plain, CreatorText.LibImportGo, () => Import(area.Text), "lib:import:go"));
         col.AddChild(go);
         return col;
     }

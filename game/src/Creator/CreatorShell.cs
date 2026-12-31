@@ -6,6 +6,7 @@ using Hearth.Core.Creator;
 using Hearth.Core.Js;
 using Hearth.Core.Sim.Look;
 using Hearth.Hud;
+using Hearth.Hud.Glass;
 
 namespace Hearth.Creator;
 
@@ -14,7 +15,8 @@ namespace Hearth.Creator;
 /// shuffle, saved looks, Cancel, Done), the zone rail, the stage with its camera and pose bars, the
 /// drawer (tabs, filters, sections, library) and the outfit strip. The shell owns no look state:
 /// every change goes through <see cref="ISession.Dispatch"/>, and everything shown is rebuilt from
-/// the session's draft through <see cref="CreatorVM.BuildVM"/>.
+/// the session's draft through <see cref="CreatorVM.BuildVM"/>. It is made of the HUD's glass (<see cref="Kit"/>) and laid out by
+/// hand (<see cref="Arrange"/>): the stage fills the window and the glass lies on it.
 /// </summary>
 public partial class CreatorShell : Control
 {
@@ -46,25 +48,31 @@ public partial class CreatorShell : Control
     readonly Action unsubscribe;
 
     // layout
-    readonly VBoxContainer column = new() { Name = "Column" };
-    readonly HBoxContainer members = HudParts.Row(4);
-    readonly LineEdit first = new() { Name = "First", ThemeTypeVariation = "CrName", MaxLength = 24, CustomMinimumSize = new Vector2(120, 0) };
-    readonly LineEdit family = new() { Name = "Family", ThemeTypeVariation = "CrName", MaxLength = 24, CustomMinimumSize = new Vector2(140, 0) };
-    readonly HBoxContainer frameSeg = HudParts.Row(2);
-    readonly Button undo, redo, looksBtn, shuffleBtn, shuffleCaret;
-    readonly VBoxContainer rail = HudParts.Column(4);
-    readonly SubViewportContainer stageBox = new() { Name = "StageBox", Stretch = true };
+    readonly GlassSheet top = new(0) { Name = "Top", Glaze = Glaze.Panel with { Radius = 35 } };
+    readonly HBoxContainer topRow = Kit.Row(10);
+    readonly Banner title = new(CreatorText.Title);
+    readonly HBoxContainer members = Kit.Row(6);
+    readonly LineEdit first = new() { Name = "First", MaxLength = 24 };
+    readonly LineEdit family = new() { Name = "Family", MaxLength = 24 };
+    readonly HBoxContainer frameSeg = Kit.Row(4);
+    readonly RoundButton undo, redo;
+    readonly Pill looksBtn, shuffleBtn;
+    readonly Control shuffleCaret;
+    readonly GlassSheet railSheet = new(0) { Name = "Rail", Glaze = Glaze.Panel with { Radius = 35 } };
+    readonly VBoxContainer rail = Kit.Column(4);
+    readonly TextureRect stageBox = new() { Name = "StageBox", ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Stop };
     public readonly CreatorStage Stage = new();
     /// <summary>Draws the picture tiles (hair, makeup, accessories) offscreen.</summary>
     public readonly TilePainter Pictures = new();
-    readonly HBoxContainer framingBar = HudParts.Row(2);
-    readonly HBoxContainer poseBar = HudParts.Row(2);
-    readonly PanelContainer fitting = new() { ThemeTypeVariation = "CrGlass", Visible = false };
-    readonly PanelContainer toast = new() { ThemeTypeVariation = "CrHintPanel", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+    readonly HBoxContainer framingBar = Kit.Row(2);
+    readonly HBoxContainer poseBar = Kit.Row(2);
+    readonly Caption fitting = new(18, 10) { Visible = false };
+    readonly Caption toast = new() { Visible = false };
     readonly Label toastText = HudParts.Text("CrHint");
-    readonly PanelContainer stripPanel = new() { ThemeTypeVariation = "CrStrip", Name = "Strip" };
+    readonly GlassSheet strip = new(14) { Name = "Strip" };
     readonly Control overlay = new() { Name = "Overlay", MouseFilter = MouseFilterEnum.Ignore };
-    readonly Control stageArea = new() { Name = "StageArea", SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
+    /// <summary>What the glass round it leaves of the stage.</summary>
+    readonly Control stageArea = new() { Name = "StageArea", MouseFilter = MouseFilterEnum.Ignore };
 
     double toastLeft, previewLeft = -1, fitFor;
     double escAt = -1e9;
@@ -100,15 +108,16 @@ public partial class CreatorShell : Control
             if (m.AgentId != null) initialById[m.AgentId] = JsJson.CloneExact(m.Look);
         initialByIndex = start.Select((m) => JsJson.CloneExact(m.Look)).ToList();
 
-        undo = IconButton("CrIcon", "undo", "", () => session.Undo());
-        redo = IconButton("CrIcon", "redo", "", () => session.Redo());
-        shuffleBtn = IconButton("CrSoft", "dice", CreatorText.Shuffle, () => RunShuffle(), $"{CreatorText.Shuffle} (R)");
-        shuffleCaret = IconButton("CrSoft", "chevron", "", () => OpenShuffleMenu(), CreatorText.ShuffleTitle);
-        looksBtn = IconButton("CrQuiet", "looks", CreatorText.Looks, () =>
+        undo = new RoundButton("arrow-u-up-left", 46, "", () => session.Undo());
+        redo = new RoundButton("arrow-u-up-right", 46, "", () => session.Redo());
+        shuffleBtn = new Pill(CreatorText.Shuffle, Kit.Clear, 19, 660) { Icon = "dice-five", High = 46, Pad = 16, Tip = $"{CreatorText.Shuffle} (R)" };
+        shuffleBtn.Pressed += RunShuffle;
+        shuffleCaret = shuffleBtn.Add("caret-down", CreatorText.ShuffleTitle, OpenShuffleMenu);
+        looksBtn = new Pill(CreatorText.Looks, Kit.Clear, 19, 660) { Icon = "folder-open", High = 46, Pad = 16, Tip = CreatorText.Looks };
+        looksBtn.Pressed += () =>
         {
             if (lastVm != null) Run(lastVm.GoZone("looks") with { View = new ViewPatch { Zone = "looks", Tab = "library", Framing = "full" } });
-        });
-        looksBtn.ToggleMode = true;
+        };
         Layout();
         unsubscribe = session.Subscribe((d) =>
         {
@@ -122,30 +131,25 @@ public partial class CreatorShell : Control
 
     void Layout()
     {
-        var backdrop = new ColorRect { Color = Color.FromHtml("#dce8f3"), MouseFilter = MouseFilterEnum.Ignore };
-        backdrop.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(backdrop);
-        column.SetAnchorsPreset(LayoutPreset.FullRect);
-        column.AddThemeConstantOverride("separation", 0);
-        AddChild(column);
+        stageBox.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(Stage);
+        stageBox.Texture = Stage.GetTexture();
+        stageBox.GuiInput += StageInput;
+        AddChild(stageBox);
+        AddChild(spots);
+        AddChild(stageArea);
+        StageControls();
 
-        // top bar
-        var bar = new PanelContainer { ThemeTypeVariation = "CrBar", Name = "Top" };
-        var top = HudParts.Row(10);
-        top.MouseFilter = MouseFilterEnum.Pass;
-        bar.AddChild(top);
-        var title = HudParts.Text("CrTitle", CreatorText.Title);
-        top.AddChild(title);
-        top.AddChild(new VSeparator { Modulate = new Color(1, 1, 1, 0.4f) });
-        top.AddChild(members);
-        var spacerL = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
-        top.AddChild(spacerL);
-        first.PlaceholderText = CreatorText.FirstName;
-        family.PlaceholderText = CreatorText.FamilyName;
-        first.TooltipText = CreatorText.FirstName;
-        family.TooltipText = CreatorText.FamilyName;
-        foreach (var input in new[] { first, family })
+        top.Pad(12, 10);
+        top.AddChild(topRow);
+        topRow.AddChild(title);
+        topRow.AddChild(members);
+        Control Space() => new() { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
+        topRow.AddChild(Space());
+        foreach (var (input, hint) in new[] { (first, CreatorText.FirstName), (family, CreatorText.FamilyName) })
         {
+            input.PlaceholderText = input.TooltipText = hint;
+            input.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             input.FocusExited += CommitName;
             input.TextSubmitted += (_) => input.ReleaseFocus();
             input.GuiInput += (e) =>
@@ -158,150 +162,177 @@ public partial class CreatorShell : Control
                     input.AcceptEvent();
                 }
             };
+            topRow.AddChild(input);
         }
-        top.AddChild(first);
-        top.AddChild(family);
-        top.AddChild(Seg(frameSeg));
-        var spacerR = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
-        top.AddChild(spacerR);
-        top.AddChild(undo);
-        top.AddChild(redo);
-        var split = HudParts.Row(1);
-        split.AddChild(shuffleBtn);
-        split.AddChild(shuffleCaret);
-        top.AddChild(split);
-        top.AddChild(looksBtn);
-        top.AddChild(new VSeparator { Modulate = new Color(1, 1, 1, 0.4f) });
-        top.AddChild(HudParts.Button("CrQuiet", CreatorText.Cancel, Cancel));
-        var done = IconButton("CrPrimary", "check", CreatorText.Done, Done);
+        topRow.AddChild(frameSeg);
+        topRow.AddChild(Space());
+        topRow.AddChild(undo);
+        topRow.AddChild(redo);
+        topRow.AddChild(shuffleBtn);
+        topRow.AddChild(looksBtn);
+        topRow.AddChild(High(Btn(Of.Plain, CreatorText.Cancel, Cancel)));
+        var done = High(Btn(Of.Main, CreatorText.Done, Done));
+        done.Icon = "check";
         done.Name = "Done";
-        top.AddChild(done);
-        column.AddChild(bar);
+        topRow.AddChild(done);
+        AddChild(top);
 
-        // main: rail, stage, drawer
-        var main = new MarginContainer { SizeFlagsVertical = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
-        foreach (var side in new[] { "left", "right", "top", "bottom" }) main.AddThemeConstantOverride($"margin_{side}", 12);
-        var mainRow = HudParts.Row(12);
-        mainRow.MouseFilter = MouseFilterEnum.Ignore;
-        main.AddChild(mainRow);
-        var railPanel = new PanelContainer { ThemeTypeVariation = "CrRailPanel", Name = "Rail", SizeFlagsVertical = SizeFlags.ShrinkBegin };
-        railPanel.AddChild(rail);
-        mainRow.AddChild(railPanel);
-
-        mainRow.AddChild(stageArea);
-        stageBox.SetAnchorsPreset(LayoutPreset.FullRect);
-        stageBox.MouseFilter = MouseFilterEnum.Stop;
-        stageBox.AddChild(Stage);
-        stageBox.GuiInput += StageInput;
-        stageArea.AddChild(stageBox);
-        StageControls();
-
-        mainRow.AddChild(DrawerPanel());
-        column.AddChild(main);
-
-        var stripMargin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
-        foreach (var side in new[] { "left", "right", "bottom" }) stripMargin.AddThemeConstantOverride($"margin_{side}", 12);
-        stripMargin.AddChild(stripPanel);
-        column.AddChild(stripMargin);
+        railSheet.Pad(10, 12);
+        railSheet.AddChild(rail);
+        AddChild(railSheet);
+        AddChild(DrawerPanel());
+        strip.Pad(16, 12);
+        AddChild(strip);
 
         overlay.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(overlay);
+        Resized += Arrange;
+        foreach (var part in new Control[] { topRow, rail, strip }) part.MinimumSizeChanged += ArrangeSoon;
+
+        static Pill High(Pill pill) { pill.High = 46; return pill; }
     }
+
+    const float Edge = 22, Rim = 20, Gap = 12;
+    bool arranging;
+    float round = 58;
+
+    void ArrangeSoon()
+    {
+        if (arranging) return;
+        arranging = true;
+        HudParts.Later(this, Arrange);
+    }
+
+    /// <summary>The bar along the top, the rail at the left, the drawer at the right and the outfits along the foot; the figure has what is left.</summary>
+    void Arrange()
+    {
+        arranging = false;
+        if (Size.X < 100 || lastVm == null) return;
+        arranging = true;
+        FitTop(Size.X - Edge * 2);
+        top.Position = new Vector2(Edge, Rim);
+        top.Size = new Vector2(Size.X - Edge * 2, 0);
+        float under = Rim + top.Size.Y + Gap, foot = Size.Y - Rim;
+
+        // (Nine rounds with their names under them: as large as the height allows.)
+        var fits = Mathf.Clamp(Mathf.Floor((foot - under - 24 - 8 * 4) / Math.Max(1, lastVm.Zones.Count)) - 28, 40, 58);
+        if (fits != round) { round = fits; RenderRail(lastVm); }
+        railSheet.Position = new Vector2(Edge, under);
+        railSheet.Size = Vector2.Zero;
+        float left = Edge + railSheet.GetCombinedMinimumSize().X + Gap;
+        if (strip.Visible)
+        {
+            strip.Size = new Vector2(Size.X - Edge - left, 0);
+            strip.Position = new Vector2(left, foot - strip.GetCombinedMinimumSize().Y);
+            foot = strip.Position.Y - Gap;
+        }
+        drawer.Fit(Vector2.Zero, foot - under);
+        drawer.Position = new Vector2(Size.X - Edge - drawer.Size.X, under);
+        stageArea.Position = new Vector2(left, under);
+        stageArea.Size = new Vector2(drawer.Position.X - Gap - left, foot - under);
+        Stage.Free = new Rect2(stageArea.Position / Size, stageArea.Size / Size);
+        Callable.From(() => arranging = false).CallDeferred();
+    }
+
+    /// <summary>In a narrow window, or with larger letters, the bar says less: first two buttons go by their icons, then the heading goes, then the names are shorter.</summary>
+    void FitTop(float most)
+    {
+        for (var step = 0; step < 4; step++)
+        {
+            shuffleBtn.Text = step > 0 ? "" : CreatorText.Shuffle;
+            looksBtn.Text = step > 0 ? "" : CreatorText.Looks;
+            title.Visible = step < 2;
+            foreach (var name in new[] { first, family }) name.CustomMinimumSize = new Vector2(step < 3 ? 156 : 112, 46);
+            if (top.GetCombinedMinimumSize().X <= most) return;
+        }
+    }
+
+    /// <summary>The stage has the window's own pixels.</summary>
+    public void Pixels(Vector2 window) => Stage.Size = new Vector2I(Math.Max(8, (int)window.X), Math.Max(8, (int)window.Y));
 
     void StageControls()
     {
-        var topRow = HudParts.Row(8);
-        topRow.SetAnchorsPreset(LayoutPreset.CenterTop);
-        topRow.GrowHorizontal = GrowDirection.Both;
-        topRow.Position = new Vector2(0, 12);
-        topRow.AddChild(Glass(framingBar));
-        stageArea.AddChild(topRow);
-        topRow.Resized += () => topRow.Position = new Vector2((stageArea.Size.X - topRow.Size.X) / 2, 12);
-        stageArea.Resized += () => topRow.Position = new Vector2((stageArea.Size.X - topRow.Size.X) / 2, 12);
+        var above = OnGlass(framingBar);
+        stageArea.AddChild(above);
+        void PlaceAbove() => above.Position = new Vector2((stageArea.Size.X - above.Size.X) / 2, 0);
+        above.Resized += PlaceAbove;
+        stageArea.Resized += PlaceAbove;
 
-        var bottom = HudParts.Row(10);
-        var turn = HudParts.Row(4);
-        turn.AddChild(IconButton("CrGlassIcon", "turnL", "", () => Stage.Turn(-TurnStep), $"{CreatorText.TurnLeft} (←)"));
-        turn.AddChild(IconButton("CrGlassIcon", "front", "", FaceFront, $"{CreatorText.Front} (F)"));
-        turn.AddChild(IconButton("CrGlassIcon", "turnR", "", () => Stage.Turn(TurnStep), $"{CreatorText.TurnRight} (→)"));
+        var bottom = Kit.Row(10);
+        var turn = Kit.Row(6);
+        turn.AddChild(new RoundButton("arrow-counter-clockwise", 54, $"{CreatorText.TurnLeft} (←)", () => Stage.Turn(-TurnStep)) { Name = "TurnLeft" });
+        turn.AddChild(new RoundButton("person", 54, $"{CreatorText.Front} (F)", FaceFront) { Name = "Front" });
+        turn.AddChild(new RoundButton("arrow-clockwise", 54, $"{CreatorText.TurnRight} (→)", () => Stage.Turn(TurnStep)) { Name = "TurnRight" });
         bottom.AddChild(turn);
-        bottom.AddChild(Glass(poseBar));
-        SculptControls(stageArea, bottom);
+        bottom.AddChild(OnGlass(poseBar));
+        SculptControls(bottom);
         stageArea.AddChild(bottom);
-        void PlaceBottom() => bottom.Position = new Vector2((stageArea.Size.X - bottom.Size.X) / 2, stageArea.Size.Y - bottom.Size.Y - 14);
+        void PlaceBottom() => bottom.Position = new Vector2((stageArea.Size.X - bottom.Size.X) / 2, stageArea.Size.Y - bottom.Size.Y);
         bottom.Resized += PlaceBottom;
         stageArea.Resized += PlaceBottom;
 
-        var fitRow = HudParts.Row(6);
+        var fitRow = Kit.Row(10);
         fitRow.AddChild(new Spinner());
         fitRow.AddChild(HudParts.Text("CrValue", CreatorText.Fitting));
         fitting.AddChild(fitRow);
-        fitting.MouseFilter = MouseFilterEnum.Ignore;
         stageArea.AddChild(fitting);
-        void PlaceFit() => fitting.Position = new Vector2(stageArea.Size.X - fitting.Size.X - 14, 14);
+        void PlaceFit() => fitting.Position = new Vector2((stageArea.Size.X - fitting.Size.X) / 2, stageArea.Size.Y - bottom.Size.Y - fitting.Size.Y - 14);
         fitting.Resized += PlaceFit;
         stageArea.Resized += PlaceFit;
 
+        toastText.HorizontalAlignment = HorizontalAlignment.Center;
         toast.AddChild(toastText);
         stageArea.AddChild(toast);
         // Under the framing bar at the top of the stage, where it covers sky rather than the feet and the
         // turn and pose controls along the bottom.
-        void PlaceToast() => toast.Position = new Vector2((stageArea.Size.X - toast.Size.X) / 2, 12 + topRow.Size.Y + 10);
+        void PlaceToast() => toast.Position = new Vector2((stageArea.Size.X - toast.Size.X) / 2, above.Size.Y + 10);
         toast.Resized += PlaceToast;
         stageArea.Resized += PlaceToast;
-        topRow.Resized += PlaceToast;
+        above.Resized += PlaceToast;
     }
 
-    static PanelContainer Glass(Control inner)
+    /// <summary>A bar of its own for a few pills in a row.</summary>
+    static GlassSheet OnGlass(Control inner)
     {
-        var p = new PanelContainer { ThemeTypeVariation = "CrGlass" };
-        p.AddChild(inner);
-        return p;
-    }
-
-    static PanelContainer Seg(HBoxContainer row)
-    {
-        var p = new PanelContainer();
-        p.AddThemeStyleboxOverride("panel", CreatorStyle.Box(CreatorStyle.InkA(0.06f), 999, 3, 3));
-        p.AddChild(row);
-        return p;
+        var bar = new GlassSheet(0) { Glaze = Glaze.Panel with { Radius = 28 } };
+        bar.Pad(6, 6);
+        bar.AddChild(inner);
+        return bar;
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────
 
-    /// <summary>A themed button; <paramref name="fk"/> names it so focus comes back to it after a render.</summary>
-    internal static Button Btn(string variation, string text, Action? pressed, string? fk = null, string? tip = null, bool? on = null)
+    /// <summary>A pill; <paramref name="fk"/> names it so focus comes back to it after a render, <paramref name="on"/> makes it one of a choice.</summary>
+    internal static Pill Btn(Of kind, string text, Action? pressed, string? fk = null, string? tip = null, bool? on = null)
     {
-        var b = HudParts.Button(variation, text, pressed, tip, on != null);
-        if (on is { } o) b.SetPressedNoSignal(o);
+        var pill = new Pill(text, kind == Of.Main ? Kit.Green : Kit.Clear, kind == Of.Main ? 20 : 19, kind == Of.Main ? 700 : 660)
+        {
+            Bare = kind == Of.Link || kind == Of.Tab && on != true,
+            Warn = kind == Of.Danger,
+            High = kind == Of.Number ? 38 : 44,
+            Pad = kind switch { Of.Main or Of.Danger => 20, Of.Link => 10, Of.Number => 13, _ => 16 },
+            On = on == true,
+            Tip = tip ?? "",
+        };
+        if (pressed != null) pill.Pressed += pressed;
+        if (fk != null) pill.SetMeta("fk", fk);
+        return pill;
+    }
+
+    /// <summary>A small button on a panel that is only an icon.</summary>
+    internal static MiniButton Small(string icon, string tip, Action pressed, string? fk = null, Color? colour = null)
+    {
+        var b = new MiniButton(icon, colour ?? Kit.Ink) { Tip = tip };
+        b.Pressed += pressed;
         if (fk != null) b.SetMeta("fk", fk);
         return b;
     }
 
-    internal static Button IconButton(string variation, string icon, string text, Action? pressed, string? tip = null, string? fk = null)
+    /// <summary>Greyed out or not; what it says under the pointer stays.</summary>
+    static T Shut<T>(T button, bool shut) where T : KitButton
     {
-        var row = HudParts.Row(6);
-        row.Alignment = BoxContainer.AlignmentMode.Center;
-        row.AddChild(new Glyph(icon, 16));
-        if (text != "") row.AddChild(new Label { Text = text, MouseFilter = MouseFilterEnum.Ignore, ThemeTypeVariation = "Label" });
-        var b = HudParts.Composed(variation, row, pressed, tip);
-        if (text != "")
-        {
-            var label = (Label)row.GetChild(1);
-            void Colour() => label.AddThemeColorOverride("font_color", b.GetThemeColor(b.Disabled ? "font_disabled_color" : b.ButtonPressed ? "font_pressed_color" : "font_color"));
-            b.ThemeChanged += Colour;
-            b.Toggled += (_) => Colour();
-            b.Draw += Colour;
-            label.AddThemeFontOverride("font", b.GetThemeFont("font"));
-            label.AddThemeFontSizeOverride("font_size", b.GetThemeFontSize("font_size"));
-            b.TreeEntered += () =>
-            {
-                label.AddThemeFontOverride("font", b.GetThemeFont("font"));
-                label.AddThemeFontSizeOverride("font_size", b.GetThemeFontSize("font_size"));
-            };
-        }
-        if (fk != null) b.SetMeta("fk", fk);
-        return b;
+        if (button.Disabled != shut) button.Refuse(shut ? "" : null);
+        return button;
     }
 
     static double Seed() => GD.Randi() >> 1;
@@ -404,6 +435,8 @@ public partial class CreatorShell : Control
         RenderDrawer(vm);
         RenderStrip(vm.Strip);
         RenderStageBars(d);
+        ArrangeSoon();
+        spotsStale = true;
         Refocus(fk, this, caret);
         var frameKey = $"{d.View.Framing}:{d.View.Profile}";
         if (frameKey != lastFraming)
@@ -434,24 +467,19 @@ public partial class CreatorShell : Control
     {
         var t = vm.Top;
         HudParts.Clear(members);
+        var people = session.Draft().Members;
         foreach (var m in t.Members)
         {
-            var face = HudParts.Row(6);
-            face.AddChild(new Avatar(m.Initials, Color.FromHtml(m.Tone), m.Selected));
-            face.AddChild(new Label { Text = m.First == "" ? CreatorText.NewPerson : m.First, ThemeTypeVariation = "CrValue", MouseFilter = MouseFilterEnum.Ignore });
-            var pick = HudParts.Composed("CrMember", face, () => Run(t.SelectMember(m.Index)), $"{m.First} {m.Family}".Trim());
-            pick.ToggleMode = true;
-            pick.SetPressedNoSignal(m.Selected);
+            // (Their name stands beside, in its field.)
+            var pick = new HeadRound(50) { On = m.Selected, Tip = m.First == "" ? CreatorText.NewPerson : $"{m.First} {m.Family}".Trim(), Name = $"Member{m.Index}" };
+            pick.Of(people[m.Index].AgentId ?? $"new:{m.Index}");
+            pick.Pressed += () => Run(t.SelectMember(m.Index));
             pick.SetMeta("fk", $"member:{m.Index}");
             members.AddChild(pick);
-            if (m.Selected && t.CanRemove)
-            {
-                var rm = IconButton("CrIcon", "close", "", () => RemoveMember(m.Index), CreatorText.Fmt(CreatorText.RemovePerson, m.First), $"member-rm:{m.Index}");
-                rm.CustomMinimumSize = new Vector2(26, 26);
-                members.AddChild(rm);
-            }
+            if (m.Selected && t.CanRemove) members.AddChild(Small("x", CreatorText.Fmt(CreatorText.RemovePerson, m.First), () => RemoveMember(m.Index), $"member-rm:{m.Index}"));
         }
-        var add = IconButton("CrIcon", "plus", "", null, CreatorText.AddPerson, "member-add");
+        var add = new RoundButton("plus", 46, CreatorText.AddPerson) { Name = "AddPerson" };
+        add.SetMeta("fk", "member-add");
         add.Pressed += () => OpenMenu(add, AddMenu());
         members.AddChild(add);
 
@@ -459,20 +487,24 @@ public partial class CreatorShell : Control
         if (!family.HasFocus()) family.Text = t.Family;
         HudParts.Clear(frameSeg);
         foreach (var (f, label) in new[] { ("feminine", CreatorText.FrameFeminine), ("masculine", CreatorText.FrameMasculine) })
-            frameSeg.AddChild(Btn("CrSeg", label, () => Run(t.SetFrame(f)), $"frame:{f}", CreatorText.Frame, t.Frame == f));
-        undo.Disabled = !t.CanUndo;
-        redo.Disabled = !t.CanRedo;
-        undo.TooltipText = $"{t.UndoTitle} (Ctrl+Z)";
-        redo.TooltipText = $"{t.RedoTitle} (Ctrl+Shift+Z)";
-        looksBtn.SetPressedNoSignal(vm.Drawer.Zone == "looks");
+            frameSeg.AddChild(Btn(Of.Choice, label, () => Run(t.SetFrame(f)), $"frame:{f}", CreatorText.Frame, t.Frame == f));
+        Shut(undo, !t.CanUndo);
+        Shut(redo, !t.CanRedo);
+        undo.Tip = $"{t.UndoTitle} (Ctrl+Z)";
+        redo.Tip = $"{t.RedoTitle} (Ctrl+Shift+Z)";
+        looksBtn.On = vm.Drawer.Zone == "looks";
     }
 
     Control AddMenu()
     {
         var col = HudParts.Column(2);
         var t = lastVm!.Top;
-        col.AddChild(IconButton("CardItem", "person", CreatorText.NewPerson, () => { CloseMenu(); Run(t.AddMember(false)); }));
-        col.AddChild(IconButton("CardItem", "copy", CreatorText.Fmt(CreatorText.CopyPerson, t.First), () => { CloseMenu(); Run(t.AddMember(true)); }));
+        foreach (var (icon, words, copy) in new[] { ("person", CreatorText.NewPerson, false), ("copy", CreatorText.Fmt(CreatorText.CopyPerson, t.First), true) })
+        {
+            var item = Btn(Of.Link, words, () => { CloseMenu(); Run(t.AddMember(copy)); });
+            item.Icon = icon;
+            col.AddChild(item);
+        }
         return col;
     }
 
@@ -489,23 +521,12 @@ public partial class CreatorShell : Control
         for (int i = 0; i < vm.Zones.Count; i++)
         {
             var z = vm.Zones[i];
-            var face = HudParts.Column(0);
-            face.Alignment = BoxContainer.AlignmentMode.Center;
-            var label = new Label { Text = z.Label, ThemeTypeVariation = "CrRail", HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
-            var picture = HudIcons.Icon(z.Label switch
+            var zone = z.Id;
+            var b = new RoundButton(z.Label switch
             {
                 "Body" => "person", "Face" => "smiley", "Hair" => "scissors", "Skin" => "drop", "Makeup" => "paint-brush-broad", "Outfits" => "t-shirt",
                 "Accessories" => "sunglasses", "Looks" => "palette", "Story" => "book-open-text", _ => "sparkle",
-            }, 22, z.Selected ? CreatorStyle.Cream : CreatorStyle.InkA(0.8f));
-            picture.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
-            if (z.Selected) label.AddThemeColorOverride("font_color", CreatorStyle.Cream);
-            face.AddChild(picture);
-            face.AddChild(label);
-            var zone = z.Id;
-            var b = HudParts.Composed("CrZone", face, () => Run(vm.GoZone(zone)), $"{z.Label} ({z.Key})");
-            b.ToggleMode = true;
-            b.SetPressedNoSignal(z.Selected);
-            b.CustomMinimumSize = new Vector2(84, 48);
+            }, round, $"{z.Label} ({z.Key})", () => Run(vm.GoZone(zone)), z.Label) { On = z.Selected, Name = z.Label };
             b.SetMeta("fk", $"zone:{z.Id}");
             rail.AddChild(b);
         }
@@ -517,13 +538,13 @@ public partial class CreatorShell : Control
         foreach (var f in FramingIds)
         {
             var id = f;
-            framingBar.AddChild(Btn("CrTab", CreatorText.Framings[f], () => Run(new VmAction { View = new ViewPatch { Framing = id } }), $"framing:{f}", null, d.View.Framing == f));
+            framingBar.AddChild(Btn(Of.Tab, CreatorText.Framings[f], () => Run(new VmAction { View = new ViewPatch { Framing = id } }), $"framing:{f}", null, d.View.Framing == f));
         }
         HudParts.Clear(poseBar);
         foreach (var p in PoseIds)
         {
             var id = p;
-            poseBar.AddChild(Btn("CrTab", CreatorText.PoseNames[p], () =>
+            poseBar.AddChild(Btn(Of.Tab, CreatorText.PoseNames[p], () =>
             {
                 pose = id;
                 Stage.SetPose(id);
@@ -534,40 +555,34 @@ public partial class CreatorShell : Control
 
     void RenderStrip(StripVM? s)
     {
-        stripPanel.GetParent<Control>().Visible = s != null;
-        HudParts.Clear(stripPanel);
+        if (strip.Visible != (s != null)) { strip.Visible = s != null; ArrangeSoon(); }
+        HudParts.Clear(strip);
         if (s == null) return;
-        var row = HudParts.Row(14);
-        stripPanel.AddChild(row);
-        var occ = HudParts.Row(6);
+        var row = Kit.Row(14);
+        strip.AddChild(row);
+        var occ = Kit.Row(4);
         occ.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         foreach (var o in s.Occasions)
         {
-            var group = new PanelContainer();
-            group.AddThemeStyleboxOverride("panel", CreatorStyle.Box(o.Selected ? new Color(CreatorStyle.Green, 0.08f) : Colors.Transparent, 14, 6, 4,
-                o.Selected ? new Color(CreatorStyle.Green, 0.35f) : null, o.Selected ? 1 : 0));
-            var g = HudParts.Column(3);
-            group.AddChild(g);
+            var g = Kit.Column(6);
             var occId = o.Id;
-            g.AddChild(Btn("CrOcc", o.Label, () => Run(s.Select(occId, null)), $"occ:{o.Id}", null, o.Selected));
-            var pips = HudParts.Row(3);
+            g.AddChild(Btn(Of.Choice, o.Label, () => Run(s.Select(occId, null)), $"occ:{o.Id}", null, o.Selected));
+            var pips = Kit.Row(2);
             pips.Alignment = BoxContainer.AlignmentMode.Center;
             foreach (var p in o.Outfits)
             {
                 var pid = p.Id;
-                var pip = Btn("CrPip", p.Label, () => Run(s.Select(occId, pid)), $"pip:{o.Id}:{p.Id}",
-                    p.IsDefault ? $"{p.Name}, {CreatorText.OutfitIsDefault}" : p.Name, p.Selected);
-                pip.CustomMinimumSize = new Vector2(28, 26);
-                pips.AddChild(pip);
+                pips.AddChild(Btn(Of.Number, p.Label, () => Run(s.Select(occId, pid)), $"pip:{o.Id}:{p.Id}",
+                    p.IsDefault ? $"{p.Name}, {CreatorText.OutfitIsDefault}" : p.Name, p.Selected));
             }
             if (o.Selected && s.CanAdd)
             {
-                var add = IconButton("CrPip", "plus", "", () => Run(s.Add("default", Seed())), $"{CreatorText.OutfitAdd}: {CreatorText.OutfitAddFresh}", "strip:add");
-                add.CustomMinimumSize = new Vector2(28, 26);
+                var add = new RoundButton("plus", 38, $"{CreatorText.OutfitAdd}: {CreatorText.OutfitAddFresh}", () => Run(s.Add("default", Seed())));
+                add.SetMeta("fk", "strip:add");
                 pips.AddChild(add);
             }
             g.AddChild(pips);
-            occ.AddChild(group);
+            occ.AddChild(g);
         }
         row.AddChild(occ);
         var cur = s.Current;
@@ -578,20 +593,16 @@ public partial class CreatorShell : Control
         if (s.IsDefault && cur.Count > 1) nameRow.AddChild(HudParts.Text("CrSmall", $"· {CreatorText.OutfitIsDefault}"));
         title.AddChild(nameRow);
         title.CustomMinimumSize = new Vector2(150, 0);
+        title.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         row.AddChild(title);
         var actions = HudParts.Row(2);
-        void Act(string icon, string tip, Action fn, bool disabled, string fk)
-        {
-            var b = IconButton("CrIcon", icon, "", fn, tip, fk);
-            b.Disabled = disabled;
-            actions.AddChild(b);
-        }
+        void Act(string icon, string tip, Action fn, bool disabled, string fk) => actions.AddChild(Shut(Small(icon, tip, fn, fk), disabled));
         Act("copy", CreatorText.OutfitDuplicate, () => Run(s.Add("copy", Seed())), !s.CanAdd, "strip:dup");
-        Act("edit", CreatorText.OutfitRename, () => Prompt(CreatorText.OutfitRename, CreatorText.OutfitName, cur.Name, CreatorText.OutfitRename,
+        Act("pencil-simple", CreatorText.OutfitRename, () => Prompt(CreatorText.OutfitRename, CreatorText.OutfitName, cur.Name, CreatorText.OutfitRename,
             (name) => { if (lastVm?.Strip is { } st) Run(st.Rename(name)); }), false, "strip:rename");
         Act("star", s.IsDefault ? CreatorText.OutfitIsDefault : CreatorText.OutfitDefault, () => Run(s.MakeDefault()), s.IsDefault, "strip:default");
-        Act("dice", CreatorText.OutfitReroll, () => Run(s.Reroll(Seed())), false, "strip:reroll");
-        Act("save", CreatorText.OutfitSave, () => SaveFlow("outfit"), false, "strip:save");
+        Act("dice-five", CreatorText.OutfitReroll, () => Run(s.Reroll(Seed())), false, "strip:reroll");
+        Act("floppy-disk", CreatorText.OutfitSave, () => SaveFlow("outfit"), false, "strip:save");
         Act("trash", CreatorText.OutfitDelete, () =>
         {
             var occLabel = CreatorLabels.OCCASION_LABELS.TryGetValue(cur.Occasion, out var l) ? l : cur.Occasion;
@@ -642,7 +653,7 @@ public partial class CreatorShell : Control
         if (toastLeft > 0)
         {
             toastLeft -= delta;
-            if (toastLeft <= 0) HudParts.Show(toast, false);
+            if (toastLeft <= 0) Kit.Show(toast, false);
         }
         fitFor = Stage.Fitting ? fitFor + delta : 0;
         var showFit = fitFor > 0.15;
@@ -652,8 +663,20 @@ public partial class CreatorShell : Control
     public void Toast(string text, double seconds = ToastSeconds)
     {
         toastText.Text = text;
+        // (One line if there is room for it.)
+        toastText.AutowrapMode = TextServer.AutowrapMode.Off;
+        toastText.CustomMinimumSize = Vector2.Zero;
+        var most = Math.Min(860, Math.Max(300, stageArea.Size.X - 60));
+        if (toastText.GetCombinedMinimumSize().X > most)
+        {
+            toastText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            toastText.CustomMinimumSize = new Vector2(most, 0);
+            // (How high it is follows from how wide it is now, not from how wide it will be.)
+            toastText.Size = new Vector2(most, 0);
+        }
         toast.ResetSize();
-        HudParts.Show(toast, true);
+        HudParts.Later(toast, () => toast.ResetSize());
+        Kit.Show(toast, true);
         toastLeft = seconds;
     }
 
@@ -700,7 +723,7 @@ public partial class CreatorShell : Control
         var catcher = new Control { Name = "Menu", MouseFilter = MouseFilterEnum.Stop };
         catcher.SetAnchorsPreset(LayoutPreset.FullRect);
         catcher.GuiInput += (e) => { if (e is InputEventMouseButton { Pressed: true }) CloseMenu(); };
-        var panel = new PanelContainer { ThemeTypeVariation = "CrMenu" };
+        var panel = new GlassSheet(16);
         panel.AddChild(content);
         catcher.AddChild(panel);
         overlay.AddChild(catcher);
@@ -713,7 +736,7 @@ public partial class CreatorShell : Control
             var x = Math.Min(panel.Position.X, Size.X - panel.Size.X - 8);
             panel.Position = new Vector2(Math.Max(8, x), panel.Position.Y);
         };
-        HudParts.Show(panel, true, Vector2.Zero);
+        Kit.Show(panel, true, new Vector2(0, -8));
         Callable.From(() => HudParts.FirstFocus(content)?.GrabFocus()).CallDeferred();
     }
 
@@ -736,30 +759,25 @@ public partial class CreatorShell : Control
         var vm = lastVm!;
         var col = HudParts.Column(8);
         var head = HudParts.Row(10);
-        head.AddChild(HudParts.Text("MenuHeading", CreatorText.ShuffleTitle));
+        head.AddChild(HudParts.Text("CrStrong", CreatorText.ShuffleTitle));
         head.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        head.AddChild(Btn("CrLink", CreatorText.ShuffleAll, () => SetParts(LookRandom.RANDOM_PARTS.ToList())));
-        head.AddChild(Btn("CrLink", CreatorText.ShuffleNone, () => SetParts(new List<string>())));
+        head.AddChild(Btn(Of.Link, CreatorText.ShuffleAll, () => SetParts(LookRandom.RANDOM_PARTS.ToList())));
+        head.AddChild(Btn(Of.Link, CreatorText.ShuffleNone, () => SetParts(new List<string>())));
         col.AddChild(head);
         var grid = new GridContainer { Columns = 2 };
         grid.AddThemeConstantOverride("h_separation", 14);
         foreach (var p in vm.Shuffle.Parts)
         {
             var id = p.Id;
-            var cb = new CheckBox { Text = p.Label, ThemeTypeVariation = "CrCheck", ButtonPressed = p.On, Disabled = p.Locked, TooltipText = p.Locked ? CreatorText.ShuffleLocked : "" };
-            cb.SetMeta("fk", $"shuffle:{p.Id}");
-            cb.Toggled += (on) => SetParts(on ? ui.ShuffleParts.Append(id).ToList() : ui.ShuffleParts.Where((x) => x != id).ToList());
-            if (p.Locked)
-            {
-                var r = HudParts.Row(2);
-                r.AddChild(cb);
-                r.AddChild(new Glyph("lock", 12, CreatorStyle.InkA(0.45f)));
-                grid.AddChild(r);
-            }
-            else grid.AddChild(cb);
+            var tick = new CheckRow(p.Label, p.On, (on) => SetParts(on ? ui.ShuffleParts.Append(id).ToList() : ui.ShuffleParts.Where((x) => x != id).ToList()));
+            tick.SetMeta("fk", $"shuffle:{p.Id}");
+            if (p.Locked) tick.Refuse(CreatorText.ShuffleLocked);
+            grid.AddChild(tick);
         }
         col.AddChild(grid);
-        var now = IconButton("CrPrimary", "dice", CreatorText.ShuffleRun, () => { CloseMenu(); RunShuffle(); });
+        var now = Btn(Of.Main, CreatorText.ShuffleRun, () => { CloseMenu(); RunShuffle(); });
+        now.Icon = "dice-five";
+        now.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
         col.AddChild(now);
         return col;
 
@@ -775,32 +793,29 @@ public partial class CreatorShell : Control
     void Modal(string title, string? body, Control? field, string ok, bool danger, string cancel, Func<bool> yes)
     {
         CloseDialog();
-        var shade = new ColorRect { Color = new Color(0.11f, 0.08f, 0.07f, 0.35f), MouseFilter = MouseFilterEnum.Stop, Name = "Dialog" };
+        var shade = new ColorRect { Color = new Color(0.03f, 0.08f, 0.14f, 0.34f), MouseFilter = MouseFilterEnum.Stop, Name = "Dialog" };
         shade.SetAnchorsPreset(LayoutPreset.FullRect);
-        var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
-        center.SetAnchorsPreset(LayoutPreset.FullRect);
-        shade.AddChild(center);
-        var panel = new PanelContainer { ThemeTypeVariation = "CrDialog", CustomMinimumSize = new Vector2(380, 0) };
-        center.AddChild(panel);
-        var col = HudParts.Column(12);
-        panel.AddChild(col);
-        col.AddChild(HudParts.Text("CardTitle", title));
-        if (body != null)
-        {
-            var b = HudParts.Text("BodyLabel", body, true);
-            b.CustomMinimumSize = new Vector2(380, 0);
-            col.AddChild(b);
-        }
-        if (field != null) col.AddChild(field);
-        var row = HudParts.Row(8);
+        var panel = new GlassPanel(title, 460);
+        panel.Closed += () => CloseDialog();
+        shade.AddChild(panel);
+        if (body != null) panel.Body.AddChild(Kit.Words(body, 19, 560, wrap: true, most: panel.Inner));
+        if (field != null) panel.Body.AddChild(field);
+        var row = Kit.Row(8);
         row.Alignment = BoxContainer.AlignmentMode.End;
-        row.AddChild(Btn("CrQuiet", cancel, () => CloseDialog()));
-        var okBtn = Btn(danger ? "CrDanger" : "CrPrimary", ok, () => { if (yes()) CloseDialog(false); });
+        row.AddChild(Btn(Of.Plain, cancel, () => CloseDialog()));
+        var okBtn = Btn(danger ? Of.Danger : Of.Main, ok, () => { if (yes()) CloseDialog(false); });
         row.AddChild(okBtn);
-        col.AddChild(row);
+        panel.Foot.AddChild(row);
+        void Centre()
+        {
+            panel.Fit(Vector2.Zero, Size.Y - 120);
+            panel.Position = ((Size - panel.Size) / 2).Round();
+        }
         overlay.AddChild(shade);
         dialog = shade;
-        HudParts.Show(panel, true);
+        Centre();
+        HudParts.Later(panel, Centre);
+        Kit.Show(panel, true);
         Callable.From(() => (field is LineEdit or TextEdit ? field : okBtn).GrabFocus()).CallDeferred();
     }
 
@@ -825,13 +840,13 @@ public partial class CreatorShell : Control
         Func<string> read;
         if (multiline)
         {
-            var area = new TextEdit { Text = value, ThemeTypeVariation = "CrArea", CustomMinimumSize = new Vector2(380, 120), WrapMode = TextEdit.LineWrappingMode.Boundary };
+            var area = new TextEdit { Text = value, ThemeTypeVariation = "CrArea", CustomMinimumSize = new Vector2(400, 130), WrapMode = TextEdit.LineWrappingMode.Boundary };
             field = area;
             read = () => area.Text;
         }
         else
         {
-            var input = new LineEdit { Text = value, ThemeTypeVariation = "CrInput", PlaceholderText = label, SelectAllOnFocus = true };
+            var input = new LineEdit { Text = value, PlaceholderText = label, SelectAllOnFocus = true };
             input.TextSubmitted += (t) => { CloseDialog(false); done(t); };
             field = input;
             read = () => input.Text;
@@ -897,10 +912,18 @@ public partial class CreatorShell : Control
         if (k.Keycode is Key.Comma or Key.Period && lastVm.Strip != null) { Run(lastVm.Strip.Step(k.Keycode == Key.Comma ? -1 : 1)); return; }
     }
 
+    /// <summary>The HUD is asleep meanwhile: the kit hears of the keyboard and the mouse from here.</summary>
+    public override void _Input(InputEvent e)
+    {
+        if (e is InputEventKey { Pressed: true, Keycode: Key.Tab }) Nav.On = true;
+        else Nav.See(e);
+    }
+
     /// <summary>Tab with nothing focused starts keyboard use at the rail (and never reaches the game).</summary>
     public override void _ShortcutInput(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true, Keycode: Key.Tab }) return;
+        Nav.On = true;
         if (GetViewport().GuiGetFocusOwner() == null) HudParts.FirstFocus(rail)?.GrabFocus();
         GetViewport().SetInputAsHandled();
     }
@@ -911,42 +934,10 @@ public partial class CreatorShell : Control
         AddChild(Pictures);
         Render();
         // The keys, once, for a few seconds; then it fades.
-        Toast(CreatorText.KeysHelp, KeysSeconds);
+        HudParts.Later(this, () => { Arrange(); Toast(CreatorText.KeysHelp, KeysSeconds); });
     }
 
     public override void _ExitTree() => unsubscribe();
-}
-
-/// <summary>A member's round initials badge.</summary>
-public partial class Avatar : Control
-{
-    readonly string initials;
-    readonly Color tone;
-    readonly bool on;
-
-    public Avatar() : this("", Colors.Gray, false) { }
-
-    public Avatar(string initials, Color tone, bool on)
-    {
-        this.initials = initials;
-        this.tone = tone;
-        this.on = on;
-        CustomMinimumSize = new Vector2(30, 30);
-        MouseFilter = MouseFilterEnum.Ignore;
-    }
-
-    public override void _Draw()
-    {
-        var c = Size / 2;
-        float r = Math.Min(Size.X, Size.Y) / 2 - 1;
-        DrawCircle(c, r, tone, true, -1, true);
-        if (on) DrawArc(c, r + 0.5f, 0, Mathf.Tau, 40, CreatorStyle.Green, 2, true);
-        var font = HudTheme.Face(false, 650);
-        var size = 12;
-        var ink = tone.Luminance > 0.55f ? CreatorStyle.InkDeep : CreatorStyle.Cream;
-        var w = font.GetStringSize(initials, HorizontalAlignment.Left, -1, size);
-        DrawString(font, new Vector2(c.X - w.X / 2, c.Y + size * 0.36f), initials, HorizontalAlignment.Left, -1, size, ink);
-    }
 }
 
 /// <summary>The fitting ring.</summary>
@@ -956,19 +947,21 @@ public partial class Spinner : Control
 
     public Spinner()
     {
-        CustomMinimumSize = new Vector2(16, 16);
+        CustomMinimumSize = new Vector2(22, 22);
         MouseFilter = MouseFilterEnum.Ignore;
+        SizeFlagsVertical = SizeFlags.ShrinkCenter;
     }
 
     public override void _Process(double delta)
     {
+        if (!IsVisibleInTree()) return;
         turn += (float)delta * 5;
         QueueRedraw();
     }
 
     public override void _Draw()
     {
-        DrawArc(Size / 2, 6, 0, Mathf.Tau, 24, CreatorStyle.InkA(0.15f), 2, true);
-        DrawArc(Size / 2, 6, turn, turn + 1.8f, 16, CreatorStyle.Green, 2, true);
+        DrawArc(Size / 2, 9, 0, Mathf.Tau, 32, CreatorStyle.InkA(0.18f), 3, true);
+        DrawArc(Size / 2, 9, turn, turn + 1.8f, 16, CreatorStyle.Green, 3, true);
     }
 }

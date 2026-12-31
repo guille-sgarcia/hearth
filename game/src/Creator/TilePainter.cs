@@ -22,7 +22,7 @@ public partial class TilePainter : SubViewport
     /// <summary>A picture's width in the file; the tile shows it at <see cref="Side"/>, so it stays sharp on a large screen.</summary>
     public const int Pixels = 176;
     /// <summary>A picture's width on a tile. Tall ones (the whole person, the legs) are half as high again.</summary>
-    public const float Side = 78;
+    public const float Side = 94;
     public static Vector2 On(string framing) => new(Side, TilePictures.Tall(framing) ? Side * 1.5f : Side);
     // (Each step of the style has pictures of its own.)
     readonly string Folder = "user://tile-pictures" + (Style.Step == 1 ? "" : $"-style{Style.Step}");
