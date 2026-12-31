@@ -25,7 +25,6 @@ public sealed class LaneLights
     readonly List<Lamp> _lamps = new();
     readonly List<StandardMaterial3D> _streetGlass = new();
     readonly StandardMaterial3D _sconceGlass;
-    readonly List<MeshInstance3D> _bedShades = new();
 
     public LaneLights(LaneIndex lane, Node3D parent)
     {
@@ -90,12 +89,6 @@ public sealed class LaneLights
             light.LightEnergy = 0;
             socket.AddChild(light);
             _lamps.Add(lamp);
-        }
-
-        // Ash's bedside lamp shade keeps its glow only while the switch is on.
-        foreach (var (mesh, _) in lane.Meshes)
-        {
-            if (mesh.Name == "ash_lamp") _bedShades.Add(mesh);
         }
 
         foreach (var mesh in lane.StreetGlow)
@@ -214,8 +207,8 @@ public sealed class LaneLights
             {
                 "bed" => 1f,
                 "work" => 0.55f + dark * 0.45f,
-                // The web build's 0.6 + dark * 11: a faint glow by day, full at night.
-                "" => 0.05f * (PictureSettings.Applied == PictureQuality.High ? 1 : Mathf.Clamp(dark * 20, 0, 1)) + dark * 0.95f,
+                // The web build's 0.6 + dark * 11: a faint glow by day, full at night. (By day it lights little and costs every pixel in the room.)
+                "" => 0.05f * (PictureSettings.Recipe.DayLamps ? 1 : Mathf.Clamp(dark * 20, 0, 1)) + dark * 0.95f,
                 _ => Mathf.Clamp((dark - 0.15f) / 0.6f, 0f, 1f),
             };
             var energy = on ? lamp.Full * level : 0f;
@@ -231,10 +224,5 @@ public sealed class LaneLights
         var glow = 0.08f + dark * 7f;
         foreach (var mat in _streetGlass) mat.EmissionEnergyMultiplier = glow;
         _sconceGlass.EmissionEnergyMultiplier = dark * 4.5f;
-        var shadeOn = state.LampSwitch("ash-lamp");
-        foreach (var shade in _bedShades)
-        {
-            if (shade.GetActiveMaterial(0) is StandardMaterial3D mat) mat.EmissionEnergyMultiplier = shadeOn ? 1.4f : 0f;
-        }
     }
 }

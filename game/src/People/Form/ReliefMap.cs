@@ -389,58 +389,66 @@ public static class ReliefMap
         var major = new byte[asset.Welded]; for (int v = 0; v < major.Length; v++) major[v] = asset.SkinIndex[v * 4];
         int hands = 1 << asset.RegionId("handL") | 1 << asset.RegionId("handR"), skins = hands | 1 << asset.RegionId("body") | 1 << asset.RegionId("head") | 1 << asset.RegionId("footL") | 1 << asset.RegionId("footR");
         var index = asset.Index; var remap = asset.Remap; var uvs = asset.Uvs;
-        Parallel.For(0, index.Length / 3, t =>
+        // (A strip of the map each, all its triangles in their order: where two meet both reach the texel, and it must be the same one's
+        // every time, or the maps made for shipping would be others than the game's own.)
+        const int strips = 64;
+        Parallel.For(0, strips, strip =>
         {
-            int ra = index[t * 3], rb = index[t * 3 + 1], rc = index[t * 3 + 2];
-            if ((skins >> asset.Region[ra] & 1) == 0) return;
-            bool hand = (hands >> asset.Region[ra] & 1) != 0;
-            int va = remap[ra], vb = remap[rb], vc = remap[rc];
-            Vector3 pa = b.At(va), pb = b.At(vb), pc = b.At(vc), na = b.Normal(va), nb = b.Normal(vb), nc = b.Normal(vc);
-            Vector3 lo = pa.Min(pb).Min(pc), hi = pa.Max(pb).Max(pc);
-            var near = new List<Mark>();
-            for (int i = 0; i < boxes.Length; i++)
-                if (boxes[i].Lo.X <= hi.X && boxes[i].Hi.X >= lo.X && boxes[i].Lo.Y <= hi.Y && boxes[i].Hi.Y >= lo.Y && boxes[i].Lo.Z <= hi.Z && boxes[i].Hi.Z >= lo.Z) near.Add(marks[i]);
-            Vector2 U(int r) => new(uvs[r * 2] * size - 0.5f, (1 - uvs[r * 2 + 1]) * size - 0.5f);
-            Vector2 a = U(ra), bb = U(rb), c = U(rc);
-            float area = (bb.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (bb.Y - a.Y); if (MathF.Abs(area) < 1e-9f) return;
-            int x0 = Math.Max(0, (int)MathF.Floor(MathF.Min(a.X, MathF.Min(bb.X, c.X)))), x1 = Math.Min(size - 1, (int)MathF.Ceiling(MathF.Max(a.X, MathF.Max(bb.X, c.X))));
-            int y0 = Math.Max(0, (int)MathF.Floor(MathF.Min(a.Y, MathF.Min(bb.Y, c.Y)))), y1 = Math.Min(size - 1, (int)MathF.Ceiling(MathF.Max(a.Y, MathF.Max(bb.Y, c.Y))));
+            int top = size * strip / strips, end = size * (strip + 1) / strips - 1;
             Span<float> h = stackalloc float[4];
-            for (int y = y0; y <= y1; y++)
-                for (int x = x0; x <= x1; x++)
-                {
-                    float u = ((bb.X - x) * (c.Y - y) - (c.X - x) * (bb.Y - y)) / area, v = ((c.X - x) * (a.Y - y) - (a.X - x) * (c.Y - y)) / area, w = 1 - u - v;
-                    const float edge = -0.02f; if (u < edge || v < edge || w < edge) continue;
-                    var p = pa * u + pb * v + pc * w; var n = (na * u + nb * v + nc * w).Normalized();
-                    h.Clear();
-                    foreach (var m in near) h[(int)m.Kind - first] += m.At(p, n);
-                    if (!broad)
+            for (int t = 0; t < index.Length / 3; t++)
+            {
+                int ra = index[t * 3], rb = index[t * 3 + 1], rc = index[t * 3 + 2];
+                if ((skins >> asset.Region[ra] & 1) == 0) continue;
+                bool hand = (hands >> asset.Region[ra] & 1) != 0;
+                int va = remap[ra], vb = remap[rb], vc = remap[rc];
+                Vector3 pa = b.At(va), pb = b.At(vb), pc = b.At(vc), na = b.Normal(va), nb = b.Normal(vb), nc = b.Normal(vc);
+                Vector3 lo = pa.Min(pb).Min(pc), hi = pa.Max(pb).Max(pc);
+                Vector2 U(int r) => new(uvs[r * 2] * size - 0.5f, (1 - uvs[r * 2 + 1]) * size - 0.5f);
+                Vector2 a = U(ra), bb = U(rb), c = U(rc);
+                float area = (bb.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (bb.Y - a.Y); if (MathF.Abs(area) < 1e-9f) continue;
+                int x0 = Math.Max(0, (int)MathF.Floor(MathF.Min(a.X, MathF.Min(bb.X, c.X)))), x1 = Math.Min(size - 1, (int)MathF.Ceiling(MathF.Max(a.X, MathF.Max(bb.X, c.X))));
+                int y0 = Math.Max(top, (int)MathF.Floor(MathF.Min(a.Y, MathF.Min(bb.Y, c.Y)))), y1 = Math.Min(end, (int)MathF.Ceiling(MathF.Max(a.Y, MathF.Max(bb.Y, c.Y))));
+                if (y0 > y1) continue;
+                var near = new List<Mark>();
+                for (int i = 0; i < boxes.Length; i++)
+                    if (boxes[i].Lo.X <= hi.X && boxes[i].Hi.X >= lo.X && boxes[i].Lo.Y <= hi.Y && boxes[i].Hi.Y >= lo.Y && boxes[i].Lo.Z <= hi.Z && boxes[i].Hi.Z >= lo.Z) near.Add(marks[i]);
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++)
                     {
-                        // Skin's own fine lines: crossed on the hands, finer and shallower elsewhere; crumpled with age.
-                        if (hand)
+                        float u = ((bb.X - x) * (c.Y - y) - (c.X - x) * (bb.Y - y)) / area, v = ((c.X - x) * (a.Y - y) - (a.X - x) * (c.Y - y)) / area, w = 1 - u - v;
+                        const float edge = -0.02f; if (u < edge || v < edge || w < edge) continue;
+                        var p = pa * u + pb * v + pc * w; var n = (na * u + nb * v + nc * w).Normalized();
+                        h.Clear();
+                        foreach (var m in near) h[(int)m.Kind - first] += m.At(p, n);
+                        if (!broad)
                         {
-                            float g = finger[va] * u + finger[vb] * v + finger[vc] * w;
-                            float edgeLine = MathF.Max(0, 1 - Cracks(p * 620) * 6);
-                            h[0] -= 0.00007f * edgeLine; h[1] -= 0.0001f * edgeLine + 0.00016f * MathF.Max(0, 1 - Cracks(p * 260) * 7);
-                            // The creases over (and under) each finger's joints.
-                            if (g < 0.09f)
-                                foreach (float joint in new[] { 0.0245f, 0.0475f })
-                                    for (int i = -2; i <= 2; i++)
-                                    {
-                                        float d = (g + (Value(p * 420) - 0.5f) * 0.0028f - joint - i * 0.0019f) / 0.00055f;
-                                        if (d * d < 9) h[0] -= 0.00036f * (1 - 0.22f * Math.Abs(i)) * MathF.Exp(-d * d);
-                                    }
+                            // Skin's own fine lines: crossed on the hands, finer and shallower elsewhere; crumpled with age.
+                            if (hand)
+                            {
+                                float g = finger[va] * u + finger[vb] * v + finger[vc] * w;
+                                float edgeLine = MathF.Max(0, 1 - Cracks(p * 620) * 6);
+                                h[0] -= 0.00007f * edgeLine; h[1] -= 0.0001f * edgeLine + 0.00016f * MathF.Max(0, 1 - Cracks(p * 260) * 7);
+                                // The creases over (and under) each finger's joints.
+                                if (g < 0.09f)
+                                    foreach (float joint in new[] { 0.0245f, 0.0475f })
+                                        for (int i = -2; i <= 2; i++)
+                                        {
+                                            float d = (g + (Value(p * 420) - 0.5f) * 0.0028f - joint - i * 0.0019f) / 0.00055f;
+                                            if (d * d < 9) h[0] -= 0.00036f * (1 - 0.22f * Math.Abs(i)) * MathF.Exp(-d * d);
+                                        }
+                            }
+                            else
+                            {
+                                h[0] -= 0.00004f * MathF.Max(0, 1 - Cracks(p * 760) * 5);
+                                h[1] -= 0.00005f * MathF.Max(0, 1 - Cracks(p * new Vector3(330, 480, 330)) * 5);
+                            }
                         }
-                        else
-                        {
-                            h[0] -= 0.00004f * MathF.Max(0, 1 - Cracks(p * 760) * 5);
-                            h[1] -= 0.00005f * MathF.Max(0, 1 - Cracks(p * new Vector3(330, 480, 330)) * 5);
-                        }
+                        int o = y * size + x;
+                        for (int k = 0; k < 4; k++) maps[k][o] = h[k];
+                        held[o] = true;
                     }
-                    int o = y * size + x;
-                    for (int k = 0; k < 4; k++) maps[k][o] = h[k];
-                    held[o] = true;
-                }
+            }
         });
         // Spread the edges outward a few texels, so a smaller copy of the map does not bleed in from the empty part.
         for (int pass = 0; pass < 6; pass++)

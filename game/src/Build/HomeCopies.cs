@@ -46,9 +46,16 @@ public static class HomeCopies
 
     static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
 
-    public static bool Has(string stem) => stem.StartsWith("home/") || stem is "phone" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
-        or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub" or "kitchen/sink"
-        or "club/bar" or "club/bike" or "club/desk" or "club/dumbbells" or "club/lockers" or "club/mat" or "club/press" or "club/pullup" or "club/punchbag" or "club/shower" or "club/sofa" or "club/treadmill" or "shells/bellows-club";
+    public static bool Has(string stem) => stem.StartsWith("home/") || stem is "phone" or "kitchen/sink" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
+        or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub"
+        or "bedroom/single-bed" or "bedroom/nightstand" or "bedroom/bedside-lamp" or "bedroom/floor-lamp"
+        or "decor/table-lamp" or "decor/floor-lamp"
+        or "living/table-lamp" or "living/floor-lamp" or "living/side-table" or "living/loveseat"
+        or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table"
+        or "table" or "dining/dining-chair" or "television" or "living/television"
+        or "club/bar" or "club/bike" or "club/desk" or "club/dumbbells" or "club/lockers" or "club/mat"
+        or "club/press" or "club/pullup" or "club/punchbag" or "club/shower" or "club/sofa" or "club/treadmill"
+        or "shells/bellows-club";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish, bool propTint = false)
@@ -73,7 +80,7 @@ public static class HomeCopies
         // (In full: a coarser one would throw its shadow on the piece itself.)
         node.AddChild(new MeshInstance3D { Name = "Shade", GIMode = GeometryInstance3D.GIModeEnum.Disabled, Mesh = made.Whole, VisibilityParent = "../Far", CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, LodBias = 64 });
         // Bed measurement must see the authored surfaces once, even under a sleeping person.
-        if (stem == "bedroom/double-bed")
+        if (stem is "bedroom/double-bed" or "bedroom/single-bed" || stem.StartsWith("home/bed-"))
         {
             node.GetNode("Far").SetMeta(Hearth.People.DuvetView.StandIn, true);
             node.GetNode("Shade").SetMeta(Hearth.People.DuvetView.StandIn, true);
@@ -86,8 +93,7 @@ public static class HomeCopies
     /// </summary>
     static (ArrayMesh Whole, ArrayMesh Few)? Join(Node3D root, List<MeshInstance3D> meshes, string stem)
     {
-        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink"
-        or "club/bar" or "club/bike" or "club/desk" or "club/dumbbells" or "club/lockers" or "club/mat" or "club/press" or "club/pullup" or "club/punchbag" or "club/shower" or "club/sofa" or "club/treadmill" or "shells/bellows-club";
+        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink" or "shells/bellows-club" || stem.StartsWith("club/");
         // Compatibility multiplies the sampled diffuse tile by the raw vertex
         // channel in display space. Only the original vertex paint is linear.
         bool display = matching && RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
@@ -107,12 +113,18 @@ public static class HomeCopies
                         (privacy ??= new Gathered()).Add(mesh.Mesh.SurfaceGetArrays(i), at, Colors.White, true, !material.VertexColorIsSrgb);
                     continue;
                 }
-                var into = plain;
-                if (material.EmissionEnabled && !lit.TryGetValue(material, out into!)) lit[material] = into = new Gathered();
+                if (material.EmissionEnabled)
+                {
+                    // A screen or lamp keeps its own material, including its albedo and
+                    // vertex colour space. Baking that tint again darkens the distant copy.
+                    if (!lit.TryGetValue(material, out var part)) lit[material] = part = new Gathered();
+                    part.Add(mesh.Mesh.SurfaceGetArrays(i), at, Colors.White, material.VertexColorUseAsAlbedo);
+                    continue;
+                }
                 var tint = material.AlbedoColor;
                 if (material.AlbedoTexture is { } texture) tint *= Mean(texture);
                 if (display) tint = tint.LinearToSrgb();
-                into.Add(mesh.Mesh.SurfaceGetArrays(i), at, tint, material.VertexColorUseAsAlbedo, !material.VertexColorIsSrgb);
+                plain.Add(mesh.Mesh.SurfaceGetArrays(i), at, tint, material.VertexColorUseAsAlbedo, !material.VertexColorIsSrgb);
             }
         }
         var made = new List<(Gathered, Material)>();

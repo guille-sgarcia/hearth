@@ -46,6 +46,8 @@ public sealed partial class MenuLayer : CanvasLayer
 
     /// <summary>The title screen or the pause menu is up.</summary>
     public bool Active => root.Visible;
+    /// <summary>It is in the middle of something: opening a day, saving one, or on the way out.</summary>
+    public bool Busy => busy || parting;
     /// <summary>The title screen is up (there is no day behind it to go back to).</summary>
     public bool OnTitle => Active && title;
 
@@ -139,6 +141,7 @@ public sealed partial class MenuLayer : CanvasLayer
     public void OpenTitle()
     {
         title = true;
+        Look();
         Begin(TitleChoices);
     }
 
@@ -146,16 +149,26 @@ public sealed partial class MenuLayer : CanvasLayer
     public void OpenPause(string open = "")
     {
         title = false;
+        Look();
         Begin(PauseChoices);
         if (open.Length > 0) Open(open);
     }
 
+    /// <summary>Only a question, over whatever is open; the asker follows with it.</summary>
+    public void OpenQuestion()
+    {
+        title = false;
+        Begin(() => { });
+        column.Visible = false;
+    }
+
     void Begin(Action fill)
     {
-        busy = false;
+        busy = parting = false;
         page = "";
         sheet.Visible = false;
         ShutAsk();
+        Clear(choices);
         fill();
         Relayout();
         root.Visible = true;
@@ -182,6 +195,7 @@ public sealed partial class MenuLayer : CanvasLayer
         page = parts[0];
         status.Text = "";
         capturing = null;
+        fillSaves = null;
         Clear(tabs);
         Clear(body);
         Clear(sheetFoot);
@@ -214,6 +228,7 @@ public sealed partial class MenuLayer : CanvasLayer
         var was = page;
         page = "";
         capturing = null;
+        fillSaves = null;
         HudParts.Show(sheet, false, new Vector2(0, sheet.Size.Y / 2));
         foreach (var button in choices.GetChildren().OfType<BaseButton>()) button.SetPressedNoSignal(false);
         if (KeyboardNav) (choices.GetChildren().OfType<Control>().FirstOrDefault((c) => c.GetMeta("page", "").AsString() == was) ?? FirstFocus(choices))?.GrabFocus();
@@ -232,7 +247,7 @@ public sealed partial class MenuLayer : CanvasLayer
     }
 
     /// <summary>Run something that takes a moment; the menu waits, and says what went wrong.</summary>
-    async void Do(string doing, Func<System.Threading.Tasks.Task<string?>> work, Action? done = null)
+    async void Do(string doing, Func<System.Threading.Tasks.Task<string?>> work, Action? done = null, Action? failed = null)
     {
         if (busy) return;
         busy = true;
@@ -242,6 +257,7 @@ public sealed partial class MenuLayer : CanvasLayer
         catch (Exception error) { wrong = error.Message; }
         busy = false;
         if (!IsInstanceValid(this) || !IsInsideTree()) return;
+        if (wrong != null) failed?.Invoke();
         if (wrong == null) { Say(""); done?.Invoke(); }
         else if (page.Length > 0) Say(wrong);
         else Ask("That did not work", wrong, ("Close", null));
@@ -269,13 +285,14 @@ public sealed partial class MenuLayer : CanvasLayer
         row.AddThemeConstantOverride("h_separation", 8);
         row.AddThemeConstantOverride("v_separation", 8);
         foreach (var (label, press) in answers) row.AddChild(Button("SheetButton", label, () => { ShutAsk(); press?.Invoke(); }));
-        askBody.AddChild(row);
+        if (answers.Length > 0) askBody.AddChild(row);
+        else row.QueueFree();
         askAway = ShutAsk;
         askShade.Visible = true;
         asks.Visible = true;
         Relayout();
         HudParts.Show(ask, true);
-        if (typed != null) Callable.From(() => { typed?.GrabFocus(); typed?.SelectAll(); }).CallDeferred();
+        if (typed is { } field) Later(field, () => { field.GrabFocus(); field.SelectAll(); });
         else FocusFirst(row);
     }
 
@@ -328,7 +345,7 @@ public sealed partial class MenuLayer : CanvasLayer
             var held = GetViewport().GuiGetFocusOwner();
             if (held == null || !held.IsVisibleInTree())
             {
-                (asks.Visible ? FirstFocus(askBody) : page.Length > 0 ? FirstFocus(body) ?? FirstFocus(sheet) : FirstFocus(choices))?.GrabFocus();
+                (asks.Visible ? FirstFocus(askBody) : !column.Visible ? null : page.Length > 0 ? FirstFocus(body) ?? FirstFocus(sheet) : FirstFocus(choices))?.GrabFocus();
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -438,13 +455,13 @@ public sealed partial class MenuLayer : CanvasLayer
     }
 
     /// <summary>A picture kept in a file, or null when it is not there or does not read.</summary>
-    static Texture2D? Picture(string? path)
+    static Image? Picture(string? path)
     {
         if (path == null) return null;
         try
         {
             var image = new Image();
-            return image.LoadPngFromBuffer(System.IO.File.ReadAllBytes(path)) == Error.Ok && !image.IsEmpty() ? ImageTexture.CreateFromImage(image) : null;
+            return image.LoadPngFromBuffer(System.IO.File.ReadAllBytes(path)) == Error.Ok && !image.IsEmpty() ? image : null;
         }
         catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException) { return null; }
     }

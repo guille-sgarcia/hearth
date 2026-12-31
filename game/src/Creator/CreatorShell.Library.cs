@@ -97,7 +97,7 @@ public partial class CreatorShell
             text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             text.AddChild(HudParts.Text("CrValue", e.Name));
             string when = "";
-            if (DateTimeOffset.TryParse(e.SavedAt, out var t)) when = t.LocalDateTime.ToShortDateString();
+            if (DateTimeOffset.TryParse(e.SavedAt, out var t)) when = t.LocalDateTime.ToString("d", Neutral.Own);
             var sub = e.Kind == "outfit" && e.Occasion != null && CreatorLabels.OCCASION_LABELS.TryGetValue(e.Occasion, out var ol) ? ol : when;
             text.AddChild(HudParts.Text("CrSmall", sub));
             row.AddChild(text);

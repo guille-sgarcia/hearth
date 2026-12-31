@@ -43,7 +43,7 @@ public static class Headway
     /// <summary>One use of the net.</summary>
     public sealed record Use(double Day, double Minute, string Who, string Key, double X, double Z, double Story, string Why)
     {
-        public override string ToString() => $"day {Day:0} {Time.FormatClock(Minute)} {Who} let go of {Key} at {X:0.00},{Z:0.00} s{Story:0}: {Why}";
+        public override string ToString() => FormattableString.Invariant($"day {Day:0} {Time.FormatClock(Minute)} {Who} let go of {Key} at {X:0.00},{Z:0.00} s{Story:0}: {Why}");
     }
 
     static readonly ConditionalWeakTable<World, List<Use>> USES = new();
@@ -115,7 +115,7 @@ public static class Headway
             // (Sent another way round, they first walk back what that adds.)
             // Someone walked after goes on moving: how often they are followed is counted elsewhere (Live.CHASE_TRIES).
             if (!pressed && (walk.Next!.PartnerId != null || watch.Lost < PATIENCE + (watch.Round - watch.Left) / PER_MINUTE)) continue;
-            var why = pressed ? $"{watch.Pressed:0} min walking on the spot" : $"{watch.Lost:0} min and no nearer than {watch.Left:0.0} m";
+            var why = pressed ? FormattableString.Invariant($"{watch.Pressed:0} min walking on the spot") : FormattableString.Invariant($"{watch.Lost:0} min and no nearer than {watch.Left:0.0} m");
             LetGo(world, agent, walk, key, why);
         }
     }

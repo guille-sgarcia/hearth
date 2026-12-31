@@ -86,7 +86,7 @@ public static partial class SocialStories
             if (confession != null)
             {
                 confession.ResultId = memory.Id;
-                confession.RuleInputs = $"friendship {feelings.Friendship:F1} >=28, attraction {feelings.Attraction:F1} >=34, spark {Spark(w, me.Id, third.Id):F3} >=0.68, within 3m";
+                confession.RuleInputs = FormattableString.Invariant($"friendship {feelings.Friendship:F1} >=28, attraction {feelings.Attraction:F1} >=34, spark {Spark(w, me.Id, third.Id):F3} >=0.68, within 3m");
                 confession.ReasonKind = "bond";
                 confession.Note = $"{Life.First(third)} was falling for {Life.First(me)} and finally said so.";
                 confession.Background = BondLedger.Background(w, BondLedger.Current(w, feelings, 1),
@@ -189,7 +189,7 @@ public static partial class SocialStories
         Works.Note(w, "lane:rift");
         var line = $"{Life.First(me)} asked {Life.First(other)} for space because {why}";
         var record = ReactionHistory.Record(w, me, other, "rift", line: line, trigger: hurt);
-        if (record != null) record.RuleInputs = $"trigger {hurt.Kind}, day {hurt.Day}, weight {hurt.Weight:F1}, slant {hurt.Slant:F2}, {why}";
+        if (record != null) record.RuleInputs = FormattableString.Invariant($"trigger {hurt.Kind}, day {hurt.Day}, weight {hurt.Weight:F1}, slant {hurt.Slant:F2}, {why}");
         SocialModel.NudgeFrom(w, me.Id, other.Id, hurt, ("trust", -18), ("closeness", -18), ("resentment", 21));
         var space = Life.Remember(w, other, "rift", line, me.Id, -0.5, 70);
         SocialModel.NudgeFrom(w, other.Id, me.Id, space, ("closeness", -11), ("resentment", 8));
@@ -228,7 +228,7 @@ public static partial class SocialStories
         var record = ReactionHistory.Record(w, me, other, willing ? "reconcile" : "breakup", willing ? 1 : -1, trigger: repair);
         if (record != null)
         {
-            record.RuleInputs = $"{(second ? "second conversation, " : "")}trust {row.Trust:F1}, closeness {row.Closeness:F1}, resentment {row.Resentment:F1}, trait {trait:F2}, repaired {repaired}, prior repairs {p.Repairs}, draw {draw:F4} vs {Chance(row, repaired):F4}";
+            record.RuleInputs = FormattableString.Invariant($"{(second ? "second conversation, " : "")}trust {row.Trust:F1}, closeness {row.Closeness:F1}, resentment {row.Resentment:F1}, trait {trait:F2}, repaired {repaired}, prior repairs {p.Repairs}, draw {draw:F4} vs {Chance(row, repaired):F4}");
             var score = row.Trust + row.Closeness - row.Resentment;
             record.ReasonKind = "bond";
             if (closed)
@@ -270,7 +270,7 @@ public static partial class SocialStories
                 record.ReasonKind = "nothing";
             }
             if (!repaired && hurt?.About == other.Id)
-                record.Background = $"What still hurt\n{Life.First(me)} · Day {hurt.Day:0} · {ReactionThread.Account(Life.First(me), hurt.Text)}";
+                record.Background = FormattableString.Invariant($"What still hurt\n{Life.First(me)} · Day {hurt.Day:0} · {ReactionThread.Account(Life.First(me), hurt.Text)}");
             if (!closed && row.Contributions != null)
                 BondLedger.Attach(w, record, BondLedger.Select(BondLedger.Current(w, row, willing ? 1 : -1).Where(c =>
                     (c.Trust + c.Closeness - c.Resentment) * (willing ? 1 : -1) > 0),

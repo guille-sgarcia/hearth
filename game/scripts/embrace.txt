@@ -1,0 +1,23 @@
+# godot --path game -- --script=game/scripts/embrace.txt --new --day=7 --hour=11 --picture=medium --max-people=4 --faces=mira,soren,jonah --passers=off --hud=off
+# A hug and a kiss from both sides, close (stills).
+given couple mira soren
+given post soren 23.4,-3.4,-1.57
+given post mira 22.2,-3.4,1.57
+wait 700
+see 22.8,-3.4,0.1,0.06,2.0
+wait 60
+given touch soren mira long hug
+wait 200
+shot hug.png
+see 22.8,-3.4,3.24,0.06,2.0
+wait 20
+shot hug-other.png
+wait 300
+see 22.8,-3.4,0.1,0.06,1.5
+given touch soren mira kiss
+film kiss 7 450
+wait 200
+see 22.8,-3.4,3.24,0.06,1.5
+wait 60
+given touch soren mira kiss
+film kiss-other 7 450

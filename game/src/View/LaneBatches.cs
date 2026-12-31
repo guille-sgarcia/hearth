@@ -276,12 +276,13 @@ public sealed partial class LaneBatches : Node3D
             }
         }
         People.Quiet.Pool();
-        Task.Run(() =>
+        Beside.Run(Task.Run(() =>
         {
+            if (WayOut.Closing) return;
             try { Merge(batch, pieces); }
             catch (Exception error) { GD.PushWarning($"Lane batch {batch.Name}: {error.Message}"); batch.Nodes.Clear(); }
             lock (_lock) _finished.Enqueue(batch);
-        });
+        }));
     }
 
     readonly Dictionary<Batch, (List<(ImporterMesh Mesh, bool Glass)> Drawn, ImporterMesh? Shadow)> _made = new();
@@ -567,6 +568,6 @@ public sealed partial class LaneBatches : Node3D
         batch.Standing = standing;
         foreach (var node in batch.Drawn) node.Visible = standing;
         for (var i = 0; i < batch.Nodes.Count; i++)
-            if (GodotObject.IsInstanceValid(batch.Nodes[i]) && batch.Nodes[i].IsInsideTree()) batch.Nodes[i].Layers = standing ? 0 : batch.Layers[i];
+            if (GodotObject.IsInstanceValid(batch.Nodes[i]) && batch.Nodes[i].IsInsideTree()) RenderLayers.Set(batch.Nodes[i], standing ? 0 : batch.Layers[i]);
     }
 }

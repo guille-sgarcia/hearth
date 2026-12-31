@@ -31,11 +31,24 @@ public static class SurfaceMaps
     /// <summary>The layers of <see cref="Weaves"/>.</summary>
     public static class Weave { public const int Plain = 0, Denim = 1, Knit = 2, Leather = 3, Jersey = 4, Count = 5; }
 
+    /// <summary>The game closes: let go of them.</summary>
+    public static void Drop()
+    {
+        // (A worker still drawing one holds the gate: then they are left.)
+        if (!System.Threading.Monitor.TryEnter(Gate, 200)) return;
+        try
+        {
+            foreach (var map in new Texture?[] { _skin, _iris, _strands, _weaves }) map?.Dispose();
+            (_skin, _iris, _strands, _weaves) = (null, null, null, null);
+        }
+        finally { System.Threading.Monitor.Exit(Gate); }
+    }
+
     static int _warmed;
     /// <summary>Draw them on a worker, once, ahead of the first figure's wanting them.</summary>
     public static void Warm()
     {
-        if (System.Threading.Interlocked.Exchange(ref _warmed, 1) == 0) Task.Run(() => { _ = Skin; _ = Weaves; _ = Strands; _ = Iris; });
+        if (System.Threading.Interlocked.Exchange(ref _warmed, 1) == 0) Beside.Run(Task.Run(() => { _ = Skin; _ = Weaves; _ = Strands; _ = Iris; }));
     }
 
     /// <summary>What they take on the card together, in bytes.</summary>
@@ -55,8 +68,10 @@ public static class SurfaceMaps
         lock (Gate)
         {
             if (kept is not null) return kept;
-            using var image = draw();
-            return kept = ImageTexture.CreateFromImage(image);
+            var image = draw();
+            kept = ImageTexture.CreateFromImage(image);
+            Pictures.LetGo(image);
+            return kept;
         }
     }
 
@@ -267,7 +282,7 @@ public static class SurfaceMaps
         };
         var array = new Texture2DArray();
         array.CreateFromImages(layers);
-        foreach (var image in layers) image.Dispose();
+        foreach (var image in layers) Pictures.LetGo(image);
         return array;
     }
 }

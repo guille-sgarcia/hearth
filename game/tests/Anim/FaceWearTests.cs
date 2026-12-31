@@ -132,7 +132,7 @@ public class FaceWearTests
             var mine = metal.Verts.Where((v) => v.X * side > 0).ToArray();
             Assert.NotEmpty(mine);
             var mid = mine.Aggregate(Vector3.Zero, (a, b) => a + b) / mine.Length;
-            Assert.True(mid.Y > spots.Lobe.Y + 0.008f && mid.Y < spots.Lobe.Y + 0.065f, $"{item} at {mid}, lobe {spots.Lobe}");
+            Assert.True(mid.Y > spots.Lobe.Y + 0.008f && mid.Y < spots.Lobe.Y + 0.06f * Style.Head, $"{item} at {mid}, lobe {spots.Lobe}");
             Assert.True(mine.Min((p) => skin.Min((q) => q.DistanceTo(p))) < 0.003f, item);
             Assert.Contains(mine, (p) => !Inside(parts, p));
         }
