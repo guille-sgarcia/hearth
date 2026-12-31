@@ -41,7 +41,7 @@ jobs:
           dotnet build game/tests -c Release -p:WarningLevel=0 -o /tmp/base
       - run: |
           mkdir /tmp/d
-          for w in base mine; do for s in 61002 61006; do HEARTH_DUMP=/tmp/d/$w-$s HEARTH_HASH="$s 84" dotnet test /tmp/$w/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneHashTests > /dev/null; done; done
+          for w in base mine; do for s in 61007 61009; do HEARTH_DUMP=/tmp/d/$w-$s HEARTH_HASH="$s 84" dotnet test /tmp/$w/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneHashTests > /dev/null; done; done
           python3 - <<'PY'
           import json,glob
           def diff(a,b,p,out):
@@ -55,7 +55,7 @@ jobs:
                   if len(a)!=len(b): out.append((p,f'len {len(a)}',f'len {len(b)}'))
                   for i,(x,y) in enumerate(zip(a,b)): diff(x,y,f'{p}[{i}]',out)
               elif a!=b: out.append((p,a,b))
-          for s in ('61002','61006'):
+          for s in ('61007','61009'):
               n=0; seen=set()
               for f in sorted(glob.glob(f'/tmp/d/base-{s}-*')):
                   out=[]; diff(json.load(open(f))['world'],json.load(open(f.replace('base-','mine-')))['world'],'',out)
