@@ -24,8 +24,8 @@ Code: `game/core/Sim/Crime`. Records in `CrimeTypes.cs`; calls in `Crime` (recor
 | Compare | `Detecting.Clashes(world, id)` |
 | Name, clear a suspect | `Detecting.Name(world, id, who, by)` (null: done), `Clear` |
 | How much is against them | `Law.Weigh(world, id, who)` → motive, chance, means 0..1, `Total` 0..100 (found and read clues only) |
-| Arrest | `Law.MayArrest`, `Arrest(world, id, who, by)`: a suspicion. Takes `Total` ≥ 30 and something that points at them by name (`Weight.Named`), the same for everybody; sets the hearing for 10:00 next day. An officer who can wait waits for `Weight.Holds` |
-| Hearing | runs by itself (`Law.Tick`): guilty at ≥ 60. More can be found until then |
+| Arrest | `Law.MayArrest`, `Arrest(world, id, who, by)`: a suspicion. Takes `Total` ≥ 30 and something that points at them by name (`Weight.Named`), the same for everybody; and nobody else as likely (`Weight.Ahead`, below); sets the hearing for 10:00 next day. An officer who can wait waits for `Weight.Holds` |
+| Hearing | runs by itself (`Law.Tick`): guilty at ≥ 60 and with nobody else as likely. More can be found until then |
 | Let go, put a wrong right | `Law.Release(world, custodyId, by, wrong)`: wrong reopens the case |
 | Who is locked in | `Law.Kept(world, id)`, `Law.CustodyOf(world, id)` |
 
@@ -36,6 +36,8 @@ Children are never doer, victim, suspect, officer or witness. Nobody is arrested
 **Whose case it cannot be.** Neither whoever did it, nor close family of the victim or of a suspect, nor anybody named in it leads or arrests. `Crime.MayLead` and `Law.MayArrest` say no with the same neutral sentence, "It is too close to home for them", so the refusal gives nothing away. When it turns out later (somebody is named, somebody marries), `Crime.HandOn` gives the lead on by itself, to the town constable if nobody else can. An officer who saw or heard something gives it as a statement like anybody else, whoever leads.
 **First at the scene.** `Crime.Secure(world, caseId, by)` (allowed by `Crime.MaySecure`): any officer may keep a killing or an attempt as it was, once (`Case.Secured`, event `secured`). Leading it takes a detective (`Crime.LeadRank(kind)`), else the town.
 **Who is locked in is out of everything.** One question, `Law.Kept`; the list of who asks: [crime-kept.md](crime-kept.md).
+**Where two are as likely, neither is proved.** For an arrest and at a hearing they have to be `Law.LEAD` (10) ahead of the next one the file speaks against; and as long as the living victim says that it was somebody else, nobody but that one is charged, unless that one was cleared or has an alibi from somebody who is nothing to them. Who has owned up needs neither. `MayArrest`, `Weight.Lacks` and the board say it in words: "Nia says that it was Ren"; "Maren is as likely"; "Somebody else is as likely", where the board does not have them.
+**Nothing tells by the way it is put.** A clue, a sighting, a mood reads the same whoever it is of, weighs by what can be seen (how near, how long before), and is handed over in no order that says anything (`Detecting.Mixed`). `TellsTests` counts every sentence for the one who did it and for everybody else, and fails on what is only ever said of one side; what truly shows a deed stands there by name, with the reason. New sentences go through it.
 **A conscience is private.** What somebody did, was paid or told to keep, and what they mean to do is nobody else's: [crime-secrets.md](crime-secrets.md). Ask `Secrets.Is` before a memory or a mood of somebody goes on screen for anybody but the person who is played.
 **Putting it right.** However it comes out that it was somebody else, `Law.SetRight` is the one place that sees to it, whether they are held, in jail, on parole or long out. Nobody is found guilty of what somebody else has owned up to.
 **Play goes on** with another grown-up at home, else with whoever is closest; never with the one who did it, while there is anybody else.
@@ -99,7 +101,7 @@ Each comes of something a person of the lane does just then: `Scrapes`. A row th
 | How it ended | `CaseFile.Settled`: `word fine amends returned`; events `settled denied returned`. After 5 quiet days it is put away |
 
 ## The duty board
-`PoliceDay.View(world).Choices`: `DutyChoice(Id, Label)` with `Detail`, `NoteOnly` and **`Group`** (the case's title). Lines of one group stand together, the gravest case first; within a case what decides it, then whom to ask, where to look, then what has been said. A line without `Group` is ordinary duty. All case lines come from `PoliceBoard.For`. The id is `task|caseId|...`; send it back as it is:
+`PoliceDay.View(world).Choices`: `DutyChoice(Id, Label)` with `Detail`, `NoteOnly` and **`Group`** (the case's title). Lines of one group stand together, the gravest case first; within a case what decides it, then whom to ask, where to look, then what has been said. A line without `Group` is ordinary duty, and comes after the cases. `DutyView.Waiting` has the cases with something in them for the played person: the panel opens by itself for a new one, and stays folded when it was folded (`PanelFold`). All case lines come from `PoliceBoard.For`. The id is `task|caseId|...`; send it back as it is:
 
 | Id | What it is |
 |---|---|

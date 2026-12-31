@@ -20,3 +20,6 @@ Not private: that somebody cannot stop thinking of a wrong done to them, sworn e
 | `Repute`, `Partnership`, `SocialStories`, `BondLedger`, `Disposition`, `PairHistory`, `Upbringing` | go by kinds of their own or by numbers, and say none of these; what `BondLedger` keeps as a reason is read through `Explain` |
 | `Life.Tell`, `Crime.Say` (journal, notices) | written by the crime side; nothing of the kind is told to anybody but the played person |
 | Marks left by somebody nobody has found | wait until they are found (`Body.Heir`) |
+
+## And what only the innocent say
+It tells as much when one person alone does *not* say something. So whoever did it is afraid with the others, has a guess, misses who is gone, was at home that evening, or could not tell where they were (a resident; the played person knows better and sees none of that on their own card). `TellsTests` counts both ways.

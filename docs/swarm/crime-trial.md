@@ -96,6 +96,6 @@ New games with nothing staged and "Everyone" (`HEARTH_CAUSES="seed 112"`), 24 la
 | a hasty player | 34 % | 65 % | 15 of 297 (5 %) | 0 |
 | the constable from the town | 37 % | 73 % | 1 of 265 | 0 |
 
-The one wrong conviction (950189: 63 against the one who did it, 58 against somebody else, the stairs) comes out the same on the merge commit without the mends. The differences to the trial before are the draw of the cases as much as anything: no strength and no threshold was changed.
+The one wrong conviction (950189, the stairs) comes out the same on the merge commit without the mends. At the hearing the innocent stood at 63 and the one who did it at 56, though the victim had looked them in the face. The differences to the trial before are the draw of the cases as much as anything: no strength and no threshold was changed.
 **Off** is the same on 12 of 12 lanes of 84 days (61001 to 61012) with and without the mends, on the merged code.
 **A player who means to:** 24 of 24 reach a deed, clumsy or careful; 7 clumsy and 11 careful ones not caught within 30 days. Cold cases are gone through once more now, so more of them end up open again than cold.
