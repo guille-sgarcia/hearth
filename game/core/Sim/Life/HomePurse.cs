@@ -203,9 +203,27 @@ public static class HomePurse
         foreach (var obj in world.Objects)
         {
             if (obj.ChunkId != agent.HomeChunkId || BetterOf(world, agent, obj) is not { } buy) continue;
-            // (Two beds are told apart by their names.)
-            if (world.Objects.Any((o) => o != obj && o.ChunkId == obj.ChunkId && ObjectActions.FixtureOf(o) == ObjectActions.FixtureOf(obj))) buy = buy with { Label = buy.Label.EndsWith(obj.Label, StringComparison.OrdinalIgnoreCase) ? buy.Label : $"{buy.Label} ({obj.Label.ToLowerInvariant()})" };
+            // (Two beds are told apart by their names; two sinks, that are both only "Sink", by the room they stand in.)
+            var twins = world.Objects.Where((o) => o != obj && o.ChunkId == obj.ChunkId && ObjectActions.FixtureOf(o) == ObjectActions.FixtureOf(obj)).ToList();
+            if (twins.Count > 0)
+            {
+                var named = !buy.Label.EndsWith(obj.Label, StringComparison.OrdinalIgnoreCase);
+                var alike = twins.Exists((o) => o.Label.Equals(obj.Label, StringComparison.OrdinalIgnoreCase));
+                var room = alike ? HomeRooms.RoomAt(world, obj.UseX, obj.UseZ, obj.Story ?? 0)?.Kind ?? "" : "";
+                var which = string.Join(", ", new[] { named ? obj.Label.ToLowerInvariant() : "", room }.Where((word) => word.Length > 0));
+                if (which.Length > 0) buy = buy with { Label = $"{buy.Label} ({which})" };
+            }
             list.Add(buy);
+        }
+        // (Two in one room, or in two bedrooms, are still alike: they are counted, in the order they stand in the house.)
+        foreach (var alike in list.GroupBy((buy) => buy.Label).Where((group) => group.Count() > 1).ToList())
+        {
+            var count = 0;
+            foreach (var buy in alike.ToList())
+            {
+                count++;
+                list[list.IndexOf(buy)] = buy with { Label = buy.Label.EndsWith(')') ? $"{buy.Label[..^1]}, {count})" : $"{buy.Label} ({count})" };
+            }
         }
         return list.OrderBy((buy) => buy.Marks).ToList();
     }

@@ -16,7 +16,8 @@ public sealed class HudPopups
     {
         root.VisibilityChanged += () =>
         {
-            order.Remove(root);
+            // (Only one that was seen: a part made hidden, or hidden with the whole HUD behind a menu, has not just gone.)
+            if (order.Remove(root) && !root.Visible) gone = Godot.Time.GetTicksMsec();
             if (root.IsVisibleInTree()) order.Add(root);
         };
         root.TreeExiting += () => order.Remove(root);
@@ -24,6 +25,16 @@ public sealed class HudPopups
 
     /// <summary>The topmost: the one opened last. (One on its way out is gone already: Escape goes to what is under it.)</summary>
     public Control? Latest => order.FindLast(Glass.Kit.Shown);
+
+    /// <summary>How long after a panel has gone Escape is still taken for that panel (milliseconds).</summary>
+    const ulong Late = 250;
+    ulong gone;
+
+    /// <summary>
+    /// A panel is on its way out or has gone this moment: by itself (whom the ring was over walked off), or by the press before. An Escape
+    /// that comes now was meant for it, and must not go on to what is behind: with nothing open that is the pause menu.
+    /// </summary>
+    public bool JustShut => gone != 0 && Godot.Time.GetTicksMsec() - gone < Late || popups.Exists((p) => p.Root.IsVisibleInTree() && !Glass.Kit.Shown(p.Root));
 
     public void Register(Control root, Action<bool> toggle)
     {

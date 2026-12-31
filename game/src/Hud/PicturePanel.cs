@@ -32,8 +32,9 @@ public sealed class PicturePanel
         (PictureQuality.High, "High", "Everything on: reflections, grass blades, shadows that soften with distance, finer edges. About twice Medium's work."),
     };
 
-    static readonly (float? Scale, bool Auto, string Label)[] Resolutions = { (null, true, "Auto"), (null, false, "Preset"), (0.75f, false, "75%"), (1f, false, "Full") };
-    static readonly (float Scale, string Label)[] Sizes = { (0, "Auto"), (1f, "100%"), (1.25f, "125%"), (1.5f, "150%"), (2f, "200%") };
+    static readonly (float? Scale, bool Auto, string Label)[] Resolutions = { (null, true, "Auto"), (null, false, "By quality"), (0.75f, false, "75%"), (1f, false, "Full") };
+    // (The names and the choices are those of Settings: MenuLayer.Settings.)
+    static readonly (float Scale, string Label)[] Sizes = Core.Menu.GameSettings.SCALES.Select((scale) => ((float)scale, scale == 0 ? "Auto" : $"{scale * 100:0}%")).ToArray();
     static readonly (int Step, string Label)[] PeopleLooks = { (0, "Life-like"), (1, "Mild"), (2, "Stylised") };
 
     public PicturePanel(GameHud hud)
@@ -48,7 +49,7 @@ public sealed class PicturePanel
         var innerW = Root.Inner;
         qualityNote = Kit.Words("", 18, 540, Kit.Soft, wrap: true, most: innerW);
         Section("Quality", Qualities.Select((q) => (q.Label, (Action)(() => Commit(() => settings.Quality = q.Quality)), (Func<bool>)(() => settings.Quality == q.Quality))), qualityNote);
-        Section("Resolution", Resolutions.Select((r) => (r.Label, (Action)(() => Commit(() => { settings.Scale = r.Scale; settings.Auto = r.Auto; })), (Func<bool>)(() => settings.Scale == r.Scale && (r.Scale != null || settings.Auto == r.Auto)))),
+        Section("Sharpness", Resolutions.Select((r) => (r.Label, (Action)(() => Commit(() => { settings.Scale = r.Scale; settings.Auto = r.Auto; })), (Func<bool>)(() => settings.Scale == r.Scale && (r.Scale != null || settings.Auto == r.Auto)))),
             Kit.Words("How sharp the street is drawn. Auto eases off only while the card cannot keep up.", 18, 540, Kit.Soft, wrap: true, most: innerW));
         Section("People's look", PeopleLooks.Select((l) => (l.Label, (Action)(() => { WritePeopleLook(l.Step); Paint(); }), (Func<bool>)(() => ReadPeopleLook() == l.Step))),
             Kit.Words("How true to life faces and bodies are. It shows when the game is next started.", 18, 540, Kit.Soft, wrap: true, most: innerW));
@@ -56,8 +57,9 @@ public sealed class PicturePanel
             Kit.Words("Auto grows the HUD with the window, so it reads the same at 1080p and 4K.", 18, 540, Kit.Soft, wrap: true, most: innerW));
         Section("Lines over people", new (string, Action, Func<bool>)[]
         {
-            ("Show", () => { Menu.Prefs.Now.PopAmount = Core.Menu.GameSettings.ALL; Menu.Prefs.Save(); Paint(); }, () => Menu.Prefs.Now.PopAmount != Core.Menu.GameSettings.NONE),
-            ("Hide", () => { Menu.Prefs.Now.PopAmount = Core.Menu.GameSettings.NONE; Menu.Prefs.Save(); hud.pops.Wipe(); Paint(); }, () => Menu.Prefs.Now.PopAmount == Core.Menu.GameSettings.NONE),
+            ("All", () => { Menu.Prefs.Now.PopAmount = Core.Menu.GameSettings.ALL; Menu.Prefs.Save(); Paint(); }, () => Menu.Prefs.Now.PopAmount == Core.Menu.GameSettings.ALL),
+            ("Few", () => { Menu.Prefs.Now.PopAmount = Core.Menu.GameSettings.FEW; Menu.Prefs.Save(); Paint(); }, () => Menu.Prefs.Now.PopAmount == Core.Menu.GameSettings.FEW),
+            ("None", () => { Menu.Prefs.Now.PopAmount = Core.Menu.GameSettings.NONE; Menu.Prefs.Save(); hud.pops.Wipe(); Paint(); }, () => Menu.Prefs.Now.PopAmount == Core.Menu.GameSettings.NONE),
         }, Kit.Words("Friendships, skills, goals, marks and moods, as they change.", 18, 540, Kit.Soft, wrap: true, most: innerW));
 
         SoundSection(innerW);
@@ -84,23 +86,23 @@ public sealed class PicturePanel
         var s = Hearth.Audio.Soundscape.Settings;
         (string Label, Func<float> Get, Action<float> Set)[] rows =
         {
-            ("All", () => s.Master, (v) => s.Master = v),
+            ("Everything", () => s.Master, (v) => s.Master = v),
             ("Voices", () => s.Voice, (v) => s.Voice = v),
             ("Activities", () => s.Activity, (v) => s.Activity = v),
             ("Music", () => s.Music, (v) => s.Music = v),
-            ("Ambience", () => s.Ambience, (v) => s.Ambience = v),
-            ("Steps, doors", () => s.Effects, (v) => s.Effects = v),
+            ("Street and weather", () => s.Ambience, (v) => s.Ambience = v),
+            ("Steps and doors", () => s.Effects, (v) => s.Effects = v),
             ("Interface", () => s.Interface, (v) => s.Interface = v),
         };
         foreach (var (label, get, set) in rows)
         {
             var row = Kit.Row(10);
             var name = Kit.Words(label, 18, 600, Kit.Ink);
-            name.CustomMinimumSize = new Vector2(114, 0);
+            name.CustomMinimumSize = new Vector2(164 * Mathf.Max(1, (float)Menu.Prefs.Now.TextSize), 0);
             row.AddChild(name);
             var slider = new HSlider
             {
-                Name = label, MinValue = 0, MaxValue = 1, Step = 0.05, Value = get(),
+                Name = label, MinValue = 0, MaxValue = 1, Step = 0.05, Value = get(), Scrollable = false,
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
                 CustomMinimumSize = new Vector2(120, 28), TooltipText = $"{label} volume",
             };

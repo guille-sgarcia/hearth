@@ -220,7 +220,7 @@ public partial class BuildHud : CanvasLayer
     public override void _Input(InputEvent e)
     {
         if (!Visible || !_mode.Active) return;
-        Nav.See(e);
+        Nav.See(e, GetViewport());
     }
 
     /// <summary>Whether a screen-space pointer point lies over the bottom shelf, handle, or top trays.</summary>
@@ -242,6 +242,11 @@ public partial class BuildHud : CanvasLayer
         var at = screen / _scale;
         return _shelf != null && _shelf.Visible && _shelf.GetGlobalRect().Grow(14).HasPoint(at);
     }
+
+    /// <summary>Where the shelf begins, in the HUD's own measure; the foot of the window while it is folded.</summary>
+    public float ShelfTop => _shelfToggle != null && _shelfToggle.Visible ? _shelfToggle.Position.Y : _shelf != null && _shelf.Visible ? _shelf.Position.Y : _frame?.Size.Y ?? 0;
+    /// <summary>How far down the tools and the buttons at the top reach.</summary>
+    public float TopsFoot { get; private set; }
 
     public void FocusRegion(BuildMode.BuildRegion region)
     {
@@ -326,7 +331,7 @@ public partial class BuildHud : CanvasLayer
 
     void BuildConfirm()
     {
-        _confirmDim = new Dimmer { Visible = false, MouseFilter = Control.MouseFilterEnum.Stop };
+        _confirmDim = new Dimmer { Visible = false, MouseFilter = Control.MouseFilterEnum.Stop, MouseForcePassScrollEvents = false };
         _confirmDim.AnchorLeft = _confirmDim.AnchorTop = _confirmDim.AnchorRight = _confirmDim.AnchorBottom = 0;
         _frame.AddChild(_confirmDim);
 
@@ -360,12 +365,23 @@ public partial class BuildHud : CanvasLayer
         _confirmPanel.Visible = true;
         _confirmPanel.Size = _confirmPanel.GetCombinedMinimumSize();
         _confirmPanel.Position = ((_frame.Size - _confirmPanel.Size) / 2).Round();
+        // (Nothing behind the question can be come to by keys while it is up.)
+        _frame.GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
+        Behind(Control.FocusBehaviorRecursiveEnum.Disabled);
         Nav.Into(_confirmPanel);
+    }
+
+    public void FocusConfirm() => Nav.Into(_confirmPanel);
+
+    void Behind(Control.FocusBehaviorRecursiveEnum focus)
+    {
+        foreach (var part in _frame.GetChildren()) if (part is Control c && c != _confirmPanel && c != _confirmDim) c.FocusBehaviorRecursive = focus;
     }
 
     public void CloseConfirm()
     {
         if (_confirmPanel == null) return;
+        Behind(Control.FocusBehaviorRecursiveEnum.Inherited);
         _confirmDim.Visible = false;
         _confirmPanel.Visible = false;
     }
@@ -564,7 +580,8 @@ public partial class BuildHud : CanvasLayer
         _search = new TextField("Find a piece", (_) => RebuildList(), 200) { Name = "Search" };
         _search.CustomMinimumSize = new Vector2(0, 38);
         _search.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        _search.TextSubmitted += (_) => _search.ReleaseFocus();
+        // (By keys, on to what was found; with the mouse the keys are the house's again.)
+        _search.TextSubmitted += (_) => { if (Nav.On) _mode.SetRegion(BuildMode.BuildRegion.Shelf); else _search.ReleaseFocus(); };
         var mag = Kit.Icon("magnifying-glass", 18, Kit.Soft);
         mag.Position = new Vector2(11, 10);
         mag.Size = new Vector2(18, 18);
@@ -840,6 +857,8 @@ public partial class BuildHud : CanvasLayer
         _ => "Plain",
     };
 
+    string AngleText() => $"{_mode.AngleNow.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}°";
+
     /// <summary>Derives a short room-impact badge that matches the floating slip word-for-word when hovering.</summary>
     string? LiveRoomBadge(ShelfEntry? entry)
     {
@@ -864,6 +883,9 @@ public partial class BuildHud : CanvasLayer
         if (entry != null && entry.Decor > 0) return $"Decor +{entry.Decor:0.#}";
         return null;
     }
+
+    string _trayHeld = "";
+    bool TypingAngle() => _tray.IsInsideTree() && _tray.GetViewport().GuiGetFocusOwner() is LineEdit on && _tray.IsAncestorOf(on);
 
     void PaintTray()
     {
@@ -907,10 +929,14 @@ public partial class BuildHud : CanvasLayer
         Color? origColor = isPieceTool ? Thumbs.DominantColor(tool!) : sel != null ? Thumbs.DominantColor(sel) : null;
         var origHex = origColor?.ToHtml(false) ?? "none";
 
-        var key = $"{title}|{price:0}|{entry?.Grade}|{roomBadge}|{entry?.Light:0.#}|{isPieceTool}|{isTerrain}|{_mode.GroundMode}|{isRoof}|{roof?.Form}|{roof?.Chimney}|{roof?.Dormer}|{isStair}|{sel?.Id}|{activeFinish}|{swatches.Count}|{origHex}|{_narrow}";
+        var key = $"{title}|{price:0}|{entry?.Grade}|{roomBadge}|{entry?.Light:0.#}|{isPieceTool}|{isTerrain}|{_mode.GroundMode}|{isRoof}|{roof?.Form}|{roof?.Chimney}|{roof?.Dormer}|{isStair}|{sel?.Id}|{(isPieceTool || sel != null ? _mode.AngleNow : 0)}|{activeFinish}|{swatches.Count}|{origHex}|{_narrow}";
         _tray.Visible = true;
         if (!wasVisible) Callable.From(FitGridColumns).CallDeferred();
         if (key == _trayKey) return;
+        // (An angle that is being typed is not thrown away because the piece was carried over another room: the rest waits until it is typed.)
+        var held = $"{tool?.Id}|{sel?.Id}";
+        if (held == _trayHeld && TypingAngle()) return;
+        _trayHeld = held;
         _trayKey = key;
 
         _trayTitle.Text = title;
@@ -918,6 +944,7 @@ public partial class BuildHud : CanvasLayer
         _trayPrice.Text = price > 0 ? $"{price:0}" : "";
         _trayPriceRow.Visible = price > 0;
 
+        using var kept = Nav.Keep(_tray);
         foreach (var c in _trayBadges.GetChildren()) { _trayBadges.RemoveChild(c); c.QueueFree(); }
         foreach (var c in _trayControls.GetChildren()) { _trayControls.RemoveChild(c); c.QueueFree(); }
         foreach (var c in _traySwatches.GetChildren()) { _traySwatches.RemoveChild(c); c.QueueFree(); }
@@ -953,7 +980,30 @@ public partial class BuildHud : CanvasLayer
 
         if (isPieceTool || isStair || sel != null)
         {
-            var turn = new PlainIconButton("arrow-clockwise", "Turn (R)", _mode.RotateCurrent) { Name = "TrayTurn" };
+            if (!isStair)
+            {
+                // (Any angle: typed, then Enter. R turns by a quarter, with Shift by 15 degrees.)
+                var angle = new TextField("0°", null, 76) { Name = "TrayAngle", Text = AngleText(), TooltipText = "Its angle in degrees: type any, then Enter", SelectAllOnFocus = true, Clears = false };
+                angle.CustomMinimumSize = new Vector2(76, 40);
+                // (Left without Enter: it says how the piece stands again.)
+                angle.FocusExited += () =>
+                {
+                    if (!angle.IsInsideTree() || angle.IsQueuedForDeletion()) return;
+                    angle.Text = AngleText();
+                    if (!Input.IsMouseButtonPressed(MouseButton.Left)) Callable.From(PaintTray).CallDeferred();
+                };
+                angle.TextSubmitted += (typed) =>
+                {
+                    if (Nav.On) _mode.SetRegion(BuildMode.BuildRegion.World);
+                    else angle.ReleaseFocus();
+                    if (double.TryParse(typed.Trim().TrimEnd('°').Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var degrees)) _mode.Aim(degrees);
+                    else _mode.Toast("Type its angle in degrees, 0 to 360");
+                    _trayKey = "";
+                    Paint();
+                };
+                _trayControls.AddChild(angle);
+            }
+            var turn = new PlainIconButton("arrow-clockwise", isStair ? "Turn (R)" : "Turn (R, with Shift 15°)", _mode.RotateCurrent) { Name = "TrayTurn" };
             WireIconName(turn, () => "Turn (R)");
             _trayControls.AddChild(turn);
         }
@@ -1293,6 +1343,7 @@ public partial class BuildHud : CanvasLayer
         var toolsX = Mathf.Clamp(idealX, 22f, Mathf.Max(22f, rightX - _tools.Size.X - 32f));
         _tools.Position = new Vector2(toolsX, 14).Round();
 
+        TopsFoot = Mathf.Max(_tools.Position.Y + _tools.Size.Y, _topRight.Position.Y + _topRight.Size.Y);
         var belowTop = Mathf.Max(_tools.Position.Y + _tools.Size.Y, _topRight.Position.Y + _topRight.Size.Y) + 10f;
         if (_checklist != null && _checklist.Visible)
         {

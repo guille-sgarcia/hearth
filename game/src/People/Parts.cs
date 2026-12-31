@@ -75,7 +75,9 @@ public static class Parts
             var d = new Vector3(blinkDelta[v * 3], blinkDelta[v * 3 + 1], blinkDelta[v * 3 + 2]);
             for (int k = 0; k < rows; k++)
             {
-                verts.Add(pts[k]); moved.Add(d);
+                // (Shut, they lie down over the line where the lids meet; standing up as they were, that line was bare.)
+                var off = pts[k] - root; var away = (root + d - centre).Normalized() * 0.0021f; var laid = k == 0 ? away + new Vector3(0, 0.0013f, 0) : k == 1 ? away : away + new Vector3(off.X * 0.9f, -MathF.Abs(off.Y) * 0.45f - off.Length() * 0.22f, off.Z * 0.8f);
+                verts.Add(pts[k]); moved.Add(d + laid - off);
                 // (Where along the lid and how far out, for the lash shader to draw hairs by.)
                 cols.Add(new Color(u, k / (rows - 1f), 0, alpha[k] * (fem ? 1 : 0.75f)));
             }
@@ -155,12 +157,13 @@ void light() {
             var ivory = new Color(0.93f, 0.83f, 0.67f) * (0.92f + 0.08f * MathF.Pow(tooth, 0.3f)) * (1 - 0.5f * MathF.Pow(MathF.Abs(t) / wrap, 2.4f)); ivory.A = 1;
             // (Turned a little to the sky, or lips keep all light off them and they are slate.)
             var up = lower ? d : (d + new Vector3(0, 0.75f, 0)).Normalized();
-            var gum = new Color(0.55f, 0.22f, 0.22f);
+            // (Of the lower row only the edge is tooth, in the lip's shade; under it the mouth's own red.)
+            var gum = lower ? new Color(0.24f, 0.06f, 0.06f) : new Color(0.55f, 0.22f, 0.22f);
             // (Their edge is an arc, as the lower lip is in a smile; and the lip's shade lies on them.)
             float arc = lower ? 0 : 0.0032f * (t / wrap) * (t / wrap), top = lower ? -h / 2 : h / 2, bottom = lower ? h / 2 : -h / 2 + arc;
             v.Add(d * arch + new Vector3(0, top, 0)); n.Add(up); c.Add(gum);
-            v.Add(d * arch + new Vector3(0, top * 0.5f, 0)); n.Add(up); c.Add(ivory * (lower ? 1 : 0.80f));
-            v.Add(d * arch + new Vector3(0, bottom, 0)); n.Add(up); c.Add(ivory);
+            v.Add(d * arch + new Vector3(0, top * 0.5f, 0)); n.Add(up); c.Add(lower ? new Color(0.30f, 0.085f, 0.085f) : ivory * 0.80f);
+            v.Add(d * arch + new Vector3(0, bottom, 0)); n.Add(up); c.Add(lower ? new Color(0.52f, 0.36f, 0.29f) : ivory);
         }
         for (int i = 0; i < around; i++)
             for (int k = 0; k < 2; k++)

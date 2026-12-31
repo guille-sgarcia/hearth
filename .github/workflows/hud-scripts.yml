@@ -24,6 +24,8 @@ jobs:
           - { name: hud-edges, args: "--new --hour=17 --max-people=8 --faces=mira,soren,jonah --snow=0.9 --passers=off" }
           - { name: hud-keys, args: "--new --hour=11 --max-people=4 --faces=jonah,adele --passers=off" }
           - { name: hud-escape, args: "--new --hour=11 --max-people=4 --faces=jonah,adele --passers=off" }
+          - { name: hud-focus, args: "--new --hour=11 --max-people=4 --faces=jonah,adele --passers=off" }
+          - { name: build-keys, args: "--new --hour=11 --max-people=3 --passers=off" }
           - { name: hud-more, args: "--new --hour=11 --max-people=8 --faces=mira,jonah,adele --passers=off" }
           - { name: hud-first, args: "--new --hour=11 --max-people=8 --faces=mira,jonah,adele --passers=off" }
           - { name: causes, args: "--new --hour=11 --max-people=6 --faces=jonah,adele --passers=off" }

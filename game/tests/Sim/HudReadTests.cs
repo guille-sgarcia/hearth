@@ -173,4 +173,32 @@ public class HudReadTests
             if (!fresh) Assert.True(bytes < 20000);
         }
     }
+
+    [Fact]
+    public void OnDutyOnlyWhereTheyWork()
+    {
+        var w = Worlds.CreateLane(7);
+        Life.Ensure(w);
+        SimLoop.Simulate(w, 1);
+        var me = w.Agents.First((a) => Careers.JobNow(w, a.Id) != null && !LifeStages.Young(LifeStages.StageOf(a)));
+        Actions.CancelAction(w, me);
+        var own = Careers.JobNow(w, me.Id)!.WorkplaceId;
+        HudState At(double x, double z)
+        {
+            (me.X, me.Z, me.Story) = (x, z, 0);
+            return HudCapture.Capture(w, me.Id, null)!;
+        }
+        foreach (var site in Workplaces.WORK_SITES)
+        {
+            if (Workplaces.InsideWorkplace(site.UseX, site.UseZ)?.Id is not { } here) continue;
+            var seen = At(site.UseX, site.UseZ);
+            Assert.Equal(here, seen.DutyHere);
+            Assert.Equal(here == own ? own : "", seen.OnDuty);
+        }
+        Assert.Equal("", At(9, 8).OnDuty);
+        // Only a shift is being on duty; the place itself is not.
+        Assert.False(At(9, 8).OnShift);
+        Shift.BeginShift(me, own);
+        Assert.True(HudCapture.Capture(w, me.Id, null)!.OnShift);
+    }
 }

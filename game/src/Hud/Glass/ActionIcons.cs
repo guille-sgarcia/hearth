@@ -12,6 +12,20 @@ public static class ActionIcons
     /// <summary>What to show when nothing is known of it.</summary>
     public const string None = "sparkle";
 
+    /// <summary>The picture for a mood. (Tests: only a good one smiles.)</summary>
+    public static string Emotion(string emotion) => emotion switch
+    {
+        "happy" or "cheerful" or "content" => "smiley",
+        "flirty" => "smiley-wink",
+        "angry" => "smiley-angry",
+        "hungry" => "fork-knife",
+        "tired" => "moon",
+        "lonely" => "users",
+        "grubby" => "drop",
+        "bored" or "restless" => "smiley-meh",
+        _ => "smiley-sad",
+    };
+
     /// <summary>Between people. What stands behind a colon ("topic:gossip", "betray_secret:ren") is cut off or looked up by itself.</summary>
     static readonly Dictionary<string, string> social = new()
     {

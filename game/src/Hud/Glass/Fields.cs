@@ -135,13 +135,16 @@ public sealed partial class TextField : LineEdit
     /// <summary>What it holds now, after each letter and after the x.</summary>
     public event Action<string>? Changed;
 
+    /// <summary>It has an x once there is something in it; not so a number, which is typed over.</summary>
+    public bool Clears { get; init; } = true;
+
     void Told(string text)
     {
-        clear.Visible = text.Length > 0;
+        clear.Visible = Clears && text.Length > 0;
         Changed?.Invoke(text);
     }
 
-    public override void _Ready() => clear.Visible = Text.Length > 0;
+    public override void _Ready() => clear.Visible = Clears && Text.Length > 0;
 
     public override void _Draw()
     {

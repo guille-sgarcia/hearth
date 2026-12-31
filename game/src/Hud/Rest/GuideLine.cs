@@ -59,6 +59,7 @@ public sealed partial class GuideLine : Control
         stamp = next;
         Visible = next != "-";
         if (!Visible) return;
+        using var kept = Nav.Keep(this);
         HudParts.Clear(steps);
         if (s.Guide is { } first)
         {

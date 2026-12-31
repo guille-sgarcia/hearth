@@ -28,8 +28,8 @@ public static class Guide
         new("talk", "Talk to someone", "Click a person, then choose"),
         new("pace", "Change the pace", "Use the buttons by the clock"),
         new("needs", "See how they feel", "Click the portrait"),
-        new("goal", "Pick a goal", "Click the portrait, then Goal"),
-        new("homes", "Look at homes", FormattableString.Invariant($"Open Move: house and land from {HomePlots.Price + StarterHome.Price} marks")),
+        new("goal", "Pick a goal", "The star at the lower right"),
+        new("homes", "Look at homes", FormattableString.Invariant($"The house at the top right: a home with land from {HomePlots.Price + StarterHome.Price} marks")),
         new("build", "Try build mode", "Press B, or Build"),
     };
 

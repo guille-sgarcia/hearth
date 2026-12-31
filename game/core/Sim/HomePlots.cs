@@ -11,7 +11,7 @@ public sealed record HomeChecklist(bool Room, bool Door, bool Bed, bool Food, bo
 {
     public string BedLabel => $"{Beds} {(Beds == 1 ? "bed" : "beds")} for {Residents}";
     public bool Ready => Missing == null;
-    public string NextStep => Missing ?? "Open Move to move in";
+    public string NextStep => Missing ?? "Move in from Homes";
 }
 
 public sealed record PlotDoor(Spot Inside, Spot Outside);
@@ -96,7 +96,7 @@ public static class HomePlots
         world.PlotOwners[lot] = householdId;
         world.Buildings[lot] = BuildLife.ShellFor(world, householdId, lot);
         world.BuildRevision++;
-        return TenureResult.Done($"Bought the plot for {offer.Name}. Open Move to build");
+        return TenureResult.Done($"Bought the plot for {offer.Name}. Press Build now to build on it");
     }
 
     static double PlotSale(World world, string lot, HouseholdModel shell) =>

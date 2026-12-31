@@ -1,6 +1,7 @@
 using Godot;
 using Hearth.Core.Building;
 using Hearth.Hud;
+using Hearth.Hud.Glass;
 using Hearth.Menu;
 using Hearth.View;
 
@@ -76,8 +77,7 @@ public partial class PlayInput : Node
     /// <summary>The camera's keys, while they are held, and the window's edges.</summary>
     public override void _Process(double delta)
     {
-        var focus = GetViewport().GuiGetFocusOwner();
-        if (focus is LineEdit or TextEdit || Creator.CreatorMode.IsOpen || Input.IsKeyPressed(Key.Ctrl) || Input.IsKeyPressed(Key.Alt) || Input.IsKeyPressed(Key.Meta)) return;
+        if (Nav.Has(GetViewport()) is Nav.Holder.Field or Nav.Holder.Sheet || Creator.CreatorMode.IsOpen || Input.IsKeyPressed(Key.Ctrl) || Input.IsKeyPressed(Key.Alt) || Input.IsKeyPressed(Key.Meta)) return;
         static float Axis(string less, string more) => (Prefs.Held(more) ? 1 : 0) - (Prefs.Held(less) ? 1 : 0);
         var go = new Vector2(Axis("left", "right"), Axis("back", "forward"));
         if (Edges && Prefs.Now.EdgePan && !_pressed && GetWindow().HasFocus() && GetViewport().GuiGetHoveredControl() is null)
@@ -104,7 +104,7 @@ public partial class PlayInput : Node
     public override void _ShortcutInput(InputEvent e)
     {
         if (e is not InputEventKey key || !Prefs.Is(e, "next")) return;
-        if (GetViewport().GuiGetFocusOwner() != null) return;
+        if (GetViewport().GuiGetFocusOwner() != null || Nav.Alone != null) return;
         _session.ControlNext(key.ShiftPressed ? -1 : 1);
         GetViewport().SetInputAsHandled();
     }

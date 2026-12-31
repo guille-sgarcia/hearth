@@ -16,7 +16,6 @@ public partial class BuildCamera : Camera3D
     public float Distance { get; set; } = 14f;
     public bool TopDown { get; set; }
     /// <summary>Keyboard panning is off while a text box or the HUD has the keys.</summary>
-    public bool KeysEnabled { get; set; } = true;
     /// <summary>Q/E camera orbit is yielded when BuildMode is cycling finishes on a ghost or selected piece.</summary>
     public bool AllowRotateKeys { get; set; } = true;
 
@@ -80,7 +79,7 @@ public partial class BuildCamera : Camera3D
     {
         if (!Current) return;
         var dt = (float)delta;
-        if (KeysEnabled && !Input.IsKeyPressed(Key.Ctrl))
+        if (Hearth.Hud.Glass.Nav.Has(GetViewport()) is not (Hearth.Hud.Glass.Nav.Holder.Field or Hearth.Hud.Glass.Nav.Holder.Sheet) && !Input.IsKeyPressed(Key.Ctrl))
         {
             var move = Vector3.Zero;
             // Arrow keys belong to BuildMode's world cursor; WASD pans the camera independently.

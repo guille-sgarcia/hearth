@@ -141,7 +141,7 @@ public sealed class ActionCard
     void Draw()
     {
         if (shown is not { } c || hud.State is not { } s) return;
-        var focused = Root.GetViewport()?.GuiGetFocusOwner() is { } on && Root.IsAncestorOf(on) ? on.GetIndex() : -1;
+        var held = Nav.Keep(Root);
         Clear(Root, paper);
         Root.Visible = true;
         last = Vector2.Inf;
@@ -209,8 +209,9 @@ public sealed class ActionCard
         }
         else List(pills, crown);
         Place();
-        if (focused >= 0 && !fresh && focused < Root.GetChildCount() && Root.GetChild(focused) is Control had) Nav.Into(had, pills.FirstOrDefault((p) => !p.Disabled));
-        else Nav.Into(pills.FirstOrDefault((p) => !p.Disabled), Root);
+        if (held.Had && !fresh) held.Dispose();
+        // (Only a ring that has just come takes the keyboard: with the focus gone on to a notice, a change in the ring does not call it back.)
+        else if (fresh || Root.GetViewport().GuiGetFocusOwner() == null) Nav.Into(pills.FirstOrDefault((p) => !p.Disabled), Root);
     }
 
     int readied;
@@ -270,17 +271,21 @@ public sealed class ActionCard
         var rows = Kit.Column(8);
         if (crown != null)
         {
+            // (On the list's own glass it is written dark, and stays over the choices when they scroll.)
             Root.RemoveChild(crown);
             crown.QueueFree();
-            rows.AddChild(Kit.Words(shown!.Title, 24, 750, most: 330));
         }
         foreach (var p in pills)
         {
             Root.RemoveChild(p);
             rows.AddChild(p);
         }
-        var most = Mathf.Min(rows.GetCombinedMinimumSize().Y, frame.Y - 300);
-        sheet.AddChild(rows.GetCombinedMinimumSize().Y > most ? Fields.Scroll(rows, most) : rows);
+        var column = Kit.Column(10);
+        if (crown != null) column.AddChild(Crown(shown!, plain: true));
+        var high = rows.GetCombinedMinimumSize().Y;
+        var most = Mathf.Max(120, Mathf.Min(high, frame.Y - 200 - column.GetCombinedMinimumSize().Y));
+        column.AddChild(high > most ? Fields.Scroll(rows, most) : rows);
+        sheet.AddChild(column);
         Root.AddChild(sheet);
         sheet.Size = sheet.GetCombinedMinimumSize();
         var right = origin.X < frame.X / 2;
@@ -289,13 +294,16 @@ public sealed class ActionCard
     }
 
     /// <summary>The name over the ring; under it what they are and are at, what can be stopped, and what is known of them.</summary>
-    Control Crown(HudCard c)
+    /// <param name="plain">On a sheet of glass, not over the street: in dark letters, from the left.</param>
+    Control Crown(HudCard c, bool plain = false)
     {
+        Label Over(string text, int size, int weight) => plain ? Kit.Words(text, size == 34 ? 24 : size, weight, size == 34 ? Kit.Ink : Kit.Soft, most: 330) : Kit.Over(text, size, weight, most: 420);
+        var side = plain ? HorizontalAlignment.Left : HorizontalAlignment.Center;
         var s = hud.State!;
         var column = Kit.Column(2);
         column.Name = "Crown";
-        var name = Kit.Over(c.Title, 34, 760, most: 420);
-        name.HorizontalAlignment = HorizontalAlignment.Center;
+        var name = Over(c.Title, 34, plain ? 750 : 760);
+        name.HorizontalAlignment = side;
         column.AddChild(name);
         var relation = c.Kin.Length > 0 ? c.Kin
             : (c.Stage is "" or "Acquaintance") && c.Autonomy.Length > 0 ? "Housemate"
@@ -306,12 +314,12 @@ public sealed class ActionCard
             : string.Join(" · ", new[] { relation, c.Note }.Where((t) => t.Length > 0));
         if (line.Length > 0)
         {
-            var words = Kit.Over(line, 20, 640, most: 420);
-            words.HorizontalAlignment = HorizontalAlignment.Center;
+            var words = Over(line, 20, 640);
+            words.HorizontalAlignment = side;
             column.AddChild(words);
         }
         var row = Kit.Row(8);
-        row.Alignment = BoxContainer.AlignmentMode.Center;
+        row.Alignment = plain ? BoxContainer.AlignmentMode.Begin : BoxContainer.AlignmentMode.Center;
         if (person.Length > 0)
         {
             var more = new Pill($"About {c.Title.Split(' ')[0]}", Kit.Clear, 18, 660) { Name = "About", Icon = "book-open-text", IconSize = 20, High = 40, Pad = 14, On = about, Tip = "What they are like, and what is remembered between you" };
@@ -357,7 +365,12 @@ public sealed class ActionCard
             var pale = new Pill("", Kit.Off) { Name = refused ? "AskAgain" : "Shut", High = high, Icon = icon, Pad = 18, Tip = $"{title} · {why}" };
             var lines = Kit.Column(0);
             lines.Alignment = BoxContainer.AlignmentMode.Center;
-            lines.AddChild(Kit.Words(cut > 0 ? title[..cut] : title, 20, 640, Kit.Soft, most: most));
+            var name = Kit.Row(8);
+            name.Alignment = BoxContainer.AlignmentMode.Center;
+            name.AddChild(Kit.Words(cut > 0 ? title[..cut] : title, 20, 640, Kit.Soft, most: most));
+            // (What it costs, above all where that is why it cannot be.)
+            if (cut > 0) name.AddChild(Kit.Words(title[(cut + 3)..], 18, 640, Kit.Soft));
+            lines.AddChild(name);
             // (The reason is read whole, on as many lines as it needs.)
             foreach (var line in Broken(why, most)) lines.AddChild(Kit.Words(line, 18, 560, Kit.Soft));
             pale.High = Mathf.Max(high, lines.GetCombinedMinimumSize().Y + 14);

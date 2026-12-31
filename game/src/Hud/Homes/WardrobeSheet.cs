@@ -68,6 +68,7 @@ public sealed class WardrobeSheet
         if (next == key) return;
         key = next;
 
+        using var kept = Nav.Keep(Root);
         HudParts.Clear(tabs);
         Root.Top.Visible = s.Members.Count > 1;
         if (s.Members.Count > 1)
@@ -101,7 +102,7 @@ public sealed class WardrobeSheet
         info.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         info.AddChild(Kit.Words(chosen.Name, 24, 740, Kit.Ink));
         var wearing = chosen.Occasion != null ? HudCapture.OccasionLabel(chosen.Occasion) : "Everyday";
-        info.AddChild(Kit.Words($"Wearing {wearing.ToLowerInvariant()}", 19, 640, Kit.Plus));
+        info.AddChild(Kit.Words(KitRules.Wearing(wearing), 19, 640, Kit.Plus));
         info.AddChild(Kit.Words("Picking an outfit dresses them right away in the room.", 18, 540, Kit.Soft, wrap: true, most: 260));
         heroRow.AddChild(info);
         hero.AddChild(heroRow);

@@ -12,7 +12,8 @@ static class SkinShader
 {
     // (Less of it than on cloth and hair, or it draws a white line down the side of a nose; and none in the dark of a mouth.)
     static string Edge => PlayLight.Edge.Replace("* edge_light * edge_light\n", "* edge_light * edge_light * 0.45 * smoothstep(0.02, 0.05, dot(ALBEDO, vec3(0.333)))\n");
-    public static string Code => @"shader_type spatial;
+    public static string Code => FaceForm.Calmed(Written);
+    static string Written => @"shader_type spatial;
 render_mode skip_vertex_transform;
 uniform float roughness_base = 0.52;
 uniform float specular_amount = 0.35;
@@ -70,8 +71,9 @@ void vertex() {
 void fragment() {
 	vec3 along_x = dFdx(VERTEX), along_y = dFdy(VERTEX), rx = dFdx(rest), ry = dFdy(rest);
 	vec3 side = hearth_sides(rx, ry);
-	vec3 c = COLOR.rgb + ink.x * pal_skin + ink.y * pal_socket + ink.z * pal_lip;
-	float lip = ink.z, w = smoothstep(0.0, 0.3, face_w), depth = 1.0 - smoothstep(0.03, 0.3, dot(pal_skin, vec3(0.33)));
+	vec4 ink_ = ink;
+" + FaceForm.Mouth.Replace("CUSTOM0_w", "face_w") + @"	vec3 c = COLOR.rgb + ink_.x * pal_skin + ink_.y * pal_socket + ink_.z * pal_lip;
+	float lip = ink_.z, w = smoothstep(0.0, 0.3, face_w), depth = 1.0 - smoothstep(0.03, 0.3, dot(pal_skin, vec3(0.33)));
 
 	// ---- pores and creases, wrapped on from three sides
 	const float tile = 25.0;
@@ -85,11 +87,13 @@ void fragment() {
 	c *= vec3(1.0) + patch_ * mix(vec3(0.07, 0.21, 0.22), vec3(0.20, 0.24, 0.26), depth) * (1.0 - lip) * (1.0 - 0.7 * drawn) * 0.1;
 
 	float region = 0.05 * (1.0 - w), oil = 0.0, hair = 0.0, pore_deep = mix(0.8, 1.5, w);
-" + PlayLight.Skin + @"
+" + PlayLight.Skin + FaceForm.Fragment + @"
 	if (face_on && face_w > 0.001) {
 		vec2 uv = vec2((rest.x - face_rect.x) / face_rect.z, (face_rect.y - rest.y) / face_rect.z);
 		vec4 tone = texture(face_base, uv);
-		c *= mix(vec3(1.0), vec3(1.0) + (tone.rgb * 2.0 - vec3(1.0)) * 1.2, w);
+		// (The painted warmth of cheeks, nose and ears: by day it is a flush, by a blue night two red patches, so most of its colour is left out and its shade kept.)
+		vec3 laid_ = tone.rgb * 2.0; laid_ = mix(vec3(dot(laid_, vec3(0.3, 0.6, 0.1))), laid_, 0.62);
+		c *= mix(vec3(1.0), vec3(1.0) + (laid_ - vec3(1.0)) * 1.2, w);
 		oil = (tone.a * 2.0 - 1.0) * w;
 		region = oil * -0.13;
 		pore_deep += oil * 0.5;
@@ -168,13 +172,14 @@ void fragment() {
 		c = mix(c, c * fleck, much * COLOR.a * (1.0 - lip));
 	}
 
-	// ---- the lips: soft upright folds, moister than the skin about them
-	if (lip > 0.02) {
+	// ---- the lips: soft upright folds, moister than the skin about them (from afar finer than a pixel: only noise)
+	float folded = lip * " + FaceForm.Near + @";
+	if (folded > 0.02) {
 		vec2 at = vec2(rest.x * 9.0 + 0.02 * sin(rest.y * 700.0), rest.y * 7.0);
 		float fold = texture(strand_map, at).r, next = texture(strand_map, at + vec2(0.003, 0.0)).r;
-		tilt = mix(tilt * 0.5, vec3((next - fold) * 0.55, 0.0, 0.0), lip);
-		c *= mix(1.0, 0.86 + 0.2 * fold, lip);
-		c *= 1.0 + (broad - 0.5) * 0.18 * lip;
+		tilt = mix(tilt * 0.5, vec3((next - fold) * 0.55, 0.0, 0.0), folded);
+		c *= mix(1.0, 0.86 + 0.2 * fold, folded);
+		c *= 1.0 + (broad - 0.5) * 0.18 * folded;
 	}
 
 	// ---- age: less even skin, brown spots (its lines are SkinRelief's)

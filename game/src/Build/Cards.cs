@@ -291,7 +291,11 @@ public static class Cards
             "wall-blocked" => OtherPiece() is { } w ? $"The {w} is in the way of this wall." : "Something is in the way of this wall.",
             "wall-too-short" or "wall-too-long" or "wall-short" or "wall-long" => "Walls can be 0.35 to 40 m long.",
             "opening-fit" or "opening-overlap" or "opening-wall" or "opening-bounds" => "There is no room for it on this wall.",
+            "floor-support" when (issue.Message ?? "").Contains("holding") => "The floor above stands on this one. Take that out first.",
             "floor-support" or "stair-floor" => "It needs a floor under it.",
+            "floor-stair" => "A stair stands on this floor. Take the stair out first.",
+            "floor-size" => "A floor has to be 1.2 to 40 m each way.",
+            "roof-size" => "A roof has to be 1.2 to 30 m long and 2 to 16 m deep.",
             "floor-overlap" => "A floor already covers that spot.",
             "stair-overlap" => "Something is in the way of the stair.",
             "roof-wall" => "This story needs walls under the roof.",
@@ -299,8 +303,16 @@ public static class Cards
             "lot" => "Stay within your own lot.",
             "lane-shared" => "Keep the shared lane clear.",
             "purse" => "The purse cannot cover that.",
-            _ => "It can't go here.",
+            "roof" => "This story has no roof.",
+            "copy" => "This room is not closed all round, so it can't be copied.",
+            "duplicate-id" => "That is there already.",
+            "fence" or "hedge" or "rail" or "path" or "terrain" or "join" => Own(Regex.Replace(issue.Message ?? "", @"^\S*[-_]\S*\d\S* ", "It ")) ?? "It can't go here.",
+            _ => Own(issue.Message) ?? Own(Regex.Replace(issue.Message ?? "", @"^\S*[-_]\S*\d\S* (?=(is|has|needs|must|does|cannot|overlaps|stands)\b)", "It ")) ?? (issue.Code == "not-found" ? "That is not there any more." : "It can't go here."),
         };
+
+        // The building's own words, where they are words: none with the name of a part in them ("wall-3").
+        static string? Own(string? said) =>
+            string.IsNullOrWhiteSpace(said) || Regex.IsMatch(said, @"\w[-_]\w|[A-Za-z]\d") ? null : said.TrimEnd().TrimEnd('.') + ".";
     }
 
     /// <summary>One plain player-facing sentence for the first validator issue (used by preview, commit and drag alike).</summary>

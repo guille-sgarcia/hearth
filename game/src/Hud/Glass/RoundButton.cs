@@ -55,6 +55,16 @@ public sealed partial class RoundButton : KitButton
         }
     }
 
+    void FitNumber()
+    {
+        if (patch == null) return;
+        (patch.Size, patch.Position, number!.Size) = (Disc, new Vector2(size + 3, size + 2) - Disc, Disc);
+        patch.QueueRedraw();
+    }
+
+    // (As large as its figure needs when the letters are larger.)
+    static Vector2 Disc => Vector2.One * Mathf.Round(24 * Mathf.Max(1, (float)Menu.Prefs.Now.TextSize));
+
     /// <summary>A small figure at its lower right (which floor); empty for none.</summary>
     public string Number
     {
@@ -63,18 +73,18 @@ public sealed partial class RoundButton : KitButton
             if (number == null)
             {
                 if (value.Length == 0) return;
-                Face.AddChild(patch = new Control { MouseFilter = MouseFilterEnum.Ignore, Size = new Vector2(24, 24), Position = new Vector2(size - 21, size - 22) });
+                Face.AddChild(patch = new Control { MouseFilter = MouseFilterEnum.Ignore });
                 patch.Draw += () =>
                 {
-                    patch!.DrawCircle(new Vector2(12, 12), 12, Kit.White, true, -1, true);
-                    patch.DrawCircle(new Vector2(12, 12), 10, Kit.IconInk, true, -1, true);
+                    patch!.DrawCircle(Disc / 2, Disc.X / 2, Kit.White, true, -1, true);
+                    patch.DrawCircle(Disc / 2, Disc.X / 2 - 2, Kit.IconInk, true, -1, true);
                 };
                 patch.AddChild(number = Kit.Words("", 18, 700, Kit.White, figures: true));
                 number.HorizontalAlignment = HorizontalAlignment.Center;
                 number.VerticalAlignment = VerticalAlignment.Center;
-                number.Size = new Vector2(24, 24);
             }
             number.Text = value;
+            FitNumber();
             patch!.Visible = value.Length > 0;
         }
     }
@@ -91,6 +101,7 @@ public sealed partial class RoundButton : KitButton
     protected override void Settle()
     {
         base.Settle();
+        FitNumber();
         var side = picture.CustomMinimumSize.X;
         picture.Size = new Vector2(side, side);
         picture.Position = (Middle - picture.Size / 2).Round();
