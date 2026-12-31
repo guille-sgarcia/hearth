@@ -21,7 +21,7 @@ public static partial class Actions
 {
     public const double WALK_SPEED = 1.65;
     /// <summary>A cab along the carriageway, quicker than a walk and slow enough to watch.</summary>
-    const double RIDE_SPEED = 5.4;
+    internal const double RIDE_SPEED = 5.4;
 
     static readonly HashSet<string> HELD_CLIPS = new() { "read", "snack", "call", "cook", "dish", "eat" };
 
@@ -384,6 +384,7 @@ public static partial class Actions
 
     static void FailRoute(World world, Agent agent, Followup next, Action? walk = null)
     {
+        Stranded.Failed(world, agent);
         if (walk != null) Commit(world, agent, walk, null);
         else ReleaseFollowup(world, agent, next);
         PromoteQueue(world, agent);
@@ -442,6 +443,8 @@ public static partial class Actions
 
     static void Go(World world, Agent agent, double x, double z, Followup next, string? spotId = null, double story = 0)
     {
+        // Ambient repositioning must not stack new strolls over a suspended route.
+        if (next.Type == "idle" && TouchPause.Active(agent)) return;
         BuildLife.PublishHousehold(world);
         ReleaseSupersededWalk(world, agent, next);
         var answering = next.Type == "use" && next.Clip == "answer";
@@ -501,6 +504,8 @@ public static partial class Actions
             var street = StreetRoute(agent, x, z, spotId, story);
             var open = street != null && !RouteCrowded(world, agent, street, story) ? street : null;
             var around = open ?? FloorPath(world, agent, agent.X, agent.Z, x, z, story);
+            if (around == null && story == 0 && Rhythm.On(world) && Layout.InsideClosedHouse(agent.X, agent.Z) == null)
+                around = StepBackToStreet(world, agent, x, z);
             waypoints = around != null ? AtStory(around, story) : null;
         }
         if (waypoints != null && waypoints.Count == 1 && JsMath.Hypot(waypoints[0].X - agent.X, waypoints[0].Z - agent.Z) > 1.2)
@@ -536,6 +541,27 @@ public static partial class Actions
             waypoints = climbed;
         }
         return waypoints is { Count: > 0 } ? SmoothWaypoints(waypoints) : null;
+    }
+
+    // A pedestrian can squeeze between a tree and a hedge, then find no
+    // connected grid cell at their feet. Try a short, walkable first leg
+    // back to open ground before giving up the errand. Never jump a wall.
+    static List<PathPoint>? StepBackToStreet(World world, Agent a, double x, double z)
+    {
+        if (!Grid.BodyBlocked(a.X, a.Z, Grid.BODY_RADIUS + .1) || !GapFits(a.X, a.Z, 0)) return null;
+        for (int i = 0; i < 48; i++)
+        {
+            var angle = i * Math.PI / 24;
+            var px = a.X + 1.5 * Math.Cos(angle);
+            var pz = a.Z + 1.5 * Math.Sin(angle);
+            if (Grid.BodyBlocked(px, pz, Grid.BODY_RADIUS, 0) ||
+                !SegmentClear(a.X, a.Z, px, pz, 0, Grid.PINCH_RADIUS) || HitsBody(world, a, px, pz)) continue;
+            var rest = FloorPath(world, a, px, pz, x, z, 0);
+            if (rest == null) return null;
+            rest.Insert(0, new PathPoint(px, pz));
+            return rest;
+        }
+        return null;
     }
 
     static CommuteAim AimOf(Action? action)
@@ -781,7 +807,7 @@ public static partial class Actions
     }
 
     /// <summary>Where a body steps on or off a stair.</summary>
-    static Spot StairEnd(StairPortal stair, Vec2 end, double story)
+    internal static Spot StairEnd(StairPortal stair, Vec2 end, double story)
     {
         foreach (var k in new[] { 1, 0.95, 0.9, 0.85, 0.8, 0.75 })
         {
@@ -1096,8 +1122,10 @@ public static partial class Actions
         var floor = story ?? agent.Story ?? 0;
         var spot = ClearSpot(world, agent, x, z, floor);
         if (spot == null) return Outcome.Fail("Nowhere to stand there");
-        if (Autonomy.PlayingSelf(agent) && PlanWalk(world, agent, spot.X, spot.Z, Followup.Idle(), null, floor) == null)
+        if ((Autonomy.PlayingSelf(agent) || TouchPause.Active(agent)) &&
+            PlanWalk(world, agent, spot.X, spot.Z, Followup.Idle(), null, floor) == null)
             return Outcome.Fail("Can't find a way there");
+        if (agent.Role == "resident" && TouchPause.Active(agent)) StopAction(world, agent);
         Autonomy.Ordered(world, agent);
         if (agent.Role == "player" && Channels.LiveTalk(agent) != null) LeaveTalk(world, agent);
         agent.Queue = new List<QueuedUse>(agent.Queue ?? new List<QueuedUse>())

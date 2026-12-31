@@ -248,7 +248,7 @@ public static class SocialOffers
         return new Spot(agent.X + 1.4, agent.Z);
     }
 
-    static SocialResult Enact(World world, Agent actor, Agent target, string offerId, string line)
+    static SocialResult Enact(World world, Agent actor, Agent target, string offerId, string line, bool ordered = false)
     {
         var b = BaseOf(offerId);
         var pose = SocialModel.PostureOf(target);
@@ -462,6 +462,8 @@ public static class SocialOffers
         }
 
         var g = group;
+        if ((Rhythm.On(world) || ordered && actor.Role == "player") && TouchPause.Begin(world, g, actor, target))
+            return new SocialResult(line, actor.Role == "player", false, releaseIds, new());
         if (g.MemberIds.Any((id) => !g.Slots.Any((slot) => slot.Id == id))) SocialModel.PlaceGroup(world, g);
         var moves = new List<SocialMove>();
         foreach (var id in g.MemberIds)
@@ -563,11 +565,17 @@ public static class SocialOffers
         }
         SocialStories.Response(world, actor, target, reply);
         var chosen = reply.Kind == "change" ? reply.OfferId! : offerId;
-        if (ordered) Autonomy.Ordered(world, actor);
+        // Release the previous embrace first. Its walk belongs to the person,
+        // not the old conversation; only an actual new touch can pause it again.
+        if (ordered && TouchPause.Active(actor)) Actions.LeaveTalk(world, actor);
+        var keep = ordered && TouchPause.KeepWalk(actor, target, chosen);
+        if (ordered && !keep) Autonomy.Ordered(world, actor);
         SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, reply.Kind == "change" ? "changed" : "accepted", reply.Kind == "change" ? chosen : null);
         if (chosen == "join") return JoinIn(world, actor, target);
         Life.OnAccepted(world, actor, target, BaseOf(chosen));
-        var result = Enact(world, actor, target, chosen, reply.Line);
+        var result = Enact(world, actor, target, chosen, reply.Line, ordered);
+        if (keep && !TouchPause.Active(actor) && Autonomy.PlayingSelf(actor))
+            Actions.CancelAction(world, actor);
         if (SocialStories.Command(chosen)) SocialStories.Speak(world, actor, target, chosen, reply.Line);
         return result;
     }

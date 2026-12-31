@@ -498,8 +498,11 @@ public static class Reactions
         if (SocialStories.Known(memory.Kind))
         {
             var story = memory.Text.Replace("Saw: ", "", StringComparison.Ordinal);
-            if (story.StartsWith(t + " ", StringComparison.Ordinal) &&
-                !world.Agents.Any(a => a.Id != teller.Id && Life.First(a) == t)) story = "they" + story[t.Length..];
+            var subject = story.StartsWith(teller.Name + " ", StringComparison.Ordinal) ? teller.Name : t;
+            if (!memory.Text.StartsWith("Saw: ", StringComparison.Ordinal) &&
+                story.StartsWith(subject + " ", StringComparison.Ordinal) &&
+                !world.Agents.Any(a => a.Id != teller.Id && (a.Name == subject || Life.First(a) == subject)))
+                story = "they" + story[subject.Length..];
             return $"{t} told me {story}.";
         }
         var about = Life.NameOf(world, memory.About);

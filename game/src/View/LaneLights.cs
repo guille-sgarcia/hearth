@@ -196,7 +196,12 @@ public sealed class LaneLights
             var energy = on ? lamp.Full * level : 0f;
             lamp.Light.LightEnergy = energy;
             lamp.Light.Visible = energy > 0.01f;
-            if (lamp.Kind is "" or "bed") lamp.Light.ShadowEnabled = viewed is not null && lamp.Structure == viewed && energy > 0.2f;
+            if (lamp.Kind is "" or "bed")
+            {
+                // Godot 4.7 invalidates the shadow map even when the setter receives the current value.
+                bool shadows = viewed is not null && lamp.Structure == viewed && energy > 0.2f;
+                if (lamp.Light.ShadowEnabled != shadows) lamp.Light.ShadowEnabled = shadows;
+            }
         }
         var glow = 0.08f + dark * 7f;
         foreach (var mat in _streetGlass) mat.EmissionEnergyMultiplier = glow;

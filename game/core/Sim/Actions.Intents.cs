@@ -7,11 +7,29 @@ namespace Hearth.Core.Sim;
 
 public static partial class Actions
 {
+    internal const string WAIT_FOR_KITCHEN = "Home for a meal";
+    internal const string WAIT_FOR_SHOWER = "Wait for the shower";
     internal const string GREEN_WALK = "Walk to the Green";
     internal const string HOME_TO_SLEEP = "Home to sleep";
 
     public static void BeginIntent(World world, Agent agent, Intent intent)
     {
+        if (intent.OfferId == WAIT_FOR_SHOWER)
+        {
+            Take(agent, new Action { Type = "linger", Label = WAIT_FOR_SHOWER, Remaining = 3 });
+            return;
+        }
+        if (intent.OfferId == WAIT_FOR_KITCHEN)
+        {
+            // Reconsider on arrival, or after the normal idle grace at home.
+            // No reservation or claim on the other person's meal.
+            if (!Commute.AtHome(agent))
+            {
+                var door = Commute.HomeDoor(agent);
+                Go(world, agent, door.X, door.Z, Followup.Idle(WAIT_FOR_KITCHEN));
+            }
+            return;
+        }
         if (intent.OfferId == "day-walk")
         {
             var stop = Seasons.SeasonIndex(world.Clock.Day, world.Town!.SeasonDays) == 1 ? Happenings.PICNIC : Happenings.MARKET;
@@ -62,6 +80,12 @@ public static partial class Actions
             var site = Workplaces.WorkSiteById(intent.WorkplaceId!);
             if (site == null) return;
             Households.LeaveGuest(world, agent.Id);
+            if (Autonomy.PlayingSelf(agent) && Commute.Today(world, agent) is { } job && job.Site.Id == site.Id)
+            {
+                if (Commute.AtWorkplace(agent, site)) StartOrWait(world, agent, job);
+                else Depart(world, agent, CommuteAim.Work(site.Id), Commute.Plan(world, agent, job).Mode);
+                return;
+            }
             if (JsMath.Hypot(site.UseX - agent.X, site.UseZ - agent.Z) <= 0.75)
             {
                 Shift.BeginShift(agent, site.Id, world);
@@ -160,21 +184,58 @@ public static partial class Actions
         return false;
     }
 
-    static bool CanLeaveForWork(World world, Agent agent)
+    static bool CanLeaveForWork(World world, Agent agent, bool beforeOpening = false)
     {
-        if (Channels.LiveTalk(agent) != null) return false;
-        if (world.Agents.Any(other => Channels.LiveTalk(other)?.PartnerId == agent.Id)) return false;
         var action = PostureOf(agent);
-        var due = world.Clock.Day * 1440 + world.Clock.Minute >= agent.ThinkAt;
-        if (action == null || action.Type == "talk") return due;
-        if (action.Type == "linger") return true;
-        if (action.Type == "go" && action.Next!.Type == "idle") return due;
-        if (action.Type == "use")
+        // A bored walker can reset ThinkAt every minute. Check the work
+        // deadline on the minute tick even if their next stroll isn't due.
+        var now = Life.Now(world);
+        var planning = beforeOpening && Rhythm.On(world);
+        var due = now >= agent.ThinkAt ||
+            planning && world.Life is { } life && Math.Floor(now) > life.Minute;
+        var free = action?.Type switch
         {
-            var clip = action.Clip ?? action.Verb;
-            return clip == "sit" || clip == "recline";
+            null or "talk" => due,
+            "linger" => true,
+            "go" => due && action.Next!.Type == "idle",
+            // Lived residents get up via Workday.LeaveHobby and the
+            // normal exit. Do not discard a seated pose or its reservation.
+            "use" => (!Rhythm.On(world) || !beforeOpening && action.Stage != "exit") &&
+                (action.Clip ?? action.Verb) is "sit" or "recline",
+            _ => false
+        };
+        if (!free || Channels.LiveTalk(agent) != null || agent.Channels?.Hands?.Verb == "eat" && Rhythm.On(world)) return false;
+        foreach (var other in world.Agents)
+            if (Channels.LiveTalk(other)?.PartnerId == agent.Id) return false;
+        return true;
+    }
+
+    // Wait on site without clocking in early. This is a normal cancellable
+    // posture. A played worker earns pay only through Shift.AccrueShift.
+    static void StartOrWait(World world, Agent agent, CommuteJob job)
+    {
+        if (world.Clock.Minute < job.Start)
+        {
+            Take(agent, new Action { Type = "linger", WorkplaceId = job.Site.Id,
+                Label = $"Wait for work at {Time.FormatClock(job.Start)}", Remaining = job.Start - world.Clock.Minute });
         }
-        return false;
+        else if (world.Clock.Minute < job.End) Shift.BeginShift(agent, job.Site.Id, world);
+        else Notify(world, $"The shift at {job.Site.Name} ended on the way there");
+    }
+
+    internal static void NoteLateOrder(World world, Agent player, double elapsed)
+    {
+        // Only look up the schedule when crossing a minute boundary.
+        if (Math.Floor(world.Clock.Minute - elapsed) == Math.Floor(world.Clock.Minute) ||
+            player.Action?.Type == "shift" || Commute.Today(world, player) is not { } job) return;
+        var late = world.Clock.Minute - job.Start - Commute.LATE_AFTER_MINUTES;
+        if (late < 0 || late >= elapsed || Commute.AtWorkplace(player, job.Site)) return;
+        var order = player.Action;
+        var why = order?.Next?.Label ?? order?.Label ?? (order?.Type == "go" ? "a walk" : order?.Verb ?? order?.Type);
+        var reason = Commute.WorkTrip(order) || order?.Next?.Type == "shift" ? "still on the way" :
+            order == null ? Autonomy.Acts(player) ? "not yet on the way" : "waiting for your order" :
+            Autonomy.PlayingSelf(player) ? $"still busy with {why}" : $"following your order for {why}";
+        Remember(world, player, $"Late for the {job.Site.Name} while {reason}", place: job.Site.Id, weight: 28, slant: -0.2);
     }
 
     static void StartRide(World world, Agent agent, CommuteAim aim)
@@ -187,6 +248,7 @@ public static partial class Actions
             return;
         }
         var stops = Commute.RideStops(agent.X, stop.Value.X);
+        Workday.LastStop(world, agent, aim, stops);
         Spot? only = stops.Count == 1 ? stops[0] : null;
         var already = only != null && JsMath.Hypot(only.Value.X - agent.X, only.Value.Z - agent.Z) < 0.7 && Math.Abs(agent.Z - StreetMap.LANE_Z) < 1.3;
         if (stops.Count == 0 || already)
@@ -244,6 +306,10 @@ public static partial class Actions
         {
             var job = Commute.LaneJob(world, agent);
             if (job == null) continue;
+            // The shift itself advances until close. Don't query appointments,
+            // both house boundaries and the street again on every substep.
+            if (PostureOf(agent) is { Type: "shift" } working && working.WorkplaceId == job.Site.Id &&
+                world.Clock.Minute >= job.Start && world.Clock.Minute < job.End) continue;
             if (SocialStories.ReservedHour(world, agent)) continue;
             // At home today: a little one, a birth, a loss (core/Sim/Family). Nobody holds it against them.
             if (agent.Life?.OffDay == world.Clock.Day) continue;
@@ -252,12 +318,16 @@ public static partial class Actions
             if (!Town.WorkDay(job.Site.CareerId, world.Clock.Day)) continue;
             var minute = Commute.MinuteOfDay(world.Clock.Minute);
             var phase = Commute.ShiftPhase(minute, job.Start, job.End);
-            if (phase == "early") continue;
+            var walkToWork = false;
+            if (phase == "early")
+            {
+                if (!self || !Rhythm.On(world) || world.LifeOff || minute < job.Start - 120 ||
+                    GoingTo(agent, CommuteAim.Work(job.Site.Id)) || !CanLeaveForWork(world, agent, true)) continue;
+                walkToWork = Workday.TimeToWalk(world, agent, job);
+                if (!walkToWork && minute < Commute.EarlyLeaveBy(world, agent, job)) continue;
+                phase = "soon";
+            }
             var toWork = CommuteAim.Work(job.Site.Id);
-            var toHome = CommuteAim.Home();
-            var there = Commute.AtWorkplace(agent, job.Site);
-            var home = Commute.AtHome(agent);
-
             if (phase == "after")
             {
                 if (Commute.MarkMissed(agent, world.Clock.Day, job.Site.Id))
@@ -265,8 +335,9 @@ public static partial class Actions
                     Remember(world, agent, $"Missed the trip to the {job.Site.Name}. The shift will not pay", place: job.Site.Id, weight: 36, slant: -0.7);
                     Life.OnShiftMissed(world, agent, job.Site.Name);
                 }
-                var leavingWork = PostureOf(agent)?.Type == "shift" || GoingTo(agent, toWork) || (there && !home);
-                if (!leavingWork || home || !self) continue;
+                var leavingWork = PostureOf(agent)?.Type == "shift" || GoingTo(agent, toWork) || Commute.AtWorkplace(agent, job.Site);
+                if (!leavingWork || !self || Commute.AtHome(agent)) continue;
+                var toHome = CommuteAim.Home();
                 if (!GoingTo(agent, toHome) && !Headway.Avoids(world, agent, "home"))
                 {
                     CancelAction(world, agent);
@@ -275,23 +346,25 @@ public static partial class Actions
                 continue;
             }
 
-            if (there)
+            if (GoingTo(agent, toWork)) continue;
+            if (Commute.AtWorkplace(agent, job.Site))
             {
-                if (PostureOf(agent)?.Type == "shift" || GoingTo(agent, toWork)) continue;
-                if (!CanLeaveForWork(world, agent)) continue;
+                if (PostureOf(agent) is { Type: "linger", WorkplaceId: not null }) continue;
+                if (!CanLeaveForWork(world, agent, minute < job.Start)) continue;
                 if (PostureOf(agent) != null) CancelAction(world, agent);
                 var keptAlready = agent.Commute?.Day == world.Clock.Day && agent.Commute.Status == "arrived";
                 Commute.MarkArrived(agent, world.Clock.Day, job.Site.Id, "walk");
                 if (!keptAlready && agent.Commute?.Status == "arrived") Life.OnShiftKept(world, agent);
-                Shift.BeginShift(agent, job.Site.Id, world);
+                if (Rhythm.On(world) && !world.LifeOff) StartOrWait(world, agent, job);
+                else Shift.BeginShift(agent, job.Site.Id, world);
                 continue;
             }
 
-            if (GoingTo(agent, toWork) || !self || Headway.Avoids(world, agent, job.Site.Id)) continue;
-            if (!CanLeaveForWork(world, agent)) continue;
+            if (!self || Headway.Avoids(world, agent, job.Site.Id)) continue;
+            if (!CanLeaveForWork(world, agent, minute < job.Start)) continue;
             if (PostureOf(agent) != null) CancelAction(world, agent);
             var late = phase == "open" && Commute.RunningLate(minute, job.Start, false);
-            var mode = TripChoice(world, agent, toWork, late);
+            var mode = walkToWork ? "walk" : TripChoice(world, agent, toWork, late);
             Commute.MarkGoing(agent, world.Clock.Day, job.Site.Id, mode);
             Depart(world, agent, toWork, mode);
         }
@@ -320,9 +393,15 @@ public static partial class Actions
                     Commit(world, agent, replacing, null);
                     // Someone young comes to learn, not to work: they find a place of their own (Upbringing).
                     if (!Grown.Is(agent)) return;
+                    if (agent.Role == "player" && Rhythm.On(world))
+                    {
+                        if (Commute.Today(world, agent) is { } job && job.Site.Id == site.Id) StartOrWait(world, agent, job);
+                        return;
+                    }
                     var keptAlready = agent.Commute?.Day == world.Clock.Day && agent.Commute.Status == "arrived";
                     Commute.MarkArrived(agent, world.Clock.Day, site.Id, next.By!);
-                    Shift.BeginShift(agent, site.Id, world);
+                    if (Commute.Today(world, agent) is { } duty && duty.Site.Id == site.Id) StartOrWait(world, agent, duty);
+                    else Shift.BeginShift(agent, site.Id, world);
                     var paid = agent.Commute?.Status == "arrived";
                     if (!keptAlready && paid) Life.OnShiftKept(world, agent);
                     Remember(world, agent, next.By == "ride" ? $"Took a ride to the {site.Name}" : $"Walked to the {site.Name}",
@@ -342,7 +421,8 @@ public static partial class Actions
         }
         if (next.Type == "idle")
         {
-            if (replacing?.EventId is { } attending && Happenings.EventById(world, attending) is { State: "planned" or "on" })
+            var destination = replacing?.EventId ?? (next.Label == "Go here" ? WeddingReception.WalkedIn(world, agent)?.Id : null);
+            if (destination is { } attending && Happenings.EventById(world, attending) is { State: "planned" or "on" })
             {
                 Commit(world, agent, replacing, null);
                 BeginEvent(world, agent, new Intent { Type = "event", EventId = attending });
@@ -505,6 +585,7 @@ public static partial class Actions
             (next.Clip, next.Label) = ("eat", "Eat");
         var remaining = next.Hold ??
             (next.Verb == "sleep" ? Math.Max(8, (96 - agent.Needs.Energy) / 2.2) : next.Verb == "eat" ? 6 : next.Verb == "work" ? 18 : 10);
+        if (next.Clip == "bathe") remaining /= 1 + HomePurse.HygieneBonus * HomePurse.Grade(world, obj.Id);
         Commit(world, agent, replacing, new Action
         {
             Type = "use",
