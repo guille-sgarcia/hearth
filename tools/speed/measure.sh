@@ -28,10 +28,14 @@ for run in "$@"; do
   size=1920x1080
   args=("--bench=$stem.json" "--picture=$quality")
   case "$index" in
+    tile-*)
+      export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PROOF=1 SPEED_CUTS=lamp-guard-tile-0,lamp-guard-tile-1,lamp-guard-tile-2,lamp-guard-tile-3 SPEED_PRESETS=medium,medium,medium,medium
+      size=160x90
+      args+=("--bench-shots=$stem" "--bench-stops=${index#*-}" --bench-frames=90,10 --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
     sweep-*)
       export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PAN=1 SPEED_ZOOM=house SPEED_CUTS=lamp-guard,lamp-guard4two SPEED_PRESETS=medium,medium
       size=160x90
-      flags+=(--fixed-fps 24)
+      flags+=(--fixed-fps 30)
       args+=("--bench-shots=$stem" "--bench-stops=${index#*-}" --bench-frames=96,96 --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
     fogpan-*|rainfirst-*|equal-*|maple16-*|maple4-*)
       export SPEED_TINY=1 SPEED_STAGES=1
@@ -40,7 +44,7 @@ for run in "$@"; do
       case "$index" in
         fogpan-*)
           export SPEED_PAN=1 SPEED_CUTS=lamp-guard-study-base,lamp-guard-study-small,lamp-guard-study-atlas SPEED_PRESETS=medium,medium,medium
-          flags+=(--fixed-fps 24)
+          flags+=(--fixed-fps 30)
           args+=("--bench-shots=$stem" --bench-frames=96,72);;
         rainfirst-*)
           export SPEED_CUTS=lamp-guard-study-small SPEED_PRESETS=medium
