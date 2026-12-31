@@ -117,7 +117,7 @@ s = s.replace('    void Detail()', '''    bool _lighter;
 s = s.replace('_detail = FloraDetail.Of((int)quality);', '''_detail = FloraDetail.Of((int)quality);
         if (_lighter) _detail = _detail with { Near = 8, Mid = 29, Small = 11 };''')
 p.write_text(s)
-code = path.read_text().replace('        _frame++;', '        _frame++;\n        TrialFrame();')
+code = path.read_text().replace('        _frame++;', '        _frame++;\n        TrialFrame(wall);')
 code = code.replace('(_cuts.Length == 0 || _at == 0 || Variant == "auto")', '(_cuts.Length == 0 || _at == 0 || Variant == "auto" || (_proof && Array.IndexOf(_cuts, Variant) == _at))')
 path.write_text(code)
 
@@ -277,7 +277,7 @@ inject('    void Tick(double wall)', '''    readonly int _previewFrames = int.Pa
     readonly double[] _openingWall = new double[180];''')
 inject('            Go(0);', '''            _previewStart = Godot.Time.GetTicksMsec();
             _previewing = _previewFrames > 0;''')
-inject('        TrialFrame();', '''        if (_previewing)
+inject('        TrialFrame(wall);', '''        if (_previewing)
         {
             if (_frame == _previewFrames)
             {

@@ -80,9 +80,10 @@ public partial class Bench
         GD.Print($"CAST {_at} {Variant} {_frame} {residents} {visible} {surfaces} {triangles}");
     }
 
+    readonly double[] _arrivalWall = new double[1024];
     float _lastScale;
-    int _lastShadowCount;
-    void TrialFrame()
+    long _lastShadowCount;
+    void TrialFrame(double elapsed)
     {
         if (_shots != null && _at >= 0 && (_stops[_at].Name is "maple-play" or "ash") && _frame is 1 or 2 or 4 or 8 or 16 or 30 or 60 or 90 or 120 or 180)
         {
@@ -102,12 +103,15 @@ public partial class Bench
         {
             var viewport = GetViewport();
             var scale = viewport.Scaling3DScale;
+            if (_frame < _arrivalWall.Length) _arrivalWall[_frame] = elapsed;
+            if (_frame == _settle + _sample + 2)
+                GD.Print($"ARRIVAL {_stops[_at].Name} {string.Join(",", _arrivalWall.Take(_frame).Select(t => t.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)))}");
             if (_frame == 1 || scale != _lastScale)
                 GD.Print($"SCALE {_stops[_at].Name} {_frame} {scale} {Godot.Time.GetTicksMsec()}");
             _lastScale = scale;
             if (_stops[_at].Name == "ash-night")
             {
-                int count = RenderingServer.ViewportGetRenderInfo(viewport.GetViewportRid(), RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.PrimitivesInFrame);
+                var count = RenderingServer.ViewportGetRenderInfo(viewport.GetViewportRid(), RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.PrimitivesInFrame);
                 if (_frame == 1 || Math.Abs(count - _lastShadowCount) > 10000)
                     GD.Print($"SHADOW {_frame} {scale} {count}");
                 _lastShadowCount = count;
