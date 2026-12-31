@@ -9,10 +9,11 @@
     ],
     "bowl": [
       0,
-      0.86,
+      0.754,
       0
     ]
   },
   "far": "HomeCopies",
-  "stem": "sink"
+  "stem": "sink",
+  "front": "+Z"
 }

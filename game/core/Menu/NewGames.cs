@@ -40,7 +40,7 @@ public static class NewGames
     /// </summary>
     public static World Begin(double seed, string? householdId, string? agentId = null, double? chance = null)
     {
-        var world = Worlds.CreateLane(seed);
+        var world = Worlds.CreateFurnishedLane(seed);
         if (chance is { } luck && double.IsFinite(luck)) world.Rng = Math.Floor(Math.Clamp(luck, 0, 1) * 2147483646) + 1;
         if (householdId != null) Households.SwitchHousehold(world, householdId);
         var player = world.Agents.FirstOrDefault((agent) => agent.Role == "player");

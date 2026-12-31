@@ -91,9 +91,10 @@ public static partial class SocialStories
     {
         if (item.StartsAt - Life.Now(w) > 120) return;
         var season = Seasons.SeasonDaysOf(w);
+        var fairStart = w.Town?.FairStart == true;
         if (!item.Covered && (item.State == "planned" || item.Kind == "wedding") &&
-            (Weathers.WeatherAt(w.Seed, item.Day, item.State == "planned" ? item.Start : w.Clock.Minute, season) is { Wet: true } or { Kind: "snow" } ||
-             Seasons.TemperatureAt(w.Seed, item.Day, item.Start, season) < -4))
+            (Weathers.WeatherAt(w.Seed, item.Day, item.State == "planned" ? item.Start : w.Clock.Minute, season, fairStart) is { Wet: true } or { Kind: "snow" } ||
+             Seasons.TemperatureAt(w.Seed, item.Day, item.Start, season, fairStart) < -4))
         {
             Cover(w, item);
         }

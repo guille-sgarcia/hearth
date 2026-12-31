@@ -15,9 +15,18 @@ jobs:
           fetch-depth: 0
       - name: Check new models and prevent legacy additions
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+          TARGET: ${{ github.base_ref || github.event.repository.default_branch }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [[ "$BASE" =~ ^0+$ ]]; then BASE=HEAD^; fi
+          BASE=$(git merge-base "origin/$TARGET" HEAD)
+          if [[ "$BASE" == "$(git rev-parse HEAD)" && -n "$BEFORE" && ! "$BEFORE" =~ ^0+$ ]]; then
+            BASE=$BEFORE
+          fi
+          # The integration branch adopted the standard before main had a list.
+          if ! git cat-file -e "$BASE:art/fittings/legacy.json" 2>/dev/null; then
+            BASE=$(git log --diff-filter=A --format=%H -- art/fittings/legacy.json | tail -1)
+            test -n "$BASE"
+          fi
           python3 -B art/fittings/test_standard.py
           python3 -B art/fittings/check.py --all --base "$BASE"
       - uses: actions/setup-dotnet@v4

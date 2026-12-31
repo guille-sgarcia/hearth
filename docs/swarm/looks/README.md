@@ -2,15 +2,15 @@
 
 All the game pairs use `--faces=sculpt`. Left: the original presentation (`--looks=original`). Right: the new one. Top: 6.2 m, 50° down. Bottom: 2.9 m, just above eye level. Same cast, garments, colours, camera and weather within each pair; live idles, gaze and rain are not frame-synchronised. These are Medium, 1440 × 810, not retouched. No room lights, world materials or exposure settings changed.
 
-[Noon](day.jpg) · [Evening](evening.jpg) · [Rain](rain.jpg) · [Ash kitchen](kitchen.jpg) · [After dark](lamplight.jpg)
+[Current comparisons](third/README.md) · [Archived first-round sheets](https://github.com/guille-sgarcia/hearth/tree/3bb0e3ea/docs/swarm/looks)
 
 There are twelve people on the lane, ages 6–72. The closer views and kitchen fit six at a time; evening shows the other six. The bench stages render snapshots, not saved people. In the creator, the twelve new everyday presets use existing clothes, colour slots and prints. Existing saves keep their own outfits. The saved `tie` choice now pins the hair up in a bun.
 
 ## Shape decisions
 
-- [Head trials](sizes.jpg): 100%, 106%, 112% of the sculpt head, not percentages of a real skull. 106% buys a little more face without the short-neck look of the bottom row. Compare with `--head=100` and `--head=112`.
-- [Silhouettes](hair.jpg): the same ten choices seen from above and in profile, with a close colour view. The silhouettes are black masks of Studio renders on a chroma background. A narrow lens enlarges the 6.2 m views for outline inspection; see the lane for actual screen size.
-- [Contact checks](contacts.jpg): cap and glasses, weight slider and carrying, a hug, sitting on the bed and getting under the duvet. These are spot checks, not an exhaustive sweep of slider combinations.
+- Head trials: 100%, 106%, 112% of the sculpt head, not percentages of a real skull. 106% buys a little more face without the short-neck look of the bottom row. Compare with `--head=100` and `--head=112`.
+- Silhouettes: the same ten choices seen from above and in profile, with a close colour view. The silhouettes are black masks of Studio renders on a chroma background. A narrow lens enlarges the 6.2 m views for outline inspection; see the lane for actual screen size.
+- Contact checks: cap and glasses, weight slider and carrying, a hug, sitting on the bed and getting under the duvet. These are spot checks, not an exhaustive sweep of slider combinations.
 
 ## Twelve people, noon, 6.2 m
 

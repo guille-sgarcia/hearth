@@ -22,8 +22,28 @@ public sealed class LaneStructure
     public float FloorTop { get; set; }
     public List<MeshInstance3D> Walls { get; } = new();
     public List<MeshInstance3D> Roofs { get; } = new();
+    public List<MeshInstance3D> Floors { get; } = new();
     public List<Node3D> Doors { get; } = new();
+    // Names in the imported lane carry the same run numbers as the adopted drawing.
+    // Record the full pose before the first cut, even if the edit is made with walls down.
+    public Dictionary<string, List<MeshInstance3D>> Runs { get; } = new();
+    public Dictionary<MeshInstance3D, Transform3D> Standing { get; } = new();
+    public void IndexRun(MeshInstance3D mesh, string name)
+    {
+        string id;
+        if (name.StartsWith(Id + "_frame_") || name.StartsWith(Id + "_jamb_") || name == Id + "_door_head")
+            id = $"entry-{Id}";
+        else if (name.StartsWith(Id + "_wall_") && name.Split('_') is [_, "wall", _, var number, ..] && int.TryParse(number, out _))
+            id = $"kept-{Id}-{number}";
+        else return;
+        if (!Runs.TryGetValue(id, out var run)) Runs[id] = run = new();
+        run.Add(mesh);
+        Standing[mesh] = mesh.GlobalTransform;
+    }
+
     public List<MeshInstance3D> Glass { get; } = new();
+    // Rest positions survive the original wall being cut to a stub or hidden during a rebuild.
+    public List<(MeshInstance3D Mesh, Vector3 At)> FrontFittings { get; } = new();
     public List<Node3D> Sockets { get; } = new();
     /// <summary>Interior door jambs (trim), which stand and fall with the partitions.</summary>
     public List<MeshInstance3D> Jambs { get; } = new();
@@ -135,6 +155,12 @@ public sealed class LaneIndex
         {
             case MeshInstance3D mesh:
                 Meshes.Add((mesh, kind));
+                // SDFGI keeps static occluders in its camera-centred cache even
+                // after a cut. Inside() includes workplaces, and canopies can hide independently.
+                if (kind is "roof" or "ceiling" or "awning" || IsCanopyName(name)
+                    || WallCutaway.CapOf(mesh) != null)
+                    mesh.GIMode = GeometryInstance3D.GIModeEnum.Dynamic;
+                if (structure?.Kind == StructureKind.House && kind is "wall" or "trim") structure.IndexRun(mesh, name);
                 if (kind == "wall")
                 {
                     Walls.Add(mesh);
@@ -147,6 +173,7 @@ public sealed class LaneIndex
                     structure?.Roofs.Add(mesh);
                 }
                 if (kind == "awning" || IsCanopyName(name)) Canopies.Add(mesh);
+                if (kind == "floor") structure?.Floors.Add(mesh);
                 if (kind == "floor" && structure is not null && name.EndsWith("_floor"))
                 {
                     var box = WorldBox(mesh);
@@ -193,7 +220,11 @@ public sealed class LaneIndex
     /// What hangs on an exterior wall and must go when the wall comes down: a window box, a
     /// curtain or its rod, a corner trim or a downspout. (Godot turns the dots in names into underscores.)
     /// </summary>
+    public static bool IsDoorSurround(string name) =>
+        name.Contains("-house_frame_") || name is "ash-house_door_head" or "ash-house_jamb_l" or "ash-house_jamb_r";
+
     public static bool IsWallDressing(string name) =>
+        IsDoorSurround(name) || name.Contains("-house_base_") ||
         name.StartsWith("WindowBox") ||
         System.Text.RegularExpressions.Regex.IsMatch(name, @"_curtain_[a-z]_\d+(_rod)?$|_corner_\d+$|_downspout$");
 

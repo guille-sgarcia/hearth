@@ -12,6 +12,25 @@ WALNUT = '875137'
 DARK = '573325'
 
 
+def laundry(p, material, colours, depth):
+    """Bunched cloth compressed against the window. Hide the hems in the drum."""
+    for k,(x,y,w,h,angle) in enumerate([(-.05,.411,.076,.051,-.41),(.052,.429,.068,.062,.64),(.008,.374,.088,.042,.19)]):
+        def point(u,v):
+            ripple = sin(8*u+2*sin(3*v+k)+k)
+            a = w*u*(1-.37*v*v)+.005*sin(5*v+k)
+            b = h*v*(1-.47*u*u)+.008*sin(5*u+k)+.005*ripple
+            z = depth+.003*k+.006*ripple-.013*(u*u+v*v)
+            return (x+a*cos(angle)-b*sin(angle),y+b*cos(angle)+a*sin(angle),z)
+        def vertex(u,v):
+            def diff(a,b):
+                return tuple(i-j for i,j in zip(point(u+a,v+b),point(u-a,v-b)))
+            n = unit(cross(diff(.001,0),diff(0,.001)))
+            pos = point(u,v)
+            shade = .76+14*(pos[2]-depth)
+            return pos,n,(u*w*2,v*h*2),max(.26,shade)
+        p.grid(material,colours[k],[[vertex(i/6-1,j/3-1) for i in range(13)] for j in range(7)])
+
+
 def washer():
     p = Piece('Washer.kit',True)
     b,t,c = p.box,p.turn,p.disc
@@ -48,11 +67,7 @@ def washer():
     for i in range(3):
         a = tau*i/3
         b(steel,STEEL,.115*cos(a),.441+.115*sin(a),.303,.057,.023,.013,.006,a)
-    for x,y,w,h,col,angle in [(-.05,.402,.147,.078,'a66454',-.4),(.056,.433,.117,.081,'4d8898',.6),(.01,.369,.16,.052,'efd5a3',.22)]:
-        def rumple(u,v,d):
-            fold = sin(81*u+43*v)
-            return (u+.005*sin(119*v),v+.009*fold,d+.005*fold),.85+.15*fold
-        b(fabric,col,x,y,.314,w,h,.025,.012,angle,rumple)
+    laundry(p,fabric,['bc735e','539aad','efd5a3'],.319)
     b(steel,STEEL,-.223,.441,.308,.033,.112,.035,.007)
     b(seal,INK,.205,.441,.329,.029,.106,.029,.01)
     b(steel,STEEL,.207,.441,.342,.022,.094,.014,.006)
