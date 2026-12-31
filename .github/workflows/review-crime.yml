@@ -1,0 +1,111 @@
+# Temporary, for the review of swarm/crime. Goes with this branch.
+name: review-crime
+on:
+  push:
+    branches: [review/crime-e4c9b680]
+permissions:
+  contents: read
+env:
+  DOTNET_NOLOGO: 1
+jobs:
+  earlier:
+    if: contains(github.event.head_commit.message, '[earlier]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ReviewEarlier --logger "console;verbosity=normal"
+  trial:
+    if: contains(github.event.head_commit.message, '[trial]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [971001, 971041, 971081, 971121, 971161, 971201]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          for n in 0 5 10 15 20 25 30 35; do echo "$((${{ matrix.from }}+n)) 5"; done |
+            xargs -P4 -I{} sh -c 'REVIEW_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ReviewTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth"; true' > trial.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: 'trial-${{ matrix.from }}', path: trial.txt}
+  known:
+    if: contains(github.event.head_commit.message, '[trial]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: REVIEW_TELL=1 REVIEW_TRIAL="950189 1 7" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ReviewTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth" > known.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: known, path: known.txt}
+  secrets:
+    if: contains(github.event.head_commit.message, '[secrets]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [972001, 972017, 972033]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          for n in 0 4 8 12; do echo "$((${{ matrix.from }}+n)) 4"; done |
+            xargs -P4 -I{} sh -c 'REVIEW_SECRETS="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ReviewSecrets --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth"; true' > secrets.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: 'secrets-${{ matrix.from }}', path: secrets.txt}
+  long:
+    if: contains(github.event.head_commit.message, '[long]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        how: ['973001 1 boil turn', '973011 1 boil keep', '973021 1 plain keep', '973031 1 boil keep', '973041 1 boil turn', '973051 1 plain turn']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          set -- ${{ matrix.how }}
+          for n in 0 1 2 3; do echo "$(($1+n)) 112 $3 $4"; done |
+            xargs -P4 -I{} sh -c 'REVIEW_LONG="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ReviewLong --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth"; true' > long.txt
+          echo "name=$1" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with: {name: 'long-${{ env.name }}', path: long.txt}
+  off:
+    if: contains(github.event.head_commit.message, '[off]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ['7a2ee557c08d71c99e5c2dd300a25e1385e3704a', '']
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: here}
+      - uses: actions/checkout@v4
+        with: {path: lane, ref: '${{ matrix.ref }}'}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          if [ -n "${{ matrix.ref }}" ]; then mkdir -p lane/game/tests/Review; cp here/game/tests/Review/ReviewOff.cs lane/game/tests/Review/; fi
+          dotnet build lane/game/tests -c Release -p:WarningLevel=0 -o out
+          for n in $(seq 1 10); do echo "$((974000+n)) 84 off lane"; echo "$((974100+n)) 84 off game"; echo "$((974200+n)) 84 mine game"; done |
+            xargs -P4 -I{} sh -c 'REVIEW_OFF="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ReviewOff --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth"; true' > off.txt
+          echo "name=${{ matrix.ref && 'before' || 'after' }}" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with: {name: 'off-${{ env.name }}', path: off.txt}
