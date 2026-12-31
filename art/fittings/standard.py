@@ -136,7 +136,7 @@ def inspect(path, contract):
             pbr = mat.get('pbrMetallicRoughness',{})
             colors.add(tuple(round(c*30) for c in pbr.get('baseColorFactor',[1]*4)[:3]))
             # Match split UV/normal seams by position. A softened edge has two
-            # different geometric planes meeting at a shallow angle.
+            # different planes at least 5 degrees apart. Ignore shallow surface ripples.
             edges = {}
             curved = set()
             for k in range(0,len(ids),3):
@@ -151,7 +151,7 @@ def inspect(path, contract):
                 for j in range(3):
                     edge=tuple(sorted((pos[tri[j]],pos[tri[(j+1)%3]])))
                     other=edges.setdefault(edge,(direction,k,j))
-                    if .1 < sum(x*y for x,y in zip(direction,other[0])) < .999:
+                    if .1 < sum(x*y for x,y in zip(direction,other[0])) < .996:
                         for offset,start in ((k,j),other[1:]):
                             curved.update((offset+start,offset+(start+1)%3))
                 if mat.get('alphaMode','OPAQUE')=='OPAQUE' and abs(normal[1])>1e-9:
