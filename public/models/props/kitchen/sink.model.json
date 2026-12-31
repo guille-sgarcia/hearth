@@ -1,0 +1,8 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/kitchen.py",
+  "contacts": {"floor": [0,0,0], "bowl": [0,0.752,0.015], "tap": [0,1.015,-0.041]},
+  "far": "HomeCopies",
+  "stem": "kitchen/sink",
+  "front": "+Z"
+}

@@ -1,5 +1,7 @@
 # Swarm brief
 
+For new 3D assets, follow the [model standard](../MODEL-STANDARD.md).
+
 Read this first, then `docs/successor-plan.md`. Hearth is a native Mac and Windows life sim (Godot 4.7.2 .NET, C#, .NET 8). The game is `game/`; never touch `src/`, `src-tauri/`, `build/`, `character-mind/`, `relationships/` (retired).
 
 Goal: a game people love more than The Sims 4. Its promise: *they remember, they react, and you can see why.*
