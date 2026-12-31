@@ -61,6 +61,7 @@ public static class FamilySave
             if (person.Grew is double grew && !double.IsFinite(grew)) person.Grew = null;
             if (person.Came is double came && !double.IsFinite(came)) person.Came = null;
             if (person.Aged is double aged && !double.IsFinite(aged)) person.Aged = null;
+            if (agents.Contains(person.Id) || person.Left is double left && !double.IsFinite(left)) person.Left = null;
             // Nobody who lives here is dead.
             if (agents.Contains(person.Id) || person.Died is double died && !double.IsFinite(died)) (person.Died, person.Aged) = (null, null);
         }

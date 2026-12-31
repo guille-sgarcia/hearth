@@ -155,6 +155,7 @@ public static class Jail
     {
         foreach (var custody in state.Custody.ToList())
         {
+            if (custody.State == "parole" && Crime.Find(world, custody.Who) is { Life: not null } free) Mourning.Parole(world, custody, free);
             if (custody.State is not ("held" or "jail") || Crime.Find(world, custody.Who) is not { Life: not null } agent) continue;
             // (Somebody at home may have died, or a baby come, since.)
             Children(world, custody, agent);
@@ -334,6 +335,7 @@ public static class Jail
     {
         var name = Life.First(agent);
         custody.Way = agent.Role == "player" ? "quiet" : ByNature(world, custody, agent, Life.Now(world));
+        if (item.Kind == "killing") Mourning.Answered(world, item);
         if (!Crime.IsDark(item.Kind)) return;
         var victim = item.Victim != null ? Family.NameOf(world, item.Victim) : "somebody";
         var text = item.Kind switch { "killing" => $"{name} killed {victim}", "attempt" => $"{name} tried to kill {victim}", _ => $"{name} meant to harm {victim}" };

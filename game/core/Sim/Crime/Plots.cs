@@ -186,7 +186,7 @@ public static class Plots
         if (ErrandFor(world, plan, who, step) is not { } errand) return "There is nowhere to do that";
         plan.Errand = errand;
         plan.Steps.Find((row) => row.Id == step)!.State = "doing";
-        Go(world, plan, who, errand, Life.Now(world));
+        Go(world, who, errand, Life.Now(world));
         return null;
     }
 
@@ -196,7 +196,7 @@ public static class Plots
         if (who.Role == "player" && errand.Sent > 0 && now - errand.Sent < 900 && Channels.RunningActivities(who).Exists((action) => action.Type == "go")) errand.Until = Math.Max(errand.Until, now + 60);
     }
 
-    static bool There(Agent who, PlanErrand errand) =>
+    internal static bool There(Agent who, PlanErrand errand) =>
         Math.Abs((who.Story ?? 0) - errand.Story) < 0.5 && Math.Abs(who.X - errand.X) + Math.Abs(who.Z - errand.Z) < 2.6 && Channels.LiveTalk(who) == null;
 
     /// <summary>Not at work, on a ride, in a talk, at a meal, washing or asleep, nor in need of any of it.</summary>
@@ -212,7 +212,7 @@ public static class Plots
     // (A little one, or a child's bedtime, comes before any of this.)
     static bool Minding(World world, Agent who) => who.Life?.Tend is double until && until > Life.Now(world) || who.Life?.Carry == "baby";
 
-    internal static void Go(World world, Plan plan, Agent who, PlanErrand errand, double now)
+    internal static void Go(World world, Agent who, PlanErrand errand, double now)
     {
         if (There(who, errand) || now - errand.Sent < 4 || !Free(world, who)) return;
         if (Channels.RunningActivities(who).Exists((action) => action.Type == "go" && action.Next?.Label == "Go here") && errand.For != "deed") return;
@@ -227,7 +227,8 @@ public static class Plots
     internal static bool Holds(World world, Agent agent)
     {
         if (world.Life?.Crime is not { } state) return false;
-        if (state.Custody.Count > 0 && (Law.Kept(world, agent.Id) || Jail.Holds(world, agent))) return true;
+        if (state.Custody.Count > 0 && (Law.Kept(world, agent.Id) || Jail.Holds(world, agent) || Hearings.Holds(state, agent, Life.Now(world)))) return true;
+        if (After.Holds(world, state, agent)) return true;
         foreach (var plan in state.Plans)
         {
             if (plan.State == "moment" && (plan.Who == agent.Id || plan.Target == agent.Id)) return true;
@@ -254,7 +255,7 @@ public static class Plots
             if (plan.Errand is not { } errand) continue;
             OnFoot(who, errand, now);
             if (now > errand.Until) { Wrong(world, plan, who, now); continue; }
-            if (!There(who, errand)) { Go(world, plan, who, errand, now); continue; }
+            if (!There(who, errand)) { Go(world, who, errand, now); continue; }
             errand.Stood += 1;
             Eyes(world, plan, who, errand, now);
             if (errand.Stood < errand.Need) continue;

@@ -72,7 +72,7 @@ public static class Lodging
             if (years >= RETIRES || agent.Life.LostCareer != null || agent.Role == "player" || Family.InfantsAt(world, agent.HouseholdId).Any() && Family.GrownAt(world, agent.HouseholdId).Count > 1) continue;
             if (Life.Hash(world, agent.Id, "work", world.Clock.Day) > 0.3 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 0.4) continue;
             var open = OpenWork(world);
-            if (open.Count == 0) continue;
+            if (open.Count == 0 || Mourning.TurnedDown(world, agent)) continue;
             Hire(world, agent, open[(int)(Life.Hash(world, agent.Id, "career") * open.Count)]);
         }
     }
@@ -168,7 +168,7 @@ public static class Lodging
     static void Newcomer(World world, FamilyState state, List<string> empty)
     {
         if (Family.Heads(world) >= Expect.ROOM - 2 || world.Agents.Count((agent) => Grown.Is(agent)) >= FEW) return;
-        var house = empty.FirstOrDefault((item) => state.Empty.TryGetValue(item, out var since) && world.Clock.Day - since >= STANDS_EMPTY);
+        var house = empty.FirstOrDefault((item) => state.Empty.TryGetValue(item, out var since) && world.Clock.Day - since >= STANDS_EMPTY && !Mourning.Shunned(world, item));
         if (house == null || Life.Hash(world, house, "newcomer", world.Clock.Day) > 0.4) return;
         // A lane with no children on it draws a family sooner than anyone else.
         var young = world.Agents.Any((agent) => !Grown.Is(agent)) || state.Infants.Count > 0;

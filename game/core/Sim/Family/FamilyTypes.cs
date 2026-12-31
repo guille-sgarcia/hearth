@@ -21,6 +21,8 @@ public sealed class TreePerson : JsObject
     /// <summary>The day they died, and how old they were.</summary>
     public double? Died { get; set; }
     public double? Aged { get; set; }
+    /// <summary>The day they left the lane for good, alive.</summary>
+    public double? Left { get; set; }
     public List<string> Parents { get; set; } = new();
     public bool? Adopted { get; set; }
     /// <summary>Whoever they made a home or had a child with, newest last.</summary>

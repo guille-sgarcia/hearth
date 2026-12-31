@@ -63,7 +63,7 @@ static class Deed
         }
         if (gap > 2.4 || Math.Abs((who.Story ?? 0) - (target.Story ?? 0)) > 0.4 || Sight.Blocked(who.X, who.Z, target.X, target.Z, target.Story ?? 0))
         {
-            Plots.Go(world, plan, who, errand, now);
+            Plots.Go(world, who, errand, now);
             return;
         }
         if (!Alone(world, who, target)) return;
@@ -176,6 +176,6 @@ static class Deed
                 if (other.Id != who.Id && other.Id != item.Victim && Grown.Is(other) && Sight.Sees(other, who, Dark(world) ? 7 : Sight.RANGE))
                     Traces.Seen(world, item, plan, new Sighting { Who = other.Id, Place = Trail.PlaceOf(who), X = who.X, Z = who.Z, Story = who.Story ?? 0, At = now, Dark = Dark(world) && Sight.Gap(other, who) > 3 ? true : null });
         if (Math.Abs(who.X - errand.X) + Math.Abs(who.Z - errand.Z) < 3) errand.Stood += 1;
-        else Plots.Go(world, plan, who, errand, now);
+        else Plots.Go(world, who, errand, now);
     }
 }

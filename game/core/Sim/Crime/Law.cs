@@ -198,6 +198,7 @@ public static class Law
         hearing.Proof = Weigh(world, item, hearing.Who).Total;
         hearing.Guilty = custody != null && hearing.Proof >= PROVED;
         item.Stirred = now;
+        Hearings.Held(world, item, hearing, hearing.Guilty == true);
         if (custody != null) Careers.ReviewArrest(world, custody.By, hearing.Guilty == true);
         if (hearing.Guilty != true)
         {

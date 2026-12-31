@@ -49,12 +49,32 @@ public sealed class Case : JsObject
     /// <summary>TRUTH: it shows on their clothes. And who, having nothing to do with it, was too frightened to say where they were.</summary>
     public bool? Torn { get; set; }
     public List<string>? Afraid { get; set; }
+    /// <summary>TRUTH: who else had it in for the victim, as it stood that night (the dead have no feuds left).</summary>
+    public List<string>? Rows { get; set; }
+    /// <summary>TRUTH: the player's person is at something about it (<see cref="After"/>), with whom in mind, and what they have done so far.</summary>
+    public PlanErrand? Errand { get; set; }
+    public string? ErrandTo { get; set; }
+    public OrderedMap<double>? Done { get; set; }
+    /// <summary>TRUTH: somebody saw, and has asked the player's person for something to forget it.</summary>
+    public HushAsk? Press { get; set; }
+    public bool? Asked { get; set; }
+    /// <summary>The one it was about left the lane over it.</summary>
+    public bool? Fled { get; set; }
+    /// <summary>The house it happened in (a chunk id): it is spoken of for a while.</summary>
+    public string? House { get; set; }
     /// <summary>TRUTH: who knows and is paid to keep quiet about it.</summary>
     public string? Hush { get; set; }
     /// <summary>When the dead were found, and by whom (null: the constable from the town).</summary>
     public double? Found { get; set; }
     public string? FoundBy { get; set; }
     public List<Stay> Stays { get; set; } = new();
+}
+
+/// <summary>"For so much I saw nothing", waiting for the player's answer.</summary>
+public sealed class HushAsk : JsObject
+{
+    public string From { get; set; } = "";
+    public double Until { get; set; }
 }
 
 /// <summary>TRUTH: somebody was at a place (a chunk id) for a while.</summary>
@@ -169,6 +189,9 @@ public sealed class Hearing : JsObject
     /// <summary>The sentence in days, or a fine in marks for the small things.</summary>
     public double Days { get; set; }
     public double Fine { get; set; }
+    /// <summary>Who has set out for it, while it is still to come; and who was there.</summary>
+    public List<JailVisit>? Goers { get; set; }
+    public List<string>? Came { get; set; }
 }
 
 /// <summary>Somebody on their way to see one who is locked in, or there.</summary>
@@ -373,6 +396,8 @@ public sealed class Body : JsObject
     public double Z { get; set; }
     public double Story { get; set; }
     public List<Near> Close { get; set; } = new();
+    /// <summary>Where they worked.</summary>
+    public string? Career { get; set; }
 }
 
 /// <summary>What there is to be seen where it happened, for the view: "dust" (the moment), "sheet", then "outline". Never who.</summary>

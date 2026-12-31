@@ -76,6 +76,19 @@ public static class Passing
         return close;
     }
 
+    /// <summary>Off the lane alive, for good: everything lets go of them as it would, and the tree says that they went. Returns who they were close to.</summary>
+    internal static List<(Agent Who, double How, string Relation)> MoveAway(World world, Agent agent)
+    {
+        var close = world.Agents.Where((other) => other.Id != agent.Id && other.Life != null).Select((other) => (Who: other, How: Family.Fondness(world, other, agent.Id), Relation: Family.Relation(world, agent.Id, other.Id)))
+            .OrderByDescending((row) => row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).ToList();
+        if (Life.PartnerOf(world, agent.Id) is { } partner) Family.Pair(world, agent.Id, partner);
+        if (Family.PersonOf(Family.StateOf(world), agent.Id) is { } person) person.Left = world.Clock.Day;
+        Family.Count(world, "left");
+        if (agent.Role == "player") HandOver(world, agent, close);
+        Leave(world, agent, close);
+        return close;
+    }
+
     /// <summary>
     /// The lane knows they are dead: grief, a keepsake, the farewell. <paramref name="killed"/>: not of old age but by somebody's
     /// hand, which is told as it is.
@@ -223,7 +236,8 @@ public static class Passing
         if (Family.GrownAt(world, home.Id).Count > 0) return;
         foreach (var id in home.MemberIds.ToList())
         {
-            if (Find(world, id) is not { } child || Guardian(world, id, home.Id) is not { } guardian) continue;
+            // (Somebody grown is still of this home, and locked in: the house waits for them.)
+            if (Find(world, id) is not { } child || Grown.Is(child) || Guardian(world, id, home.Id) is not { } guardian) continue;
             Life.Relocate(world, child, guardian.HouseholdId);
             Life.Remember(world, child, "taken_in", $"{Life.First(guardian)} took me in", guardian.Id, 0.6, 80);
             Life.AddMoodlet(world, guardian, "taken-in", $"{Life.First(child)} has a home here", 6, "happy", 1440);

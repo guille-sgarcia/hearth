@@ -48,7 +48,7 @@ public static class FamilyTree
         if (word == "" && person.Id != of) word = "together once";
         var infant = world.Life!.Family!.Infants.FirstOrDefault((one) => one.Id == person.Id);
         var agent = world.Agents.FirstOrDefault((one) => one.Id == person.Id);
-        var note = person.Died is { } died ? person.Aged is { } aged ? $"lived to {Math.Floor(aged):0}" : $"died on day {died:0}"
+        var note = person.Died is { } died ? person.Aged is { } aged ? $"lived to {Math.Floor(aged):0}" : $"died on day {died:0}" : person.Left is { } left ? $"left the lane on day {left:0}"
             : infant != null ? infant.Years < 1 ? "a baby" : $"{Math.Floor(infant.Years):0}"
             : agent != null ? $"{Math.Floor(Aging.YearsOf(agent)):0}" : "moved away";
         return new(person.Id, person.Name.Split(' ')[0], word, note, person.Died != null, infant != null, person.Parents);

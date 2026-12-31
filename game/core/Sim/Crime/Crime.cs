@@ -19,7 +19,7 @@ public static class Crime
 
     public static readonly string[] KINDS = { "killing", "attempt", "threat", "theft", "vandalism", "brawl", "noise", "lost" };
     public static readonly string[] CLUES = { "seen", "quarrel", "bought", "thing", "print", "cloth", "trace", "manner", "slip" };
-    public static readonly string[] EVENTS = { "reported", "lead", "clue", "read", "statement", "named", "cleared", "arrested", "hearing", "acquitted", "fined", "jailed", "paroled", "released", "free", "cold", "reopened", "closed" };
+    public static readonly string[] EVENTS = { "reported", "lead", "clue", "read", "statement", "named", "cleared", "arrested", "hearing", "acquitted", "fined", "jailed", "paroled", "released", "free", "cold", "reopened", "closed", "fled" };
     public static readonly string[] DARK = { "off", "mine", "everyone" };
 
     /// <summary>The kinds the "Dark stories" setting is about. The others are small cases.</summary>
@@ -334,6 +334,11 @@ public static class Crime
         if (state.Plans.Count > 0) Plots.Minute(world, state, now);
         if (state.Bodies.Count > 0) Aftermath.Minute(world, state, now);
         if (state.Custody.Count > 0) Jail.Minute(world, state, now);
+        if (state.Cases.Count > 0)
+        {
+            After.Minute(world, state, now);
+            Hearings.Minute(world, state, now);
+        }
         if (!halfHour) return;
         if (state.Custody.Count > 0 && world.Clock.Minute is >= 12 * 60 and < 12.5 * 60) Jail.Noon(world, state, now);
         Tick(world);

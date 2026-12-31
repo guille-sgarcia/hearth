@@ -21,6 +21,8 @@ public static class Aftermath
     internal static void Killed(World world, CrimeState state, Case item, Agent target, double now)
     {
         var body = new Body { Who = target.Id, CaseId = item.Id, Name = target.Name, HouseholdId = target.HouseholdId, Years = Math.Floor(Aging.YearsOf(target)), At = now, Place = item.Place, X = item.X, Z = item.Z, Story = item.Story };
+        var career = Careers.JobOf(world, target.Id)?.CareerId;
+        body.Career = career;
         body.Close = Passing.Depart(world, target).Select((row) => new Near { Who = row.Who.Id, How = row.How, Relation = row.Relation }).ToList();
         state.Bodies.Add(body);
         // (Nor does the family tree say so until they are found.)
@@ -66,7 +68,15 @@ public static class Aftermath
         }
         Crime.Reported(world, item, finder?.Id);
         Crime.Say(world, finder != null ? $"{Life.First(finder)} found {name}. The police have been called" : $"Nobody had seen {name}, so the constable looked in", new() { finder?.Id ?? body.Who, body.Who }, 98, null);
+        Mourning.Found(world, item, body.Career);
         Fear(world, item, now);
+    }
+
+    /// <summary>The player's person "finds" the one they killed. It is as good as any other finding, and it puts them there.</summary>
+    internal static void Alarm(World world, Case item, Agent me, double now)
+    {
+        var state = Crime.StateOf(world);
+        if (state.Bodies.Find((body) => body.CaseId == item.Id) is { } body) Found(world, state, body, me, now);
     }
 
     /// <summary>The lane knows that they are dead (<see cref="Passing.Mourn"/>).</summary>
@@ -145,6 +155,7 @@ public static class Aftermath
             if (light && item.Torn == true && Crime.Find(world, item.Doer) is { } wears) Traces.Worn(world, item, wears, now);
             if (morning)
             {
+                Mourning.Morning(world, state, item, now);
                 if (!solved && now - known < UNEASY * 1440) Fear(world, item, now);
                 // By the next day but one everybody has a theory.
                 if (now - known is >= 1440 and < 2880 && !solved) Guess(world, item);
@@ -211,11 +222,13 @@ public static class Aftermath
             item.Hush = null;
             return;
         }
-        if (who.Role == "player" || now - item.At > 9 * 1440 || now - item.At < 1440) return;
+        if (item.Press != null || item.Asked == true || now - item.At > 9 * 1440 || now - item.At < 1440) return;
         foreach (var clue in state.Clues)
         {
             if (clue.CaseId != item.Id || clue.State != "there" || clue.Holder == null || clue.Points != who.Id || clue.Shows != "chance") continue;
             if (Crime.Find(world, clue.Holder) is not { Role: not "player" } saw || saw.Id == item.Victim || !Greedy(world, saw, who, item)) continue;
+            // (The player's person is asked, and answers for themselves.)
+            if (who.Role == "player") { item.Asked = true; After.Press(world, item, saw, now); return; }
             item.Hush = saw.Id;
             Life.Remember(world, saw, "dark_hush", $"{Life.First(who)} pays me to have seen nothing", who.Id, -0.2, 60);
             return;

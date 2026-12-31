@@ -256,9 +256,9 @@ public static partial class Life
         "breakup" => $"{teller} and {about} broke up",
         "feud" => $"{teller} can't stand {about}",
         "offended" => $"{teller} felt slighted by {about}",
-        "dark_guess" => $"{teller} thinks {about} had a hand in it",
         "cooked" => slant >= 0 ? $"{teller} says {about} loved the meal" : $"{teller} says {about} turned up their nose at dinner",
         "visited" => $"{teller} felt welcome at {about}’s place",
+        _ when Mourning.Phrase(kind, teller, about) is { } said => said,
         _ => slant >= 0 ? $"{teller} speaks well of {about}" : $"{teller} has a grudge against {about}",
     };
 

@@ -163,10 +163,26 @@ public static class CrimeSave
         (item.Guilt, item.Found) = (Finite(item.Guilt) is double guilt ? Math.Clamp(guilt, 0, 100) : null, Finite(item.Found));
         if (!known(item.Hush)) item.Hush = null;
         item.Afraid = item.Afraid?.Where((id) => known(id)).Distinct().ToList() is { Count: > 0 } afraid ? afraid : null;
+        item.Rows = item.Rows?.Where((id) => known(id)).Distinct().ToList() is { Count: > 0 } rows ? rows : null;
+        if (item.Press is { } press && (!known(press.From) || !double.IsFinite(press.Until))) item.Press = null;
+        if (item.Errand is { } errand && (!After.Goes(errand.For) || !new[] { errand.X, errand.Z, errand.Story, errand.Need, errand.Stood, errand.Until, errand.Sent }.All(double.IsFinite))) item.Errand = null;
+        if (item.Errand == null || !known(item.ErrandTo)) item.ErrandTo = null;
+        if (item.Done != null)
+        {
+            var done = new Js.OrderedMap<double>();
+            foreach (var (id, times) in item.Done) if (!string.IsNullOrEmpty(id) && double.IsFinite(times) && times > 0) done[id] = times;
+            item.Done = done.Count > 0 ? done : null;
+        }
+        if (item.House != null && Layout.ChunkById(item.House) == null) item.House = null;
         if (item.Hearing is { } hearing)
         {
             if (!known(hearing.Who) || !double.IsFinite(hearing.At)) item.Hearing = null;
             else (hearing.Proof, hearing.Days, hearing.Fine) = (Finite(hearing.Proof, 0), Math.Max(0, Finite(hearing.Days, 0)), Math.Max(0, Finite(hearing.Fine, 0)));
+        }
+        if (item.Hearing is { } heard)
+        {
+            heard.Goers = heard.Goers?.Where((goer) => goer != null && known(goer.Who) && double.IsFinite(goer.Until) && double.IsFinite(goer.Sent) && double.IsFinite(goer.Stood)).ToList();
+            heard.Came = heard.Came?.Where((id) => known(id)).Distinct().ToList();
         }
         if (item.State == "charged" && item.Hearing is not { Guilty: null }) (item.State, item.Hearing) = ("open", null);
     }
