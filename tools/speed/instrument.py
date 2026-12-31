@@ -256,14 +256,14 @@ p.write_text(s)
 
 # Hold the camera still while two residents cross the room.
 if 'Yaw = solo ?' in s:
-    s = s.replace('        new("kitchen",', '''        new("gi-walk", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 23, WeatherKind.Clear, Cast.Kitchen, "Moving under lamps"),
+    s = s.replace('        new("kitchen",', '''        new("gi-walk", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Kitchen, "Moving under lamps"),
         new("kitchen",''')
-    s = s.replace('            _cast.Agents.Add(original with', '''            bool crossing = Now?.Name == "gi-walk" && (i == 7 || i == 10);
-            double phase = (_frame - 90) * Math.PI / 150 + (i == 7 ? 0 : Math.PI);
+    s = s.replace('            _cast.Agents.Add(original with', '''            bool crossing = Now?.Name == "gi-walk" && (i == 1 || i == 4);
+            double phase = (_frame - 90) * Math.PI / 150 + (i == 1 ? 0 : Math.PI);
             if (crossing)
             {
                 side = .84 * Math.Sin(phase);
-                front = (i == 7 ? .67 : -.46) + .23 * Math.Cos(phase);
+                front = (i == 1 ? .67 : -.46) + .23 * Math.Cos(phase);
             }
             _cast.Agents.Add(original with''')
     s = s.replace('Yaw = solo ?', 'Yaw = crossing ? turn + Math.Atan2(.84 * Math.Cos(phase), -.23 * Math.Sin(phase)) : solo ?').replace('Action = null, ObjectId', 'Action = crossing ? "go" : null, ObjectId').replace('Clip = null, Posture = null', 'Clip = null, Posture = crossing ? "go" : null')
