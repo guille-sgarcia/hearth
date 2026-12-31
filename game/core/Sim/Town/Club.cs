@@ -70,6 +70,7 @@ public static class Club
     const double LOOK = 75, LOOK_NEEDS = 42, LOOK_FED = 36;
     /// <summary>At closing time they get to the street before they think of anything else.</summary>
     const double OUT_FIRST = 12;
+    const double GOOD_SESSION = 25;
 
     public static bool On(World world) => world.Town?.Club != null && Rhythm.On(world);
     public static bool Is(SimObject? obj) => obj?.ChunkId == ID;
@@ -631,6 +632,8 @@ public static class Club
         var visit = club.In[id];
         club.In.Remove(id);
         if (agent == null || visit.Done == 0) return;
+        // (It took their evening, and an evening at home would have left them content.)
+        if (visit.Done >= visit.Goal) (agent.Motives ??= Needs.StartingMotives(agent.Needs)).Fun = Needs.ClampNeed(agent.Motives.Fun + GOOD_SESSION);
         var with = visit.With.Count > 0 ? $" with {string.Join(" and ", visit.With.Take(2).Select((other) => Life.NameOf(world, other)))}" : "";
         Keep(world, agent, $"A good session at the Bellows{with}", visit.With.Count > 0 ? visit.With.Take(3).ToList() : null, 20, 0.4);
         if (visit.With.Count > 0) Town.Post(world, "life", $"{Life.First(agent)} trained at the Bellows{with}", visit.With.Prepend(id).Take(4).ToList());

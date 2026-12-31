@@ -25,7 +25,8 @@ namespace Hearth.Play;
 /// pipelines compiled, and the sim's milliseconds per substep.</para>
 /// <c>--bench-shots=DIR</c> keeps a still of each stop; <c>--bench-frames=SETTLE,SAMPLE</c> sets how many
 /// frames each stop settles and is measured for (for slow renderers); <c>--bench-stops=a,b</c> only those;
-/// <c>--bench-tries=NAME:splits=2,ssao=0;...</c> the stops again with that changed in the picture's recipe.
+/// <c>--bench-tries=NAME:splits=2,ssao=0;...</c> the stops again with that changed in the picture's recipe;
+/// <c>--bench-size=1920x1080</c> a window of that size on a smaller screen too.
 /// </summary>
 public partial class Bench : Node
 {
@@ -48,6 +49,7 @@ public partial class Bench : Node
     [
         new("club", new Vector3(45, 1.4f, 10.2f), -2.75f, 0.85f, 17f, 12f, WeatherKind.Clear, Cast.Club, "the Bellows cut away, noon"),
         new("club-evening", new Vector3(45, 1.4f, 10.2f), -2.75f, 0.85f, 17f, 20.5f, WeatherKind.Clear, Cast.Club, "the Bellows cut away, half past eight"),
+        new("ash-evening", new Vector3(10, 1.4f, 8), -2.75f, 0.85f, 13f, 20.5f, WeatherKind.Clear, Cast.Sim, "Ash House cut away, half past eight, to hold the Bellows against"),
         new("club-front", new Vector3(45, 1.6f, 0), -2.75f, 0.2f, 13f, 12f, WeatherKind.Clear, Cast.Club, "the Bellows from the street, noon"),
         new("club-front-evening", new Vector3(45, 1.6f, 0), -2.75f, 0.2f, 13f, 20.5f, WeatherKind.Clear, Cast.Club, "the Bellows from the street, half past eight"),
     ];
@@ -124,6 +126,13 @@ public partial class Bench : Node
         AddChild(new Closer { Of = this, Name = "Closer", ProcessPriority = int.MaxValue, ProcessMode = ProcessModeEnum.Always });
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Engine.MaxFps = 0;
+        if (OS.GetCmdlineUserArgs().FirstOrDefault((a) => a.StartsWith("--bench-size=", StringComparison.Ordinal))?[13..].Split('x') is [var w, var h] &&
+            int.TryParse(w, out var wide) && int.TryParse(h, out var tall))
+        {
+            // (A window with a border is never larger than its screen.)
+            DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.Borderless, true);
+            DisplayServer.WindowSetSize(new Vector2I(wide, tall));
+        }
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         _game.Session.Sim.Pace = 0;
         PeopleView.Landed += OnLanded;

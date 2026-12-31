@@ -23,10 +23,10 @@ public static class ClubShell
     public static readonly IReadOnlyList<Furnish.Piece> Pieces = ClubPlan.PIECES.Concat(ClubPlan.STILL).Where((piece) => piece.Model != "")
         .Select((piece) => new Furnish.Piece(piece.Id, piece.Kind, Club.ID, piece.Label, piece.X, piece.Z, piece.UseX, piece.UseZ, piece.Sx, piece.Sz, piece.Model)).ToList();
 
-    /// <summary>Room lamps (x, z) and whether they burn by day as well.</summary>
+    /// <summary>Room lamps (x, z) and whether they burn by day as well. (Three do: every one more is worked out again for each point of the floor.)</summary>
     static readonly (float X, float Z, string Lamp)[] Lamps =
     {
-        (43f, 6.2f, ""), (46.8f, 6.2f, "work"), (43.4f, 11.6f, "work"), (46.6f, 13.2f, ""), (43f, 17.4f, "work"), (47f, 17.4f, "work"),
+        (45f, 6.4f, ""), (44.6f, 12.4f, ""), (45.4f, 17.3f, "work"),
     };
 
     static void Mark(Node node, string kind, string facing = "", bool outside = false)

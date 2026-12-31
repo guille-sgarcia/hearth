@@ -44,6 +44,18 @@ def on(face, m, colour, u0, u1, v0, v1, w0, w1, r=0):
     if face == 'n': put(m, colour, u0, u1, v0, v1, 8.1+w0, 8.1+w1, r)
 
 
+def board(face, colour, u0, u1, v0, v1):
+    """One lapped board, leaning: its foot stands out over the one below. (A lip along the foot caught the lamps as a row of dashes.)"""
+    out, axis = (-1 if face in 'ws' else 1), (0 if face in 'we' else 2)
+    def lean(*at):
+        at = list(at)
+        at[axis] -= out*.02*at[1]/(v1-v0)
+        return tuple(at), .9+.1*(at[1]/(v1-v0)+.5)
+    middle, thick = out*((4 if axis == 0 else 8.1)+.092), .014
+    if axis == 0: p.box(SIDING, colour, middle, (v0+v1)/2, (u0+u1)/2, thick, v1-v0, u1-u0, 0, 0, lean)
+    else: p.box(SIDING, colour, (u0+u1)/2, (v0+v1)/2, middle, u1-u0, v1-v0, thick, 0, 0, lean)
+
+
 def round_openings(u0, u1, v0, v1, holes, step=None):
     """The rectangle without its openings, in rows no higher than `step`."""
     cuts = {v0, v1} | {v for h in holes for v in h[2:] if v0 < v < v1}
@@ -106,9 +118,7 @@ for face, ends in (('w',8.21),('e',8.21),('n',3.93),('s',3.93)):
         node(f'w_{face}_{part}')
         for a, b, c, d in round_openings(-ends, ends, v0, v1, cut): on(face, SIDING, '6f8272', a, b, c, d, -.095, .085)
         for a, b, c, d in round_openings(-ends, ends, v0 if part == 'upper' else .2, v1, cut, .155):
-            # Lapped boards: each stands out at its foot, over the one below.
-            on(face, SIDING, GREENS[round(c/.155) % 3], a, b, c, d, .08, .1)
-            if d-c > .04: on(face, SIDING, '9aac9a', a, b, c, c+.02, .098, .112)
+            board(face, GREENS[round(c/.155) % 3], a, b, c, d)
     node(f'w_{face}_lining')
     for a, b, c, d in round_openings(-min(ends, 7.99), min(ends, 7.99), .074, 3.12, holes+doors): on(face, PLASTER, WALL, a, b, c, d, -.11, -.094)
     node(f'w_{face}_foot')
