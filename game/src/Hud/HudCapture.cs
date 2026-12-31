@@ -128,11 +128,15 @@ public static class HudCapture
         {
             var (word, title) = SocialModel.DescribeBond(world, player.Id, row.Other.Id);
             var person = row.Other;
+            var mine = SocialModel.Feelings(world, player.Id, person.Id);
+            var theirs = SocialModel.Feelings(world, person.Id, player.Id);
             var activity = person.Channels is { } channels ? channels.Posture ?? channels.Hands ?? channels.Attention : person.Action;
             var run = activity == null ? null : DescribeRunning(world, person, activity,
                 id => world.Objects.FirstOrDefault(o => o.Id == id)?.Label ?? "");
             return new HudBond(row.Other.Id, FirstName(row.Other.Name), word, title, Life.PairLabel(world, player.Id, row.Other.Id))
                 {
+                    Closeness = ((int)Math.Round(mine.Closeness), (int)Math.Round(theirs.Closeness)),
+                    Friend = Life.BondOf(world, player.Id, person.Id)?.Stage is "friend" or "good_friend" or "close_friend",
                     FullName = person.Name, Activity = run?.Label ?? SocialModel.PostureOf(person) switch
                     {
                         "sleep" => "Asleep", "wash" => "Washing", "eat" => "Eating", "sit" => "Sitting",
@@ -168,7 +172,11 @@ public static class HudCapture
         var here = onShift ?? Workplaces.InsideWorkplace(player.X, player.Z)?.Id ?? "";
 
         var people = new Dictionary<string, HudPerson>();
-        foreach (var agent in world.Agents) people[agent.Id] = new HudPerson(FirstName(agent.Name), Hearth.Core.Sim.Look.Wools.For(world, agent).Name);
+        foreach (var agent in world.Agents)
+            people[agent.Id] = new HudPerson(FirstName(agent.Name), Hearth.Core.Sim.Look.Wools.For(world, agent).Name)
+            {
+                Portrait = (agent.Appearance, agent.LifeStage, agent.Emotion?.Name ?? "content")
+            };
 
         return new HudState
         {
@@ -200,6 +208,7 @@ public static class HudCapture
             LaneLine = lane,
             Bonds = bonds,
             Life = LifeOf(world, player),
+            Justice = JusticeData.Read(world, player),
             Question = SocialStories.Pending(world),
             Aims = AimsOf(world, player, memberIds, cardTarget == null),
             Reminder = SocialStories.Reminder(world),
@@ -270,6 +279,85 @@ public static class HudCapture
         return help ?? new HudHelp(need, "", "", "", missing, 0, 0, 0);
     }
 
+    sealed class Remembered
+    {
+        public int Stamp;
+        public HudMemory[]? Entries;
+    }
+
+    static readonly ConditionalWeakTable<Agent, Remembered> stories = new();
+
+    // The mood contribution drops out below two points (Moods.AddRemembered).
+    // A milestone can stay in the book long after that. Never predict its deletion.
+    static int FadeDay(World world, Memory m)
+    {
+        if (m.Fade is not > 0 || m.Weight == null || m.Slant is null or 0) return -1;
+        double threshold = (m.Heard == null ? 10 : 20) / Math.Abs(m.Slant.Value);
+        double left = (m.Weight.Value - threshold) / m.Fade.Value;
+        return left < 0 ? -1 : (int)Math.Floor((Life.Now(world) + left) / 1440);
+    }
+
+    // Only the specific offer from the other person to this holder is evidence of a repair.
+    // Generic resentment, somebody else's story or an outcome alone cannot supply one.
+    static Agent? CanMend(World world, Agent holder, Memory m)
+    {
+        if (m.Slant is not < 0 || m.Heard != null || m.About == null ||
+            m.Participants is not { Count: 2 } pair || !pair.Contains(holder.Id) || !pair.Contains(m.About)) return null;
+        if (m.Kind is "insult" or "caught_lie" or "betrayed_secret" && pair[0] != m.About) return null;
+        var other = world.Agents.Find(a => a.Id == m.About);
+        return other != null && SocialStories.ApologyId(world, other, holder) == $"apology_for:{m.Kind}" ? other : null;
+    }
+
+    // The sim keeps changing the weight of memories. Only an actual change in the story,
+    // its sources or the journal needs new lines for the book.
+    static HudMemory[] MemoriesOf(World world, Agent player)
+    {
+        var cache = stories.GetOrCreateValue(player);
+        var key = new HashCode();
+        key.Add(world.Life?.Journal?.Revision);
+        var history = world.Life?.RecentReactions;
+        if (history != null)
+            foreach (var r in history)
+                if (r.ActorId == player.Id || r.TargetId == player.Id)
+                {
+                    key.Add(r.ResultId);
+                    key.Add(r.Note);
+                    key.Add(r.Causes.Count);
+                }
+        bool hearsay = false;
+        foreach (var m in player.Memory)
+        {
+            if (!m.Notable) continue;
+            key.Add(m.Id); key.Add(m.Kind); key.Add(m.About); key.Add(m.Text); key.Add(m.Day); key.Add(m.Minute);
+            key.Add(m.From); key.Add(m.Heard); key.Add(m.Place);
+            key.Add(FadeDay(world, m));
+            key.Add(CanMend(world, player, m)?.Name);
+            hearsay |= m.Heard != null;
+        }
+        if (hearsay)
+            foreach (var agent in world.Agents)
+            {
+                key.Add(agent.Id);
+                foreach (var m in agent.Memory) if (m.Id != null) key.Add(m.Id);
+            }
+        var stamp = key.ToHashCode();
+        if (cache.Entries != null && cache.Stamp == stamp) return cache.Entries;
+        var entries = player.Memory.Where(m => m.Notable).OrderByDescending(m => m.Day).ThenByDescending(m => m.Minute);
+        cache.Entries = entries.Select(m => new HudMemory(m.Kind!, m.Text, $"Day {m.Day} · {Time.FormatClock(m.Minute)}", m.About,
+            m.Id == null ? null : ReactionHistory.Explain(world, new ReactionRecord
+            {
+                ActorId = player.Id, TargetId = m.About ?? "", Causes = [m.Id],
+            }).Causes.FirstOrDefault())
+        {
+            MoodFades = FadeDay(world, m) is >= 0 and var day ? Calendar.WeekdayName(day) : null,
+            Mend = CanMend(world, player, m) is { } other ? $"{Life.First(other)} can apologize to {Life.First(player)}" : null,
+            Reason = m.Id != null && history?.FindLast(r => r.ResultId == m.Id && (r.ActorId == player.Id || r.TargetId == player.Id))
+                is { } result ? ReactionHistory.Explain(world, result) : null
+        }).ToArray();
+        cache.Stamp = stamp;
+        return cache.Entries;
+    }
+
     /// <summary>The played person's inner life for the life panel, or null without one.</summary>
     public static HudLife? LifeOf(World world, Agent player)
     {
@@ -291,6 +379,8 @@ public static class HudCapture
             var memory = m.Source == "memory" ? player.Memory.FirstOrDefault(a => (a.Id ?? a.Text) == m.Id) : null;
             return new HudCause(Moods.Line(m), m.Value, m.Source)
             {
+                Id = m.Id,
+                About = memory?.About,
                 Memory = memory == null ? "" : $"Day {memory.Day} · {Time.FormatClock(memory.Minute)} · {memory.Text}",
                 Evidence = memory?.Id is { } id ? ReactionHistory.Explain(world, new ReactionRecord
                 {
@@ -298,7 +388,8 @@ public static class HudCapture
                 }).Causes.FirstOrDefault() : null,
             };
         }
-        var causes = life.Shown.Where(m => Math.Abs(m.Value) >= 1).OrderByDescending(m => Math.Abs(m.Value)).Take(12).Select(Cause).ToList();
+        // Why needs every active memory, including ones below the first screen of causes.
+        var causes = life.Shown.Where(m => Math.Abs(m.Value) >= 1).OrderByDescending(m => Math.Abs(m.Value)).Select(Cause).ToList();
         return new HudLife
         {
             NamedTraits = Disposition.Of(player).Select(d => d.Name).ToList(),
@@ -310,6 +401,7 @@ public static class HudCapture
             AllCauses = causes,
             Wants = life.Wants.Select((w) => new HudWant(w.Id, w.Label, w.Pinned)).ToList(),
             Fears = life.Fears.Select(Life.FearLabel).ToList(),
+            Memories = MemoriesOf(world, player),
             Stage = LifeStages.Label(LifeStages.StageOf(player)),
             Age = age,
             Met = life.Met,

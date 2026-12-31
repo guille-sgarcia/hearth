@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
 using Hearth.Hud.Glass;
@@ -11,23 +10,29 @@ namespace Hearth.Hud.Rest;
 /// The needs of whoever is played, two and two, always in the same places. Pressing one sees to it, now or after what they are at; when it
 /// is critical and they are at work or the like, a second button under them breaks that off.
 /// </summary>
-public sealed class NeedsPanel
+public sealed class NeedsPanel : InfoPanel
 {
-    readonly GameHud hud;
-    public GlassPanel Root { get; } = new("Needs") { Name = "NeedsPanel", Visible = false };
-    readonly GridContainer grid = new() { Columns = 2, MouseFilter = Control.MouseFilterEnum.Ignore };
+    readonly GridContainer grid = new() { Name = "Needs", Columns = 2, MouseFilter = Control.MouseFilterEnum.Ignore };
     readonly Dictionary<string, NeedBar> bars = new();
-    readonly Pill now = new("", Kit.Low, 20, 720) { Name = "LeaveNowLabel", Icon = "sign-out" };
-    string asked = "", order = "";
+    readonly List<string> order = new();
+    readonly Label leave = Kit.Words("", 20, 720, Kit.LowInk, wrap: true);
+    readonly GlassCard now;
+    string asked = "", player = "", bound = "";
+    bool fromMood;
 
-    public NeedsPanel(GameHud hud)
+    public NeedsPanel(GameHud hud) : base(hud, "Needs", "NeedsPanel")
     {
-        this.hud = hud;
         grid.AddThemeConstantOverride("h_separation", 14);
         grid.AddThemeConstantOverride("v_separation", 6);
         Root.Body.AddChild(grid);
-        Root.Closed += () => Toggle(false);
-        now.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        foreach (var id in new[] { "hunger", "energy", "fun", "hygiene", "social", "purpose", "comfort" })
+            Add(id, HudCapture.NeedLabel(id));
+        var row = Kit.Row(10);
+        row.AddChild(Kit.Icon("sign-out", 24, Kit.LowInk));
+        leave.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(leave);
+        now = new GlassCard(row) { Name = "LeaveNowLabel" };
+        Root.Foot.AddChild(now);
         now.Pressed += () =>
         {
             if (hud.State is { } s) hud.Post(new HudCommand.SeeTo(s.AgentId, asked, Now: true));
@@ -35,54 +40,74 @@ public sealed class NeedsPanel
         };
     }
 
-    public void Toggle(bool open)
+    protected override Control ButtonOnTray => hud.NeedsButton;
+
+    public void FromMood()
     {
-        if (open)
-        {
-            hud.ClosePopups(Root);
-            hud.Post(new HudCommand.Tried("needs"));
-            Offer("");
-            if (hud.State is { } s) Fill(s);
-            hud.LayoutFixed();
-        }
-        Kit.Show(Root, open);
-        if (open) Nav.Into(grid);
+        fromMood = true;
+        Toggle(true);
     }
 
-    public void Paint(HudState s)
+    public override bool Back()
     {
-        if (!Root.Visible) return;
-        Fill(s);
-        if (asked.Length > 0 && !Critical(s, asked)) Offer("");
+        if (!Root.Deep) return false;
+        hud.life.ReturnToNeeds();
+        return true;
+    }
+
+    protected override void Reset()
+    {
+        Root.Deep = fromMood;
+        fromMood = false;
+        hud.Post(new HudCommand.Tried("needs"));
+        Offer("");
     }
 
     /// <summary>The bar of a need, for the scripted player.</summary>
     public NeedBar? Of(string id) => bars.GetValueOrDefault(id);
 
-    static bool Critical(HudState s, string need) => s.Bound.Length > 0 && s.Needs.Find((n) => n.Id == need) is { } n && n.Value <= NeedOrder.CRITICAL;
-
-    void Fill(HudState s)
+    static bool Critical(HudState s, string need)
     {
-        Root.Title = $"{s.Name.Split(' ')[0]}’s needs";
-        var next = string.Join(",", s.Needs.Select((n) => n.Id));
-        if (next != order)
+        if (s.Bound.Length > 0)
+            foreach (var n in s.Needs) if (n.Id == need) return n.Value <= NeedOrder.CRITICAL;
+        return false;
+    }
+
+    NeedBar Add(string id, string label)
+    {
+        var bar = bars[id] = new NeedBar(id, label) { Visible = false };
+        bar.Pressed += () => Ask(id);
+        grid.AddChild(bar);
+        return bar;
+    }
+
+    protected override void Fill(HudState s)
+    {
+        if (player != s.AgentId)
         {
-            order = next;
-            HudParts.Clear(grid);
-            bars.Clear();
+            player = s.AgentId;
+            Offer("");
+        }
+        bool changed = order.Count != s.Needs.Count;
+        for (int i = 0; !changed && i < order.Count; i++) changed = order[i] != s.Needs[i].Id;
+        if (changed)
+        {
+            order.Clear();
             foreach (var need in s.Needs)
             {
-                var id = need.Id;
-                var bar = bars[id] = new NeedBar(id, need.Label);
-                bar.Pressed += () => Ask(id);
-                grid.AddChild(bar);
+                if (!bars.TryGetValue(need.Id, out var bar)) bar = Add(need.Id, need.Label);
+                if (bar.GetIndex() != order.Count) grid.MoveChild(bar, order.Count);
+                order.Add(need.Id);
             }
+            foreach (var (id, bar) in bars) bar.Visible = order.Contains(id);
         }
         foreach (var need in s.Needs)
         {
-            bars[need.Id].Value = need.Value;
-            bars[need.Id].At(s.Bound, need.Seen);
+            var bar = bars[need.Id];
+            bar.Value = need.Value;
+            bar.At(s.Bound, need.Seen);
         }
+        if (asked.Length > 0 && (bound != s.Bound || !Critical(s, asked))) Offer("");
     }
 
     void Ask(string need)
@@ -95,16 +120,17 @@ public sealed class NeedsPanel
     void Offer(string need)
     {
         asked = need;
+        Root.Foot.Visible = need.Length > 0;
         if (need.Length == 0)
         {
-            if (now.GetParent() != null) Root.Foot.RemoveChild(now);
+            if (now.HasFocus()) Nav.Into(grid);
         }
         else if (hud.State is { } s)
         {
-            now.Text = KitRules.LeaveNow(need, s.Bound);
+            bound = s.Bound;
+            leave.Text = KitRules.LeaveNow(need, s.Bound);
             now.Tip = s.Bound == "work" ? "The rest of today's pay is lost" : s.Bound == "school" ? "The rest of the school day is lost" : "";
-            if (now.GetParent() == null) Root.Foot.AddChild(now);
         }
-        hud.LayoutFixed();
+        Fit();
     }
 }

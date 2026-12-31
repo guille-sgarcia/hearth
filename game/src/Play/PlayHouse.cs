@@ -25,6 +25,7 @@ public partial class PlayHouse : Node3D
     readonly LaneView _view;
     readonly PlayBuild _build;
     readonly LaneState _state;
+    readonly BedFinder _beds;
     readonly List<DrawnHouse> _shells = new();
     readonly List<MeshInstance3D> _paint = new();
     double _revision = double.NaN;
@@ -36,12 +37,13 @@ public partial class PlayHouse : Node3D
     DrawnHouse _ash = null!;
     bool? _ashBath;
 
-    public PlayHouse(PlaySession session, LaneView view, PlayBuild build, LaneState state)
+    public PlayHouse(PlaySession session, LaneView view, PlayBuild build, LaneState state, BedFinder beds)
     {
         _session = session;
         _view = view;
         _build = build;
         _state = state;
+        _beds = beds;
         Name = "PlayHouse";
         // After the lane (its cutaway and camera ignore list), before the camera.
         ProcessPriority = -5;
@@ -201,7 +203,10 @@ public partial class PlayHouse : Node3D
             _view.Retire(hidden.Select(h => h.Node));
         }
         ShowAsh(!models.Any(m => m.AdoptedStructureId == AshBath.HOUSE), ashBath);
+        RefreshPieces();
     }
+
+    internal void RefreshPieces() => _beds.Refresh(_shells, _ash);
 
     void ShowAsh(bool standing, bool bath)
     {

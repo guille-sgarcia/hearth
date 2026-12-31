@@ -17,6 +17,9 @@ public sealed record HudHelp(HudNeed Need, string ObjectId, string Place, string
 /// </summary>
 public sealed record HudBond(string AgentId, string FirstName, string Word, string Title, string Stage = "")
 {
+    /// <summary>Two independent senses of closeness, never inferred from the pair's label.</summary>
+    public (int Mine, int Theirs)? Closeness { get; init; }
+    public bool Friend { get; init; }
     public string FullName { get; init; } = "";
     public string Style => Word switch { "Sore" => "knotted", "Guarded" => "frayed", "New" => "dotted",
         "Known" or "Distant" => "single", _ => "twisted" };
@@ -31,8 +34,17 @@ public sealed record HudBond(string AgentId, string FirstName, string Word, stri
 /// <summary>One cause of the mood: "+6 Well rested", signed points, and where it comes from ("need", "memory", "place", "event", "fear").</summary>
 public sealed record HudCause(string Label, double Value, string Source)
 {
+    public string Id { get; init; } = "";
+    public string? About { get; init; }
     public string Memory { get; init; } = "";
     public MemoryLink? Evidence { get; init; }
+}
+
+public sealed record HudMemory(string Kind, string Text, string When, string? About, MemoryLink? Evidence)
+{
+    public string? MoodFades { get; init; }
+    public string? Mend { get; init; }
+    public ReactionThread? Reason { get; init; }
 }
 
 /// <summary>A want of the played person; a pinned one is kept and counts double when met.</summary>
@@ -57,6 +69,7 @@ public sealed record HudLife
     public List<HudCause> AllCauses { get; init; } = new();
     public List<HudWant> Wants { get; init; } = new();
     public List<string> Fears { get; init; } = new();
+    public IReadOnlyList<HudMemory> Memories { get; init; } = System.Array.Empty<HudMemory>();
     /// <summary>"Young adult", "Elder".</summary>
     public string Stage { get; init; } = "";
     /// <summary>"Turns 31 in 3 days".</summary>
@@ -116,7 +129,10 @@ public sealed record HudGuide(List<(GuideStep Step, bool Done)> Steps);
 public sealed record HudPurse(double Earned, List<HomeCost> Costs, List<HomeBuy> Better, List<HomeBuy> Extras);
 
 /// <summary>Anyone, as the interface names them.</summary>
-public sealed record HudPerson(string First, string Wool);
+public sealed record HudPerson(string First, string Wool)
+{
+    public (Appearance Look, string Stage, string Emotion) Portrait { get; init; }
+}
 
 /// <summary>What the played person could use from where they stand. <see cref="Verb"/> is empty when it cannot be used now, and <see cref="Name"/> says why.</summary>
 /// <param name="Kind">"object", "person", "door" or "work".</param>
@@ -200,6 +216,7 @@ public sealed record HudState
     public List<HudBond> Bonds { get; init; } = new();
     /// <summary>The played person's inner life; null when the world runs without lives.</summary>
     public HudLife? Life { get; init; }
+    public JusticeView? Justice { get; init; }
     public QuestionView? Question { get; init; }
     public MeetingReminder? Reminder { get; init; }
     public string? WorkReminder { get; init; }

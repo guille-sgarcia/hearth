@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 using static Hearth.Hud.HudParts;
 
@@ -13,46 +14,77 @@ namespace Hearth.Hud;
 /// <see cref="Root"/> keeps the past days, newest first, with a summary over each full week; the pills
 /// narrow it to one person, and pressing a line sends the camera to whoever it is about.
 /// </summary>
-public sealed class JournalPanel
+public sealed class JournalPanel : InfoPanel
 {
     /// <summary>How long an untouched recap stays (real seconds).</summary>
     const double RecapStays = 45;
-    const float Width = 400, RecapWidth = 340;
+    const float RecapWidth = 340;
 
-    readonly GameHud hud;
-    public PanelContainer Root { get; }
     public PanelContainer Recap { get; }
-    readonly HFlowContainer people;
-    readonly VBoxContainer list, recapLines;
-    readonly ScrollContainer scroll;
+    readonly VBoxContainer recapLines;
+    readonly HBoxContainer people = Kit.Row(6);
+    readonly ScrollContainer names = new()
+    {
+        HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
+        VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
+        FollowFocus = true
+    };
+    readonly HBoxContainer navigation = Kit.Row(8);
+    readonly List<(Pill Button, string? Id)> filters = new();
+    readonly List<(string Title, string Note, IReadOnlyList<HudJournalLine> Lines)> days = new();
+    readonly List<StoryRow> entries = new();
+    readonly Heading date = new(Kit.Icon("calendar-dots", 32, Kit.IconInk));
+    readonly MiniButton older = new("caret-left", Kit.IconInk) { Name = "Older", Tip = "Earlier" };
+    readonly MiniButton newer = new("caret-right", Kit.IconInk) { Name = "Newer", Tip = "Later" };
+    readonly Label empty = Kit.Words("", wrap: true);
+    readonly Pill story, memories;
+    readonly Pill plan, warning, custody, police;
+    int index;
     readonly Label recapTitle;
     readonly Button read;
-    HudJournal? journal;
-    string? person;
-    long drawn = -1;
+    HudJournal? drawn;
+    string? person, requested, player;
     int offered = -1;
     bool waiting, open;
     double left;
     HudJournalDay? page;
 
-    public JournalPanel(GameHud hud)
+    public JournalPanel(GameHud hud) : base(hud, "Journal", "JournalSheet")
     {
-        this.hud = hud;
-        Root = Make<PanelContainer>("Sheet", "JournalSheet");
-        Root.Visible = false;
-        var column = Column(10);
-        Root.AddChild(column);
-        var title = Text("PanelTitle", "Journal");
-        column.AddChild(Header("book-open-text", title, () => Toggle(false)));
-        people = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        people.AddThemeConstantOverride("h_separation", 4);
-        people.AddThemeConstantOverride("v_separation", 4);
-        column.AddChild(people);
-        scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = Control.SizeFlags.ExpandFill, FollowFocus = true };
-        list = Column(14);
-        list.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        scroll.AddChild(list);
-        column.AddChild(scroll);
+        // Only the selected day is laid out, even in a save with years of history.
+        navigation.Name = "Dates";
+        older.Pressed += () => Turn(1);
+        newer.Pressed += () => Turn(-1);
+        Root.OnHeading(older);
+        date.Row.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        navigation.AddChild(date.Row);
+        Root.OnHeading(newer);
+        Root.Top.AddChild(navigation);
+        names.AddChild(people);
+        Root.Body.Name = "Journal";
+        Root.Body.AddChild(names);
+        Root.Body.AddChild(empty);
+        for (int i = 0; i < 6; i++) AddEntry();
+        var links = Kit.Row(8);
+        links.Alignment = BoxContainer.AlignmentMode.Center;
+        story = LifePanel.Button("Life story", "book", () => hud.life.FromJournal("Life story"));
+        memories = LifePanel.Button("Memories", "heart", () => hud.life.FromJournal("Memories"));
+        links.AddChild(story);
+        links.AddChild(memories);
+        Root.Foot.AddChild(links);
+        var stories = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = FlowContainer.AlignmentMode.Center };
+        Pill Link(string label, string icon, string page)
+        {
+            var pill = new Pill(label, Kit.Clear, 18, 660) { Icon = icon, IconSize = 20, Pad = 12 };
+            pill.Pressed += () => hud.justice.Start(page, pill);
+            stories.AddChild(pill);
+            return pill;
+        }
+        plan = Link("Dark thoughts", "book", "plan");
+        warning = Link("A warning", "warning", "warning");
+        custody = Link("Custody", "clock", "custody");
+        police = Link("Police", "briefcase", "desk");
+        Root.Foot.AddChild(stories);
 
         Recap = Make<PanelContainer>("Card", "Recap");
         Recap.Visible = false;
@@ -73,36 +105,6 @@ public sealed class JournalPanel
         foot.AddChild(read);
         foot.AddChild(Button("MenuPill", "Journal", () => { Dismiss(); Toggle(true); }, "The days before"));
         card.AddChild(foot);
-    }
-
-    /// <summary>A line with a tick before it, or an open ring while it waits.</summary>
-    internal static HBoxContainer Marked(bool done, Label label)
-    {
-        var row = Row(8);
-        var mark = HudIcons.Icon(done ? "check-circle" : "ring", 16, done ? HudTheme.Green : HudTheme.InkA(0.45f));
-        mark.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
-        row.AddChild(mark);
-        label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        row.AddChild(label);
-        return row;
-    }
-
-    /// <summary>"Good cook" and why, for the person card and the life panel.</summary>
-    public static Control StandingList(IReadOnlyList<HudStanding> said)
-    {
-        var column = Column(1);
-        foreach (var one in said)
-        {
-            var label = Text("SectionLabel", one.Label);
-            label.AddThemeColorOverride("font_color", one.Good ? HudTheme.DutyGreen : HudTheme.RentRed);
-            if (column.GetChildCount() > 0) column.AddChild(new Control { CustomMinimumSize = new Vector2(0, 3), MouseFilter = Control.MouseFilterEnum.Ignore });
-            column.AddChild(label);
-            column.AddChild(Text("MetaLabel", one.Reason, wrap: true));
-        }
-        var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        pad.AddThemeConstantOverride("margin_bottom", 4);
-        pad.AddChild(column);
-        return pad;
     }
 
     // ---- the evening's card
@@ -141,7 +143,7 @@ public sealed class JournalPanel
         if (waiting && !hud.AnyPopup)
         {
             waiting = false;
-            Offer(journal);
+            Offer(hud.State?.Journal);
         }
         if (!Recap.Visible) return;
         // Nobody asked for it: it steps aside for whatever is opened, and leaves in its own time.
@@ -153,120 +155,183 @@ public sealed class JournalPanel
 
     // ---- the pages
 
-    public void Toggle(bool on, string? about = null)
+    protected override Control ButtonOnTray => hud.JournalButton;
+
+    public void Return(bool toMemories)
     {
-        if (on)
+        var before = index;
+        Toggle(true, person);
+        if (before < days.Count && hud.State is { } state)
         {
-            hud.ClosePopups(Root);
-            if (Recap.Visible) Dismiss();
-            person = about;
-            Draw();
-            scroll.ScrollVertical = 0;
+            index = before;
+            Draw(state);
         }
-        Show(Root, on, new Vector2(Root.Size.X, Root.Size.Y));
-        if (on && KeyboardNav) Callable.From(() => FirstFocus(Root)?.GrabFocus()).CallDeferred();
+        Nav.Into(toMemories ? memories : story, Root.Body);
+    }
+
+    public void Toggle(bool on, string? about)
+    {
+        requested = about;
+        Toggle(on);
+    }
+
+    protected override void Reset()
+    {
+        if (Recap.Visible) Dismiss();
+        if (person != requested) player = null;
+        person = requested;
+        requested = null;
+        names.ScrollHorizontal = 0;
+        if (index != 0) { index = 0; player = null; }
     }
 
     public void ClickedAt(Vector2 point)
     {
-        if (Root.Visible && !Root.GetGlobalRect().HasPoint(point) && !hud.JournalButton.GetGlobalRect().HasPoint(point)) Toggle(false);
+        if (Open && !Root.GetGlobalRect().HasPoint(point) && !hud.JournalButton.GetGlobalRect().HasPoint(point)) Toggle(false);
     }
 
-    public void Paint(HudState s)
+    public void CheckRecap(HudJournal? journal)
     {
-        journal = s.Journal;
         if (journal == null) { offered = 0; return; }
         // A new evening: the card, once (not for a day already told when the game was loaded or begun).
         if (offered >= 0 && journal.Offered == offered + 1) waiting = true;
         offered = journal.Offered;
-        if (Root.Visible && journal.Revision != drawn) Draw();
     }
 
-    void Draw()
+    protected override void Fill(HudState state)
     {
-        drawn = journal?.Revision ?? -1;
-        Clear(people);
-        Clear(list);
-        if (journal == null || journal.Days.Count == 0)
+        Root.Foot.Visible = state.Life != null;
+        plan.Visible = state.Justice?.Plan == true;
+        warning.Visible = state.Justice?.Warning == true;
+        custody.Visible = state.Justice?.Custody == true;
+        police.Visible = state.Justice?.Police == true;
+        plan.GetParent<Control>().Visible = plan.Visible || warning.Visible || custody.Visible || police.Visible;
+        if (ReferenceEquals(drawn, state.Journal) && player == state.AgentId) return;
+        drawn = state.Journal;
+        player = state.AgentId;
+        var title = index > 0 && index < days.Count ? days[index].Title : null;
+        days.Clear();
+        int count = 0;
+        if (drawn is { } journal)
         {
-            list.AddChild(Text("NoteLabel", "Nothing written yet. The first page comes at the end of the day.", wrap: true));
-            Place();
-            return;
+            var named = new HashSet<string>();
+            void Add(string title, string note, IReadOnlyList<HudJournalLine> lines)
+            {
+                bool fits = false;
+                foreach (var line in lines)
+                {
+                    foreach (var id in line.Who) named.Add(id);
+                    fits |= Fits(line);
+                }
+                if (fits || person == null && note.Length > 0 && lines.Count == 0) days.Add((title, note, lines));
+            }
+            Add("Today", "", journal.Today);
+            var weeks = journal.Weeks.ToDictionary(w => w.Week);
+            void Week(HudJournalWeek week) => Add($"Week {week.Week}", person == null ? week.Tally : "", week.Lines);
+            foreach (var day in journal.Days)
+            {
+                if (weeks.Remove(day.Week, out var week)) Week(week);
+                Add(day.Title, day.Home, day.Lines);
+            }
+            foreach (var week in weeks.Values) Week(week);
+            if (named.Count > 0 || person != null) Filter(count++, null, "Everyone");
+            foreach (var one in journal.People)
+                if (named.Contains(one.Id) || person == one.Id) Filter(count++, one.Id, one.Name);
         }
-        var named = journal.Days.SelectMany((day) => day.Lines).Concat(journal.Weeks.SelectMany((week) => week.Lines)).SelectMany((line) => line.Who).ToHashSet();
-        void Pill(string? id, string name)
+        for (int i = count; i < filters.Count; i++) filters[i].Button.Visible = false;
+        names.Visible = count > 1;
+        index = title == null ? 0 : Math.Max(0, days.FindIndex(day => day.Title == title));
+        Draw(state);
+    }
+
+    void Filter(int slot, string? id, string name)
+    {
+        if (slot == filters.Count)
         {
-            var pill = Button("TopicPill", name, () => { person = id; Draw(); scroll.ScrollVertical = 0; }, toggle: true);
-            pill.SetPressedNoSignal(person == id);
+            var pill = LifePanel.Button(name, "", () =>
+            {
+                person = filters[slot].Id;
+                index = 0;
+                player = null;
+                Root.Rewind();
+                if (hud.State != null) Fill(hud.State);
+            });
+            filters.Add((pill, id));
             people.AddChild(pill);
         }
-        Pill(null, "Everyone");
-        foreach (var one in journal.People.Where((one) => named.Contains(one.Id))) Pill(one.Id, one.Name);
-
-        var weeks = journal.Weeks.ToDictionary((week) => week.Week);
-        var last = -1;
-        var shown = 0;
-        foreach (var day in journal.Days)
-        {
-            if (day.Week != last && weeks.Remove(day.Week, out var full)) shown += Week(full);
-            last = day.Week;
-            var lines = day.Lines.Where(Fits).ToList();
-            if (lines.Count == 0) continue;
-            shown++;
-            var section = Column(0);
-            section.AddChild(Text("MenuHeading", day.Title + (journal.Days.Any((other) => other.Home != day.Home) && day.Home.Length > 0 ? $" · {day.Home}" : "")));
-            foreach (var line in lines) section.AddChild(Line(line));
-            list.AddChild(section);
-        }
-        // Weeks whose days have gone.
-        foreach (var week in weeks.Values.OrderByDescending((week) => week.Week)) shown += Week(week);
-        if (shown == 0) list.AddChild(Text("NoteLabel", "Nothing about them yet."));
-        Place();
+        var button = filters[slot].Button;
+        filters[slot] = (button, id);
+        button.Text = name;
+        button.On = person == id;
+        button.Visible = true;
     }
 
     bool Fits(HudJournalLine line) => person == null || line.Who.Contains(person);
 
-    int Week(HudJournalWeek week)
+    void Turn(int by)
     {
-        var lines = week.Lines.Where(Fits).ToList();
-        if (lines.Count == 0 && person != null) return 0;
-        var box = Make<PanelContainer>("Card");
-        var column = Column(0);
-        box.AddChild(column);
-        column.AddChild(Text("CardTitle", $"Week {week.Week}"));
-        if (person == null && week.Tally.Length > 0) column.AddChild(Text("NoteLabel", week.Tally, wrap: true));
-        foreach (var line in lines) column.AddChild(Line(line));
-        list.AddChild(box);
-        return 1;
+        if (hud.State == null || index + by < 0 || index + by >= days.Count) return;
+        index += by;
+        Root.Rewind();
+        Draw(hud.State);
+        Nav.Into(by > 0 ? older : newer, by > 0 ? newer : older, Root.Body);
     }
 
-    /// <summary>A line: the hour and what happened. Pressed, the camera goes to whoever it is about.</summary>
-    Control Line(HudJournalLine line)
+    void AddEntry()
     {
-        var row = Row(8);
-        var time = Text("FaintLabel", line.Time);
-        time.CustomMinimumSize = new Vector2(36, 0);
-        time.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
-        var text = Text("BodyLabel", line.Text, wrap: true);
-        text.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        if (!line.Top) text.AddThemeColorOverride("font_color", HudTheme.InkA(0.66f));
-        row.AddChild(time);
-        row.AddChild(text);
-        if (About(line) is not { } who) return row;
-        var button = Composed("CardItem", row, () =>
+        var entry = new StoryRow();
+        entry.Card.Pressed += () =>
         {
+            if (entry.Who == null || entry.Card.Tip.Length == 0) return;
             Toggle(false);
-            hud.Post(new HudCommand.Focus(who.Id));
-        }, $"See {who.Name}");
-        button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        return button;
+            hud.Post(new HudCommand.Focus(entry.Who));
+        };
+        entries.Add(entry);
+        Root.Body.AddChild(entry.Card);
     }
 
-    /// <summary>Who a line leads to: the person asked for, else the first in it who is not the one being played.</summary>
-    HudJournalPerson? About(HudJournalLine line)
+    protected override float Limit(float available)
     {
-        var here = line.Who.Select((id) => journal!.People.FirstOrDefault((one) => one.Id == id)).Where((one) => one != null).ToList();
-        return here.FirstOrDefault((one) => one!.Id == person) ?? here.FirstOrDefault((one) => one!.Id != hud.State?.AgentId) ?? here.FirstOrDefault();
+        float height = Chrome + (names.Visible ? names.GetCombinedMinimumSize().Y + 10 : 0);
+        for (int i = 0; i < entries.Count && entries[i].Card.Visible; i++)
+        {
+            float next = height + (i > 0 ? 10 : 0) + entries[i].Card.GetCombinedMinimumSize().Y;
+            if (next > available) return i == 0 ? available : height;
+            height = next;
+        }
+        return available;
+    }
+
+    void Draw(HudState state)
+    {
+        int used = 0;
+        bool today = days.Count == 0 || days[index].Title == "Today";
+        Root.Top.Visible = !today;
+        older.Visible = newer.Visible = days.Count > 1;
+        older.Disabled = index + 1 >= days.Count;
+        newer.Disabled = index == 0;
+        if (days.Count == 0)
+        {
+            date.Set("Today", "");
+            Say(empty, person == null ? "Nothing written yet. The first page comes at the end of the day." : "Nothing about them yet.");
+        }
+        else
+        {
+            empty.Visible = false;
+            var day = days[index];
+            date.Set(day.Title, day.Note);
+            foreach (var line in day.Lines)
+            {
+                if (!Fits(line)) continue;
+                var who = person ?? line.Who.FirstOrDefault(id => id != player && state.People.ContainsKey(id)) ?? line.Who.FirstOrDefault();
+                if (used == entries.Count) AddEntry();
+                var entry = entries[used++];
+                var name = who == null ? null : drawn?.People.FirstOrDefault(p => p.Id == who)?.Name;
+                entry.Set(state, who, line.Text, line.Time, line.Top ? "star" : "book-open-text", name == null ? "" : $"See {name}");
+            }
+        }
+        for (int i = used; i < entries.Count; i++) entries[i].Card.Visible = false;
+        Fit();
     }
 
     // ---- where they go
@@ -279,12 +344,8 @@ public sealed class JournalPanel
     public void Layout(Vector2 size, float shelfHeight)
     {
         (frame, shelf) = (size, shelfHeight);
-        var w = Mathf.Min(Width, size.X - 32);
-        var h = size.Y - shelf - 28;
-        // (A short journal is a short sheet; the days scroll once they fill it.)
-        var tall = Root.GetCombinedMinimumSize().Y - scroll.GetCombinedMinimumSize().Y + list.GetCombinedMinimumSize().Y;
-        Root.Size = new Vector2(w, Mathf.Min(Mathf.Min(h, 640), Mathf.Max(tall, 160)));
-        Root.Position = new Vector2(size.X - 16 - w, size.Y - shelf - 12 - Root.Size.Y);
+        Fit();
+        if (!Recap.Visible) return;
         var rw = Mathf.Min(RecapWidth, size.X - 32);
         Recap.Size = new Vector2(rw, 0);
         Recap.Size = new Vector2(rw, Recap.GetCombinedMinimumSize().Y);

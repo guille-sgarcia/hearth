@@ -1,0 +1,31 @@
+# New game each trial. Give people, faces, the room and the journal time to settle.
+expect warm
+given couple mira soren
+given child mira soren 8 pia girl
+given child mira soren 0.4 otto boy
+given at mira 10.6,5.4
+given still mira
+see follow
+wait 360
+given question none
+key Space
+expect held
+hover empty
+wait 240
+first wait 1
+first key F
+expect open Family
+expect text Otto
+expect text Pia
+key Escape
+wait 30
+first key J
+expect open JournalSheet
+key Escape
+wait 30
+first click hud PeopleButton
+first click hud Person_jonah
+first click hud MoodButton
+first click hud NeedsButton
+first click hud GoalsButton
+key Escape
