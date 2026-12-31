@@ -1,6 +1,6 @@
 """Ash appliances and fitted cabinets. Run with python3 -B art/fittings/kitchen.py."""
 from math import sin, cos, tau
-from build import Piece, ENAMEL, WHITE, STEEL, INK, WALNUT, BRASS, DARK
+from build import laundry, Piece, ENAMEL, WHITE, STEEL, INK, WALNUT, BRASS, DARK
 
 
 class Fitting(Piece):
@@ -72,11 +72,7 @@ def dryer():
         p.tube(s,'b3bec1',[(.079*u,.44+.079*v,.314),(.122*u,.44+.122*v,.326),
                            (.146*u,.44+.146*v,.333)],.014,10)
     cloth = p.material('Towels',.92)
-    for x,y,z,w,h,col,angle in [(-.043,.404,.321,.146,.071,'de8656',-.31),
-                                (.051,.416,.325,.113,.078,'83c9b8',.4),
-                                (.004,.367,.329,.157,.042,'f7dda1',.08)]:
-        b(cloth,col,x,y,z,w,h,.021,.01,angle)
-        b(cloth,'fff4dc',x,y-.007,z+.011,w*.83,.005,.002,0,angle)
+    laundry(p,cloth,['de8656','83c9b8','f7dda1'],.331)
     glass = p.material('Smoked port',.19,.09,.31)
     t(glass,'304757',0,.44,0,[(.167,.334),(.144,.34),(.084,.347),(0,.349)],40)
     b(r,INK,-.212,.44,.337,.026,.112,.018,.009)

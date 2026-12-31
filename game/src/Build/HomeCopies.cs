@@ -149,7 +149,7 @@ public static class HomeCopies
                     float reflection = (stem, display) switch
                     {
                         ("washer", true) => .82f,
-                        ("washer", false) => i == 0 ? .19f : .035f,
+                        ("washer", false) => i == 0 ? .29f : .095f,
                         (_, true) => .3f,
                         ("dryer", false) => .05f,
                         _ => 0f
