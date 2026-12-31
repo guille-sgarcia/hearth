@@ -267,10 +267,50 @@ def child(a):
     h.target(nose_nostrils_width_incr=.4, nose_nostrils_angle_down=.4); h.rest(2.8, .3, low=.3, chin=1)
     h.fit(.9); return h
 
+def kinder(h, male):
+    """The last hand on every grown head, whoever's: what was too much of a good thing is drawn half the way back toward a warm face, and what
+    is a head's own stays its own (every measure keeps its place among the others). A long blank chin and upper lip close up, a pointed or
+    a block of a chin comes nearer a round one, the cheek runs into the jaw as one plane, the lips are two soft rolls with a line between them
+    that ends in corners, and the lower lid lets the iris be seen."""
+    a = h.a
+    def at(): m = marks(h); return m['seam'][1], m['chin'][1], m['subnasale'][1]
+    my, cy, sy = at()
+    up = min(3.2, .62 * max(0, (sy - my) - (15 if male else 14.5))); more = up + min(7.5, .74 * max(0, (my - cy) - (21 if male else 19)))
+    h.face(high={120: 0, sy + 2: 0, my: up, cy: more, cy - 8: more, cy - 17: .62 * more, -150: 0})
+    my, cy, sy = at(); skin = a.skin & (h.w > .8)
+    # the mouth's breadth
+    have = np.abs(h.P[a.lm['mouthCorners'], 0]).max(); cx = (22.4 if male else 20.2) + .5 * (have - (25.5 if male else 22)); h.P[:, 0] *= 1 + (cx / have - 1) * np.exp(-((h.P[:, 1] - my) / 14) ** 2) * ease(-16, 4, h.P[:, 2]) * h.w
+    # the chin's front, and the jaw behind it from the ear down
+    def broad(y, z): return np.abs(h.P[skin & (np.abs(h.P[:, 1] - y) < 3) & (h.P[:, 2] > z), 0]).max()
+    y, z = h.P[:, 1], h.P[:, 2]; chin = broad(cy - 2, 5); to = (34.5 if male else 32) + .5 * (chin - (33 if male else 29)); under = 1 - ease(cy - 16, cy - 34, y)
+    side = broad(cy, -60); jaw_ = (50.5 if male else 48.5) + .5 * (side - (49 if male else 43)); low = ease(my + 26, cy + 1, y)
+    k = (max(to / chin, .94) - 1) * ease(-30, 0, z) + (np.clip(jaw_ / side, .97, 1.2) - 1) * (1 - ease(-30, 0, z)) * ease(-130, -40, z); h.P[:, 0] *= 1 + k * low * under * h.w
+    def plane(strength, lam):
+        """Smoothed in and out only: skin that slid along itself would pull at whatever part of another's face lies beside it."""
+        was = h.P.copy(); n = normals(was, a.tri); h.fair(strength, lam); h.P = was + n * ((h.P - was) * n).sum(1)[:, None]
+    x, y, z = np.abs(h.P[:, 0]), h.P[:, 1], h.P[:, 2]
+    plane(.85 * ease(sy + 6, my + 2, y) * (1 - ease(cy - 8, cy - 24, y)) * ease(-84, -40, z) * ease(13, 20, h.ring) * ease(9, 19, x), 90)
+    # the lips
+    my = marks(h)['seam'][1]; U = lower(a) < .5; soft = ease(0, 5, h.ring) * (1 - ease(11, 17, h.ring)) * a.skin; u, l, up = U * soft, ~U * soft, np.abs(h.P[:, 0]) / cx
+    # (Where the lower lip's inside stood before the upper lip it hid all but its rim: it goes back behind it, and the mouth's lining with it. In depth only, so a mouth opens as far as it did.)
+    def mid(r, top): return h.P[(h.ring == r) & (np.abs(h.P[:, 0]) < 3) & (U == top) & a.skin].mean(0)
+    over = np.clip((mid(3, False)[1] - mid(8, True)[1]) / 4, 0, 1); lining = a.inside & (np.abs(h.P[:, 1] - my) < 40) & (h.P[:, 1] < my + 14)
+    h.P[:, 2] -= 5.4 * over * np.where(lining | (h.ring < 1), .55 * ease(-30, 24, h.P[:, 2]), a.skin * (h.ring < 12) * (1 - ease(5, 10, h.ring)) * (.55 + .45 * ease(0, 4, h.ring))) * ~U * (1 - ease(.45, 1.1, up)); h.P[:, 2] += 1.6 * over * a.skin * U * np.exp(-((h.ring - 9.5) / 2.5) ** 2) * (1 - ease(.5, 1, up))
+    full = 1.55 if male else 1; h.brush((0, my + 6, 37), (16, 5, 13), (0, 1.5 * full, 1.9 * full), u).brush((6, my + 8, 36), (5.5, 3.6, 11), (0, .9, .5), u).brush((0, my - 6, 35), (13.5, 5.2, 13), (0, -1.1, 2.6), l)
+    h.P[:, 2] -= 1.0 * np.exp(-((h.ring - 2) / 1.5) ** 2) * (h.ring < 6) * a.skin * (1 - ease(.7, 1, up))
+    h.brush((cx + 1.5, my, 18), (6, 6, 10), (-.2, .3, -1.7)); x, y, z = np.abs(h.P[:, 0]), h.P[:, 1], h.P[:, 2]
+    plane(.8 * ease(cx + 1, cx + 5, x) * (1 - ease(cx + 14, cx + 24, x)) * np.exp(-((y - my) / 11) ** 2) * (h.ring > 6) * (z > -20), 90); h.brush((0, my - 14.5, 29), (13, 4.2, 11), (0, .5, -1.5), (h.ring > 12).astype(float))
+    # a short scooped nose is a button on a plate: it gets a bridge to stand on, and sides that run into the cheek
+    m = marks(h); short = np.clip((35 - (m['nasion'][1] - m['noseTip'][1])) / 9, 0, 1)
+    if short > 0:
+        nose(h, root=1.5 * short, hump=2.6 * short, long=2.2 * short, wings=1 - .05 * short); m = marks(h); ty = m['noseTip'][1]; x, y, z = np.abs(h.P[:, 0]), h.P[:, 1], h.P[:, 2]
+        h.fair(.75 * short * np.exp(-((x - 15) / 6.5) ** 2 - ((y - ty - 4) / 12) ** 2) * (z > 0) * (h.ring > 9), 40)
+    h.lids(upper=.7, lower=1.3); return h.fit(1.05)
+
 # ---------------------------------------------------------------- the residents: each one's own face over the frame's
 
 def own(base, a, male, f):
-    h = Curves(a, {'race-male' if male else 'race-female': 1, **closed(male)}); d = delta(base(a)); h.P += d[0]; h.J += d[1]; h.P1, h.J1 = h.P.copy(), h.J.copy(); f(h); h.rest(5.4 if male else 3.5, .4 if male else .2, chin=0); h.fit(1.05); return h
+    h = Curves(a, {'race-male' if male else 'race-female': 1, **closed(male)}); d = delta(base(a)); h.P += d[0]; h.J += d[1]; h.P1, h.J1 = h.P.copy(), h.J.copy(); f(h); h.rest(5.4 if male else 3.5, .4 if male else .2, chin=0); h.fit(1.05); return kinder(h, male)
 
 def lips(h, up=(0, 0, 0), low=(0, 0, 0), wide=1.0):
     my = h.P[h.a.lm['lipLoop'], 1].mean(); u, l = h.lipw(2, 13) * h.upper, h.lipw(2, 13) * ~h.upper

@@ -11,7 +11,7 @@ namespace Hearth.Play;
 
 /// <summary>
 /// <c>--bench-stops=faces</c>: nine people, always the same, from very fair to very dark, women and men, one old, a child and a toddler, each looked at
-/// from their own eye level and all from the play camera, by day, at dusk, at night and by a lamp indoors. They are held in one pose with their eyes
+/// from their own eye level and all from the play camera, by day, at dusk, at night and by a lamp indoors, and by day three quarters on as well (<c>faces-turned-…</c>). They are held in one pose with their eyes
 /// open, so a picture from before a change can be laid beside one from after it.
 /// </summary>
 public partial class Bench
@@ -33,14 +33,15 @@ public partial class Bench
 
     static readonly Stop[] FaceStops = Lights.SelectMany(l => Sitters
         .Select(s => new Stop($"faces-{l.Name}-{s.Id}", l.Room ? Room : Street, 0.32f, 0, 0.78f, l.Hour, WeatherKind.Clear, Cast.Faces, s.Id))
-        .Append(new Stop($"faces-{l.Name}-play", l.Room ? Room : Street, 0.32f, PlayPitch, l.Room ? 5.6f : 6.2f, l.Hour, WeatherKind.Clear, Cast.Faces, "all nine from the play camera"))).ToArray();
+        .Append(new Stop($"faces-{l.Name}-play", l.Room ? Room : Street, 0.32f, PlayPitch, l.Room ? 5.6f : 6.2f, l.Hour, WeatherKind.Clear, Cast.Faces, "all nine from the play camera")))
+        .Concat(Sitters.Select(s => new Stop($"faces-turned-{s.Id}", Street, 0.32f, 0, 0.78f, 11.5f, WeatherKind.Clear, Cast.Faces, s.Id))).ToArray();
 
     readonly Hearth.Core.Sim.Appearance[] _sitters = new Hearth.Core.Sim.Appearance[Sitters.Length];
 
     SimSnapshot Sitting(SimSnapshot sim)
     {
         if (sim.Agents.Count == 0) return _cast;
-        bool room = Now?.At == Room; float turn = Now?.Yaw ?? 0.32f;
+        bool room = Now?.At == Room, turned = Now?.Name.StartsWith("faces-turned-", StringComparison.Ordinal) == true; float turn = Now?.Yaw ?? 0.32f;
         int alone = Now is { } now ? Array.FindIndex(Sitters, s => now.Name.EndsWith("-" + s.Id, StringComparison.Ordinal) && now.Note == s.Id) : -1;
         for (int i = 0; i < Sitters.Length; i++)
         {
@@ -60,7 +61,7 @@ public partial class Bench
             _cast.Agents.Add(original with
             {
                 Id = s.Id, Appearance = _sitters[i], LifeStage = s.Age < 13 ? "child" : s.Age >= 65 ? "elder" : "adult", DrawnStage = s.Age < 13 ? "child" : s.Age >= 65 ? $"elder:{s.Age}" : $"adult:{s.Age}",
-                X = at.X + side * Math.Cos(turn) + front * Math.Sin(turn), Z = at.Z - side * Math.Sin(turn) + front * Math.Cos(turn), Yaw = turn + (i % 2 == 0 ? 0.12 : -0.12), Story = 0,
+                X = at.X + side * Math.Cos(turn) + front * Math.Sin(turn), Z = at.Z - side * Math.Sin(turn) + front * Math.Cos(turn), Yaw = turn + (i % 2 == 0 ? 0.12 : -0.12) * (turned ? 0 : 1) + (turned ? 0.62 : 0), Story = 0,
                 Action = null, ObjectId = null, PartnerId = null, Clip = null, Posture = null, Stage = null, Verb = null, Attention = null, Speaking = false, HandsObjectId = null, HandsClip = null, Held = null, ReactKind = null, TalkLine = "",
             });
         }
