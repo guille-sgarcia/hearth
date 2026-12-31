@@ -1,0 +1,40 @@
+name: hud-exports-tmp
+on:
+  push:
+    branches: [swarm/glass-exports]
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - { name: before, ref: 5bf968e0 }
+          - { name: after, ref: 6c7e70d5 }
+    env: { V: 4.7.2-stable }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: git checkout -q ${{ matrix.ref }}
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dl" ~/godot; cd "$RUNNER_TEMP/dl"
+          from="https://github.com/godotengine/godot-builds/releases/download/$V"
+          e="Godot_v${V}_mono_linux_x86_64.zip"; t="Godot_v${V}_mono_export_templates.tpz"
+          for f in SHA512-SUMS.txt "$e" "$t"; do curl -fsSL --retry 5 -O "$from/$f"; done
+          grep -F -e "  $e" -e "  $t" SHA512-SUMS.txt > wanted.txt; sha512sum -c wanted.txt
+          unzip -q "$e" -d ~/godot; mv ~/godot/Godot_v*_mono_linux_x86_64 ~/godot/editor
+          unzip -q -j "$t" -d ~/godot/templates
+          at="$HOME/.local/share/godot/export_templates"; mkdir -p "$at"; ln -s ~/godot/templates "$at/$(cat ~/godot/templates/version.txt)"
+          echo "GODOT=$(ls ~/godot/editor/Godot_v*.x86_64)" >> "$GITHUB_ENV"
+      - run: |
+          set -euo pipefail
+          bash game/tools/sync-models.sh
+          dotnet build game/Hearth.csproj -v q -clp:ErrorsOnly
+          timeout 1500 "$GODOT" --headless --path game --import > import.log 2>&1 || tail -5 import.log
+          mkdir -p out; "$GODOT" --headless --path game --export-release Linux "$PWD/out/hearth.x86_64" 2>&1 | tail -5
+          ls -la out; test -s out/hearth.x86_64
+      - uses: actions/upload-artifact@v4
+        with: { name: "linux-${{ matrix.name }}", path: out, retention-days: 1 }
