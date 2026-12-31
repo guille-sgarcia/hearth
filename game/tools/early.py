@@ -4,7 +4,8 @@ Each round is a player's first start, with a window: an empty folder of its own 
 5 and 120 s after the start it is asked to go, in turn by Quit (Cmd+Q, the menu, the Dock) and by the window's button. It must end by itself with 0, leave
 no mark of a broken-off game, and have the day on the disk if there was one. (quits.sh draws nothing: it cannot see an end that has to do with the card.)
 macOS keeps the shaders by the app's identifier, and those are thrown away here: so the app needs an identifier of a test's own, with "early" in it.
-EARLY_LOGS: keep everything there. EARLY_SEED: the moments of an earlier run. EARLY_FROM, EARLY_TO: other bounds. EARLY_BY: quit or button, only that one; or script, for a Mac whose
+EARLY_LOGS: keep everything there. EARLY_SEED: the moments of an earlier run. EARLY_FROM, EARLY_TO: other bounds. EARLY_LIMIT: seconds the end may take (a slow machine stands
+still for minutes in a first start, and only then hears anything). EARLY_BY: quit or button, only that one; or script, for a Mac whose
 screen is locked, where no button can be pressed: the game is sent what the button sends, by itself. EARLY_FLAGS: more flags for the game."""
 import glob, os, plistlib, pty, random, re, shutil, signal, subprocess, sys, tempfile, threading, time
 
@@ -20,6 +21,7 @@ os.makedirs(logs, exist_ok=True)
 seed = os.environ.get("EARLY_SEED") or str(int(time.time()))
 chance = random.Random(seed)
 first, last = float(os.environ.get("EARLY_FROM", 5)), float(os.environ.get("EARLY_TO", 120))
+limit = float(os.environ.get("EARLY_LIMIT", 120))
 reports = os.path.expanduser("~/Library/Logs/DiagnosticReports")
 crashes = lambda: set(glob.glob(f"{reports}/{glob.escape(os.path.basename(program[0]))}-*.ips"))
 print(f"{ident}, seed {seed}, logs in {logs}", flush=True)
@@ -64,13 +66,13 @@ for n in range(1, times + 1):
         there = b"the house is drawn" in said
         answer = ask(pid, by) if by != "script" else None
         if answer and answer.returncode: wrong.append(f"{by} was not taken: {(answer.stdout + answer.stderr).strip()[:200]}")
-        while time.monotonic() - asked < 120:
+        while time.monotonic() - asked < limit:
             done, code = os.waitpid(pid, os.WNOHANG)
             if done: status = code; break
             time.sleep(0.05)
         else:
             subprocess.run(["sample", str(pid), "3", "-file", home + "/sample.txt"], capture_output=True)
-            os.kill(pid, signal.SIGKILL); os.waitpid(pid, 0); wrong.append("still there after 120 s")
+            os.kill(pid, signal.SIGKILL); os.waitpid(pid, 0); wrong.append(f"still there after {limit:.0f} s")
     took = time.monotonic() - (asked or began)
     reader.join(5)
     text = said.decode(errors="replace")
