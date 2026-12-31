@@ -71,7 +71,10 @@ public sealed class WallCutaway
             var on = faces.FindAll(f => f.Box.HasPoint(centre)).ConvertAll(f => f.Wall);
             if (LaneIndex.IsDoorSurround(name))
                 on = faces.FindAll(f => f.Wall.Name.ToString().StartsWith(prefix) &&
-                    f.Box.Grow(.48f).HasPoint(centre)).ConvertAll(f => f.Wall);
+                    // The head bridges a 2.1 m opening, including the two
+                    // jamb blocks. Match both wall ends by their common plane.
+                    Mathf.Abs(f.Box.GetCenter().Z - centre.Z) < .3f &&
+                    f.Box.Size.X > f.Box.Size.Z).ConvertAll(f => f.Wall);
             else if (name.Contains("-house_base_"))
             {
                 var id = name.Split('_')[2];

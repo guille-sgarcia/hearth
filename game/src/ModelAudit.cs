@@ -129,6 +129,9 @@ public partial class ModelAudit : Node
     static void CheckWallLayers(View.LaneIndex lane, IEnumerable<MeshInstance3D> liners)
     {
         var cut = new View.WallCutaway(lane);
+        var surrounds = lane.Dressings.Where(m => View.LaneIndex.IsDoorSurround(m.Name.ToString()))
+            .ToDictionary(m => m, m => m.Transform);
+        if (surrounds.Count < 27) throw new InvalidDataException("missing outside door surrounds");
         foreach (var liner in liners)
         {
             string name = liner.Name.ToString();
@@ -143,6 +146,9 @@ public partial class ModelAudit : Node
             foreach (float dt in new[] { .05f, 10f })
             {
                 cut.Update(feet, at + outward * 2f + Vector3.Up, mode, dt);
+                foreach (var (frame, rest) in surrounds)
+                    if (!frame.Transform.IsEqualApprox(rest))
+                        throw new InvalidDataException($"{frame.Name}: distorted casing in {mode}");
                 if (liner.Visible != solid.Visible ||
                     solid.Visible && Mathf.Abs(liner.Scale.Y - solid.Scale.Y) > .01f)
                     throw new InvalidDataException($"{name}: exposed cladding in {mode} at {feet}");
