@@ -243,15 +243,15 @@ public partial class Bench : Node
             foreach (var m in GetTree().Root.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
             {
                 if (m.Mesh == null) continue;
-                string name = m.Name.ToString();
+                string meshName = m.Name.ToString();
                 var shadow = m.CastShadow;
-                bool proxy = name is "Far" or "Shade";
-                bool trim = name.Contains("_trim") || name.Contains("_inside") || name.Contains("_door_panel") || name.Contains("_curtain_");
+                bool proxy = meshName is "Far" or "Shade";
+                bool trim = meshName.Contains("_trim") || meshName.Contains("_inside") || meshName.Contains("_door_panel") || meshName.Contains("_curtain_");
                 if (variant=="shadow" && (proxy || trim) || variant=="proxy" && proxy || variant=="detail" && trim)
                     m.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
                 if (variant=="stock" && m.IsVisibleInTree() && m.Layers!=0 && (proxy || trim) && shadow!=GeometryInstance3D.ShadowCastingSetting.Off)
                     GD.Print("CAST ",_stops[_at].Name," ",m.GetPath()," ",m.Mesh.GetSurfaceCount()," ",m.Mesh.GetFaces().Length/3);
-                if (variant=="paint" && (m.VisibilityParent.ToString().EndsWith("Far") || name=="Far"))
+                if (variant=="paint" && (m.VisibilityParent.ToString().EndsWith("Far") || meshName=="Far"))
                 {
                     for (int k=0;k<m.Mesh.GetSurfaceCount();k++)
                     {
