@@ -76,6 +76,14 @@ public sealed class PopLines
         return box.Position.X <= head.X && head.X <= box.End.X && box.End.Y <= head.Y + 4 && Root.GetRect().Encloses(box) ? line.Pop.Text : null;
     }
 
+    /// <summary>Why no line shows over this person (scripts).</summary>
+    internal string Missing(string agentId)
+    {
+        if (lines.FirstOrDefault((l) => l.Pop.AgentId == agentId) is not { } line) return "nothing over them";
+        if (hud.HeadOf(agentId) == null) return $"\"{line.Pop.Text}\" waits, their head is out of view";
+        return $"\"{line.Pop.Text}\" is hidden: at {line.Panel.Position} of {line.Panel.Size}, card open {hud.CardOpen}, over {string.Join(" ", hud.Standing())}";
+    }
+
     void Drop(Line line)
     {
         lines.Remove(line);

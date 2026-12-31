@@ -102,6 +102,7 @@ public sealed partial class RoundButton : KitButton
     protected override void Restyle()
     {
         picture.SelfModulate = Disabled ? new Color(Kit.OffInk, 0.6f) : On ? Kit.White : Kit.IconInk;
+        Kit.Lit(picture, On && !Disabled);
         caption?.AddThemeColorOverride("font_color", Disabled ? Kit.OffInk : Kit.Ink);
     }
 }

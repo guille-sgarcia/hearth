@@ -74,6 +74,9 @@ given need mira energy 90
 given arrears 0
 
 # Stop what someone in the household does.
+# (Someone with no will of their own does not step aside on his way there either.)
+given autonomy mira full
+given autonomy jonah full
 given still jonah
 given use jonah ash-television watch
 expect doing jonah ash-television

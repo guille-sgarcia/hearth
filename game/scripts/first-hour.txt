@@ -35,7 +35,7 @@ shot script-31-talk.png
 given purse 300
 click hud Build
 expect build on
-click hud Pieces
+click hud Beds
 click hud Plain bed
 see 7.25,8.5
 click ground 7,5.5
