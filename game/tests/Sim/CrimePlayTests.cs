@@ -115,6 +115,8 @@ public class CrimePlayTests : IDisposable
     public void ThePlayerPlansItIsSeenPaysIsCaughtServesAndComesHome() => Story("the player does it", 1, 16, (n, screen) =>
     {
         var world = CrimePathTests.Bad();
+        // (With nothing coming up between neighbours meanwhile: this is one lane, played again and again for the plan's own cards. Both together is CrimeAndStoriesTests.)
+        (Director.StateOf(world).NextAt, Director.StateOf(world).NextOwn) = (1e9, 1e9);
         CrimePathTests.MakePlayer(world, DOER);
         var me = P(world, DOER);
         Life.Spend(world, me, Life.PurseOf(world, me) - 80);

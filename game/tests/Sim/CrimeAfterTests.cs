@@ -295,7 +295,9 @@ public class CrimeAfterTests
         });
         output.WriteLine($"home {atHome} slept {slept} ate {ate} days at work {worked}");
         Assert.True(atHome && slept && ate && worked >= 3 && back == 0);
-        Assert.Equal((job, home), (Life.JobStep(world, DOER), P(world, DOER).HouseholdId));
+        // (Their old place, or a better one: the lane's stories may see to that in a week.)
+        Assert.True(Life.JobStep(world, DOER) >= job);
+        Assert.Equal(home, P(world, DOER).HouseholdId);
     }
 
     /// <summary>What there is to lose is said before the charge, and only said.</summary>

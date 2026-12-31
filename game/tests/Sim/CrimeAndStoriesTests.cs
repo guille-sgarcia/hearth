@@ -35,7 +35,7 @@ public class CrimeAndStoriesTests
     {
         var item = Crime.Happened(w, "attempt", P(w, victim).HomeChunkId, 26, -17, 0, victim, who);
         item.State = "solved";
-        Crime.StateOf(w).Custody.Add(new Custody { Id = "u900", Who = who, CaseId = item.Id, State = "jail", From = Life.Now(w), Until = Life.Now(w) + 9 * 1440, Jailed = Life.Now(w), Days = 9 });
+        Crime.StateOf(w).Custody.Add(new Custody { Id = Crime.CustodyId(w), Who = who, CaseId = item.Id, State = "jail", From = Life.Now(w), Until = Life.Now(w) + 9 * 1440, Jailed = Life.Now(w), Days = 9 });
         Assert.True(Law.Kept(w, who));
     }
 
@@ -148,7 +148,7 @@ public class CrimeAndStoriesTests
         var other = S(w).Open[0].Other!;
         S(w).Open.Clear();
         foreach (var agent in w.Agents) agent.Life!.Moodlets.Clear();
-        foreach (var (id, label) in new[] { ("dark:guilt", "What I did will not leave me"), ("dark:thoughts", "Dark thoughts about Hugo"), ("dark:hush", "Paying Nia to keep quiet"), ("dark:told", "What Maren told me"), ("dark:grudge", "Hugo and I"), ("dark:sign", "Somebody means me harm"), ("dark:word", "The police had a word with me") })
+        foreach (var (id, label) in new[] { ("dark:guilt", "What I did will not leave me"), ("dark:thoughts", "Dark thoughts about Hugo"), ("dark:hush", "Paying Nia to keep quiet"), ("dark:told", "What Maren told me"), ("dark:relief", "It is behind me"), ("dark:friend", "Nia asked what is eating me"), ("dark:word", "The police had a word with me") })
         {
             Life.AddMoodlet(w, P(w, other), id, label, -12, "sad", 2880);
             Assert.False(Director.Start(w, "hard_time", me), $"\"{label}\" was put on a card");
@@ -198,7 +198,7 @@ public class CrimeAndStoriesTests
                 if (w.Agents.Exists((a) => a.Id == DOER) && !Law.Kept(w, DOER) && w.Life.Crime.Cases.Find((item) => item.Victim == TARGET && Crime.IsDark(item.Kind)) is { State: "open" or "cold" } item)
                 {
                     Crime.Leave(w, new Clue { CaseId = item.Id, Kind = "seen", Shows = "chance", Strength = 0.9, Text = "I saw it", Place = item.Place, Points = DOER, Holder = "nia", Spot = item.Place + "/ground", Source = "test" });
-                    w.Life.Crime.Custody.Add(new Custody { Id = "u900", Who = DOER, CaseId = item.Id, State = "jail", From = Life.Now(w), Until = Life.Now(w) + 9 * 1440, Jailed = Life.Now(w), Days = 9 });
+                    w.Life.Crime.Custody.Add(new Custody { Id = Crime.CustodyId(w), Who = DOER, CaseId = item.Id, State = "jail", From = Life.Now(w), Until = Life.Now(w) + 9 * 1440, Jailed = Life.Now(w), Days = 9 });
                 }
             }
         });
@@ -206,6 +206,23 @@ public class CrimeAndStoriesTests
         output.WriteLine($"seed {seed}: {minutes} steps, {stories} stories, a card open in {open} of them; plan {plan.State} {plan.End}, killed {killed}, unfound for {dark}, somebody locked in for {locked}");
         foreach (var row in S(world).Past.Where((row) => new[] { row.Me, row.Other, row.Third }.Contains(TARGET) || new[] { row.Me, row.Other, row.Third }.Contains(DOER)).TakeLast(12)) output.WriteLine($"  day {row.Day} {row.Kind} [{row.Answer}]: {row.Line} / {row.Came}");
         Assert.True(stories > 8);
-        Assert.Null(Soak.Difference(SaveFormat.SaveWorld(world, "x"), SaveFormat.SaveWorld(Copy(world), "x")));
+        // (An empty list of meals, and the journal's oldest day, are let go of on loading: next does that without any of this.)
+        string Text(World w)
+        {
+            var node = System.Text.Json.Nodes.JsonNode.Parse(SaveFormat.SaveWorld(w, "x"))!;
+            var life = node["world"]!["life"]!.AsObject();
+            if (life["meals"] is System.Text.Json.Nodes.JsonArray { Count: 0 }) life.Remove("meals");
+            if (life["journal"]?["days"] is System.Text.Json.Nodes.JsonArray days) while (days.Count > 20) days.RemoveAt(0);
+            return node.ToJsonString();
+        }
+        var loaded = Copy(world);
+        Assert.Null(Soak.Difference(Text(world), Text(loaded)));
+        // And it goes on as the one that was never shut.
+        foreach (var one in new[] { world, loaded })
+        {
+            BuildLife.PublishHousehold(one);
+            CrimePathTests.Play(one, 1);
+        }
+        output.WriteLine($"  a day on: {Soak.Difference(Text(world), Text(loaded)) ?? "the same"}");
     }
 }

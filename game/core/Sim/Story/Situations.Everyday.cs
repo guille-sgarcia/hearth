@@ -13,14 +13,8 @@ public static partial class Situations
     /// <summary>A neighbour this one gets on with, the same all day.</summary>
     static Agent? Friendly(StoryView v, double warm) => One(v, GrownOf(Neighbours(v)).Where((a) => Warm(v, v.Me, a) >= warm && !BadBlood(v, v.Me, a)));
 
-    /// <summary>What weighs on somebody, as they would put it themselves: the worst of it, if it will last the day.</summary>
-    static Moodlet? Weight(StoryView v, Agent a) => a.Life?.Moodlets.Where((mood) => mood.Value <= -6 && mood.Until > Now(v) + 240 && mood.Label.Length > 0 && mood.Id is not ("sting" or "jealous-trait" or "work-day" or "stung-door") && Shown(mood.Id)).OrderBy((mood) => mood.Value).ThenBy((mood) => mood.Id, StringComparer.Ordinal).FirstOrDefault();
-
-    /// <summary>
-    /// What a neighbour may notice and put into words. Of a dark story only what the whole lane knows: what somebody did, plans, pays to have forgotten
-    /// or has been told in confidence is theirs, and a card that quoted it would give it away.
-    /// </summary>
-    static bool Shown(string id) => !id.StartsWith("dark:", StringComparison.Ordinal) || id is "dark:shock" or "dark:fear" or "dark:post" or "dark:justice" or "dark:fled" or "dark:parole" or "dark:taken" or "dark:hearing";
+    /// <summary>What weighs on somebody, as they would put it themselves: the worst of it, if it will last the day. (What is theirs alone, <see cref="Secrets"/> knows: a card that quoted it would give it away.)</summary>
+    static Moodlet? Weight(StoryView v, Agent a) => a.Life?.Moodlets.Where((mood) => mood.Value <= -6 && mood.Until > Now(v) + 240 && mood.Label.Length > 0 && mood.Id is not ("sting" or "jealous-trait" or "work-day" or "stung-door") && !Secrets.Is(a, mood)).OrderBy((mood) => mood.Value).ThenBy((mood) => mood.Id, StringComparer.Ordinal).FirstOrDefault();
 
     static readonly string[] NEWS = { "promoted", "goal_done", "hired" };
 
@@ -384,7 +378,7 @@ public static partial class Situations
         new("good_memory", "A good memory", 1, (v) =>
             {
                 // (Something good that somebody else was part of, long enough ago to be missed. What a story had them remember is left out: it would be told over again.)
-                var row = One(v, v.Me.Memory.Where((m) => m.Id != null && m.Notable && m.About != null && m.Slant >= 0.4 && Today(v) - m.Day is >= 6 and <= 60 && m.Kind is not ("story" or "kind" or "gift" or "helped" or "comforted" or "crush" or "first_kiss" or "flirt" or "together")
+                var row = One(v, v.Me.Memory.Where((m) => m.Id != null && !Secrets.Is(m) && m.Notable && m.About != null && m.Slant >= 0.4 && Today(v) - m.Day is >= 6 and <= 60 && m.Kind is not ("story" or "kind" or "gift" or "helped" or "comforted" or "crush" or "first_kiss" or "flirt" or "together")
                     && Who(v, m.About) is { } with && Grown.Is(with) && with.HouseholdId != v.Me.HouseholdId && !BadBlood(v, v.Me, with)));
                 return row == null ? null : new(Who(v, row.About), null, row.Text, row.Id);
             },
