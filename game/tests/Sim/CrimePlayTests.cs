@@ -151,8 +151,8 @@ public class CrimePlayTests : IDisposable
         if (Jail.Card(world, DOER)!.Choices.FirstOrDefault((row) => row.Id == "letter" && row.Not == null) is { } letter) Assert.Null(Jail.Do(world, me, "letter", letter.To));
         if (!screen.Play(world, 24, () => !Law.Kept(world, DOER))) return "never out";
         if (!screen.Play(world, 3, () => Trail.PlaceOf(me) == me.HomeChunkId)) return "not home";
-        screen.Say(world, "(who remembers: " + string.Join("; ", world.Agents.Select((agent) => $"{agent.Id} {string.Join(",", agent.Memory.Where((memory) => memory.Kind == "dark_convicted").Select((memory) => $"{memory.Weight:0.0}/{memory.Fade}/{memory.About}/{memory.Repaired}"))}")) + ")");
         foreach (var said in Repute.Of(world, DOER)) screen.Say(world, $"person card: {said.Label} ({said.Reason})");
+        Assert.Contains(Repute.Of(world, DOER), (said) => said.Id == "jailed");
         screen.Play(world, 2, () => false);
         Assert.Equal("parole", Law.CustodyOf(world, DOER)?.State);
         return null;

@@ -79,7 +79,7 @@ public static class Plots
         who.Life?.Moodlets.RemoveAll((moodlet) => moodlet.Id == "dark:thoughts");
         if (Brooding.GrudgeOf(world, plan.Who, plan.Target) is { } grudge) grudge.Heat *= how is "talked" or "heart" ? 0.35 : 0.6;
         // (Nothing of it came to anything: those who wondered stop wondering, and the signs lead nowhere.)
-        state.Signs.RemoveAll((sign) => sign.PlanId == plan.Id && how != "warned");
+        state.Signs.RemoveAll((sign) => sign.PlanId == plan.Id);
         state.Clues.RemoveAll((clue) => clue.PlanId == plan.Id && clue.CaseId == "");
         var relief = how switch { "talked" => "Glad somebody talked to me", "heart" => "I could not do it, and I am glad", "warned" => "The police had a word", "failed" => "It was never going to work", _ => "It has let go of me" };
         Life.AddMoodlet(world, who, "dark:relief", relief, how == "warned" ? -4 : 5, how == "warned" ? "tense" : "content", 1440);

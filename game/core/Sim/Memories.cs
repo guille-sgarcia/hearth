@@ -29,7 +29,7 @@ public static class Memories
     public const int MILESTONE_CAP = 32;
     public static bool Milestone(Memory m) => m.Heard == null && m.Participants is not { Count: > 2 } && m.Kind is
         "married" or "wedding" or "propose" or "born" or "child" or "death" or "grief" or "fond"
-        or "betrayed_secret" or "breakup" or "caught_lie";
+        or "betrayed_secret" or "breakup" or "caught_lie" or "dark_convicted";
 
     public static double ClampWeight(double value)
     {
