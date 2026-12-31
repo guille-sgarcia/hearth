@@ -666,7 +666,7 @@ public static class AppSave
     }
 
     /// <summary>A save that may stand as the one to go back to: its own check fits; or, without one, it is known or opens.</summary>
-    static bool Whole(byte[] bytes, Func<byte[], bool>? known) => SaveCheck.Of(bytes) switch
+    public static bool Whole(byte[] bytes, Func<byte[], bool>? known = null) => SaveCheck.Of(bytes) switch
     {
         SaveCheck.State.Good => true,
         SaveCheck.State.Broken => false,

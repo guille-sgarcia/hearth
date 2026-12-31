@@ -162,6 +162,82 @@ public sealed class SaveCheckTests : IDisposable
         Assert.Empty(slots.List());
     }
 
+    /// <summary>Another whole save in a file, of the same length and with the same time (a folder put back, or brought in step by another program).</summary>
+    static void Swap(string path, World world)
+    {
+        var (length, time) = (new FileInfo(path).Length, File.GetLastWriteTimeUtc(path));
+        File.WriteAllText(path, SaveCheck.Seal(TextOf(world)));
+        File.SetLastWriteTimeUtc(path, time);
+        Assert.Equal((length, time), (new FileInfo(path).Length, File.GetLastWriteTimeUtc(path)));
+    }
+
+    [Theory]
+    [InlineData("delete")]
+    [InlineData("rename")]
+    [InlineData("open")]
+    [InlineData("write over")]
+    public void AnotherSaveOfTheSameLengthAndTimeIsNotTheOneShown(string what)
+    {
+        Put("save-1", Lane(1));
+        // (Not of this moment: the list trusts an older file's length and time.)
+        File.SetLastWriteTimeUtc(PathOf("save-1"), Start);
+        var shown = Assert.Single(slots.List());
+        var next = Lane(6);
+        next.Game = "nextgame";
+        Swap(PathOf("save-1"), next);
+        void Do(SaveSlot slot)
+        {
+            if (what == "delete") slots.Delete(slot);
+            else if (what == "rename") slots.Rename(slot, "Mine");
+            else if (what == "open") Assert.Equal(6, slots.Open(slot)!.Clock.Day);
+            else Put("save-1", Lane(9), 20, over: slot);
+        }
+        var files = Directory.GetFiles(Path.Combine(dir, "saves")).ToDictionary((path) => path, File.ReadAllBytes);
+        Assert.Throws<SaveChangedException>(() => Do(shown));
+        Assert.Equal(files.Keys.Order(), Directory.GetFiles(Path.Combine(dir, "saves")).Order());
+        Assert.All(files, (file) => Assert.Equal(file.Value, File.ReadAllBytes(file.Key)));
+        // Looked at again it is shown as what it is, and then it can be done.
+        var now = Assert.Single(slots.List());
+        Assert.Equal((6d, "nextgame"), (now.Card.Day, now.Card.Game));
+        Do(now);
+    }
+
+    [Fact]
+    public void AnotherSaveThatStandsInForADamagedOneIsNotTheOneShown()
+    {
+        Put("save-1", Lane(1));
+        Put("save-1", Lane(2), 10);
+        File.WriteAllText(PathOf("save-1"), "{");
+        File.SetLastWriteTimeUtc(PathOf("save-1", ".previous.json"), Start);
+        var shown = slots.Find("save-1")!;
+        Assert.Equal((true, 1d), (shown.Earlier, shown.Card.Day));
+        Swap(PathOf("save-1", ".previous.json"), Lane(6));
+        Assert.Throws<SaveChangedException>(() => slots.Delete(shown));
+        Assert.Throws<SaveChangedException>(() => slots.Open(shown));
+        var now = slots.Find("save-1")!;
+        Assert.Equal((true, 6d), (now.Earlier, now.Card.Day));
+        slots.Delete(now);
+        Assert.Empty(slots.List());
+    }
+
+    [Fact]
+    public void ASaveDamagedSinceItWasShownIsNotRemovedUnseen()
+    {
+        Put("save-1", Lane(1));
+        Put("save-1", Lane(2), 10);
+        var shown = slots.Find("save-1")!;
+        var time = File.GetLastWriteTimeUtc(PathOf("save-1"));
+        ChangeDay("save-1", 2, 9);
+        File.SetLastWriteTimeUtc(PathOf("save-1"), time);
+        Assert.Throws<SaveChangedException>(() => slots.Delete(shown));
+        var now = slots.Find("save-1")!;
+        Assert.Equal((true, 1d), (now.Earlier, now.Card.Day));
+        // Writing over it takes nothing that was good.
+        Put("save-1", Lane(3), 20, over: shown);
+        File.WriteAllText(PathOf("save-1"), "{");
+        Assert.Equal(1, slots.Open("save-1")!.Clock.Day);
+    }
+
     [Fact]
     public void AnAutosaveThatTookTheShownOnesPlaceIsLeftAlone()
     {

@@ -45,8 +45,10 @@ public sealed record SaveSlot(string Id, SaveKind Kind, SaveCard Card, bool Dama
 {
     /// <summary>Another program holds the file just now: what is in it cannot be told.</summary>
     public bool Held { get; init; }
-    /// <summary>Which save this is, beside its slot: another one written there since, by this copy of the game or another, has another mark.</summary>
+    /// <summary>Which save this is, beside its slot: the SHA-256 of what is in the file ("none": no file, "?": not to be read just now and not known).</summary>
     public string Mark { get; init; } = "";
+    /// <summary>And of the one before it: its SHA-256 too when that is the one shown, else its length and time.</summary>
+    public string Before { get; init; } = "";
     /// <summary>What to call it: the player's name for it, else what it is.</summary>
     public string Label => Card.Title.Length > 0 ? Card.Title : Kind switch
     {
@@ -136,30 +138,34 @@ public sealed class SaveSlots
     {
         var path = FileOf(id);
         var kept = KeptCard(id);
-        var mark = MarkOf(id, kept);
+        var before = FileOf(id, AppSave.PREVIOUS);
+        var (now, old) = (File.Exists(path) ? kept is { Hash.Length: > 0 } ? kept.Hash : "?" : "none", FactsOf(before));
         string? Thumb() => File.Exists(ThumbOf(id)) ? ThumbOf(id) : null;
-        SaveSlot Shown(SaveCard card, string file, bool earlier, string? thumb) => new(id, KindOf(id), card, false, earlier, thumb, When(card, file)) { Mark = mark };
+        SaveSlot Shown(SaveCard card, string file, bool earlier, string? thumb) => new(id, KindOf(id), card, false, earlier, thumb, When(card, file)) { Mark = now, Before = old };
         try
         {
             if (File.Exists(path))
             {
-                // (The file as this card's save left it. Damage that keeps both its length and its time is found when it is opened: SaveCheck.)
-                if (kept is { Hash.Length: > 0, Written: not 0 } && Facts(path) == (kept.Bytes, kept.Written)) return Shown(kept, path, false, kept.Pictured == false ? null : Thumb());
+                // (The file as this card's save left it. Damage that keeps both its length and its time, and another save with both, are found before anything is done with it: Same.)
+                if (kept is { Hash.Length: > 0, Written: not 0 } && Facts(path) == (kept.Bytes, kept.Written) && !Belied(path, kept)) return Shown(kept, path, false, kept.Pictured == false ? null : Thumb());
                 var hash = kept?.Hash is { Length: > 0 } said ? kept.Bytes == new FileInfo(path).Length ? said : "" : null;
-                var (own, card) = Read(path, hash);
-                if (own == hash) return Shown(kept!, path, false, kept!.Pictured == false ? null : Thumb());
+                (now, var card) = Read(path, hash);
+                if (now == hash) return Shown(kept!, path, false, kept!.Pictured == false ? null : Thumb());
                 // (The player's name for it outlives the card's other facts; a picture is only believed with its card.)
                 if (card != null) return Shown(card with { Title = kept?.Title ?? "" }, path, false, hash == null && kept?.Bytes == card.Bytes ? Thumb() : null);
             }
-            var before = FileOf(id, AppSave.PREVIOUS);
-            if (File.Exists(before) && Read(before, "").Card is { } older) return Shown(older with { Title = kept?.Title ?? "" }, before, true, null);
+            if (File.Exists(before))
+            {
+                (old, var older) = Read(before, "");
+                if (older != null) return Shown(older with { Title = kept?.Title ?? "" }, before, true, null);
+            }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // Not to be read is not damaged: what is known of it is shown.
             return Shown(kept ?? new SaveCard(), path, false, kept == null || kept.Pictured == false ? null : Thumb()) with { Held = true };
         }
-        return new SaveSlot(id, KindOf(id), kept ?? new SaveCard(), true, false, null, File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue) { Mark = mark };
+        return new SaveSlot(id, KindOf(id), kept ?? new SaveCard(), true, false, null, File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue) { Mark = now, Before = old };
     }
 
     static (long Length, long Written) Facts(string path)
@@ -168,17 +174,35 @@ public sealed class SaveSlots
         return file.Exists ? (file.Length, file.LastWriteTimeUtc.Ticks) : (-1, 0);
     }
 
-    /// <summary><see cref="SaveSlot.Mark"/>: the save and the one before it as the disk has them, and what the card says is in it.</summary>
-    string MarkOf(string id, SaveCard? kept)
+    static string FactsOf(string path) => Facts(path) is var (length, written) ? FormattableString.Invariant($"{length}:{written}") : "";
+
+    /// <summary>
+    /// The slot still holds the save the player was shown: the file is read for it, whatever its length and time say, for a folder that is put
+    /// back or brought in step by another program may have another save there with both. (Ask it under <see cref="Alone"/> before changing anything.)
+    /// </summary>
+    /// <param name="spoilt">It will do that the save shown has been damaged since: what is asked for goes by the one before it, or leaves that where it is.</param>
+    void Same(SaveSlot shown, bool spoilt = false)
     {
-        var (now, before) = (Facts(FileOf(id)), Facts(FileOf(id, AppSave.PREVIOUS)));
-        return FormattableString.Invariant($"{now.Length}:{now.Written} {before.Length}:{before.Written} {kept?.Hash}");
+        var (path, before) = (FileOf(shown.Id), FileOf(shown.Id, AppSave.PREVIOUS));
+        var (length, written) = Facts(path);
+        var bytes = length < 0 ? null : SafeFile.Patiently(() => File.ReadAllBytes(path));
+        var own = bytes == null ? "none" : HashOf(bytes);
+        if (own != shown.Mark)
+        {
+            // (So that the list, made again, shows what is there and not what the card says.)
+            if (bytes != null) lock (seen) seen[Path.GetFullPath(path)] = new Seen(length, new DateTime(written, DateTimeKind.Utc), own, CardIn(bytes, ""), true);
+            if (!spoilt || bytes == null || shown.Mark.Length != own.Length || AppSave.Whole(bytes)) throw new SaveChangedException();
+        }
+        var same = shown.Before.Contains(':') ? FactsOf(before) == shown.Before : File.Exists(before) && HashOf(SafeFile.Patiently(() => File.ReadAllBytes(before))) == shown.Before;
+        if (same) return;
+        lock (seen) seen.Remove(Path.GetFullPath(before));
+        throw new SaveChangedException();
     }
 
-    /// <summary>The slot still holds the save the player was shown. (Ask it under <see cref="Alone"/> before changing anything.)</summary>
-    void Same(SaveSlot shown)
+    /// <summary>The file has been read since and is not the one its card is of, though its length and time say so.</summary>
+    static bool Belied(string path, SaveCard kept)
     {
-        if (MarkOf(shown.Id, KeptCard(shown.Id)) != shown.Mark) throw new SaveChangedException();
+        lock (seen) return seen.TryGetValue(Path.GetFullPath(path), out var known) && (known.Length, known.Written.Ticks) == (kept.Bytes, kept.Written) && known.Hash != kept.Hash;
     }
 
     /// <summary>What was found in a file, for as long as it is the same file.</summary>
@@ -200,9 +224,8 @@ public sealed class SaveSlots
             if (seen.TryGetValue(path, out var known) && known.Length == length && known.Written == written && (known.Asked || known.Hash == hash)) return (known.Hash, known.Card);
         var bytes = File.ReadAllBytes(path);
         var own = HashOf(bytes);
-        SaveCard? card = null;
         var asked = own != hash;
-        if (asked && SaveCheck.Of(bytes) is var check && (check == SaveCheck.State.Good || check == SaveCheck.State.None && (hash == null || AppSave.Loads(bytes)))) card = Describe(Encoding.UTF8.GetString(bytes));
+        var card = asked ? CardIn(bytes, hash) : null;
         // (Written this moment, it may be written again within the clock's own step: then it is looked at once more.)
         lock (seen)
         {
@@ -211,6 +234,9 @@ public sealed class SaveSlots
         }
         return (own, card);
     }
+
+    static SaveCard? CardIn(byte[] bytes, string? hash) => SaveCheck.Of(bytes) is var check && (check == SaveCheck.State.Good || check == SaveCheck.State.None && (hash == null || AppSave.Loads(bytes)))
+        ? Describe(Encoding.UTF8.GetString(bytes)) : null;
 
     static string HashOf(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
@@ -254,10 +280,10 @@ public sealed class SaveSlots
     /// <summary>Open the save the player was shown; throws <see cref="SaveChangedException"/> when its slot holds another by now.</summary>
     public World? Open(SaveSlot shown, Action<string>? say = null)
     {
-        Same(shown);
+        Same(shown, spoilt: true);
         var world = Open(shown.Id, say);
         // (Another copy of the game may have written while this one read.)
-        Same(shown);
+        Same(shown, spoilt: true);
         return world;
     }
 
@@ -344,7 +370,7 @@ public sealed class SaveSlots
         Checked(id);
         Alone(() =>
         {
-            if (over != null) Same(over.Id == id ? over : throw new ArgumentException($"{over.Id} is not {id}"));
+            if (over != null) Same(over.Id == id ? over : throw new ArgumentException($"{over.Id} is not {id}"), spoilt: true);
             return Put(id, text, card, thumb);
         });
     }
