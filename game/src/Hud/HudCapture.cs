@@ -572,7 +572,7 @@ public static class HudCapture
             var last = action.Waypoints is { Count: > 0 } w ? w[^1] : null;
             var story = agent.Story ?? 0;
             if (last?.Story != null && last.Story != story) return (last.Story > story ? "Go upstairs" : "Go downstairs", "", "walk");
-            if (!string.IsNullOrEmpty(next.Label)) return (next.Label!, "", "walk");
+            if (Actions.WalkOf(agent, next.Label) is { } walk) return (walk, "", "walk");
             return null;
         }
         if (action.Type == "go" && next?.Type == "use")

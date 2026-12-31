@@ -99,3 +99,17 @@ New games with nothing staged and "Everyone" (`HEARTH_CAUSES="seed 112"`), 24 la
 The one wrong conviction (950189, the stairs) comes out the same on the merge commit without the mends. At the hearing the innocent stood at 63 and the one who did it at 56, though the victim had looked them in the face. The differences to the trial before are the draw of the cases as much as anything: no strength and no threshold was changed.
 **Off** is the same on 12 of 12 lanes of 84 days (61001 to 61012) with and without the mends, on the merged code.
 **A player who means to:** 24 of 24 reach a deed, clumsy or careful; 7 clumsy and 11 careful ones not caught within 30 days. Cold cases are gone through once more now, so more of them end up open again than cold.
+
+## After the review of e4c9b680
+**The lead alone** (the best proven has to be 10 ahead of anybody else, or the victim has seen them; the refusal comes before the arrest), on 1,239 cases that are the same before and after: careful 1,011 right both times, resident officers 798 both times, the town 714 both times, no solved case lost. Wrong convictions 1 → 0. Hasty wrong arrests 45 → 7, right ones 648 → 655.
+
+**Everything together**, with the honest wording, alibis and next merged: 1,285 cases, 432 killings, 853 attempts; one route blocked (hasty).
+
+| How it is worked | killings solved | attempts solved | wrong arrests | wrong convictions | the right one acquitted |
+|---|---|---|---|---|---|
+| a careful player | 63 % | 87 % | 0 | 0 | 0 |
+| a resident officer | 34 % | 77 % | 0 | 0 | 0 |
+| a hasty player | 23 % | 61 % | 31 of 1,077 (3 %) | 0 | 333 |
+| the constable from the town | 29 % | 72 % | 0 | 0 | 1 |
+
+These shares count every case, also those that cannot be proven. Counted the same way before these mends (1,277 cases, 420 killings, without the lead): careful 67 % and 88 %, resident 36 % and 78 %, hasty 26 % and 65 %, town 28 % and 72 %. On the 1,144 cases that can be compared, the right ones went from 939 to 908 (careful), 734 to 718 (resident), 594 to 552 (hasty) and 658 to 659 (town). Part of that is the merge, which shifts the cases themselves. Residents and the town stay below the aim of 35 to 50 % for killings; nothing was tuned for it. How rare it is has not been measured again.
