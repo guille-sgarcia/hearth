@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Hearth.Menu;
 
@@ -85,15 +86,22 @@ public static class Kit
         if (face != null) face.Oversampling = scale;
     }
 
+    /// <summary>
+    /// The weight that is drawn: four of them do for all that are asked for. A weight apart by twenty is not to be told from its neighbour,
+    /// and each has every letter cut again in every size.
+    /// </summary>
+    static int Drawn(int weight) => weight < 600 ? 560 : weight < 650 ? 620 : weight < 710 ? 680 : 750;
+
     static Font Font(int weight, bool figures, int spacing)
     {
+        weight = Drawn(weight);
         if (faces.TryGetValue((weight, figures, spacing), out var had)) return had;
         if (face == null)
         {
             // (A copy of its own: the parts still to be replaced draw theirs at another scale.)
             face = (FontFile)ResourceLoader.Load<FontFile>("res://ui/fonts/Outfit.woff2").Duplicate();
             face.Hinting = TextServer.Hinting.None;
-            face.SubpixelPositioning = TextServer.SubpixelPositioning.OneQuarter;
+            face.SubpixelPositioning = TextServer.SubpixelPositioning.OneHalf;
             face.Oversampling = crisp;
         }
         // (The sizes were set for a heavier face; Outfit says the same at sixty less.)
@@ -137,6 +145,9 @@ public static class Kit
         (18, 560, false), (18, 580, false), (20, 600, false), (20, 680, false), (20, 700, false), (20, 740, false), (21, 720, false), (21, 740, false), (22, 700, false), (22, 720, false), (22, 740, false),
         (23, 740, false), (24, 740, false), (24, 720, false), (25, 760, false), (26, 760, false), (27, 760, false), (34, 760, false), (23, 660, false), (25, 720, true), (21, 640, false), (21, 700, false), (21, 600, false), (20, 660, false), (19, 700, false), (19, 660, false), (19, 540, false), (22, 760, true), (21, 760, true), (20, 760, true), (19, 720, true), (18, 760, true), (18, 700, true), (18, 680, true), (18, 640, true), (19, 680, true), (21, 660, false), (22, 740, false), (23, 720, true), (23, 710, false), (23, 760, false), (18, 620, false), (38, 780, false), (42, 780, false), (24, 780, false), (30, 760, false), (19, 560, true), (19, 700, true), (18, 540, true), (18, 720, true),
     ];
+
+    /// <summary>The styles that are cut apart from each other, the commonest first.</summary>
+    internal static readonly (int Size, int Weight, bool Figures)[] Cuts = [.. Styles.Select((s) => (s.Size, Drawn(s.Weight), s.Figures)).Distinct()];
 
     internal static Font FontOf(int size, int weight, bool figures) => Font(weight, figures, size >= 38 ? -1 : 0);
     internal static int SizeOf(int size) => Sized(size);

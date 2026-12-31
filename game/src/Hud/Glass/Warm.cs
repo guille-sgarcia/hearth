@@ -8,20 +8,28 @@ namespace Hearth.Hud.Glass;
 /// <summary>
 /// Makes ready, a little each frame, what the first opened card would otherwise wait for: the icons and the kit's pictures
 /// (loaded beside the game, not in it), and the letters of every style, cut where nobody sees them. It takes no longer than
-/// <see cref="Slice"/> of a frame, starts again when the scale of the HUD or the size of its words changes, and rests when done.
+/// two milliseconds of a frame, starts again when the scale of the HUD or the size of its words changes, and rests when done.
 /// </summary>
 public sealed partial class Warm : Control
 {
+    /// <summary>The lane is still coming in: its frames are long, and nobody plays yet.</summary>
+    public Func<bool>? Loading { get; set; }
+    /// <summary>A menu lies over the game.</summary>
+    public Func<bool>? Covered { get; set; }
+
     /// <summary>
-    /// Milliseconds of a frame it may take: much in the first seconds, while the lane is still coming in; after that a little, and only
+    /// Milliseconds of a frame it may take: much while the lane is still coming in, less behind a menu; in play a little, and only
     /// on one frame of <see cref="Every"/>. (Each letter cut sends its whole sheet to the card again: on every frame that was 2 ms of it.)
     /// </summary>
-    double Slice => Early ? 6.0 : 2.0;
+    double slice = 2;
     const int Every = 4;
-    bool Early => Time.GetTicksMsec() - began < 4000;
+    bool Early => Time.GetTicksMsec() - began is var since && since < 40000 && (since < 4000 || Loading?.Invoke() == true);
     int turn;
     /// <summary>The commonest first; then capitals, figures and points.</summary>
     const string Letters = "etaoinshrdlucmfwypgbvkqxjzABCDEFGHIJKLMNOPRSTUVWYZ0123456789.,·:+-−'’?!()…Q&%/";
+
+    /// <summary>What stands in a style for figures.</summary>
+    const string Figures = "0123456789:.,+−-%/ ·";
 
     /// <summary>The causes of a mood (<see cref="HudIcons.Cause"/>): their tiles come and go beside the portrait without anything being opened.</summary>
     static readonly string[] Soon = ["fork-knife", "moon", "house-line", "users", "drop", "smiley", "smiley-sad", "chat-teardrop-text", "calendar-heart", "briefcase", "heart", "cloud-rain", "game-controller", "ghost"];
@@ -30,7 +38,7 @@ public sealed partial class Warm : Control
     int waiting = -1;
     int style, letter;
     float cutAt;
-    ulong began;
+    ulong began, spent;
 
     public Warm()
     {
@@ -75,9 +83,11 @@ public sealed partial class Warm : Control
 
     public override void _Process(double delta)
     {
-        if (!Early && ++turn % Every != 0) return;
+        var early = Early;
+        slice = early ? 8 : 2;
+        if (!early && Covered?.Invoke() != true && ++turn % Every != 0) return;
         var from = Time.GetTicksUsec();
-        while (asked.TryPeek(out var next) && Time.GetTicksUsec() - from < Slice * 1000)
+        while (asked.TryPeek(out var next) && Time.GetTicksUsec() - from < slice * 1000)
         {
             var state = ResourceLoader.LoadThreadedGetStatus(next.Path);
             if (state == ResourceLoader.ThreadLoadStatus.InProgress) break;
@@ -92,13 +102,13 @@ public sealed partial class Warm : Control
             if (next.Icon) HudIcons.Hold(next.Name, picture);
             else Kit.Hold(next.Name, picture);
         }
-        if (style < Kit.Styles.Length) QueueRedraw();
+        if (style < Kit.Cuts.Length) QueueRedraw();
         else if (asked.Count == 0)
         {
             Done = true;
             SetProcess(false);
             QueueRedraw();
-            if (OS.IsDebugBuild()) GD.Print($"Kit: {waiting} pictures and the letters of {Kit.Styles.Length} styles ready after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s");
+            if (OS.IsDebugBuild()) GD.Print($"Kit: {waiting} pictures and the letters of {Kit.Cuts.Length} styles ready after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s, {spent / 1000.0:0} ms of them at work");
         }
     }
 
@@ -115,16 +125,18 @@ public sealed partial class Warm : Control
     {
         var from = Time.GetTicksUsec();
         var x = 0;
-        while (style < Kit.Styles.Length && Time.GetTicksUsec() - from < Slice * 1000)
+        while (style < Kit.Cuts.Length && Time.GetTicksUsec() - from < slice * 1000)
         {
-            var (size, weight, figures) = Kit.Styles[style];
+            var (size, weight, figures) = Kit.Cuts[style];
+            var letters = figures ? Figures : Letters;
             var font = Kit.FontOf(size, weight, figures);
             var points = Kit.SizeOf(size);
-            // (A letter is cut once for each quarter of a pixel it can stand on.)
-            for (var quarter = 0; quarter < 4; quarter++) DrawChar(font, new Vector2(x++ * 40 + quarter * 0.25f, 0), Letters[letter].ToString(), points);
-            if (++letter < Letters.Length) continue;
+            // (A letter is cut once for each half of a pixel it can stand on.)
+            for (var half = 0; half < 2; half++) DrawChar(font, new Vector2(x++ * 40 + half * 0.5f, 0), letters[letter].ToString(), points);
+            if (++letter < letters.Length) continue;
             letter = 0;
             style++;
         }
+        spent += Time.GetTicksUsec() - from;
     }
 }
