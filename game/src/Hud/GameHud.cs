@@ -645,9 +645,12 @@ public partial class GameHud : CanvasLayer
         // Warm at most one sheet on a quiet frame, even when the simulation is paused.
         if (warming && next != null && !AnyPopup && Godot.Time.GetTicksUsec() - started < 750)
         {
-            if (prepared < prepare.Length) prepare[prepared++].Prepare(next);
-            else if (warmHome) { warmHome = false; family.Prepare(next); }
-            else if (warmBook) { warmBook = false; pages.Prepare(next); }
+            if (!card.Prepare())
+            {
+                if (prepared < prepare.Length) prepare[prepared++].Prepare(next);
+                else if (warmHome) { warmHome = false; family.Prepare(next); }
+                else if (warmBook) { warmBook = false; pages.Prepare(next); }
+            }
         }
     }
 

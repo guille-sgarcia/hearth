@@ -173,22 +173,35 @@ public partial class MemoryProbe : Node
 
     static string P(Performance.Monitor monitor) => Performance.GetMonitor(monitor).ToString("0");
 
-    /// <summary>VmRSS and VmHWM from /proc (Linux), in kB; 0 elsewhere.</summary>
+    static long _most;
+
+    /// <summary>
+    /// What the process holds in memory and the most it has held, in kB, on every system: from /proc on Linux, else as the
+    /// system tells .NET (Windows' working set and its peak; macOS' resident size, whose peak is the most seen here, as it is not told).
+    /// </summary>
     public static long ResidentKb(out long peakKb)
     {
-        peakKb = 0;
-        long rss = 0;
+        long now = 0, peak = 0;
         try
         {
-            foreach (var line in File.ReadLines("/proc/self/status"))
+            if (OperatingSystem.IsLinux())
             {
-                if (line.StartsWith("VmRSS:")) rss = Kb(line);
-                else if (line.StartsWith("VmHWM:")) peakKb = Kb(line);
+                foreach (var line in File.ReadLines("/proc/self/status"))
+                {
+                    if (line.StartsWith("VmRSS:")) now = Kb(line);
+                    else if (line.StartsWith("VmHWM:")) peak = Kb(line);
+                }
+            }
+            if (now <= 0)
+            {
+                using var own = System.Diagnostics.Process.GetCurrentProcess();
+                (now, peak) = (own.WorkingSet64 / 1024, own.PeakWorkingSet64 / 1024);
             }
         }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        return rss;
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or PlatformNotSupportedException or InvalidOperationException) { }
+        _most = Math.Max(_most, Math.Max(now, peak));
+        peakKb = _most;
+        return now;
     }
 
     static long Kb(string line)

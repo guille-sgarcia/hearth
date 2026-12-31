@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 
 namespace Hearth.Core.Sim;
@@ -10,7 +11,7 @@ public static partial class SocialStories
     static void ExtendRift(World w, Partnership p, Agent me, Agent other, Memory hurt)
     {
         p.SecondChanceAt = Life.Now(w);
-        var line = $"{Life.First(me)} is still hurt about Day {hurt.Day:0}. Talking it through with {Life.First(other)} or keeping a promise in the next two days could help.";
+        var line = FormattableString.Invariant($"{Life.First(me)} is still hurt about Day {hurt.Day:0}. Talking it through with {Life.First(other)} or keeping a promise in the next two days could help.");
         var record = ReactionHistory.Record(w, me, other, "second_chance", line: line, trigger: hurt);
         Life.Tell(w, line, new() { me.Id, other.Id }, true, "second_chance", 88, line, record?.EventSource);
     }

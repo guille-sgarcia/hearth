@@ -83,7 +83,10 @@ public partial class Main : Node3D
     {
         // (Without a screen the window is a stamp: the checks that aim at the screen need one of a size.)
         if (DisplayServer.GetName() == "headless") GetTree().Root.Size = new Vector2I(1280, 720);
+        NoScreen.MakeRoom();
         ProcessPriority = -20;
+        // (A play session is watched whatever flags it has for its picture; stills, scripts and the bench are often ended from outside.)
+        Faults.Begin(watchTheEnd: System.Array.TrueForAll(OS.GetCmdlineUserArgs(), (arg) => System.Array.IndexOf(BESIDE_THE_TITLE, arg.Split('=')[0]) >= 0 || arg.Split('=')[0] is "--load" or "--new") || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--watch") >= 0);
         var picture = PictureSettings.Load();
         var pictureChanged = false;
         _air = new Atmosphere { Name = "Atmosphere" };
@@ -110,6 +113,7 @@ public partial class Main : Node3D
         double memEvery = 0;
         var benchEffects = false;
         string? bench = null, benchShots = null, benchStops = null;
+        var (benchTries, benchMoves) = ("", 0);
         int? castSeed = null;
         var benchFrames = (Settle: 90, Sample: 300);
         foreach (var arg in OS.GetCmdlineUserArgs())
@@ -140,6 +144,7 @@ public partial class Main : Node3D
                 case "--saved": saved = true; break;
                 case "--load": slot = value; break;
                 case "--title": title = true; break;
+                case "--hang-at-end": WayOut.Hang = true; break;
                 case "--autosave" when double.TryParse(value, CultureInfo.InvariantCulture, out var au): autosave = au; break;
                 case "--sync-builds": syncBuilds = true; break;
                 case "--debug": debug = true; break;
@@ -149,8 +154,12 @@ public partial class Main : Node3D
                 case "--bench-effects": benchEffects = true; break;
                 case "--bench-shots": benchShots = value; break;
                 case "--bench-stops": benchStops = value; break;
+                case "--bench-moves": int.TryParse(value, out benchMoves); break;
+                case "--bench-tries": benchTries = value; break;
                 case "--bench-frames" when value.Split(',') is [var bf, var bs] && int.TryParse(bf, out var settleFor) && int.TryParse(bs, out var sampleFor): benchFrames = (settleFor, sampleFor); break;
                 case "--figure-cache" when value == "off": FigureCache.Off = true; break;
+                case "--strain": Strain.Begin(); break;
+                case "--say-figures": FigureCache.Say = true; break;
                 case "--timings": PeopleView.Timings = Field.Check = FrameKeeper.Say = true; break;
                 case "--batches" when value == "off": LaneBatches.Off = true; break;
                 case "--figure-lods" when value == "off": FigureMesh.NoLods = true; break;
@@ -207,14 +216,22 @@ public partial class Main : Node3D
         string? opened = null;
         void Warn(string line) => GD.PushWarning(opened = line);
         var world = title || slot != null ? OpenSlot(new Hearth.Core.Menu.SaveSlots(saves), slot, Warn) : null;
+        var ofSave = world != null;
+        if (slot != null && world == null)
+        {
+            // (Asked for by name: never a new game in its place.)
+            GD.PrintErr($"Opened: nothing. There is no saved game to open{(slot.Length > 0 ? $" called {slot}" : "")} in {saves}");
+            Faults.End();
+            WayOut.End(1);
+            return;
+        }
         world ??= PlaySession.OpenWorld(saves, seed, fresh || title || slot != null || ((_shot != null || _script != null) && !saved), Warn);
         if (bench != null && !saved && !title && slot == null && castSeed is int draw) Bench.DrawCast(world, draw);
         if (hour is { } startHour) world.Clock.Minute = startHour * 60;
         if (day is { } startDay && startDay >= 1) world.Clock.Day = System.Math.Floor(startDay);
         if (seasonDays is { } length) Town.SetSeasonDays(world, length);
         _session = new PlaySession(world, saves);
-        // (A save that could not be read is said to the player too, once there is a HUD to say it.)
-        if (opened != null) _session.Say(opened);
+        // (A save that could not be read is said to the player too, once there are menus: Tell.)
         if (play != null) _session.Control(play);
         // --use=OBJECT: the played person takes that piece's first offer (a seat for a still).
         if (use != null) _session.UseDefault(use);
@@ -294,7 +311,7 @@ public partial class Main : Node3D
         var playWalls = _state.Walls;
         _menus = new GameMenus(new GameMenus.Hooks
         {
-            Session = _session, Hud = _hud, Build = _build, Input = _input, Camera = _camera, Look = LookAt, Picture = ApplyPicture, Shown = Shown, Seed = seed,
+            Session = _session, Hud = _hud, Build = _build, Input = _input, Camera = _camera, Look = LookAt, Picture = ApplyPicture, Shown = Shown, Seed = seed, OfSave = ofSave,
             AutosaveSeconds = autosave ?? (_script != null || _shot != null || bench != null ? 0 : null),
             LeftTitle = () => _state.Walls = playWalls,
         });
@@ -309,12 +326,19 @@ public partial class Main : Node3D
 
         if (bench != null)
         {
-            _bench = new Bench(new Bench.Hooks { Session = _session, People = _people, Camera = _camera, View = _view, Air = _air, Look = (at) => _lookAt = at }, bench, benchShots, benchStops, benchFrames) { EffectCosts = benchEffects };
+            _bench = new Bench(new Bench.Hooks { Session = _session, People = _people, Camera = _camera, View = _view, Air = _air, Look = (at) => _lookAt = at }, bench, benchShots, benchStops, benchFrames) { EffectCosts = benchEffects, Tries = benchTries, Moves = benchMoves };
             AddChild(_bench);
         }
         ApplyPicture(picture);
         // (A still and the bench want the same picture every time.)
-        if (_shot == null && bench == null) AddChild(new FrameKeeper());
+        if (_shot == null && bench == null)
+            AddChild(new FrameKeeper
+            {
+                Loading = () => !_view.Batches.Done || _view.Materials.Flora is { Done: false }
+                    || PeopleView.Pending > 0 || _people.BuildQueue > 0,
+            });
+        // (Nothing kept and nothing asked for: the card itself is asked.)
+        if (_shot == null && bench == null && _script == null && !pictureChanged && picture.WantsTest(GetViewport())) AddChild(new FirstPicture(picture, () => _view.Batches.Done && _view.Materials.Flora is not { Done: false }, ApplyPicture));
         // A still's --picture is for that still: it does not change the player's saved choice.
         if (pictureChanged && _shot == null) picture.Save();
 
@@ -334,8 +358,24 @@ public partial class Main : Node3D
         _session.Start();
         // (Nobody is there yet, and no face in the hoop: a cover over it until they are.)
         if (!title && _shot == null && bench == null && !_hudOff) AddChild(_cover = new StartCover(Met));
+        if (opened != null) _menus.Tell(opened);
+        Faults.Listen(OnFault);
         if (memEvery > 0 || _census) CallDeferred(nameof(PrintCensus));
+        GD.Print($"Binding: {Binding()}");
         GD.Print($"Sim: {_session.Snapshot.Agents.Count} agents, day {_session.Snapshot.Day}, {_session.Snapshot.Minute / 60:0.00} h, playing {_session.Controlled?.Name ?? "nobody"}");
+    }
+
+    /// <summary>
+    /// What this game has of GodotSharp. An export's is optimised, and must have been through tools/keep-alive; what the editor and
+    /// <c>godot --path game</c> load is another file, unoptimised, where nothing is let go of before a call is over.
+    /// </summary>
+    static string Binding()
+    {
+        var own = typeof(GodotObject).Assembly;
+        if (own.GetType("Godot.HearthKeptAlive") != null) return "kept alive";
+        if (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Diagnostics.DebuggableAttribute>(own) is { IsJITOptimizerDisabled: true }) return "unoptimised";
+        GD.PushWarning("GodotSharp.dll is as it comes: this game can crash now and then. See tools/keep-alive");
+        return "raw";
     }
 
     /// <summary>Flags that change how the game runs but not what is played: with only these the title screen still opens.</summary>
@@ -346,12 +386,18 @@ public partial class Main : Node3D
     /// <summary>The world of a saved game (none named: the newest that opens), or null when there is none.</summary>
     static World? OpenSlot(Hearth.Core.Menu.SaveSlots slots, string? id, System.Action<string> say)
     {
-        foreach (var one in slots.List())
+        var all = slots.List(out var trouble);
+        if (trouble != null) say($"{trouble}.");
+        foreach (var one in all)
         {
             if (one.Damaged || (id is { Length: > 0 } && one.Id != id)) continue;
             try
             {
-                if (slots.Open(one.Id, say) is { } world) return world;
+                if (slots.Open(one, say) is { } world)
+                {
+                    PlaySession.SayOpened(one, world);
+                    return world;
+                }
             }
             catch (System.Exception error) { say($"{one.Label} could not be opened. ({error.Message})"); }
         }
@@ -424,7 +470,7 @@ public partial class Main : Node3D
         _hud.Anchor = (id) => _people.DrawnAt(id);
         _hud.FaceAt = _people.FaceAt;
         _hud.PictureChanged += ApplyPicture;
-        _hud.TopOf = _people.Beds.TopOf;
+        _hud.TopOf = _people.Beds!.TopOf;
         _hud.PersonAt = _input.PersonAt;
         _hud.HouseInView = HouseInView;
         _hud.ViewedFloor = () => _state.Player?.Y > 1.8f ? 1 : 0;
@@ -633,8 +679,7 @@ public partial class Main : Node3D
             _session.Dispose();
             GetTree().Quit();
             // (Software Vulkan sometimes hangs on the way out after a still: the picture is saved, so end it.)
-            var pid = OS.GetProcessId();
-            _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
+            WayOut.EndIn(20);
         }
     }
 
@@ -810,7 +855,18 @@ public partial class Main : Node3D
     public override void _ExitTree()
     {
         LaneDoors.Moved -= OnDoor;
+        Faults.Listen(null);
+        // (The day is written first, however long that takes; only then may a hung end be cut short.)
+        _session?.FinishSaving();
+        GD.Print("Closed: nothing is left to save");
+        WayOut.Begin();
         _session?.Dispose();
+        WayOut.Settle(() => PeopleView.Idle);
+        PeopleView.DropWaiting();
+        WayOut.HandBack();
+        Faults.End();
+        Strain.End();
+        WayOut.Still();
     }
 
     string? _talkingWith;
@@ -824,6 +880,15 @@ public partial class Main : Node3D
             _camera.Pull((them + us) / 2);
         _talkingWith = partner;
     }
+
+    /// <summary>The player is told once that something broke and where it is written down (from any thread: a notice waits its turn).</summary>
+    void OnFault(string file, bool lastRun)
+    {
+        if (!lastRun && System.Threading.Interlocked.Exchange(ref _faulted, 1) != 0) return;
+        var line = $"{(lastRun ? "Hearth stopped last time without closing" : "Something went wrong")}. A report is in the game's folder, under problems: {System.IO.Path.GetFileName(file)}";
+        Callable.From(() => _menus.Tell(line)).CallDeferred();
+    }
+    int _faulted;
 
     void OnDoor(Vector3 at, bool opening) => _sound?.Door(at, opening);
 

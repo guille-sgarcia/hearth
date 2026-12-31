@@ -64,16 +64,28 @@ vec2 relief_at(vec2 uv) {
     /// <summary>Start working the maps out, or reading them back (a second or two of the workers' time, the first run only).</summary>
     public static void Begin()
     {
-        lock (_lock) _making ??= Task.Run(Make);
+        lock (_lock) _making ??= Beside.Run(Task.Run(Make));
+    }
+
+    /// <summary>The file they are kept in, for as long as the code that makes them and the body they are made on are the same.</summary>
+    static string Kept => $"skin-relief-{FigureCode.Hash}-{FigureCode.Body[..12]}.bin";
+
+    /// <summary>Make them and put their file in this folder too (what the game is shipped with).</summary>
+    public static void Bake(string folder)
+    {
+        Begin();
+        _making!.Wait();
+        System.IO.File.Copy(ProjectSettings.GlobalizePath("user://" + Kept), System.IO.Path.Combine(folder, Kept), true);
     }
 
     static (Image, Image) Make()
     {
-        string path = $"user://skin-relief-{typeof(SkinRelief).Assembly.ManifestModule.ModuleVersionId:N}.bin";
+        string path = "user://" + Kept;
         int fineBytes = Bytes(FineSize, 4), broadBytes = Bytes(BroadSize, 8);
-        try
+        foreach (var from in FigureCache.Elsewhere == null ? new[] { path, FigureCache.Shipped + Kept } : []) try
         {
-            using var read = FileAccess.OpenCompressed(path, FileAccess.ModeFlags.Read, FileAccess.CompressionMode.Zstd);
+            if (!FileAccess.FileExists(from)) continue;
+            using var read = FileAccess.OpenCompressed(from, FileAccess.ModeFlags.Read, FileAccess.CompressionMode.Zstd);
             if (read is not null && (int)read.GetLength() == fineBytes + broadBytes)
                 return (Image.CreateFromData(FineSize, FineSize, true, Image.Format.Rgba8, read.GetBuffer(fineBytes)), Image.CreateFromData(BroadSize, BroadSize, true, Image.Format.Rgbah, read.GetBuffer(broadBytes)));
         }
@@ -87,6 +99,14 @@ vec2 relief_at(vec2 uv) {
         }
         catch (Exception e) { GD.Print($"skin relief: not kept ({e.Message})"); }
         return (fine, broad);
+    }
+
+    /// <summary>The game closes: let go of them.</summary>
+    public static void Drop()
+    {
+        _fine?.Dispose();
+        _broad?.Dispose();
+        (_fine, _broad) = (null, null);
     }
 
     static int Bytes(int size, int texel) { int sum = 0; for (; size > 0; size /= 2) sum += size * size * texel; return sum; }

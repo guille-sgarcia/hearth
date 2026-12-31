@@ -20,4 +20,32 @@
     <Compile Remove="core/**;tests/**;tools/**" />
     <ProjectReference Include="core/Hearth.Core.csproj" />
   </ItemGroup>
+  <!-- What a cut figure comes from: the figure cache and the figures shipped ready-cut are good for as long as none of this
+       changes (FigureCache). A file that has a say in how a person is cut, from outside src/People, belongs in this list: the tests (FigureCodeTests)
+       find one that is missing. people/ holds what is read rather than compiled. -->
+  <ItemGroup>
+    <FigureCode Include="src/People/**/*.cs" Exclude="src/People/Studio.cs" />
+    <FigureCode Include="src/Anim/Clip.cs;src/Anim/ClothFall.cs;src/Anim/ClothSolver.cs;src/Anim/HairFall.cs;src/Anim/Spring.cs" />
+    <FigureCode Include="core/Sim/Look/**/*.cs;core/Sim/Look/**/*.json;core/Sim/Appearance*.cs;core/Js/**/*.cs" />
+    <FigureCode Include="people/**/*.bin" />
+  </ItemGroup>
+  <Target Name="NameFigureCode" BeforeTargets="BeforeCompile;CoreCompile">
+    <GetFileHash Files="@(FigureCode)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="HashedFigureCode" />
+    </GetFileHash>
+    <Hash ItemsToHash="@(HashedFigureCode->'%(FileHash)')">
+      <Output TaskParameter="HashResult" PropertyName="FigureCodeHash" />
+    </Hash>
+    <WriteLinesToFile File="$(IntermediateOutputPath)FigureCode.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
+      Lines="[assembly: System.Reflection.AssemblyMetadata(&quot;FigureCode&quot;, &quot;$(FigureCodeHash)&quot;)]" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)FigureCode.g.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)FigureCode.g.cs" />
+    </ItemGroup>
+  </Target>
+  <!-- An exported game gets a GodotSharp.dll whose calls keep what they were given alive until they are over: as it comes, the garbage collector may
+       free it while the engine reads it, and the game crashes. See tools/keep-alive/Program.cs. An export fails if this does. -->
+  <Target Name="KeepAliveInCalls" AfterTargets="Publish" Condition="'$(HearthRawBinding)' != 'true'">
+    <Exec Command="dotnet run --project &quot;$(MSBuildProjectDirectory)/tools/keep-alive/KeepAlive.csproj&quot; -c Release -- &quot;$([System.IO.Path]::GetFullPath('$(PublishDir)GodotSharp.dll', '$(MSBuildProjectDirectory)'))&quot;" />
+  </Target>
 </Project>

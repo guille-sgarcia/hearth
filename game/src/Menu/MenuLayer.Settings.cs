@@ -83,7 +83,7 @@ public sealed partial class MenuLayer
         picture = PictureSettings.Load();
         void Set(Action change) { change(); picture.Save(); host.PictureChanged(picture); }
         Options("Window", "", ("In a window", () => Full(false), () => !Prefs.Now.FullScreen), ("Full screen", () => Full(true), () => Prefs.Now.FullScreen));
-        Options("Quality", "Low leaves out bounced light and fog, for slower machines. Medium has both. High adds reflections and sharper shadows.",
+        Options("Quality", "Low leaves out bounced light and fog, for slower machines. Medium has both. High adds reflections, finer edges and softer shadows, for about twice the work.",
             ("Low", () => Set(() => picture.Quality = PictureQuality.Low), () => picture.Quality == PictureQuality.Low),
             ("Medium", () => Set(() => picture.Quality = PictureQuality.Medium), () => picture.Quality == PictureQuality.Medium),
             ("High", () => Set(() => picture.Quality = PictureQuality.High), () => picture.Quality == PictureQuality.High));
@@ -93,10 +93,10 @@ public sealed partial class MenuLayer
             ("By quality", () => Sharp(null, false), () => picture.Scale == null && !picture.Auto),
             ("75%", () => Sharp(0.75f, false), () => picture.Scale == 0.75f),
             ("Full", () => Sharp(1f, false), () => picture.Scale == 1f));
-        Options("People's look", "0 Life-like, 1 Mild (default), 2 Stylised. Applied when figures are next cut.",
-            ("Life-like (0)", () => PicturePanel.WritePeopleLook(0), () => PicturePanel.ReadPeopleLook() == 0),
-            ("Mild (1)", () => PicturePanel.WritePeopleLook(1), () => PicturePanel.ReadPeopleLook() == 1),
-            ("Stylised (2)", () => PicturePanel.WritePeopleLook(2), () => PicturePanel.ReadPeopleLook() == 2));
+        Options("People's look", "How true to life faces and bodies are. It shows when the game is next started.",
+            ("Life-like", () => PicturePanel.WritePeopleLook(0), () => PicturePanel.ReadPeopleLook() == 0),
+            ("Mild", () => PicturePanel.WritePeopleLook(1), () => PicturePanel.ReadPeopleLook() == 1),
+            ("Stylised", () => PicturePanel.WritePeopleLook(2), () => PicturePanel.ReadPeopleLook() == 2));
         void SetGlass(string mode)
         {
             Prefs.Now.Glass = mode;
@@ -107,6 +107,19 @@ public sealed partial class MenuLayer
             ("Full", () => SetGlass(Pane.FULL), () => Pane.See == Pane.FULL),
             ("Less", () => SetGlass(Pane.LESS), () => Pane.See == Pane.LESS),
             ("Off", () => SetGlass(Pane.OFF), () => Pane.See == Pane.OFF));
+        var again = new Pill("Test my graphics again", Kit.Clear, 19, 640) { Name = "TestGraphics", Icon = "sparkle", High = 44, Pad = 14, Tip = "Time this machine on the street and choose the quality that suits it", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
+        again.Pressed += () =>
+        {
+            Say("Testing your graphics: a few seconds, with the window in sight…");
+            host.TestPicture((line) =>
+            {
+                if (!IsInstanceValid(this) || !Active || page != "settings") return;
+                if (tab == "picture") Open("settings:picture");
+                Say(line);
+            });
+        };
+        body.AddChild(GlassSheet.Divider());
+        body.AddChild(again);
     }
 
     static void Full(bool on)
@@ -243,9 +256,9 @@ public sealed partial class MenuLayer
 
     void SavingPage()
     {
-        Options("Autosave", $"After so much play, and whenever you leave. The last {SaveSlots.AUTOSAVES} are kept, apart from your own saves.",
+        Options("Autosave", $"After so much play, and whenever you leave. Each game keeps its last {SaveSlots.AUTOSAVES}, apart from your own saves.",
             GameSettings.AUTOSAVES.Select((minutes) => (minutes == 0 ? "Off" : $"{minutes:0} minutes", (Action)(() => { Prefs.Now.AutosaveMinutes = minutes; Prefs.Save(); }), (Func<bool>)(() => Prefs.Now.AutosaveMinutes == minutes))).ToArray());
-        body.AddChild(Kit.Words($"{Prefs.Keys.KeyOf("save")} makes a quick save and {Prefs.Keys.KeyOf("load")} opens it. Saves are in {ProjectSettings.GlobalizePath("user://")}", 18, 540, Kit.Soft, wrap: true, most: 760));
+        body.AddChild(Kit.Words($"{Prefs.Keys.KeyOf("save")} makes this game's quick save and {Prefs.Keys.KeyOf("load")} opens it. Saves are in {ProjectSettings.GlobalizePath("user://")}", 18, 540, Kit.Soft, wrap: true, most: 760));
     }
 
     // ---- Shared row builders
@@ -293,7 +306,7 @@ public sealed partial class MenuLayer
         if (body.GetChildCount() > 0) body.AddChild(GlassSheet.Divider());
         var row = Kit.Row(18);
         var name = Kit.Words(label, 20, 700, Kit.Ink);
-        name.CustomMinimumSize = new Vector2(170, 0);
+        name.CustomMinimumSize = new Vector2(9.6f * Kit.SizeOf(20), 0);
         name.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         row.AddChild(name);
         body.AddChild(row);

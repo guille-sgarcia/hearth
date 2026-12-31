@@ -49,6 +49,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         ImageTexture? _bust, _head;
         public ulong Asked = Godot.Time.GetTicksMsec();
         public ImageTexture Picture(Cut cut) => cut == Cut.Bust ? _bust ??= ImageTexture.CreateFromImage(bust) : _head ??= ImageTexture.CreateFromImage(head);
+        public void Drop() { _bust?.Dispose(); _head?.Dispose(); bust.Dispose(); head.Dispose(); }
         public byte[] Head() { using var plain = (Image)head.Duplicate(); plain.ClearMipmaps(); return plain.GetData(); }
     }
 
@@ -182,13 +183,13 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             if (_keys.Count > 200) _keys.Clear();
             _keys[of.Look] = look = LookBridge.KeyOf(of.Look);
         }
-        if (_names.TryGetValue((id, look, of.Stage), out var name)) return $"{name}-{mood}";
-        name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Art}|{id}|{of.Stage}|{look}")))[..20].ToLowerInvariant();
+        if (_names.TryGetValue((id, look, of.Stage, Style.Step), out var name)) return $"{name}-{mood}";
+        name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Art}{(Style.Step == 1 ? "" : $"/{Style.Step}")}|{id}|{of.Stage}|{look}")))[..20].ToLowerInvariant();
         if (_names.Count > 400) _names.Clear();
-        _names[(id, look, of.Stage)] = name;
+        _names[(id, look, of.Stage, Style.Step)] = name;
         return $"{name}-{mood}";
     }
-    readonly Dictionary<(string, string, string), string> _names = new();
+    readonly Dictionary<(string, string, string, int), string> _names = new();
 
     public Texture2D? Of(string id, Cut cut = Cut.Head)
     {
@@ -209,7 +210,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             else if (!_seeking.ContainsKey(key))
             {
                 var folder = ProjectSettings.GlobalizePath(Own);
-                _seeking[key] = (job, Task.Run(() => FromDisk(folder, key)));
+                _seeking[key] = (job, Beside.Run(Task.Run(() => FromDisk(folder, key))));
                 SetProcess(true);
             }
         }
@@ -281,7 +282,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         var look = LookBridge.ToDrawn(job.Of.Look, job.Id, job.Of.Stage);
         var wanted = job.Moods.Select((m) => (Mood: m, Key: KeyOf(job.Id, job.Of, m), Anew: _anew.Contains(KeyOf(job.Id, job.Of, m)))).ToList();
         var folder = ProjectSettings.GlobalizePath(Own);
-        _cut = Task.Run(() =>
+        _cut = Beside.Run(Task.Run(() =>
         {
             var found = new Dictionary<string, (Image, Image)>();
             foreach (var (mood, key, anew) in wanted)
@@ -293,7 +294,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
                 var made = Person.Build(look);
                 return new Cutting(made, new FaceSpots(made.Figure.Person).Chin, found);
             }
-        });
+        }));
     }
 
     void Step()
@@ -335,7 +336,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         }
         if (_pixels is not { } raw) { if (_step++ > 1200) throw new InvalidOperationException("the card never gave it back"); return; }
         _pixels = null;
-        _print = Task.Run(() => Develop(raw));
+        _print = Beside.Run(Task.Run(() => Develop(raw)));
     }
 
     /// <summary>They sit down for the mood that comes next.</summary>
@@ -595,5 +596,8 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             try { if (cut.Wait(4000)) cut.Result.Person?.QueueFree(); }
             catch (AggregateException) { }
         }
+        foreach (var print in _kept.Values.Concat(_last.Values).Distinct()) print.Drop();
+        _kept.Clear();
+        _last.Clear();
     }
 }

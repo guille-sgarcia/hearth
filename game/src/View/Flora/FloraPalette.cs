@@ -36,7 +36,7 @@ public sealed class FloraPalette
 
     public FloraPalette(Texture2D leaves, Texture2D ground)
     {
-        static ShaderMaterial Made(string name, string code) => new() { ResourceName = name, Shader = new Shader { Code = code } };
+        static ShaderMaterial Made(string name, string code) => new() { ResourceName = name, Shader = People.Surfaces.CutOut.Made(code) };
         Leaf = Made("FloraLeaf", FloraShaders.Leaf);
         Leaf.SetShaderParameter("sheet", leaves);
         Leaf.SetShaderParameter("green", Green);

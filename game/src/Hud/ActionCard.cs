@@ -218,6 +218,38 @@ public sealed class ActionCard
         else Nav.Into(pills.FirstOrDefault((p) => !p.Disabled), Root);
     }
 
+    int readied;
+    /// <summary>
+    /// Makes a part of a ring that nobody sees and lets go of it, another each time: the first press on a person would otherwise wait
+    /// for all of them at once. False when there is no more to make.
+    /// </summary>
+    internal bool Prepare()
+    {
+        if (readied > 5 || shown != null || hud.State == null) return readied <= 5;
+        List<HudCardItem> items = [new("chat", "Chat", false, ""), new("joke", "Joke", false, ""), new("gift", "Gift · 4 marks", false, ""), new("insult", "Insult", true, "Not now")];
+        var c = new HudCard("", "person", "Somebody", "Sitting", items, 0, 0, 0, 0, 0, 0) { Stage = "Friend" };
+        Control? made = null;
+        switch (readied++)
+        {
+            case 0:
+                // (What only a drawn ring runs is compiled beside the game.)
+                Warm.Compile(typeof(ActionCard), typeof(RingOffers), typeof(ChoiceRing), typeof(KitRules), typeof(Dimmer), typeof(Nav));
+                new RingOffers(c).Ring("", 0);
+                break;
+            case 1: ChoiceRing.Place([(120, 56), (120, 56), (120, 56)], 400, 400, 60, false, [new(300, 200, 260, 160)], new(16, 16, 1400, 900), (200, 80), (500, 400), noneUnder: true); break;
+            case 2: made = Make(c, new RingEntry(items[0].Label, items[0]), true); break;
+            case 3: made = Make(c, new RingEntry(items[3].Label, items[3]), false); break;
+            case 4: made = Crown(c); break;
+            case 5: made = new RoundButton("chats", 80, "Close"); break;
+        }
+        if (made == null) return true;
+        Root.AddChild(made);
+        made.Size = made.GetCombinedMinimumSize();
+        Root.RemoveChild(made);
+        made.QueueFree();
+        return true;
+    }
+
     static Control Hidden(Control part) { part.Visible = false; return part; }
 
     /// <summary>Where there is no room for a ring: the same pills under each other.</summary>

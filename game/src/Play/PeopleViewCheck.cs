@@ -151,5 +151,5 @@ public partial class PeopleViewCheck : Node3D
         if (_frame > 4000) GetTree().Quit(1);
     }
 
-    int Count() => _view.Cut;
+    int Count() => _view.Cuts;
 }

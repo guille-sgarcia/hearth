@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Hearth.Core.Sim;
@@ -9,6 +10,8 @@ using Hearth.Core.Sim;
 //   snap [count]            what publishing one snapshot to the view costs
 //   hash [days] [seeds]     a fingerprint of the whole saved world every six sim hours, for each seed: run it before and
 //                           after a change that must not change results and diff the output
+// (Its output is compared line by line, also between machines.)
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var mode = args.Length > 0 ? args[0] : "speed";
 int Int(int at, int otherwise) => args.Length > at ? int.Parse(args[at]) : otherwise;
 switch (mode)

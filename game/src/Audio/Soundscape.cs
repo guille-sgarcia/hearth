@@ -181,6 +181,10 @@ public partial class Soundscape : Node
         _doorClose = Load("door-close");
         _click = Load("ui-click");
         _notice = Load("ui-notice");
+        // Keep feedback clips beside the other UI sounds so the first goal or alert
+        // never has to open a resource while a frame is being drawn.
+        foreach (var kind in new[] { "up", "down", "coin", "goal", "alert" })
+            _pops[kind] = Load($"ui-{kind}");
         _ui = new AudioStreamPlayer { Name = "Ui", Bus = Interface };
         AddChild(_ui);
         _chime = new AudioStreamPlayer { Name = "Chime", Bus = Interface };
@@ -1400,8 +1404,7 @@ public partial class Soundscape : Node
         var now = Godot.Time.GetTicksMsec();
         if (now - _popAt < 300 && kind is not ("goal" or "alert")) return;
         _popAt = now;
-        if (!_pops.TryGetValue(kind, out var stream)) _pops[kind] = stream = Load($"ui-{kind}");
-        if (stream is null) return;
+        if (!_pops.TryGetValue(kind, out var stream) || stream is null) return;
         if (_pop is null) AddChild(_pop = new AudioStreamPlayer { Name = "Pop", Bus = Interface });
         _pop.Stream = stream;
         _pop.VolumeDb = kind switch { "goal" => -8, "alert" => -9, _ => -14 };

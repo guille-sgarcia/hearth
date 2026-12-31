@@ -141,8 +141,7 @@ public partial class BuildPreview : Node3D
             foreach (var fault in _build.Hud.Fit()) GD.Print($"OVERFLOW build: {fault}");
         Save(_shot);
         GetTree().Quit();
-        var pid = OS.GetProcessId();
-        _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
+        WayOut.EndIn(20);
         _shot = null;
     }
 
