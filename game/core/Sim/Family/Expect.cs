@@ -277,7 +277,7 @@ public static class Expect
         var state = Family.StateOf(world);
         var now = Life.Now(world);
         var adopted = row.Kind == "adoption";
-        var salt = $"{row.A}{row.B}{row.Since}";
+        var salt = FormattableString.Invariant($"{row.A}{row.B}{row.Since}"); // (A child's looks and name come from it: the same in every language.)
         var next = new RngStream((uint)(Life.Hash(world, salt, "look") * uint.MaxValue)).Next;
         var frame = framed ?? (Life.Hash(world, salt, "frame") < 0.5 ? "feminine" : "masculine");
         LookV2 look;

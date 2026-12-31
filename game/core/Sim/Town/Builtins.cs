@@ -48,7 +48,7 @@ public static class Builtins
         ["ash-counter"] = ("counter", "counter", new("counter", Math.PI, 1.3 / 1.5, 1, 0.59 / 0.69)),
         ["ash-washer"] = ("prop", "washer", new("washer")),
         ["ash-dryer"] = ("prop", "dryer", new("dryer")),
-        ["ash-phone"] = ("prop", "phone", new("phone")),
+        ["ash-phone"] = ("prop", "phone", new("phone", Math.PI)),
         ["ash-table"] = ("table", null, new("table")),
         ["ash-grill"] = ("prop", "grill", new("grill")),
         // (A "prop", so it may stand outdoors, where a bench may not.)

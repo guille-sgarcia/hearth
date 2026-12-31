@@ -19,7 +19,7 @@ using Hearth.People.LookData;
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var opt = args.Skip(1).Select(a => a.TrimStart('-').Split('=', 2)).ToDictionary(p => p[0], p => p.Length > 1 ? p[1] : "1");
 string Get(string k, string d) => opt.TryGetValue(k, out var v) ? v : d;
-float Val(string k, float d) => opt.TryGetValue(k, out var v) ? float.Parse(v) : d;
+float Val(string k, float d) => opt.TryGetValue(k, out var v) ? float.Parse(v, CultureInfo.InvariantCulture) : d;
 
 string root = AppContext.BaseDirectory;
 while (!File.Exists(Path.Combine(root, "public/models/human.bin"))) root = Path.GetDirectoryName(root) ?? throw new Exception("no public/models/human.bin above " + AppContext.BaseDirectory);
@@ -104,6 +104,8 @@ switch (args.FirstOrDefault())
             var parts = FigureParts.Of(look).Dress();
             foreach (var script in Scripts())
             {
+                // (--after=1.3: that long into a walk first, so that the cloth comes to it swinging.)
+                if (Val("after", 0) is > 0 and var lead) { var w = new Mannequin(parts); var walk = MotionScript.All().First(x => x.Name == "run"); for (int f = 0; f < lead * 60; f++) w.Step(walk, f / 60f, 1 / 60f); }
                 var r = new Holes(new Mannequin(parts)) { Closed = opt.ContainsKey("closed") }.Look(script, (int)Val("every", 3));
                 Console.WriteLine($"{name,-12} {script.Name,-11} holes mean {r.Mean,5:0.00} worst {r.Most,5:0.0} cm² at {r.At,-7} seen in {r.Frames,3:0}% of frames");
                 if (opt.ContainsKey("list")) foreach (var (t, yaw, area, where) in r.Seen.OrderByDescending(k => k.Area).Take((int)Val("list", 8))) Console.WriteLine($"      t={t:0.00} yaw={yaw:0.0} {area:0.0} cm² {where}");
@@ -500,6 +502,21 @@ switch (args.FirstOrDefault())
             var m = new Mannequin(FigureParts.Of(look).Dress()); var said = new StringBuilder();
             for (int f = 0; f < script.Seconds * 60; f++) { m.Step(script, f / 60f, 1 / 60f); var c = Leaps.Skirt(m); if (f % 6 == 0) said.Append($"{f / 60f:0.0}:{c.Folded:0.00}/{c.Stray:0.00} "); }
             Console.WriteLine($"{name} {script.Name} {said}");
+        }
+        break;
+    case "quick":
+        // The furthest a hand, a foot, the head or the hips go in one frame of a touch, and when.
+        foreach (var kind in Get("kinds", string.Join(",", PairActs.All.Keys)).Split(','))
+        {
+            bool child = kind == "pick up"; var run = new Pairs(kind, "soren", child ? "pia" : "mira"); (float Far, float At, string What) most = default; Vector3[]? last = null;
+            int[] bones = [Bone.Hips, Bone.Head, Bone.HandL, Bone.HandR, Bone.FootL, Bone.FootR];
+            while (run.Time < run.Act.In + run.Act.Seconds + run.Act.Out)
+            {
+                run.Step(); var now = new[] { run.A.Puppet, run.B.Puppet }.SelectMany(p => { var g = p.Posing.Frames(); return bones.Select(b => p.Skeleton * g[b].Origin); }).ToArray();
+                if (last is not null && run.Time > 0.1f) for (int i = 0; i < now.Length; i++) if ((now[i] - last[i]).Length() is var d && d > most.Far) most = (d, run.Time, (i < bones.Length ? "first's " : "second's ") + Bone.Names[bones[i % bones.Length]]);
+                last = now;
+            }
+            Console.WriteLine($"{kind,-11} {most.Far * 1000,4:0} mm at {most.At:0.00} s ({run.Time:0.0} long): {most.What}");
         }
         break;
     case "leaps":

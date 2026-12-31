@@ -1,8 +1,8 @@
 name: godot
 
+# The suite by hand, on any branch: gh workflow run godot.yml --ref BRANCH. What runs by itself on a push is in builds.yml.
 on:
   workflow_dispatch:
-  pull_request:
 
 jobs:
   game:

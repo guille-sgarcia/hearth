@@ -219,11 +219,13 @@ public class SaveDamageTests
         var said = new List<string>();
         Assert.Equal(3, AppSave.OpenSave(folder, said.Add)!.Clock.Day);
         Assert.Single(said);
-        Assert.Equal(5000, new FileInfo(Path.Combine(folder, AppSave.DAMAGED_NAME)).Length);
-        // The next save does not put the good one out of reach, and opens.
+        // Opening moves nothing. The next save, once written, puts the damaged one aside and leaves the good one within reach.
+        Assert.Equal(5000, new FileInfo(path).Length);
         AppSave.WriteSave(folder, OnDay(5));
+        Assert.Equal(5000, new FileInfo(Path.Combine(folder, AppSave.DAMAGED_NAME)).Length);
         Assert.Equal(5, AppSave.OpenSave(folder)!.Clock.Day);
-        Assert.True(File.Exists(Path.Combine(folder, AppSave.PREVIOUS_NAME)));
+        File.WriteAllText(path, "{");
+        Assert.Equal(3, AppSave.OpenSave(folder)!.Clock.Day);
     });
 
     [Fact]

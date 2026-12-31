@@ -253,9 +253,10 @@ public sealed class BodyShell
             var top = s.Slice(j[leg], j[shin], 0.14f, 0.025f, Thigh, 0.93f);
             var mid = s.Slice(j[leg], j[shin], 0.62f, 0.02f, Thigh, 0.96f);
             var knee = s.Slice(j[leg], j[shin], 1f, 0.025f, b => b == leg || b == shin, 0.96f);
-            var calf = s.Slice(j[shin], j[foot], 0.3f, 0.02f, Lower, 0.97f);
+            var calf = s.Slice(j[shin], j[foot], 0.3f, 0.02f, Lower, 1f);
             var ankle = s.Slice(j[shin], j[foot], 0.85f, 0.02f, Lower, 0.9f);
-            s.Add(shin, knee.C, knee.R, shin, calf.C, calf.R);
+            // (A finger fuller than the leg is: a heavy hem swinging down past it, as somebody gets up, let the calf through between two of its points.)
+            s.Add(shin, knee.C, knee.R + 0.010f, shin, calf.C, calf.R + 0.010f);
             s.Add(shin, calf.C, calf.R, shin, ankle.C, ankle.R);
             s.Add(leg, mid.C, mid.R, leg, knee.C, knee.R);
             s.Add(leg, top.C, top.R, leg, mid.C, mid.R);

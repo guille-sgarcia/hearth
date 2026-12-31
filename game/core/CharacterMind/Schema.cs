@@ -235,8 +235,8 @@ public static partial class Mind
     /// <summary>Object keys in JavaScript property order: array-index keys ascending, then the rest as inserted.</summary>
     static IEnumerable<KeyValuePair<string, double>> JsOrder(OrderedMap<double> map)
     {
-        static bool IsIndex(string key) => key.Length > 0 && key.All(char.IsAsciiDigit) && (key == "0" || key[0] != '0') && key.Length < 11 && ulong.Parse(key) < 4294967295;
-        return map.Where((kv) => IsIndex(kv.Key)).OrderBy((kv) => ulong.Parse(kv.Key)).Concat(map.Where((kv) => !IsIndex(kv.Key)));
+        static bool IsIndex(string key) => key.Length > 0 && key.All(char.IsAsciiDigit) && (key == "0" || key[0] != '0') && key.Length < 11 && ulong.Parse(key, System.Globalization.CultureInfo.InvariantCulture) < 4294967295;
+        return map.Where((kv) => IsIndex(kv.Key)).OrderBy((kv) => ulong.Parse(kv.Key, System.Globalization.CultureInfo.InvariantCulture)).Concat(map.Where((kv) => !IsIndex(kv.Key)));
     }
 
     static string Map(OrderedMap<double> map) => "{" + string.Join(",", JsOrder(map).Select((kv) => $"{Q(kv.Key)}:{N(kv.Value)}")) + "}";

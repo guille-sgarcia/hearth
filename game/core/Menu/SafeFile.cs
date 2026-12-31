@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 
 namespace Hearth.Core.Menu;
 
@@ -11,6 +12,19 @@ namespace Hearth.Core.Menu;
 public static class SafeFile
 {
     public const string TEMP = ".tmp";
+
+    /// <summary>
+    /// Do something with a file that another program (a virus scanner, a cloud folder) may be holding just now: tried again for
+    /// some two seconds before the refusal is let through. Not for the thread that draws.
+    /// </summary>
+    public static T Patiently<T>(Func<T> work)
+    {
+        for (var wait = 30; ; wait *= 2)
+        {
+            try { return work(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException && error is not (FileNotFoundException or DirectoryNotFoundException) && wait < 1500) { Thread.Sleep(wait); }
+        }
+    }
 
     public static void Write(string path, byte[] data)
     {

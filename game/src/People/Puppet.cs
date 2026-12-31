@@ -13,7 +13,7 @@ namespace Hearth.People;
 /// </summary>
 public sealed class Puppet
 {
-    public readonly Motion Motion = new();
+    public Motion Motion { get; private set; } = new();
     public Animator Anim { get; private set; } = null!;
     public Posing Posing { get; private set; } = null!;
     public BodyPlan Plan { get; private set; } = null!;
@@ -119,6 +119,23 @@ public sealed class Puppet
         if (kind == Kind) return;
         Kind = kind;
         Anim?.Play(kind, t);
+    }
+
+    /// <summary>
+    /// Be who another body was, from this frame on: a new figure of the same person, dressed otherwise or drawn in another style. Where it is and how it
+    /// goes, what it was in the middle of, where its feet stand, and the touch it is at with someone else all come over; nobody jumps, and nobody is let
+    /// go of. Asked once this body has been given its own posing (<see cref="Wear"/>); the other is not to be stepped again.
+    /// </summary>
+    public void TakeFrom(Puppet old)
+    {
+        (Motion, Kind, Ground, Space, Root, Lift) = (old.Motion, old.Kind, old.Ground, old.Space, old.Root, old.Lift);
+        (StillWalkSpeed, SeatHeight, BedHeight, PlantFeet, LookTarget, Little, Grown) = (old.StillWalkSpeed, old.SeatHeight, old.BedHeight, old.PlantFeet, old.LookTarget, old.Little, old.Grown);
+        (_yaw, _wantYaw, _aimYaw, _visualY, _turn, _base, _lift) = (old._yaw, old._wantYaw, old._aimYaw, old._visualY, old._turn, old._base, old._lift);
+        (_placed, _target, _standing, _treads, _still, _bed, _over) = (old._placed, old._target, old._standing, old._treads, old._still, old._bed, old._over);
+        Array.Copy(old._feet, _feet, _feet.Length);
+        Posing.TakeFrom(old.Posing);
+        Anim.TakeFrom(old.Anim);
+        old.Touch?.TakeOver(old, this);
     }
 
     /// <summary>The next <see cref="MoveTo"/> is not a way they go: they are there, turned so.</summary>

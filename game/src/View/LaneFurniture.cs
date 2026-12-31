@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
+using Hearth.Build;
 using Aabb = Godot.Aabb;
 
 namespace Hearth.View;
@@ -30,6 +31,23 @@ public static class LaneFurniture
             node.GetParent().RemoveChild(node);
             node.Free();
         }
+        // Keep the baked roots. BuiltinDrawing still moves, hides and restores each by id.
+        Replace("fridge");
+        Replace("sofa");
+
+        void Replace(string stem)
+        {
+            if (city.FindChild("ash-" + stem, true, false) is not Node3D root ||
+                BuildKit.Shared.Make(stem) is not { } model) return;
+            foreach (var old in root.GetChildren().OfType<MeshInstance3D>().Where(m => m.Name.ToString().StartsWith(stem + "_")).ToList())
+            {
+                root.RemoveChild(old);
+                old.Free();
+            }
+            root.AddChild(model);
+            PlacedModel.Attach(model, stem, "ash-" + stem);
+        }
+
         if (city.FindChild("ash-desk", true, false) is not Node3D desk) return;
         var parts = desk.GetChildren().OfType<Node3D>().Where((part) => part.Name.ToString().StartsWith("chair_")).ToList();
         if (parts.Count == 0) return;

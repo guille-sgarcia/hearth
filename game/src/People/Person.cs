@@ -199,6 +199,17 @@ public partial class Person : Node3D
     readonly Random _rng = Seed is { } seed ? new Random(seed) : new Random();
     Babble _babble = new(1);
 
+    /// <summary>A new figure of somebody who is there already goes on as they were: body, touch and face (<see cref="Puppet.TakeFrom"/>). The old one stops.</summary>
+    public void TakeFrom(Person old)
+    {
+        old.SetProcess(false);
+        Puppet.TakeFrom(old.Puppet);
+        Transform = old.Transform;
+        (Phase, Manner, _waited, Shelter, Talking, Speaking, Eating, Mood) = (old.Phase, old.Manner, 0, old.Shelter, old.Talking, old.Speaking, old.Eating, old.Mood);
+        (_blink, _blinkHold, _blinkLen, _glance, _look, _micro, _glanceAt, _microAt) = (old._blink, old._blinkHold, old._blinkLen, old._glance, old._look, old._micro, old._glanceAt, old._microAt);
+        (_moodNow, _react, _reactW, _reactT, _faceTime, _actFace, _actFaceOn) = (old._moodNow, old._react, old._reactW, old._reactT, old._faceTime, old._actFace, old._actFaceOn);
+    }
+
     public static Person Build(Appearance look)
     {
         var p = new Person { Name = "Person" };

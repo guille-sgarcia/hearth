@@ -39,6 +39,8 @@ public partial class PeopleView : Node3D
         public bool Failed;
         /// <summary>This figure has just come and has not been stood in its place yet.</summary>
         public bool Fresh;
+        /// <summary>It has gone on from the figure they had, just as that stood: it is not to be stood anywhere first.</summary>
+        public bool Took;
         /// <summary>The figure there is of someone in the world before this one, who looked otherwise: nobody is shown until theirs is there.</summary>
         public bool Stale;
         public float Floor;
@@ -86,6 +88,8 @@ public partial class PeopleView : Node3D
     /// <summary>Print where each figure's time went (<c>--timings</c>).</summary>
     public static bool Timings;
     static int _allPending;
+    /// <summary>Residents (they keep their shapes) waited for: passers-by are cut once these are in, or everybody comes late.</summary>
+    static int _residentsPending;
     /// <summary>Figures waiting or being built in every people view (residents and passers-by).</summary>
     public static int Pending => Volatile.Read(ref _allPending);
     // Per-build note (time and garbage) written on the build thread, printed when the figure lands.
@@ -117,11 +121,33 @@ public partial class PeopleView : Node3D
     /// <summary>Where the beds are drawn (null: they are taken to be of the usual height).</summary>
     public BedFinder? Beds { get; set; }
 
-    Person Build(People.LookData.Appearance look, int style)
+    Person Build(People.LookData.Appearance look, int style) => Cut(look, KeepsShapes, style);
+
+    ulong _began, _framesBefore;
+    bool _saidDrawn, _saidAll;
+    readonly int[] _origins = new int[3];
+
+    /// <summary>One line when the place is first drawn and one when everybody who lives here is in it: nobody waits for them, so the two are apart.</summary>
+    void SayHowLong()
     {
-        using var drawn = Style.For(style);
+        if (_saidAll || !KeepsShapes) return;
+        var now = Godot.Time.GetTicksMsec();
+        if (!_saidDrawn && LaneBatches.Frames() > _framesBefore + 1)
+        {
+            _saidDrawn = true;
+            GD.Print($"People: the house is drawn {(now - _began) / 1000.0:0.0} s after it was opened ({now / 1000.0:0.0} s after the game was started), {Built} of {Agents} people in it");
+        }
+        if (!_saidDrawn || Agents == 0 || Built < Agents) return;
+        _saidAll = true;
+        GD.Print($"People: all {Agents} are there {(now - _began) / 1000.0:0.0} s after it was opened ({now / 1000.0:0.0} s after the game was started): {_origins[(int)Origin.Shipped]} came with the game, {_origins[(int)Origin.Kept]} kept from before, {_origins[(int)Origin.Cut]} cut here");
+    }
+
+    /// <summary>A person of this look, from the figure cache or cut and put there (any thread), drawn at a step of the style (null: the setting's).</summary>
+    public static Person Cut(People.LookData.Appearance look, bool keepsShapes, int? style = null)
+    {
+        using var drawn = Style.For(style ?? Style.Step);
         using var cached = FigureCache.Open();
-        if (!KeepsShapes) return Person.Build(look);
+        if (!keepsShapes) return Person.Build(look);
         using (MeshSource.Packing()) return Person.Build(look);
     }
     /// <summary>Agents with a figure in the world.</summary>
@@ -139,6 +165,7 @@ public partial class PeopleView : Node3D
     {
         Name = "People";
         _threaded = threaded;
+        (_began, _framesBefore) = (Godot.Time.GetTicksMsec(), LaneBatches.Frames());
     }
 
     public override void _Ready()
@@ -151,6 +178,8 @@ public partial class PeopleView : Node3D
         Figure.Lines = Math.Max(720, GetTree().Root.Size.Y);
         if (!_threaded) return;
         _builder = new Thread(BuildLoop) { IsBackground = true, Name = "Hearth figures", Priority = ThreadPriority.BelowNormal };
+        Builders.Add(_builder);
+        Views.Add(this);
         _builder.Start();
     }
 
@@ -159,6 +188,19 @@ public partial class PeopleView : Node3D
         _closing = true;
         _jobs.CompleteAdding();
     }
+    /// <summary>The figure builders of every view there has been (two or three in a run), and the views.</summary>
+    static readonly List<Thread> Builders = new();
+    static readonly List<PeopleView> Views = new();
+
+    /// <summary>The game closes and the builders are done: whoever was cut but never joined the street belongs to no scene that would free them.</summary>
+    public static void DropWaiting()
+    {
+        foreach (var view in Views)
+            while (view._done.TryDequeue(out var done)) done.Person?.Free();
+        Views.Clear();
+    }
+    /// <summary>No figure is being cut or read back.</summary>
+    public static bool Idle => Builders.TrueForAll((one) => !one.IsAlive) && Figure.NoneReading;
     volatile bool _closing;
 
     long _loose;
@@ -167,11 +209,13 @@ public partial class PeopleView : Node3D
     {
         foreach (var job in _jobs.GetConsumingEnumerable())
         {
+            while (!KeepsShapes && !_closing && Volatile.Read(ref _residentsPending) > 0) Thread.Sleep(30);
             // The view is gone: what still waits is nobody's.
             if (_closing)
             {
                 Interlocked.Decrement(ref _pending);
                 Interlocked.Decrement(ref _allPending);
+                if (KeepsShapes) Interlocked.Decrement(ref _residentsPending);
                 continue;
             }
             try
@@ -183,7 +227,7 @@ public partial class PeopleView : Node3D
                 var person = Build(job.Look, job.Style);
                 person.DrawnAs = job.Style;
                 _took[job.Id] = clock.Elapsed.TotalMilliseconds;
-                _notes[job.Id] = $"{clock.Elapsed.TotalMilliseconds:0} ms, {(GC.GetTotalAllocatedBytes() - allocated) / (1024.0 * 1024.0):0} MB allocated";
+                _notes[job.Id] = $"{person.Figure.Origin switch { Origin.Shipped => "came with the game", Origin.Kept => "kept from before", _ => "cut here" }}: {clock.Elapsed.TotalMilliseconds:0} ms, {(GC.GetTotalAllocatedBytes() - allocated) / (1024.0 * 1024.0):0} MB allocated";
                 if (Timings) GD.Print($"Cut {job.Id}: {string.Join(", ", System.Linq.Enumerable.Select(Figure.LastBuild, (l) => $"{l.Key} {l.Value:0}"))} | {Prof.Report()}");
                 _done.Enqueue((job.Id, person, job.Key));
                 // (One read back from disk leaves little behind: not worth stopping for each time.)
@@ -250,9 +294,9 @@ public partial class PeopleView : Node3D
 
         // Another world has been put in: nobody goes from where they were in the last to where they are in this. Each is stood, sat or laid
         // there at once, as someone who has just come, and one who looked otherwise there is not shown as they were.
-        bool another = _world != long.MinValue && snap.WorldVersion != _world;
-        _world = snap.WorldVersion;
-        if (another) Arrive();
+        bool another = _elsewhere || _world != long.MinValue && snap.WorldVersion != _world;
+        _world = snap.WorldVersion; _elsewhere = false;
+        if (another) Begin();
 
         // The setting for how people are drawn has moved: everyone is looked at again, as if their look were new. They keep the figure
         // they have until the other one is there, cut or read back on the builder's thread, and one a frame is put in its place.
@@ -336,24 +380,29 @@ public partial class PeopleView : Node3D
             // sight: whoever changed clothes was gone for a tenth of a second.)
             if (rig.Fresh && person.Visible)
             {
-                rig.Fresh = false;
+                rig.Fresh = rig.Took = false;
                 person.Appear();
             }
             if (person.Visible) state.Bodies.Add(person.Position);
         }
         Built = built;
+        SayHowLong();
     }
 
     long _world = long.MinValue;
 
+    /// <summary>The next people it is told of are another world's, whatever their names (a view whose people are not the snapshot's own is told so).</summary>
+    public void Arrive() => _elsewhere = true;
+    bool _elsewhere;
+
     /// <summary>Everyone is as if they had just come: what was going on between them is over, and none of them is on the way from where they were.</summary>
-    public void Arrive()
+    void Begin()
     {
         foreach (var touch in _touches) touch.Release();
         _touches.Clear();
         foreach (var rig in _rigs.Values)
         {
-            rig.Fresh = true;
+            rig.Fresh = true; rig.Took = false;
             rig.MemoryStamp = rig.TalkStamp = -1; rig.React = (null, -1); rig.ReactLook = rig.Glance = rig.Using = null; rig.TouchStamp = double.NaN;
             rig.Give = Vector2.Zero; rig.FloorAt = (float.NaN, 0, 0, false);
             rig.Duvet?.Release(); rig.Duvet = null; rig.SeenAs = null;
@@ -361,7 +410,7 @@ public partial class PeopleView : Node3D
     }
 
     /// <summary>Figures cut and put in the world so far (new people and new looks).</summary>
-    public int Cut { get; private set; }
+    public int Cuts { get; private set; }
 
     /// <summary>Looks shown in place (a repaint, a height or a live morph) rather than cut again.</summary>
     public int Edits { get; private set; }
@@ -415,6 +464,7 @@ public partial class PeopleView : Node3D
     {
         rig.Queued = true;
         Interlocked.Increment(ref _pending);
+        if (KeepsShapes) Interlocked.Increment(ref _residentsPending);
         Interlocked.Increment(ref _allPending);
         var drawn = LookBridge.ToDrawn(look, rig.Id, rig.Stage);
         _flats[rig.WantKey] = LookPalette.Flat(look.ToRender());
@@ -436,6 +486,7 @@ public partial class PeopleView : Node3D
         while (_done.TryDequeue(out var done))
         {
             Interlocked.Decrement(ref _pending);
+            if (KeepsShapes) Interlocked.Decrement(ref _residentsPending);
             Interlocked.Decrement(ref _allPending);
             if (_took.TryRemove(done.Id, out var took)) Landed?.Invoke(done.Id, took);
             if (!_rigs.TryGetValue(done.Id, out var rig))
@@ -445,6 +496,7 @@ public partial class PeopleView : Node3D
             }
             rig.Queued = false;
             rig.Failed = done.Person == null;
+            bool wasStale = rig.Stale;
             // (One asked for in the world before is not them either.)
             if (done.Person == null || rig.WantKey == done.Key) rig.Stale = false;
             if (done.Person == null)
@@ -453,10 +505,13 @@ public partial class PeopleView : Node3D
                 if (rig.WantKey != done.Key && rig.LookRef != null) Queue(rig, rig.LookRef);
                 continue;
             }
-            Cut++;
-            GD.Print($"People: {done.Id} built in {(_notes.TryRemove(done.Id, out var note) ? note : "?")}, managed heap {GC.GetTotalMemory(false) / (1024 * 1024)} MB");
+            Cuts++;
+            _origins[(int)done.Person.Figure.Origin]++;
+            GD.Print($"People: {done.Id} {(_notes.TryRemove(done.Id, out var note) ? note : "?")}, managed heap {GC.GetTotalMemory(false) / (1024 * 1024)} MB");
             var old = rig.Person;
             var person = done.Person;
+            // (In the same world, and seen as themselves: the new figure goes on from the very pose and touch of the old.)
+            bool goesOn = old != null && !wasStale && !rig.Fresh;
             person.Name = done.Id;
             uint own = 2166136261; foreach (char c in done.Id) own = (own ^ c) * 16777619; // (the same every time the game is opened)
             person.Manner = (int)((own ^ own >> 13) % 4);
@@ -472,7 +527,8 @@ public partial class PeopleView : Node3D
             using (Prof.Lap("arrive")) AddChild(person);
             if (old != null)
             {
-                person.MoveTo(old.Position.X, old.Position.Z, old.Rotation.Y);
+                if (goesOn) { person.TakeFrom(old); rig.Took = true; }
+                else person.MoveTo(old.Position.X, old.Position.Z, old.Rotation.Y);
                 old.QueueFree();
             }
             // The look moved on while this one was cut: cut the newer one.
@@ -605,7 +661,7 @@ public partial class PeopleView : Node3D
             if (place.Kind == PoseKind.Sit) yaw = under.Shape.Yaw;
         }
         // (Whoever was not here a moment ago is so already: they were drawn standing in the sofa they sit on, and let themselves down through it.)
-        if (rig.Fresh) { person.SetPose(place.Kind is PoseKind.Walk ? PoseKind.Idle : place.Kind, 0); person.Puppet.Put(); }
+        if (rig.Fresh && !rig.Took) { person.SetPose(place.Kind is PoseKind.Walk ? PoseKind.Idle : place.Kind, 0); person.Puppet.Put(); }
         else if (place.Kind is PoseKind.Idle or PoseKind.Walk)
         {
             if (person.Kind is not (PoseKind.Idle or PoseKind.Walk)) person.SetPose(PoseKind.Idle, 0.35f);
@@ -791,7 +847,7 @@ public partial class PeopleView : Node3D
         _ray.To = new Vector3(ahead.X, floor + y - 0.25f, ahead.Z);
         using var hit = space.IntersectRay(_ray);
         // (Something stood on it, or a box drawn round the whole piece: the usual height is nearer the truth.)
-        return hit.Count > 0 && ((Vector3)hit[Position]).Y - floor is var top && MathF.Abs(top - y) < 0.13f ? top : y;
+        return hit.Count > 0 && ((Vector3)hit[HitAt]).Y - floor is var top && MathF.Abs(top - y) < 0.13f ? top : y;
     }
 
     /// <summary>The bed's duvet drawn up over whoever lies in it, turned down as they get up, and made again.</summary>
@@ -876,7 +932,7 @@ public partial class PeopleView : Node3D
     /// the story's floor, so treads, curbs and slabs carry the body. Nothing near: the story's floor.
     /// </summary>
     readonly PhysicsRayQueryParameters3D _ray = new() { CollisionMask = LaneCollision.WorldLayer };
-    static readonly Variant Position = "position";
+    static readonly Variant HitAt = "position";
 
     float FloorUnder(float x, float z, float story, float last, bool standing)
     {
@@ -890,7 +946,7 @@ public partial class PeopleView : Node3D
         _ray.To = new Vector3(x, guess - 0.9f, z);
         using var hit = space.IntersectRay(_ray);
         if (hit.Count == 0) return guess;
-        var y = ((Vector3)hit[Position]).Y;
+        var y = ((Vector3)hit[HitAt]).Y;
         // (A table top or a sill under the point is no floor.)
         return y > guess + 0.62f ? guess : y;
     }

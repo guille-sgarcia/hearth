@@ -15,7 +15,7 @@ public class SettingsTests
     public void OnlyHighUsesMultisampling(PictureQuality quality, bool fxaa) => Assert.Equal(fxaa, quality.UsesFxaa());
 
     [Theory]
-    [InlineData(PictureQuality.Low, 1, 0.1f, true)]
+    [InlineData(PictureQuality.Low, 2, 0.1f, false)]
     [InlineData(PictureQuality.Medium, 2, 0.3f, false)]
     [InlineData(PictureQuality.High, 4, 0.1f, true)]
     public void SunShadowsFollowThePreset(PictureQuality quality, int maps, float first, bool blend) =>

@@ -39,7 +39,7 @@ public static class Town
             item.Venue ??= "cinder-green";
             if (!double.IsFinite(item.Most)) item.Most = 0;
         }
-        foreach (var number in town.Events.Select((item) => item.Id.StartsWith("ev", StringComparison.Ordinal) && double.TryParse(item.Id[2..], out var n) ? n : 0))
+        foreach (var number in town.Events.Select((item) => item.Id.StartsWith("ev", StringComparison.Ordinal) && double.TryParse(item.Id[2..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0))
             if (number >= town.Serial) town.Serial = number + 1;
         town.Notes = (town.Notes ?? new List<TownNote>()).Where((note) => note != null && !string.IsNullOrEmpty(note.Text)).ToList();
         town.Seen ??= new TownSeen();

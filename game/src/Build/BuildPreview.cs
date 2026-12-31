@@ -107,8 +107,7 @@ public partial class BuildPreview : Node3D
         if (_frame - _settled < _settle) return;
         Save(_shot);
         GetTree().Quit();
-        var pid = OS.GetProcessId();
-        _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
+        WayOut.EndIn(20);
         _shot = null;
     }
 
