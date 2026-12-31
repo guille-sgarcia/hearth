@@ -280,10 +280,10 @@ public partial class Thumbs : Node
                 return;
             }
             // And in, when it is lost in the middle of its card: its bounds say more than what is seen of it.
-            if (image != null && !image.IsEmpty() && _renderRetries == 0 && Reach(image) is > 0.02f and < 0.76f and var reach)
+            if (image != null && !image.IsEmpty() && _renderRetries < 4 && Reach(image) is > 0.02f and < 0.70f and var reach)
             {
                 _renderRetries++;
-                _renderDist *= reach / 0.84f;
+                _renderDist *= reach / 0.80f;
                 AimCamera(_renderCentre, _renderDir, _renderDist);
                 _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
                 _wait = 2;
