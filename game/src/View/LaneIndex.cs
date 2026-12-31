@@ -156,8 +156,8 @@ public sealed class LaneIndex
             case MeshInstance3D mesh:
                 Meshes.Add((mesh, kind));
                 // SDFGI keeps static occluders in its camera-centred cache even
-                // after a cut. These parts move or disappear on entering a house.
-                if (structure?.Kind == StructureKind.House && kind is "roof" or "ceiling" or "awning")
+                // after a cut. Inside() includes workplaces, and canopies can hide independently.
+                if (kind is "roof" or "ceiling" or "awning" || IsCanopyName(name))
                     mesh.GIMode = GeometryInstance3D.GIModeEnum.Dynamic;
                 if (structure?.Kind == StructureKind.House && kind is "wall" or "trim") structure.IndexRun(mesh, name);
                 if (kind == "wall")
