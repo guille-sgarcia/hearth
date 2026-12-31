@@ -80,7 +80,7 @@ public sealed class LaneLights
                         omni.LightColor = new Color("#ffdcb8");
                         omni.OmniRange = 9f;
                         omni.OmniAttenuation = 0.8f;
-                        lamp = new Lamp { Light = omni, Kind = "hall", Structure = structure, Full = 1.7f };
+                        lamp = new Lamp { Light = omni, Kind = "hall", Structure = structure, Full = 2.3f };
                         break;
                     default:
                         omni.LightColor = new Color("#ffd2a8");
