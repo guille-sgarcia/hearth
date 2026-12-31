@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
 
@@ -391,7 +392,7 @@ public static partial class Situations
             },
         },
 
-        Child(new("answers", "A chance to cheat", 1, (v) => v.Me.Life?.Youth is { SchoolDays: >= 2, Grade: < 70 } && Playmate(v) is { } other && Upbringing.SchoolDay(Today(v) + 1) ? new(other, null, $"{v.Me.Life!.Youth!.SchoolDays:0}") : null,
+        Child(new("answers", "A chance to cheat", 1, (v) => v.Me.Life?.Youth is { SchoolDays: >= 2, Grade: < 70 } && Playmate(v) is { } other && Upbringing.SchoolDay(Today(v) + 1) ? new(other, null, $"{v.Me.Life!.Youth!.SchoolDays.Written()}") : null,
             (v) => $"There is school tomorrow, and {v.M} has not been doing as well as {v.M} lets on.",
             (v) => $"Petra will be asking questions tomorrow, and {v.O} has seen the answers. " + Say(v.Other, $"\"I could tell you,\" says {v.O}.", ("child", $"\"I know them ALL,\" says {v.O}. \"I could say. If somebody asked.\""), ("teen", $"\"Want them or not? I don't care,\" says {v.O}.")),
             A("ask", "Ask for the answers", "A better mark without studying, unless you are caught", (v) => 0.4 - Dil(v) * 0.35, (v) => $"{v.M} is going to ask {v.O} for the answers").Goes("ask").Then(1, 1, (v) =>

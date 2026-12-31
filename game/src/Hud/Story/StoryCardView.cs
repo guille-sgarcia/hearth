@@ -80,7 +80,7 @@ public sealed class StoryCardView
         if (card.By.Length > 0) body.AddChild(Wrapped("MetaLabel", card.By, Width - 40));
         Show(Root, true);
         Place();
-        Callable.From(Place).CallDeferred();
+        Later(Root, Place);
     }
 
     static Label Wrapped(string variation, string text, float width)

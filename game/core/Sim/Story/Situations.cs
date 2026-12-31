@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
 
@@ -168,7 +169,7 @@ public static partial class Situations
     static void Cheer(Agent who, double by) { if (who.Motives is { } side) side.Fun = Needs.ClampNeed(side.Fun + by); }
     static void Learn(StoryView v, Agent who, string skill, double amount) { if (Skills.Practice(who, skill, amount)) LiveOffers.LevelUp(v.World, who, skill); }
     static string Low(string text) => text.Length > 0 ? char.ToLowerInvariant(text[0]) + text[1..] : text;
-    static string Word(double marks) => marks == 1 ? "1 mark" : $"{marks:0} marks";
+    static string Word(double marks) => marks == 1 ? "1 mark" : $"{marks.Written()} marks";
     /// <summary>Something more will come of it, by an answer nobody is offered.</summary>
     static void Next(StoryView v, string answer, double from, double to) => Director.Follow(v, answer, from, to);
 
@@ -193,7 +194,7 @@ public static partial class Situations
     static double Evening(StoryView v) => (Today(v) + (v.World.Clock.Minute < 17.6 * 60 ? 0 : 1)) * 1440 + 18.2 * 60;
     static string EveningWord(StoryView v) => v.World.Clock.Minute < 17.6 * 60 ? "this evening" : "tomorrow evening";
     static string Ago(StoryView v, double day) => (Today(v) - Math.Floor(day)) switch { <= 0 => "today", 1 => "yesterday", 2 => "the day before yesterday", var n => $"{Tens(n)} days ago" };
-    static string Tens(double n) => n switch { 1 => "one", 2 => "two", 3 => "three", 4 => "four", 5 => "five", 6 => "six", 7 => "seven", 8 => "eight", 9 => "nine", 10 => "ten", _ => $"{n:0}" };
+    static string Tens(double n) => n switch { 1 => "one", 2 => "two", 3 => "three", 4 => "four", 5 => "five", 6 => "six", 7 => "seven", 8 => "eight", 9 => "nine", 10 => "ten", _ => $"{n.Written()}" };
 
     static SimObject? Piece(StoryView v, string house, params string[] fixtures) => v.World.Objects.FirstOrDefault((obj) => obj.ChunkId == house && obj.Unreachable != true && fixtures.Contains(ObjectActions.FixtureOf(obj)));
     static bool Food(SimObject obj) => obj.Kind is "fridge" or "cupboard" && obj.Fixture != "bookcase" && obj.Servings != null;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
 
@@ -74,7 +75,7 @@ public static partial class Situations
         new("birthday", "A birthday coming", 2, (v) =>
             {
                 var other = One(v, Neighbours(v).Where((a) => F(v, v.Me, a).Familiarity >= 14 && !BadBlood(v, a, v.Me) && Turns(v, a) != null));
-                return other == null ? null : new(other, null, $"{Turns(v, other)!.Value.Years:0}", $"{Turns(v, other)!.Value.Day:0}");
+                return other == null ? null : new(other, null, $"{(Turns(v, other)!.Value.Years).Written()}", $"{(Turns(v, other)!.Value.Day).Written()}");
             },
             (v) => $"{v.O} turns {v.What} {((BirthDay(v) - Today(v)) switch { <= 0 => "today", 1 => "tomorrow", var n => $"in {Tens(n)} days" })}.",
             (v) => $"{v.M} knows {v.O} well enough to do something for it, and has not decided what.",

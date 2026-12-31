@@ -76,6 +76,7 @@ public static class SaveFormat
         // Hearth's own (no TypeScript save has it): the street's calendar, happenings and notices.
         if (world.Town != null && !typeScriptOnly) Write(writer, "town", world.Town);
         if (world.Looks != null && !typeScriptOnly) Write(writer, "looks", world.Looks);
+        if (world.Game != null && !typeScriptOnly) Write(writer, "game", world.Game);
         writer.WriteEndObject();
     }
 
@@ -168,6 +169,7 @@ public static class SaveFormat
 
     static World Read(string raw, out double sourceVersion)
     {
+        SaveCheck.Demand(raw);
         JsonDocument document;
         try
         {
@@ -620,53 +622,180 @@ public static class AppSave
     /// <summary>A save that could not be read, put aside so the next save does not write over it.</summary>
     public const string DAMAGED_NAME = NAME + DAMAGED;
     public const string PREVIOUS = ".previous.json", DAMAGED = ".damaged.json";
+    /// <summary>The save before the last one, or a damaged one, under a name with a number: the usual one was held by another program when it was its turn.</summary>
+    const string KEPT = ".kept-", ASIDE = ".aside-";
 
-    /// <summary>Write the save into the data directory. The one it replaces is kept beside it.</summary>
-    public static void WriteSave(string directory, string data, string name = NAME)
+    /// <summary>The saves there are to go back to, the latest first. (There is more than one only after another program held the backup.)</summary>
+    public static List<string> Before(string directory, string name = NAME)
     {
-        Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, name + ".json");
-        var temp = path + ".tmp";
-        using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write))
+        var files = Numbered(directory, name, KEPT);
+        var previous = Path.Combine(directory, name + PREVIOUS);
+        if (File.Exists(previous)) files.Add(previous);
+        // (A file keeps its time when it is given another name.)
+        return files.Count < 2 ? files : files.OrderByDescending(File.GetLastWriteTimeUtc).ToList();
+    }
+
+    static List<string> Numbered(string directory, string name, string what)
+    {
+        try { return Directory.Exists(directory) ? Directory.GetFiles(directory, $"{name}{what}*.json").OrderByDescending((path) => path.Length).ThenByDescending((path) => path, StringComparer.Ordinal).ToList() : []; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    /// <summary>All the files of a slot that hold a day of it, for who removes it.</summary>
+    public static List<string> Files(string directory, string name) =>
+        [.. new[] { ".json", PREVIOUS, DAMAGED, ".v2" }.Select((end) => Path.Combine(directory, name + end)).Where(File.Exists), .. Numbered(directory, name, KEPT), .. Numbered(directory, name, ASIDE)];
+
+    /// <summary>The save that was replaced takes its place as the backup; when that is held, a name nobody can be holding. Only if even that is refused does it stay under the name it was copied to.</summary>
+    static void SetAside(string aside, string directory, string name, bool whole)
+    {
+        static bool Refused(Exception error) => error is IOException or UnauthorizedAccessException;
+        try
         {
-            file.Write(new UTF8Encoding(false).GetBytes(data));
-            // On the disk before it takes the old one's place, or a power cut leaves an empty file under the good name.
-            file.Flush(flushToDisk: true);
+            Hearth.Core.Menu.SafeFile.Patiently(() => { File.Move(aside, Path.Combine(directory, name + (whole ? PREVIOUS : DAMAGED)), overwrite: true); return true; });
         }
-        if (File.Exists(path)) File.Move(path, Path.Combine(directory, name + PREVIOUS), overwrite: true);
-        File.Move(temp, path, overwrite: true);
+        catch (Exception error) when (Refused(error))
+        {
+            var what = whole ? KEPT : ASIDE;
+            var used = Numbered(directory, name, what);
+            for (var n = 1; ; n++)
+            {
+                var to = Path.Combine(directory, $"{name}{what}{n}.json");
+                if (used.Contains(to) || File.Exists(to)) continue;
+                try { File.Move(aside, to); break; }
+                catch (Exception again) when (Refused(again)) { if (!File.Exists(to)) return; }
+            }
+            if (whole) Drop(used);
+            return;
+        }
+        if (whole) Drop(Numbered(directory, name, KEPT));
+
+        // (Older than the one that has just been kept.)
+        static void Drop(List<string> older)
+        {
+            foreach (var path in older)
+                try { File.Delete(path); }
+                catch (Exception error) when (Refused(error)) { }
+        }
     }
 
     /// <summary>
-    /// Open the save slot: the last save, or the one before it when that one cannot be read (<paramref name="say"/> tells the
-    /// player). Null when there is none; throws <see cref="InvalidDataException"/> when neither can be read.
+    /// Write the save into the data directory. The one it replaces is kept beside it: as the one before when it reads, put aside
+    /// as damaged when it does not. The new one is whole on the disk before anything else is touched, and the old one stands in
+    /// its place until the moment the new one takes it. Throws, with the old save where it was, when the old one cannot be read
+    /// just now: that is no damage, only another program holding it.
+    /// </summary>
+    /// <param name="known">Says that these bytes, of a save without a check of its own (<see cref="SaveCheck"/>), are as they were written: then it need not be loaded to be believed.</param>
+    /// <returns>The bytes on the disk: the save with its check.</returns>
+    public static byte[] WriteSave(string directory, string data, string name = NAME, Func<byte[], bool>? known = null)
+    {
+        var written = new UTF8Encoding(false).GetBytes(SaveCheck.Seal(data));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, name + ".json");
+        // (Two copies of the game may be writing.)
+        var temp = $"{path}.{Guid.NewGuid():N}{Hearth.Core.Menu.SafeFile.TEMP}";
+        var aside = $"{path}.{Guid.NewGuid():N}{Hearth.Core.Menu.SafeFile.TEMP}";
+        bool? whole = null;
+        var stands = false;
+        try
+        {
+            using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
+            {
+                file.Write(written);
+                // On the disk before it takes the old one's place, or a power cut leaves an empty file under the good name.
+                file.Flush(flushToDisk: true);
+            }
+            if (File.Exists(path))
+            {
+                var old = Bytes(path);
+                Hearth.Core.Menu.SafeFile.Write(aside, old);
+                whole = Whole(old, known);
+            }
+            Hearth.Core.Menu.SafeFile.Patiently(() => { File.Move(temp, path, overwrite: true); return true; });
+            stands = true;
+            // (The backup changes last: a save that could not take its place leaves the older day where it was. And once the new one
+            // stands it is saved, whatever becomes of the one before: that is never dropped, though, only kept under another name.)
+            if (whole is { } good) SetAside(aside, directory, name, good);
+            return written;
+        }
+        finally
+        {
+            if (!stands && File.Exists(aside)) File.Delete(aside);
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    /// <summary>A save that may stand as the one to go back to: its own check fits; or, without one, it is known or opens.</summary>
+    public static bool Whole(byte[] bytes, Func<byte[], bool>? known = null) => SaveCheck.Of(bytes) switch
+    {
+        SaveCheck.State.Good => true,
+        SaveCheck.State.Broken => false,
+        _ => known?.Invoke(bytes) == true || Loads(bytes),
+    };
+
+    static byte[] Bytes(string path)
+    {
+        try { return Hearth.Core.Menu.SafeFile.Patiently(() => File.ReadAllBytes(path)); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException("the save that is there cannot be read just now. Another program may be holding it: try again in a moment", error);
+        }
+    }
+
+    /// <summary>These bytes are a save the game can open.</summary>
+    public static bool Loads(byte[] bytes)
+    {
+        try { World(bytes); return true; }
+        catch (InvalidDataException) { return false; }
+    }
+
+    /// <summary>The world in a save's bytes; whatever is wrong with them is an <see cref="InvalidDataException"/>.</summary>
+    static World World(byte[] bytes) => World(bytes, out _);
+
+    static World World(byte[] bytes, out double version)
+    {
+        using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8);
+        var text = reader.ReadToEnd();
+        World world;
+        try { world = SaveFormat.LoadWorld(text, out version); }
+        catch (Exception error) when (error is not (InvalidDataException or OutOfMemoryException)) { throw new InvalidDataException(error.Message, error); }
+        // (A save from before games had names: the same one is the same game each time.)
+        if (!Hearth.Core.Menu.SaveSlots.IsGame(world.Game)) world.Game = Hearth.Core.Menu.SaveSlots.GameFrom(text);
+        return world;
+    }
+
+    /// <summary>
+    /// Open the save slot: the last save, or the one before it when that one is damaged (<paramref name="say"/> tells the
+    /// player). Nothing is moved: a damaged one is put aside when the next save has been written. Null when there is none;
+    /// throws <see cref="InvalidDataException"/> when neither can be read, and <see cref="IOException"/> when the disk or
+    /// another program does not let it be read now.
     /// </summary>
     public static World? OpenSave(string directory, Action<string>? say = null, string name = NAME)
     {
         var path = Path.Combine(directory, name + ".json");
-        var previous = Path.Combine(directory, name + PREVIOUS);
         World Read(string source)
         {
-            var raw = File.ReadAllText(source, Encoding.UTF8);
-            var world = SaveFormat.LoadWorld(raw, out var version);
+            var bytes = Bytes(source);
+            var world = World(bytes, out var version);
+            // (A save from before homes had lots is kept as it was, once.)
             var backup = Path.Combine(directory, name + ".v2");
-            if (version == 2 && !File.Exists(backup)) File.Copy(source, backup);
+            if (version == 2 && !File.Exists(backup)) Hearth.Core.Menu.SafeFile.Write(backup, bytes);
             return world;
         }
-        if (!File.Exists(path))
+        var before = Before(directory, name);
+        World Older()
         {
-            // (Shut down between the two moves of a save: the one before is all there is.)
-            return File.Exists(previous) ? Read(previous) : null;
+            for (var n = 0; ; n++)
+                try { return Read(before[n]); }
+                catch (InvalidDataException) when (n + 1 < before.Count) { }
         }
+        if (!File.Exists(path)) return before.Count > 0 ? Older() : null;
         try
         {
             return Read(path);
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException) when (before.Count > 0)
         {
-            File.Move(path, Path.Combine(directory, name + DAMAGED), overwrite: true);
-            if (!File.Exists(previous)) throw;
-            var world = Read(previous);
+            var world = Older();
             say?.Invoke("The last save could not be read. This is the one before it");
             return world;
         }

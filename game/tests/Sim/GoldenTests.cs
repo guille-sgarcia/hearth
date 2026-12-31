@@ -129,7 +129,7 @@ public class GoldenTests
         if (Snapshots.Regenerating)
         {
             var parts = name.Replace("golden-seed", "").Replace("day.json", "").Split('-');
-            Snapshots.Expect(name, Record(double.Parse(parts[0]), int.Parse(parts[1]), lifeOff: true));
+            Snapshots.Expect(name, Record(double.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), int.Parse(parts[1]), lifeOff: true));
         }
         using var doc = JsonDocument.Parse(File.ReadAllText(Fixture(name)));
         var seed = doc.RootElement.GetProperty("seed").GetDouble();

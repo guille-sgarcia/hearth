@@ -171,7 +171,7 @@ public static partial class LifeGoals
         var career = CareerOf(v)?.Id ?? v.Me.Life?.LostCareer;
         return (TOLD.TryGetValue(id, out var text) ? text : "how {me} set out to do something, and did it")
             .Replace("{me}", Life.First(v.Me), StringComparison.Ordinal).Replace("{0}", v.Name, StringComparison.Ordinal)
-            .Replace("{days}", days == 1 ? "a day" : $"{days:0} days", StringComparison.Ordinal)
+            .Replace("{days}", days == 1 ? "a day" : $"{days.Written()} days", StringComparison.Ordinal)
             .Replace("{who}", closest != null ? Life.First(closest) : "somebody", StringComparison.Ordinal).Replace("{pupil}", pupil != null ? Life.First(pupil) : "somebody", StringComparison.Ordinal)
             .Replace("{home}", HomeName(v), StringComparison.Ordinal).Replace("{work}", career != null ? Life.WorkName(career) : "place", StringComparison.Ordinal);
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
 
@@ -176,7 +177,7 @@ public static partial class Situations
         new("old_neighbour", "A hand for an older neighbour", 1, (v) =>
             {
                 var other = One(v, GrownOf(Neighbours(v)).Where((a) => Aging.YearsOf(a) >= 70 && Aging.YearsOf(a) >= Aging.YearsOf(v.Me) + 3 && F(v, v.Me, a).Familiarity >= 8 && !BadBlood(v, v.Me, a)));
-                return other == null ? null : new(other, null, $"{Math.Floor(Aging.YearsOf(other)):0}");
+                return other == null ? null : new(other, null, $"{(Math.Floor(Aging.YearsOf(other))).Written()}");
             },
             (v) => $"{v.O} is {v.What}, and {(Alone(v, v.Other!) ? "lives alone" : $"lives at {HomeName(v, v.Other!)}")}.",
             (v) => $"{v.M} wonders whether {v.O} would like some help, or some company.",
@@ -227,7 +228,7 @@ public static partial class Situations
                 if (Purse(v, v.Me) < SAVED || Arrears(v, v.Me) > 0) return null;
                 return new(One(v, GrownOf(Neighbours(v)).Where((a) => Purse(v, a) < 25 && F(v, v.Me, a).Familiarity >= 14 && !BadBlood(v, v.Me, a))));
             },
-            (v) => $"There are {Purse(v, v.Me):0} marks in the purse at {HomeName(v, v.Me)}, and {(Arrears(v, v.Me) > 0 ? "some rent owing" : "no rent owing")}.",
+            (v) => $"There are {Purse(v, v.Me).Written()} marks in the purse at {HomeName(v, v.Me)}, and {(Arrears(v, v.Me) > 0 ? "some rent owing" : "no rent owing")}.",
             (v) => $"{v.M} could spend a little of it, or leave it where it is.",
             A("treat", "Spend fifteen marks on something nice", "It is gone afterwards, and you will enjoy it", (v) => 0.25 + Fun(v) * 0.4, (v) =>
             {

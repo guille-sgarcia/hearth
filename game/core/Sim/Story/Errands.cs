@@ -254,7 +254,7 @@ public static class Errands
         var paid = home with { Marks = home.Marks + marks, Envelopes = Money.AddEnvelopes(home.Envelopes, Money.Allocate(marks, home.BudgetShares)) };
         world.Economy = world.Economy with { Households = world.Economy.Households.Select((one) => one.Id == home.Id ? paid : one).ToList() };
         Link.MirrorPurse(world);
-        return $". What was bought went back to the shop, for {marks:0} marks";
+        return $". What was bought went back to the shop, for {marks.Written()} marks";
     }
 
     static void End(StoryState state, StoryErrand errand, StoryView view, Told told)

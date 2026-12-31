@@ -306,7 +306,7 @@ public static class Furnish
             return Math.Max(beds, Math.Min(most, beds + PIECES.Concat(SPARES).Count((piece) => piece.ChunkId == house && piece.Kind == "bed" && !world.Objects.Any((obj) => obj.Id == piece.Id))));
         if (beds >= most) return beds;
         var model = world.Buildings[house];
-        var key = string.Join(";", model.Furniture.Select((piece) => $"{piece.Kind}{piece.Catalog}{piece.Position.X:R},{piece.Position.Z:R},{piece.Rotation:R},{piece.Story}").Concat(model.Walls.Select((wall) => $"{wall.A.X:R},{wall.A.Z:R},{wall.B.X:R},{wall.B.Z:R},{wall.Story}")).Concat(model.Openings.Select((gap) => $"{gap.WallId}{gap.Along:R}{gap.Kind}")).Prepend($"{house}{beds}/{most}"));
+        var key = string.Join(";", model.Furniture.Select((piece) => $"{piece.Kind}{piece.Catalog}{piece.Position.X.Written("R")},{piece.Position.Z.Written("R")},{piece.Rotation.Written("R")},{(piece.Story ?? 0).Written()}").Concat(model.Walls.Select((wall) => $"{wall.A.X.Written("R")},{wall.A.Z.Written("R")},{wall.B.X.Written("R")},{wall.B.Z.Written("R")},{(wall.Story ?? 0).Written()}")).Concat(model.Openings.Select((gap) => $"{gap.WallId}{gap.Along.Written("R")}{gap.Kind}")).Prepend($"{house}{beds}/{most}"));
         return ROOM.GetOrAdd(key, (_) =>
         {
             var found = beds;

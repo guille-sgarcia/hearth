@@ -355,7 +355,7 @@ public static class Director
     static string Resolve(World world, StoryView view, StoryAnswer answer, bool own)
     {
         var state = StateOf(world);
-        var told = answer.Price > 0 && !Link.SpendPurse(world, view.Me, answer.Price, view.Me.HomeChunkId, "story") ? new Told($"{view.M} no longer had {answer.Price:0} marks for that", false, false) : answer.Do(view);
+        var told = answer.Price > 0 && !Link.SpendPurse(world, view.Me, answer.Price, view.Me.HomeChunkId, "story") ? new Told($"{view.M} no longer had {answer.Price.Written()} marks for that", false, false) : answer.Do(view);
         var line = told.Line;
         state.Past.Add(new StoryPast { Id = view.Id, Kind = view.Def.Id, Me = view.Me.Id, Other = view.Other?.Id, Third = view.Third?.Id, Answer = answer.Id, Day = Math.Floor(view.Since / 1440), At = view.Since, Line = line });
         if (state.Past.Count > KEEP) state.Past.RemoveAt(0);

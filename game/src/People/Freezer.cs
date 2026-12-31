@@ -12,9 +12,10 @@ namespace Hearth.People;
 
 /// <summary>
 /// Writes a graph of plain objects field by field, and reads it back: what a figure's cut is made of, without a line of
-/// code per type, so a new kind of swing or bone comes along by itself. It is only good for the very build of the
-/// game that wrote it (the figure cache keys its files on that), which is what lets it name types, fields and
-/// even methods (a piece's recolouring) as they stand. Whatever it does not know how to hold (a node, a thread, a
+/// code per type, so a new kind of swing or bone comes along by itself. It is only good while the code that wrote it
+/// stands (the figure cache keys its files on that), which is what lets it name types, fields and
+/// even methods (a piece's recolouring) as they stand; a type from elsewhere whose fields have changed since is noticed
+/// (<see cref="Print"/>), and the file refused. Whatever it does not know how to hold (a node, a thread, a
 /// file) it refuses, and the caller goes without a cache.
 /// </summary>
 public static class Freezer
@@ -83,6 +84,32 @@ public static class Freezer
         return all.ToArray();
     });
 
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, int> _prints = new();
+    /// <summary>A type's fields, their order and their types, as a number that is the same on every machine: 0 for what is not ours.</summary>
+    static int Print(Type type) => _prints.GetOrAdd(type, t =>
+    {
+        if (t.IsArray) return Print(t.GetElementType()!);
+        if (t.Assembly != typeof(Freezer).Assembly && t.Assembly != typeof(Hearth.Core.Sim.Appearance).Assembly) return 0;
+        uint hash = 2166136261;
+        void Add(string text) { foreach (var c in text) hash = (hash ^ c) * 16777619; }
+        if (t.IsEnum) foreach (var name in Enum.GetNames(t)) Add($"{name}={Convert.ToInt64(Enum.Parse(t, name))};");
+        else foreach (var field in FieldsOf(t))
+        {
+            Add($"{field.Name}:{field.FieldType};");
+            // (A plain value is written as its bytes: what is in it counts too.)
+            if (field.FieldType.IsValueType && field.FieldType != t) Add($"{Print(field.FieldType)}");
+        }
+        return (int)hash;
+    });
+
+    /// <summary>The method of that name and shape: names hold from build to build, the numbers methods have do not.</summary>
+    static MethodInfo Method(Type on, string shape)
+    {
+        foreach (var method in on.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+            if (method.ToString() == shape) return method;
+        throw new InvalidDataException($"{on} has no {shape}");
+    }
+
     static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> _plain = new();
     /// <summary>A value with no reference in it: written as its bytes.</summary>
     static bool Bytes(Type type) => type.IsValueType && _plain.GetOrAdd(type, t =>
@@ -116,8 +143,8 @@ public static class Freezer
         {
             if (_shaders.Count == 0)
                 foreach (var p in typeof(Materials).GetProperties(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
-                    if (p.PropertyType == typeof(Shader) && p.GetValue(null) is Shader s) _shaders[s.Code] = s;
-            if (!_shaders.TryGetValue(code, out var shader)) _shaders[code] = shader = new Shader { Code = code };
+                    if (p.PropertyType == typeof(Shader) && p.GetValue(null) is Shader s) _shaders[Surfaces.CutOut.CodeOf(s)] = s;
+            if (!_shaders.TryGetValue(code, out var shader)) _shaders[code] = shader = Surfaces.CutOut.Made(code);
             return shader;
         }
     }
@@ -140,6 +167,7 @@ public static class Freezer
             Write7BitEncodedInt(0);
             _types[type] = _types.Count + 1;
             Write(type.AssemblyQualifiedName!);
+            Write(Print(type));
         }
 
         NotSupportedException No(Type type) => new($"{type} at {string.Join('.', _path)}");
@@ -161,7 +189,7 @@ public static class Freezer
                 case Delegate d: Kind(typeof(Delegate)); Call(d); return;
                 case ArrayMesh mesh: Kind(typeof(ArrayMesh)); Mesh(mesh); return;
                 case Image image: Kind(typeof(Image)); Picture(image); return;
-                case Shader shader: Kind(typeof(Shader)); Write(shader.Code); return;
+                case Shader shader: Kind(typeof(Shader)); Write(Surfaces.CutOut.CodeOf(shader)); return;
                 case ImageTexture texture: Kind(typeof(ImageTexture)); using (var image = texture.GetImage()) Picture(image); return;
                 case Material or Texture: Kind(type); Resource((Resource)o); return;
                 case GodotObject or System.Reflection.MemberInfo or IntPtr or UIntPtr or Stream or System.Threading.Tasks.Task or System.Threading.Thread: throw No(type);
@@ -211,7 +239,7 @@ public static class Freezer
             if (d.GetInvocationList().Length != 1 || d.Method.DeclaringType is not { } on || on.Assembly != typeof(Freezer).Assembly || d.Method.IsGenericMethod || on.IsGenericType) throw No(type);
             Kind(type);
             Kind(on);
-            Write(d.Method.MetadataToken);
+            Write(d.Method.ToString()!);
             _path.Add(d.Method.Name);
             Any(d.Target);
             _path.RemoveAt(_path.Count - 1);
@@ -268,6 +296,7 @@ public static class Freezer
             if (id > 0) return _types[id - 1];
             var name = ReadString();
             var type = Type.GetType(name) ?? throw new InvalidDataException(name);
+            if (ReadInt32() != Print(type)) throw new InvalidDataException($"{type} has changed");
             _types.Add(type);
             return type;
         }
@@ -291,7 +320,7 @@ public static class Freezer
             if (type == typeof(Delegate))
             {
                 var kind = Kind(); var on = Kind();
-                var method = (MethodInfo)on.Module.ResolveMethod(ReadInt32())!;
+                var method = Method(on, ReadString());
                 var target = Any();
                 return Set(target is null ? Delegate.CreateDelegate(kind, method) : Delegate.CreateDelegate(kind, target, method));
             }

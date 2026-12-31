@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
 
@@ -186,7 +187,7 @@ public static partial class Situations
             {
                 if (Purse(v, v.Me) < 40) return null;
                 var other = One(v, GrownOf(Neighbours(v)).Where((a) => F(v, a, v.Me).Familiarity >= 20 && !BadBlood(v, a, v.Me) && (Arrears(v, a) > 0 || Purse(v, a) < 9)));
-                return other == null ? null : new(other, null, $"{Math.Min(30, 10 + Math.Floor(Purse(v, v.Me) / 40) * 5):0}");
+                return other == null ? null : new(other, null, $"{(Math.Min(30, 10 + Math.Floor(Purse(v, v.Me) / 40) * 5)).Written()}");
             },
             (v) => Arrears(v, v.Other!) > 0 ? $"There is rent owing at {HomeName(v, v.Other!)}: {Word(Math.Ceiling(Arrears(v, v.Other!)))}." : $"There {(Purse(v, v.Other!) == 1 ? "is one mark" : $"are {Word(Purse(v, v.Other!))}")} left in the purse at {HomeName(v, v.Other!)}.",
             (v) => $"{v.O} has asked {v.M} for {v.What} marks until things pick up. " + Say(v.Other, $"{v.O} found it hard to ask.", ("gruff", "\"I don't like asking,\" says {0}, \"so I'll do it the once.\""), ("old", "\"I would not ask, if there were anybody else to ask,\" says {0}."), ("keen", "\"I have worked out exactly when I can pay it back,\" says {0}."), ("shy", "\"I'm sorry to ask,\" says {0}, very quietly."), ("wag", "\"I'd ask the cat,\" says {0}, \"but the cat is broke too.\"")).Replace("{0}", v.O),
@@ -251,7 +252,7 @@ public static partial class Situations
             {
                 if (v.World.Town is not { } town) return null;
                 foreach (var item in town.Events.Where((item) => item.State == "over" && item.HostId == null && item.Kind != "school" && Today(v) - item.Day <= 2 && item.Came.Contains(v.Me.Id)))
-                    if (One(v, item.Came.Where((id) => id != v.Me.Id).Select((id) => Who(v, id)).Where((a) => a != null && Grown.Is(a) && a.HouseholdId != v.Me.HouseholdId && Purse(v, a) >= PURSE + 6)) is { } other) return new(other, null, Happenings.Named(v.World, item));
+                    if (One(v, item.Came.Where((id) => id != v.Me.Id).Select((id) => Who(v, id)).Where((a) => a != null && Grown.Is(a) && a.HouseholdId != v.Me.HouseholdId && Purse(v, a) >= PURSE + 6).Select((a) => a!)) is { } other) return new(other, null, Happenings.Named(v.World, item));
                 return null;
             },
             (v) => $"{v.M} and {v.O} were both at {v.What}, and somebody lost a purse there.",
@@ -594,7 +595,7 @@ public static partial class Situations
                 foreach (var skill in Skills.IDS.OrderByDescending((id) => Skills.Points(v.Me, id)))
                 {
                     if (Skills.Level(v.Me, skill) < 2) return null;
-                    if (One(v, Others(v).Where((a) => Aging.YearsOf(a) >= 10 && Skills.Level(a, skill) < Skills.Level(v.Me, skill) - 1 && F(v, a, v.Me).Familiarity >= 24 && !BadBlood(v, a, v.Me))) is { } other) return new(other, null, skill, $"{Skills.Points(other, skill):0.##}");
+                    if (One(v, Others(v).Where((a) => Aging.YearsOf(a) >= 10 && Skills.Level(a, skill) < Skills.Level(v.Me, skill) - 1 && F(v, a, v.Me).Familiarity >= 24 && !BadBlood(v, a, v.Me))) is { } other) return new(other, null, skill, $"{Skills.Points(other, skill).Written("0.##")}");
                 }
                 return null;
             },
@@ -765,7 +766,7 @@ public static partial class Situations
             {
                 if (Skills.Level(v.Me, "cooking") < 2 || v.World.Town == null) return null;
                 var other = One(v, GrownOf(Neighbours(v)).Where((a) => Skills.Level(a, "cooking") >= 2 && !BadBlood(v, v.Me, a)));
-                return other == null || Saturday(v) - Today(v) < 1 ? null : new(other, null, $"{Saturday(v):0}");
+                return other == null || Saturday(v) - Today(v) < 1 ? null : new(other, null, $"{Saturday(v).Written()}");
             },
             (v) => $"{v.M} and {v.O} can both cook, and each of them thinks they are the better one.",
             (v) => Say(v.Other, $"\"Let's settle it,\" says {v.O}. \"A pie each, on the Green, on Saturday.\"", ("gruff", $"\"Saturday,\" says {v.O}. \"The Green. Bring a pie.\""), ("old", $"\"In my day we settled it with pies,\" says {v.O}. \"Saturday, on the Green?\""), ("keen", $"\"A pie each, on the Green, on Saturday,\" says {v.O}. \"With marks out of ten.\""), ("shy", $"\"I'm making a pie for the Green on Saturday,\" says {v.O}. \"You could make one too. If you like.\""), ("wag", $"\"Pies at noon,\" says {v.O}. \"Saturday, on the Green. Come armed.\"")),

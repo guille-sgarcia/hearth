@@ -85,16 +85,18 @@ public sealed partial class MenuLayer
         FocusFirst(body);
     }
 
+    static (string Label, Action? Press) Way(string label, Action press) => (label, press);
+
     /// <summary>Draw again where the page stood, with the keyboard on the same thing.</summary>
     void Redraw(string? focus = null)
     {
         var at = scroll.ScrollVertical;
         DrawStart();
-        Callable.From(() =>
+        Later(scroll, () =>
         {
             scroll.ScrollVertical = at;
             if (KeyboardNav && focus != null) (body.FindChild(focus, true, false) as Control)?.GrabFocus();
-        }).CallDeferred();
+        });
     }
 
     /// <summary>The number the lane is made from: to read, to copy for somebody, and to type in one that was given. The same number is the same people.</summary>
@@ -119,7 +121,7 @@ public sealed partial class MenuLayer
             DrawStart();
         }
         number.TextSubmitted += Take;
-        number.FocusExited += () => Callable.From(() => { if (IsInstanceValid(this) && IsInstanceValid(number) && number.IsInsideTree()) Take(number.Text); }).CallDeferred();
+        number.FocusExited += () => Later(number, () => { if (IsInstanceValid(this) && number.IsInsideTree()) Take(number.Text); });
         row.AddChild(number);
         row.AddChild(Button("SheetButton", "Copy", () => { DisplayServer.ClipboardSet($"{freshSeed:0}"); Say($"Lane {freshSeed:0} copied"); }, "To give to somebody else"));
         return row;
@@ -325,7 +327,7 @@ public sealed partial class MenuLayer
             // (Typed letters go in at once and nothing is drawn again under the pen; the rest of the page hears of it on leaving.)
             line.TextChanged += (typed) => own = own!.Edit(at, (one) => set(one, typed));
             line.TextSubmitted += (_) => Redraw();
-            line.FocusExited += () => Callable.From(() => { if (IsInsideTree() && page == "new" && start == "own" && GetViewport().GuiGetFocusOwner() is not LineEdit) Redraw(); }).CallDeferred();
+            line.FocusExited += () => Later(this, () => { if (IsInsideTree() && page == "new" && start == "own" && GetViewport().GuiGetFocusOwner() is not LineEdit) Redraw(); });
             return line;
         }
         names.AddChild(Word(person.First, "First name", (one, text) => one with { First = text }));
@@ -347,7 +349,7 @@ public sealed partial class MenuLayer
         if (Grown.Is(person.Years))
             facts.AddChild(Button("SheetButton", $"Work: {Site(person.Career)}", () => Ask($"Where does {person.First} work?", "", Workplaces.WORK_SITES
                 .Where((site) => site.CareerId == person.Career || own!.Posts(site.CareerId) < HouseholdPlan.POSTS)
-                .Select((site) => (site.Name, (Action?)(() => Change(own!.Edit(at, (one) => one with { Career = site.CareerId }))))).Append(("No work", () => Change(own!.Edit(at, (one) => one with { Career = null })))).ToArray()), "A first post at one of the lane's workplaces, or none"));
+                .Select((site) => Way(site.Name, () => Change(own!.Edit(at, (one) => one with { Career = site.CareerId })))).Append(Way("No work", () => Change(own!.Edit(at, (one) => one with { Career = null })))).ToArray()), "A first post at one of the lane's workplaces, or none"));
         column.AddChild(facts);
 
         if (person.Years >= 5)
@@ -371,7 +373,7 @@ public sealed partial class MenuLayer
                 if (other == at) continue;
                 var (to, them) = (other, plan.People[other]);
                 ties.AddChild(Button("SheetButton", $"{them.First}: {HouseholdPlan.LabelOf(plan.TieOf(at, other) ?? plan.KinOf(at, other)).ToLowerInvariant()}", () => Ask($"What is {person.First} to {them.First}?", "", plan.Options(at, to)
-                    .Select((kind) => (HouseholdPlan.LabelOf(kind), (Action?)(() => Change(own!.Relate(at, to, kind))))).Append((HouseholdPlan.LabelOf(null), () => Change(own!.Relate(at, to, null)))).ToArray())));
+                    .Select((kind) => Way(HouseholdPlan.LabelOf(kind), () => Change(own!.Relate(at, to, kind)))).Append(Way(HouseholdPlan.LabelOf(null), () => Change(own!.Relate(at, to, null)))).ToArray())));
             }
             column.AddChild(ties);
         }

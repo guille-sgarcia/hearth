@@ -23,7 +23,6 @@ public sealed class DrawnHouse
     public List<Node3D> Retired { get; } = new();
     readonly List<Rid> _solids = new();
     readonly List<Door> _doors = new();
-    readonly List<(string Id, OmniLight3D Light)> _lamps = new();
 
     sealed class Door
     {
@@ -80,7 +79,6 @@ public sealed class DrawnHouse
         Closed = false;
         _solids.Clear();
         _doors.Clear();
-        _lamps.Clear();
         Present(true);
         if (model == null)
         {
@@ -90,17 +88,6 @@ public sealed class DrawnHouse
         }
         _bounds = Bounds(model);
         _house.Sync(model, keep);
-        foreach (var piece in model.Furniture.Where(f => f.Catalog == "decor/floor-lamp" && f.Builtin != "ash-lamp"))
-        {
-            var y = Stories.FinishedFloorY(piece.Story ?? 0, Stories.GroundWallTop(model)) + 1.47;
-            var lamp = new OmniLight3D
-            {
-                Position = new((float)piece.Position.X, (float)y, (float)piece.Position.Z),
-                OmniRange = 6.4f, LightColor = Color.FromHtml("#ffd394"),
-            };
-            _house.AddChild(lamp);
-            _lamps.Add((Hearth.Core.Sim.Builtins.SimId(piece, model), lamp));
-        }
         for (var story = 0; story < _rooms.Length; story++)
         {
             var rooms = Rooms.DeriveRooms(model, story);
@@ -123,11 +110,6 @@ public sealed class DrawnHouse
         if (_model == null) return;
         Cut(dt);
         Swing(dt);
-        foreach (var (id, lamp) in _lamps)
-        {
-            lamp.Visible = _state.LampSwitch(id);
-            lamp.LightEnergy = .35f + 2.4f * Mathf.Clamp((Mathf.Abs(12 - _state.Hour) - 5) / 2, 0, 1);
-        }
     }
 
     // ---- Collision and doors -----------------------------------------------------------------

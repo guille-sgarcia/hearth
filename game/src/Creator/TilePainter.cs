@@ -167,7 +167,7 @@ public partial class TilePainter : SubViewport
             return;
         }
         _personFlat = flat;
-        _build = Task.Run(() => Person.Build(drawn));
+        _build = Beside.Run(Task.Run(() => Person.Build(drawn)));
     }
 
     void Show(Person person, Job job)

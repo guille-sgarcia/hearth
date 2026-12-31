@@ -694,7 +694,7 @@ void fragment() {
         node.SetMeta("hearth_use", Builtins.SimId(piece, model));
         if (!custom) TintPiece(node, piece.Finish);
         else TintProp(node, piece.Finish);
-        if (HomeCopies.Has(stem)) HomeCopies.Add(draw == null ? node : node.GetChild<Node3D>(0), stem, piece.Finish, custom);
+        PlacedModel.Attach(draw == null ? node : node.GetChild<Node3D>(0), stem, Builtins.SimId(piece, model), piece.Finish, custom);
         if (piece.Kind == "food_storage")
         {
             var stored = model.Storage.TryGetValue(piece.Id, out var bin) ? bin.Items.Sum((item) => item.Portions) : 0;
@@ -726,7 +726,7 @@ void fragment() {
         foreach (var piece in AshLoft.ASH_LOFT_PIECES)
         {
             if (Builtins.Governed(model, piece.Id) || Builtins.ById(piece.Id)?.Kit is not { } draw || LaneFixtures.Make(draw) is not { } node) continue;
-            if (HomeCopies.Has(draw.Stem)) HomeCopies.Add(node.GetChild<Node3D>(0), draw.Stem, null);
+            PlacedModel.Attach(node.GetChild<Node3D>(0), draw.Stem, piece.Id);
             node.Name = $"Loft_{piece.Id}";
             var box = LocalBox(node);
             node.Position = new Vector3((float)piece.X, (float)Stories.FinishedFloorY(1, AshLoft.ASH_WALL_TOP) - box.Position.Y, (float)piece.Z);
@@ -980,10 +980,10 @@ void fragment() {
     static void TileSlope(Node3D node, float length)
     {
         var count = Math.Max(1, Mathf.RoundToInt(length / BuildKit.RoofLength));
-        if (count == 1) return;
         foreach (var suffix in new[] { "_shingle", "_slate" })
         {
             if (BuildKit.FindSuffix(node, suffix) is not MeshInstance3D slope || slope.Mesh == null || !slope.Visible) continue;
+            if (count == 1) { RoofSlopes.Under(slope); continue; }
             var parent = slope.GetParent();
             // Each module is fitted to its own span (the kit's courses run past the module's ends).
             var box = slope.Transform * slope.Mesh.GetAabb();
@@ -1001,6 +1001,7 @@ void fragment() {
                     Transform = new Transform3D(Basis.FromScale(new Vector3(fit / count, 1, 1)), new Vector3((BuildKit.RoofLength * (i - 0.03f) - box.Position.X * fit) / count, i % 2 * 0.006f, 0)) * slope.Transform,
                 };
                 parent.AddChild(module);
+                RoofSlopes.Under(module);
             }
             slope.Visible = false;
         }

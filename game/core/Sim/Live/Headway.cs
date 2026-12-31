@@ -45,7 +45,7 @@ public static class Headway
     /// <summary>One use of the net.</summary>
     public sealed record Use(double Day, double Minute, string Who, string Key, double X, double Z, double Story, string Why)
     {
-        public override string ToString() => $"day {Day:0} {Time.FormatClock(Minute)} {Who} let go of {Key} at {X:0.00},{Z:0.00} s{Story:0}: {Why}";
+        public override string ToString() => FormattableString.Invariant($"day {Day:0} {Time.FormatClock(Minute)} {Who} let go of {Key} at {X:0.00},{Z:0.00} s{Story:0}: {Why}");
     }
 
     static readonly ConditionalWeakTable<World, List<Use>> USES = new();
@@ -118,7 +118,7 @@ public static class Headway
         {
             var (x, z) = (agent.X + Math.Cos(turn * Math.PI / 6) * ring * 0.2, agent.Z + Math.Sin(turn * Math.PI / 6) * ring * 0.2);
             if (Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story) || world.Agents.Any((other) => other != agent && (other.Story ?? 0) == story && JsMath.Hypot(other.X - x, other.Z - z) < 0.4) || Layout.InsideClosedHouse(x, z)?.Id != house || Grid.ShutIn(x, z, story)) continue;
-            Note(world, agent, "the way out", $"shut in, and squeezed past {ring * 0.2:0.0} m");
+            Note(world, agent, "the way out", $"shut in, and squeezed past {(ring * 0.2).Written("0.0")} m");
             (agent.X, agent.Z) = (x, z);
             foreach (var walk in running.Where((action) => action.Type == "go").ToList()) Actions.LetGo(world, agent, walk);
             agent.ThinkAt = Math.Min(agent.ThinkAt, Life.Now(world));
@@ -147,7 +147,7 @@ public static class Headway
                 if (!tight || gone + leg * part < 0.35) continue;
                 if (Layout.InsideClosedHouse(px, pz)?.Id != Layout.InsideClosedHouse(agent.X, agent.Z)?.Id || Sight.Blocked(agent.X, agent.Z, px, pz, story)) return false;
                 if (world.Agents.Any((other) => other != agent && Bodies.BodiesOverlap(agent, other, px, pz))) continue;
-                Note(world, agent, KeyOf(walk.Next!) ?? "a walk", $"squeezed past {gone + leg * part:0.0} m");
+                Note(world, agent, KeyOf(walk.Next!) ?? "a walk", $"squeezed past {(gone + leg * part).Written("0.0")} m");
                 (agent.X, agent.Z) = (px, pz);
                 return true;
             }
@@ -213,7 +213,7 @@ public static class Headway
             if (!pressed && (walk.Next!.PartnerId != null || watch.Lost < PATIENCE + (watch.Round - watch.Left) / PER_MINUTE)) continue;
             // A gap the way goes through and they do not quite fit: past it, once, before the errand is given up.
             if (pressed && watch.Slipped != true && SlipBy(world, agent, walk)) { (watch.Slipped, watch.Pressed) = (true, PATIENCE - 4); continue; }
-            var why = pressed ? $"{watch.Pressed:0} min walking on the spot" : $"{watch.Lost:0} min and no nearer than {watch.Left:0.0} m";
+            var why = pressed ? FormattableString.Invariant($"{watch.Pressed:0} min walking on the spot") : FormattableString.Invariant($"{watch.Lost:0} min and no nearer than {watch.Left:0.0} m");
             LetGo(world, agent, walk, key, why);
         }
     }

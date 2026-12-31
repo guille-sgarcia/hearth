@@ -274,7 +274,7 @@ public static partial class Situations
             }, (v) => $"The talk did not happen: {Absent(v.Me.HomeChunkId, v.Other!, v.Third!)} was not there") },
         },
 
-        new("rent", "Rent owing", 5, (v) => Arrears(v, v.Me) >= 2 ? new(One(v, GrownOf(Neighbours(v)).Where((a) => Purse(v, a) >= 45 && Warm(v, v.Me, a) >= 24)), null, $"{Math.Ceiling(Arrears(v, v.Me)):0}") : null,
+        new("rent", "Rent owing", 5, (v) => Arrears(v, v.Me) >= 2 ? new(One(v, GrownOf(Neighbours(v)).Where((a) => Purse(v, a) >= 45 && Warm(v, v.Me, a) >= 24)), null, $"{(Math.Ceiling(Arrears(v, v.Me))).Written()}") : null,
             (v) => $"{Word(Math.Ceiling(Arrears(v, v.Me)))[..1].ToUpperInvariant()}{Word(Math.Ceiling(Arrears(v, v.Me)))[1..]} of rent are owing at {HomeName(v, v.Me)}.",
             (v) => $"The rent agent has written to {v.M}, and would like to know when it will be paid.",
             A("pay", (v) => $"Pay it", "What is owed, out of what there is", (v) => 0.6 + Dil(v) * 0.2, (v) =>
@@ -369,7 +369,7 @@ public static partial class Situations
                 if (Commute.Schedule(v.World, v.Me) is not { } job || !Town.WorkDay(job.Site.CareerId, Today(v)) || v.World.Clock.Minute > job.End - 90 || v.Me.Life?.OffDay == Today(v)) return null;
                 // (It runs out before there is another day to do it in.)
                 var row = v.World.Life!.Promises.FirstOrDefault((promise) => promise.From == v.Me.Id && promise.Due > Now(v) + 60 && promise.Due < (Today(v) + 1) * 1440 + job.Start && Who(v, promise.To) is { } to && !Working(v, to));
-                return row == null ? null : new(Who(v, row.To), null, job.Site.CareerId, $"{row.Due:0}");
+                return row == null ? null : new(Who(v, row.To), null, job.Site.CareerId, $"{row.Due.Written()}");
             },
             (v) => $"{v.M} told {v.O} \"I'll come by\", and it was to be by {(Word(v) is { } row && Math.Floor(row.Due / 1440) == Today(v) ? "tonight" : "tomorrow morning")}.",
             (v) => $"{v.M} is wanted at the {Life.WorkName(v.What!)} until {Time.FormatClock(Commute.Schedule(v.World, v.Me)?.End ?? 1020)}, and cannot do both.",
@@ -393,8 +393,8 @@ public static partial class Situations
                 return open ? $"{v.O} is still waiting for {v.M} to come by" : came ? $"{v.M} came by a little late, as the note said, and {v.O} was glad" : $"{v.M} did not come by after all, and {v.O} has stopped waiting";
             }))
         {
-            Still = (v) => Word(v) is { } row && $"{row.Due:0}" == v.Ref && Career(v, v.Me) == v.What,
-            Past = (v) => Lapsed(v) ? "The deadline passed. The visit is off" : Kept(v) ? $"{v.M} has been to see {v.O} already, as promised" : Word(v) is not { } row || $"{row.Due:0}" != v.Ref ? $"{v.M}'s promise to {v.O} no longer stands as it did" : $"{v.M} is not wanted at the {Life.WorkName(v.What!)} any more, and has all day to see {v.O}",
+            Still = (v) => Word(v) is { } row && $"{row.Due.Written()}" == v.Ref && Career(v, v.Me) == v.What,
+            Past = (v) => Lapsed(v) ? "The deadline passed. The visit is off" : Kept(v) ? $"{v.M} has been to see {v.O} already, as promised" : Word(v) is not { } row || $"{row.Due.Written()}" != v.Ref ? $"{v.M}'s promise to {v.O} no longer stands as it did" : $"{v.M} is not wanted at the {Life.WorkName(v.What!)} any more, and has all day to see {v.O}",
             Waits = 240,
             Errands = new[] { D("keep", (v) => To(v.Me, v.Other!, $"To {v.O}, as promised", 40, "confide"), (v) =>
             {
