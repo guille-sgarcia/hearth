@@ -90,7 +90,7 @@ public static class HomeCopies
     /// <summary>What a smoked pane looks like past a few metres: its own colour over the dark inside, and the sky on it.</summary>
     public static Color Pane(BaseMaterial3D glass)
     {
-        var (own, dark) = (glass.AlbedoColor, new Color(.17f, .19f, .21f));
+        var (own, dark) = (glass.AlbedoColor, new Color(.25f, .29f, .32f));
         return dark.Lerp(own with { A = 1 }, Mathf.Clamp(own.A + .1f, 0, 1)) with { A = 1 };
     }
 
