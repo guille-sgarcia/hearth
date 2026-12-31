@@ -333,18 +333,13 @@ void fragment() {
                 if (prop.Id == id || Catalog.MountOf(prop) != "top" || !Pieces.TryGetValue(prop.Id, out var mounted)) continue;
                 var level = Stories.StoryOf(prop.Story);
                 var previous = before.Furniture.FirstOrDefault(p => p.Id == prop.Id);
-                if (previous?.Position != prop.Position || previous.Rotation != prop.Rotation)
-                {
-                    mounted.Rotation = new Vector3(0, (float)prop.Rotation, 0);
-                    mounted.Position = RestOf(mounted, prop.Kind, prop.Catalog, prop.Footprint.Depth, prop.Rotation,
-                        prop.Position.X, prop.Position.Z, (int)level, model);
-                    Rest[prop.Id] = mounted.Position.Y;
-                    continue;
-                }
-                var delta = Catalog.TopUnder(model, prop.Position, level) - Catalog.TopUnder(before, prop.Position, level);
-                if (delta == 0) continue;
-                Rest[prop.Id] += (float)delta;
-                mounted.Position = mounted.Position with { Y = Rest[prop.Id] };
+                // Worked out afresh, not added to: a table bought and sold again must leave the vase exactly where it stood.
+                if (previous?.Position == prop.Position && previous.Rotation == prop.Rotation &&
+                    Catalog.TopUnder(model, prop.Position, level) == Catalog.TopUnder(before, prop.Position, level)) continue;
+                mounted.Rotation = new Vector3(0, (float)prop.Rotation, 0);
+                mounted.Position = RestOf(mounted, prop.Kind, prop.Catalog, prop.Footprint.Depth, prop.Rotation,
+                    prop.Position.X, prop.Position.Z, (int)level, model);
+                Rest[prop.Id] = mounted.Position.Y;
             }
         }
         _drawn = model;
