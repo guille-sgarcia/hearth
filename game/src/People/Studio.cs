@@ -235,7 +235,7 @@ public partial class Studio : Node3D
         {
             // A shot run must always end: a failed build quits with an error instead of hanging.
             GD.PrintErr($"studio setup failed: {e}");
-            if (OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--shot"))) { _shot = null; WayOut.Quit(GetTree(), 1); }
+            if (OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--shot"))) { _shot = null; GetTree().Quit(1); }
             else throw;
         }
     }
@@ -385,7 +385,7 @@ public partial class Studio : Node3D
             AddChild(bed);
             _made = MadeBed.Of(bed);
             GD.Print($"bed: {_made?.Shape}, cover {(_made?.Duvet is { } d ? $"{d.Top:0.00}, {d.Long:0.00} m long" : "none")}");
-            if (_made is null) { WayOut.Quit(GetTree(), 1); return; }
+            if (_made is null) { GetTree().Quit(1); return; }
             _film = new() { MotionScript.InBed(_made.Shape, 0, 4) };
             _people[0].Frozen = false;
             NextReel();
@@ -681,7 +681,7 @@ public partial class Studio : Node3D
         for (int i = 0; i < _pictures.Count; i++) sheet.BlitRect(_pictures[i], new Rect2I(0, 0, w, h), new Vector2I(i % _cols * w, i / _cols * h));
         if (_shot is not null) { sheet.SavePng(_shot); GD.Print($"saved {_shot}"); }
         _film.Clear(); _shot = null;
-        WayOut.Quit(GetTree(), 0);
+        GetTree().Quit(0);
     }
 
     static Node3D Bench(Vector3 at, float height)
@@ -774,7 +774,7 @@ public partial class Studio : Node3D
             img?.SavePng($"{at}-{_sheetIndex:00}.png");
             GD.Print($"sheet {_sheetIndex} at frame {_frames}");
             if (++_sheetIndex < _sheet) return;
-            WayOut.Quit(GetTree(), 0);
+            GetTree().Quit(0);
             _shot = null;
             return;
         }
@@ -802,6 +802,6 @@ public partial class Studio : Node3D
             else { GD.PrintErr($"could not save {path}: {err}"); code = 1; }
         }
         if (code == 0 && NextView()) return;
-        WayOut.Quit(GetTree(), code);
+        GetTree().Quit(code);
     }
 }

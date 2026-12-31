@@ -147,6 +147,19 @@ public static class WayOut
         if (clock.ElapsedMilliseconds > 250) GD.Print($"Way out: waited {clock.ElapsedMilliseconds / 1000.0:0.0} s for shaders in the making");
     }
 
+    /// <summary>The player has closed the game and everything is saved: the window goes now, whatever is still tidied up behind it.</summary>
+    public static void Hide()
+    {
+        if (Full > 0 || DisplayServer.GetName() == "headless") return;
+        if (OperatingSystem.IsWindows()) ShowWindow((nint)DisplayServer.WindowGetNativeHandle(DisplayServer.HandleType.WindowHandle), 0);
+        // (No other system gives Godot's main window a way to vanish. On a Mac nothing is waited for after this but our own last figures.)
+        else if (OperatingSystem.IsLinux()) DisplayServer.WindowSetMode(DisplayServer.WindowMode.Minimized);
+    }
+    [System.Runtime.InteropServices.DllImport("user32")] static extern bool ShowWindow(nint window, int how);
+
+    /// <summary>How long the shaders still being made are waited for, in milliseconds. (What is not in the file is made again at the next start.)</summary>
+    const int KEEP_FOR = 3000;
+
     /// <summary>
     /// What the driver made of the shaders is kept in a file for the next start (Vulkan only). The engine writes it whenever it has grown by three megabytes, and what came after
     /// that at its own end, which does not come here. So it is made to write now: it looks at every pipeline that is made, so one is, of a shader that does nothing, while the
@@ -172,7 +185,7 @@ public static class WayOut
             var turn = false;
             WorkerThreadPool.AddTask(Callable.From(() => Volatile.Write(ref turn, true)), false, "Hearth is the last in the queue");
             long turned = -1;
-            while (clock.ElapsedMilliseconds < 3000)
+            while (clock.ElapsedMilliseconds < KEEP_FOR)
             {
                 RenderingServer.ForceSync();
                 Thread.Sleep(2);

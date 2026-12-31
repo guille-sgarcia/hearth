@@ -18,7 +18,8 @@ public class WayOutTests
         var direct = Directory.EnumerateFiles(Path.Combine(at.FullName, "src"), "*.cs", SearchOption.AllDirectories)
             .Where((file) => Regex.IsMatch(File.ReadAllText(file), @"(?<!WayOut)\.Quit\(\s*[^)\s]"))
             .Select((file) => Path.GetFileName(file)).ToList();
-        Assert.Equal(["WayOut.cs"], direct);
+        // (The studio is a scene of its own, without the game's way out: the engine ends it, with the code it was given.)
+        Assert.Equal(["Studio.cs", "WayOut.cs"], direct.Order(StringComparer.Ordinal));
     }
 
     static MemoryStream Kept(uint magic, uint says, int holds)
