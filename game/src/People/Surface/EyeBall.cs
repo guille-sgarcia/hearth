@@ -16,7 +16,7 @@ public static class EyeBall
     /// <summary>How far the cornea stands off the ball at its middle, as a share of its radius.</summary>
     const float Swell = 0.04f;
 
-    static readonly Lazy<Shader> _shader = new(() => new Shader { Code = Code });
+    static readonly Lazy<Shader> _shader = new(() => Hearth.View.OneShader.Of(Code));
     static Shader Shader => _shader.Value;
 
     /// <summary>One eye at the origin looking down +z: a node "Eye" with the turning "Ball" in it, its mesh "Iris".</summary>

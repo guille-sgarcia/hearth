@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+cull_mode = 2
+roughness = 0.68
+emission_enabled = true
+emission = Color(0.38109186, 0.3527348, 0.3114925, 1)
+texture_filter = 5

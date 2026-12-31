@@ -98,13 +98,13 @@ void fragment() {
             ScaleMin = 0.8f,
             ScaleMax = 1.2f,
         };
-        _streak = new ShaderMaterial { Shader = new Shader { Code = StreakShader } };
+        _streak = new ShaderMaterial { Shader = Hearth.View.OneShader.Of(StreakShader) };
         _streak.SetShaderParameter("streak", StreakTexture());
         _streak.SetShaderParameter("tint", new Color(0.8f, 0.85f, 0.92f, 0.32f));
         _streak.SetShaderParameter("count", 0);
         var mesh = new QuadMesh { Size = new Vector2(0.018f, 0.55f), Material = _streak };
 
-        _drip = new ShaderMaterial { Shader = new Shader { Code = SplashShader } };
+        _drip = new ShaderMaterial { Shader = Hearth.View.OneShader.Of(SplashShader) };
         _splash = new GpuParticles3D
         {
             Name = "Splash",

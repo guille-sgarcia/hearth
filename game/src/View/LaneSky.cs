@@ -165,7 +165,7 @@ void sky() {
     Vector2 _drift;
     float _cloud = -1;
 
-    public LaneSky() => Material = FinishShader.Keep(new ShaderMaterial { Shader = new Shader { Code = Code } });
+    public LaneSky() => Material = FinishShader.Keep(new ShaderMaterial { Shader = Hearth.View.OneShader.Of(Code) });
 
     static Vector3 V(Color c) => new(c.R, c.G, c.B);
 

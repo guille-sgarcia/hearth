@@ -13,7 +13,7 @@ public static class Materials
 {
     // (Made by whoever comes first, and once: a figure's pieces are made side by side. Two that both found nothing made two of the same shader,
     // each with its own pipelines, and the file a figure is kept in was another one each time that happened.)
-    static readonly Lazy<Shader> _skin = new(() => new Shader { Code = Surfaces.SkinShader.Code });
+    static readonly Lazy<Shader> _skin = new(() => Hearth.View.OneShader.Of(Surfaces.SkinShader.Code));
     static Shader SkinShader => _skin.Value;
 
     public static Material Skin(Appearance look, FacePainting? face)
@@ -138,7 +138,7 @@ public static class Materials
         if (code.Contains(" weave_map ")) m.SetShaderParameter("weave_map", Surfaces.SurfaceMaps.Weaves);
     }
 
-    static readonly Lazy<Shader> _lashes = new(() => new Shader { Code = Surfaces.HairShader.Lashes });
+    static readonly Lazy<Shader> _lashes = new(() => Hearth.View.OneShader.Of(Surfaces.HairShader.Lashes));
     public static Material Lashes(bool feminine)
     {
         var m = new ShaderMaterial { Shader = _lashes.Value, RenderPriority = 3 };
@@ -146,8 +146,8 @@ public static class Materials
         return m;
     }
 
-    static readonly Lazy<Shader> _cloth = new(() => new Shader { Code = Surfaces.ClothShader.Code("skip_vertex_transform") });
-    static readonly Lazy<Shader> _clothTwo = new(() => new Shader { Code = Surfaces.ClothShader.Code("skip_vertex_transform, cull_disabled") });
+    static readonly Lazy<Shader> _cloth = new(() => Hearth.View.OneShader.Of(Surfaces.ClothShader.Code("skip_vertex_transform")));
+    static readonly Lazy<Shader> _clothTwo = new(() => Hearth.View.OneShader.Of(Surfaces.ClothShader.Code("skip_vertex_transform, cull_disabled")));
     static Shader ClothShader => _cloth.Value;
     static Shader ClothTwoSided => _clothTwo.Value;
 

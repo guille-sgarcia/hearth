@@ -128,7 +128,7 @@ public partial class HouseholdView : Node3D
     {
         var key = "skin:" + (exterior ?? "clapboard") + plaster;
         if (Made.TryGetValue(key, out var found)) return found;
-        _skinShader ??= new Shader { Code = SkinCode };
+        _skinShader ??= Hearth.View.OneShader.Of(SkinCode);
         var material = new ShaderMaterial { Shader = _skinShader };
         var (pattern, a, b) = (exterior ?? "clapboard") switch
         {
