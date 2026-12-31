@@ -293,6 +293,8 @@ public static class Kit
     {
         if (part.HasMeta(ShownMeta) ? part.GetMeta(ShownMeta).AsBool() == on : part.Visible == on && part.Modulate.A is 0 or 1) return;
         part.SetMeta(ShownMeta, on);
+        // On its way out it takes no clicks: they are for what stands under it.
+        part.MouseBehaviorRecursive = on || !part.IsInsideTree() ? Control.MouseBehaviorRecursiveEnum.Inherited : Control.MouseBehaviorRecursiveEnum.Disabled;
         if (!part.IsInsideTree())
         {
             part.Visible = on;
@@ -319,7 +321,11 @@ public static class Kit
         }
         tween.TweenProperty(part, "modulate:a", on ? 1f : 0f, over).SetDelay(delay);
         if (!Still) tween.TweenProperty(part, "offset_transform_position", on ? Vector2.Zero : away, over).SetDelay(delay);
-        if (!on) tween.Chain().TweenCallback(Callable.From(() => part.Visible = false));
+        if (!on) tween.Chain().TweenCallback(Callable.From(() =>
+        {
+            part.Visible = false;
+            part.MouseBehaviorRecursive = Control.MouseBehaviorRecursiveEnum.Inherited;
+        }));
     }
 
     // Where the button that was pressed last stands on the screen, and when that was.
