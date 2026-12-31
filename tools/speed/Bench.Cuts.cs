@@ -56,6 +56,11 @@ public partial class Bench
 
     void TrialFrame()
     {
+        if (_shots != null && _at >= 0 && _stops[_at].Name == "gi-walk" && _frame > _settle && _frame <= _settle + _sample && (_frame - _settle) % 2 == 0)
+        {
+            System.IO.Directory.CreateDirectory(_shots);
+            GetViewport().GetTexture()?.GetImage()?.SavePng(System.IO.Path.Combine(_shots, $"{(_frame - _settle) / 2:000}.png"));
+        }
         if (_firstLook && _at >= 0 && _frame <= _settle + _sample)
             GD.Print($"FIRST {_stops[_at].Name} {_frame} {Compiled(Performance.Monitor.PipelineCompilationsDraw)} {Compiled(Performance.Monitor.PipelineCompilationsMesh)} {Compiled(Performance.Monitor.PipelineCompilationsSurface)} {Compiled(Performance.Monitor.PipelineCompilationsSpecialization)}");
         if (_cuts.Length == 0) return;

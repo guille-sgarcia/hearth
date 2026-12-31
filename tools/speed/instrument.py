@@ -253,3 +253,18 @@ s = s.replace('PlayWardrobe.Collection[i].Dress(look);', 'PlayWardrobe.Collectio
 s = s.replace('X = (room ? 7 : 22)', 'X = solo ? (room ? 7.5 : 22) : (room ? 7 : 22)').replace('Z = (room ? 5.8 : -6)', 'Z = solo ? (room ? 4.05 : -6) : (room ? 5.8 : -6)')
 s = s.replace('Yaw = turn + (i % 2 == 0 ? 0.47 : -0.48),', 'Yaw = solo ? (Now?.Name is "solo-side" or "solo-sun" ? 1.69 : .1) : turn + (i % 2 == 0 ? 0.47 : -0.48),')
 p.write_text(s)
+
+# Hold the camera still while two residents cross the room.
+if 'Yaw = solo ?' in s:
+    s = s.replace('        new("kitchen",', '''        new("gi-walk", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 23, WeatherKind.Clear, Cast.Kitchen, "Moving under lamps"),
+        new("kitchen",''')
+    s = s.replace('            _cast.Agents.Add(original with', '''            bool crossing = Now?.Name == "gi-walk" && (i == 7 || i == 10);
+            double phase = (_frame - 90) * Math.PI / 150 + (i == 7 ? 0 : Math.PI);
+            if (crossing)
+            {
+                side = .84 * Math.Sin(phase);
+                front = (i == 7 ? .67 : -.46) + .23 * Math.Cos(phase);
+            }
+            _cast.Agents.Add(original with''')
+    s = s.replace('Yaw = solo ?', 'Yaw = crossing ? turn + Math.Atan2(.84 * Math.Cos(phase), -.23 * Math.Sin(phase)) : solo ?').replace('Action = null, ObjectId', 'Action = crossing ? "go" : null, ObjectId').replace('Clip = null, Posture = null', 'Clip = null, Posture = crossing ? "go" : null')
+    p.write_text(s)
