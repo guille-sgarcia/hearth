@@ -78,8 +78,8 @@ public sealed class LaneLights
                     case "hall":
                         // One for a long room, wide and without a shadow: several with one each cost more and left the middle dark.
                         omni.LightColor = new Color("#ffdcb8");
-                        omni.OmniRange = 11f;
-                        omni.OmniAttenuation = 0.9f;
+                        omni.OmniRange = 9f;
+                        omni.OmniAttenuation = 0.8f;
                         lamp = new Lamp { Light = omni, Kind = "hall", Structure = structure, Full = 1.7f };
                         break;
                     default:
@@ -93,8 +93,12 @@ public sealed class LaneLights
                 omni.DistanceFadeBegin = 40f;
                 omni.DistanceFadeLength = 12f;
             }
-            // (Its shadow is drawn in two halves instead of six sides: many still pieces stand around this one.)
-            if (structure == Hearth.Core.Sim.Club.ID && light is OmniLight3D lounge) lounge.OmniShadowMode = OmniLight3D.ShadowMode.DualParaboloid;
+            // (Many still pieces stand around this one: its shadow is drawn in two halves instead of six sides, and its light ends at the walls.)
+            if (structure == Hearth.Core.Sim.Club.ID && lampKind == "" && light is OmniLight3D lounge)
+            {
+                lounge.OmniShadowMode = OmniLight3D.ShadowMode.DualParaboloid;
+                lounge.OmniRange = 7.5f;
+            }
             light.LightEnergy = 0;
             socket.AddChild(light);
             _lamps.Add(lamp);
