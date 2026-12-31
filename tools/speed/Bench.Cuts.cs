@@ -77,6 +77,23 @@ public partial class Bench
                 }
             }
         }
+        if (_frame == _settle - 5)
+            foreach (var (_, person) in _game.People.People())
+            {
+                float away = person.GlobalPosition.DistanceTo(camera.GlobalPosition);
+                bool seen = camera.IsPositionInFrustum(person.GlobalPosition + Vector3.Up);
+                foreach (var one in person.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+                {
+                    if (!one.IsVisibleInTree() || one.Skin == null || one.Mesh is not ArrayMesh mesh) continue;
+                    float own = (one.GlobalTransform * one.GetAabb()).GetCenter().DistanceTo(camera.GlobalPosition);
+                    bool parentNear = one.VisibilityParent.IsEmpty || one.GetNodeOrNull<GeometryInstance3D>(one.VisibilityParent) is not { } lighter ||
+                        (lighter.GlobalTransform * lighter.GetAabb()).GetCenter().DistanceTo(camera.GlobalPosition) < lighter.VisibilityRangeBegin;
+                    if (own < one.VisibilityRangeBegin || one.VisibilityRangeEnd > 0 && own > one.VisibilityRangeEnd || !parentNear) continue;
+                    int vertices = 0;
+                    for (int i = 0; i < mesh.GetSurfaceCount(); i++) vertices += mesh.SurfaceGetArrayLen(i);
+                    GD.Print($"SKIN {_at} {_stops[_at].Name} {person.Name} {away:F1} {(seen ? 1 : 0)} {one.Name} {vertices} {mesh.GetBlendShapeCount()} {one.VisibilityRangeBegin:F1}");
+                }
+            }
         GD.Print($"CAST {_at} {Variant} {_frame} {residents} {visible} {surfaces} {triangles}");
     }
 
