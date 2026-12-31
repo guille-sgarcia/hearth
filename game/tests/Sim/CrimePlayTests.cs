@@ -112,7 +112,7 @@ public class CrimePlayTests : IDisposable
     // ---- (a) the player does it
 
     [Fact]
-    public void ThePlayerPlansItIsSeenPaysIsCaughtServesAndComesHome() => Story("the player does it", 1, 16, (n, screen) =>
+    public void ThePlayerPlansItIsSeenPaysIsCaughtServesAndComesHome() => Story("the player does it", 18, 16, (n, screen) =>
     {
         var world = CrimePathTests.Bad();
         // (With nothing coming up between neighbours meanwhile: this is one lane, played again and again for the plan's own cards. Both together is CrimeAndStoriesTests.)
