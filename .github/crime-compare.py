@@ -39,6 +39,7 @@ if sys.argv[1]=='plain':
     sub(C,', Rung("organiser", "Market organiser", 10), Rung("chair", "Market chair", 13)','')
     sub(C,', Rung("rounds-lead", "Rounds lead", 15), Rung("clinic-director", "Clinic director", 17)','')
     sub(S+'Life/Life.cs','if (newDay) PoliceDay.Recruit(world);','')
+    sub(S+'Work/WorkExperience.cs','ExperienceNeeded(string career, double next) => career switch','ExperienceNeeded(string career, double next) => 0; static int Unused(string career, double next) => career switch')
     s=open(C,encoding='utf-8').read(); print('sites',s.count('Workplaces.AllSites'))
     i=s.index('Life.Hash(world, career.Id, "opening", week)'); j=s.rindex('Workplaces.AllSites',0,i)
     open(C,'w',encoding='utf-8').write(s[:j]+'Workplaces.WORK_SITES'+s[j+len('Workplaces.AllSites'):])

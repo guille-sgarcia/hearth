@@ -56,12 +56,14 @@ jobs:
                   for i,(x,y) in enumerate(zip(a,b)): diff(x,y,f'{p}[{i}]',out)
               elif a!=b: out.append((p,a,b))
           for s in ('61002','61006'):
-              n=0
+              n=0; seen=set()
               for f in sorted(glob.glob(f'/tmp/d/base-{s}-*')):
                   out=[]; diff(json.load(open(f))['world'],json.load(open(f.replace('base-','mine-')))['world'],'',out)
+                  import re
+                  out=[o for o in out if (k:=re.sub(r'\[\d+\]','[]',o[0])) not in seen and not seen.add(k)]
                   if out:
                       n+=1; print('OUT first',s,f[-9:-5],out[:14])
-                      if n>=3: break
+                      if n>=12: break
               else: print('OUT first',s,'same throughout')
           PY
   speed:
