@@ -2,8 +2,11 @@
 # Every kind of alert pressed, a line over someone's head, and a household member's Now stopped.
 expect open Guide
 given still mira
+given autonomy mira off
 given at mira 10.6,5.4
+# (Left to himself he goes and eats, and somebody eating is not starving.)
 given still jonah
+given autonomy jonah off
 given at jonah 9.4,4.6
 see 10,5,0.6,0.95,9
 

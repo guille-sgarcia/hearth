@@ -1,7 +1,9 @@
 # The purse opened and spent from: a treat, a better bed by its card, a better bath from the list, and what each takes.
 # godot --path game -- --script=game/scripts/purse.txt --new --hour=11 --picture=low --max-people=3 --passers=off
 given still mira
+given autonomy mira off
 given at mira 10.6,5.4
+see 10,5,0.6,0.95,9
 given purse 400
 click hud Purse
 expect open PursePanel
