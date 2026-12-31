@@ -12,7 +12,11 @@ for file in "$kept"/*; do
 done
 echo "Figures: $same files the same, ${#other[@]} not"
 if [ ${#other[@]} -gt 0 ]; then
-  printf '  %s\n' "${other[@]}"
+  # (Where they part, for whoever has to find out why: a few bytes are a sum done in another order, a tail of them another person.)
+  for one in "${other[@]}"; do
+    echo "  $one: $(wc -c < "$fresh/$one") and $(wc -c < "$kept/$one") bytes, $( (cmp -l "$fresh/$one" "$kept/$one" 2> /dev/null || true) | wc -l) of them other, from $( (cmp "$fresh/$one" "$kept/$one" 2>&1 || true) | sed 's/.*differ: //')"
+    [ -z "${UNLIKE:-}" ] || { mkdir -p "$UNLIKE"; cp "$fresh/$one" "$UNLIKE/$one.fresh"; cp "$kept/$one" "$UNLIKE/$one.kept"; }
+  done
   echo "Same name, other contents: something that changes a cut is missing from FigureCode (game/Hearth.csproj) or from the key in FigureCache or SkinRelief."
   exit 1
 fi

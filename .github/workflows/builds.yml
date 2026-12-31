@@ -100,6 +100,8 @@ jobs:
           key: figures-${{ env.GODOT_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: figures-${{ env.GODOT_VERSION }}-
       - name: The shipped figures are what cutting them gives
+        env:
+          UNLIKE: ${{ runner.temp }}/figures-unlike
         run: |
           set -euo pipefail
           again="$RUNNER_TEMP/figures-again"
@@ -108,6 +110,14 @@ jobs:
           game/tools/same-figures.sh "$again" game/figures --all
           game/tools/same-figures.sh game/figures ~/figures-kept
           rm -rf ~/figures-kept && cp -r game/figures ~/figures-kept
+      - name: Keep the figures that came out unlike
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: figures-unlike
+          path: ${{ runner.temp }}/figures-unlike
+          if-no-files-found: ignore
+          retention-days: 7
 
       # Not for players yet: a build gets its own name once it has been started on the system it is for (below).
       - name: Hand the Windows build on
