@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading.Tasks;
 using Godot;
 using Hearth.Hud.Glass;
@@ -25,9 +23,6 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
 {
     /// <summary>What a picture is of: the look, the years it shows, and the emotion.</summary>
     public readonly record struct Sitter(CoreLook Look, string Stage, string Emotion);
-
-    /// <summary>Goes up when the art changes: the pictures on disk are then made anew.</summary>
-    public const int Art = 2;
 
     /// <summary>The side it is drawn at; the bust as it is kept, and the head cut out of it.</summary>
     const int Raw = 768, BustWide = 400, BustHigh = 464, Side = 256;
@@ -75,7 +70,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     readonly HashSet<string> _failed = new(), _anew = new();
     /// <summary>Where the hair of a look ends, in metres: the next picture of the same look is aimed right at once.</summary>
     readonly Dictionary<string, float> _tops = new();
-    readonly Dictionary<CoreLook, string> _keys = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<CoreLook, (string Id, string Stage, int Step, string Name)> _names = new(ReferenceEqualityComparer.Instance);
 
     Job? _job;
     Task<Cutting>? _cut;
@@ -185,18 +180,13 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     string KeyOf(string id, Sitter of, string mood, int step)
     {
         // (A look is a new object when it changes, and writing it out is not free.)
-        if (!_keys.TryGetValue(of.Look, out var look))
+        if (!_names.TryGetValue(of.Look, out var name) || name.Id != id || name.Stage != of.Stage || name.Step != step)
         {
-            if (_keys.Count > 200) _keys.Clear();
-            _keys[of.Look] = look = LookBridge.KeyOf(of.Look);
+            if (_names.Count > 200) _names.Clear();
+            _names[of.Look] = name = (id, of.Stage, step, PortraitName.Of(of.Look, id, of.Stage, step));
         }
-        if (_names.TryGetValue((id, look, of.Stage, step), out var name)) return $"{name}-{mood}";
-        name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Art}{(step == 1 ? "" : $"/{step}")}|{id}|{of.Stage}|{look}")))[..20].ToLowerInvariant();
-        if (_names.Count > 400) _names.Clear();
-        _names[(id, look, of.Stage, step)] = name;
-        return $"{name}-{mood}";
+        return $"{name.Name}-{mood}";
     }
-    readonly Dictionary<(string, string, string, int), string> _names = new();
 
     public Texture2D? Of(string id, Cut cut = Cut.Head)
     {

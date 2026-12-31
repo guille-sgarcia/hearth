@@ -402,6 +402,8 @@ public partial class Person : Node3D
     /// <summary>The studio's still: the pose at <see cref="Phase"/>, grounded, no motion.</summary>
     void Hold(float dt)
     {
+        // (Stood as they were cut, whatever People's look is moved to meanwhile.)
+        using var drawn = Style.Step == DrawnAs ? null : Style.For(DrawnAs);
         Anim.Mood = Mood;
         Puppet.Root = Transform;
         Puppet.Space = ParentSpace();
