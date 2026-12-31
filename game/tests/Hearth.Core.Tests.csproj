@@ -22,6 +22,7 @@
   <ItemGroup>
     <!-- The view's Godot-free logic (clips, blending, faces, sound rules) is compiled in and tested here. -->
     <Compile Include="../src/Anim/**/*.cs" Link="ViewLogic/Anim/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../src/View/OneShader.cs" Link="ViewLogic/View/OneShader.cs" />
     <Compile Include="../src/Audio/SoundRules.cs" Link="ViewLogic/Audio/SoundRules.cs" />
     <Compile Include="../src/Audio/VoiceIdentity.cs" Link="ViewLogic/Audio/VoiceIdentity.cs" />
     <Compile Include="../src/Audio/SpeechLanguage.cs" Link="ViewLogic/Audio/SpeechLanguage.cs" />
