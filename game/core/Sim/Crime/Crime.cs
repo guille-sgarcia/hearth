@@ -60,7 +60,7 @@ public static class Crime
         // Only what the player has begun goes on: whatever a resident had in mind is let go of, at whatever stage.
         if (dark == "mine")
             foreach (var plan in state.Plans.ToList())
-                if (plan.State is not ("over" or "away") && Find(world, plan.Who) is not { Role: "player" }) Plots.End(world, plan, "passed");
+                if (plan.State is not ("over" or "away") && Find(world, plan.Who) is not { Role: "player" }) Plots.End(world, plan, "passed", "No more dark stories were wanted on the lane");
         if (dark != "off") return true;
         // Whoever nobody has found is at least mourned.
         foreach (var body in state.Bodies.ToList()) Aftermath.LaidToRest(world, body, false);
@@ -148,7 +148,12 @@ public static class Crime
         state.Grudges.RemoveAll((row) => row.Who == id || row.Target == id);
         state.Signs.RemoveAll((sign) => sign.Target == id);
         foreach (var plan in state.Plans)
-            if (plan.State != "over" && (plan.Who == id || plan.Target == id && plan.State is not ("moment" or "away"))) (plan.State, plan.End, plan.Errand) = ("over", plan.End ?? "passed", null);
+        {
+            if (plan.State == "over" || plan.Who != id && (plan.Target != id || plan.State is "moment" or "away")) continue;
+            var why = plan.Who == id ? "They are not on the lane any more" : "The one it was meant for is not on the lane any more";
+            (plan.State, plan.End, plan.Errand, plan.Because) = ("over", plan.End ?? "passed", null, plan.Because ?? why);
+            if (plan.Who != id && Find(world, plan.Who) is { Role: "player" }) Actions.Notify(world, $"The plan is off. {why}");
+        }
         foreach (var row in state.Custody) if (row.Who == id && row.State != "over") Law.End(world, row, Life.Now(world), "gone");
     }
 

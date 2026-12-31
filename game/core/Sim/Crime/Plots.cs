@@ -460,7 +460,7 @@ public static class Plots
             // (One such talk a day from the same friend: it is what they carry home from it that works, not how often it is said.)
             if (!talked || notice.Talked is double before && now - before < 1440) continue;
             notice.Talked = now;
-            plan.Doubt = Math.Min(100, plan.Doubt + 18 + forMe * 0.2);
+            plan.Doubt = Math.Min(100, plan.Doubt + 12 + forMe * 0.2);
             if (Brooding.GrudgeOf(world, plan.Who, plan.Target) is { } grudge) grudge.Heat = Math.Max(0, grudge.Heat - 5);
             Life.AddMoodlet(world, who, "dark:friend", $"{Life.First(other)} asked what is eating me", 4, "content", 720);
             if (who.Role == "player") Actions.Notify(world, $"{Life.First(other)} has noticed something, and talks to {Life.First(who)} about it");
