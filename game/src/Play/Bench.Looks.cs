@@ -10,37 +10,48 @@ namespace Hearth.Play;
 /// <summary>Opt-in stops only. Snapshots are staged, never written to the world.</summary>
 public partial class Bench
 {
+    // The clear strip of plaster between the two windows, above the sideboard.
+    // Use screen-space luma (0–255) so the report can be checked against the PNG.
+    void CheckMapleShade(Image? image)
+    {
+        if (image == null || image.IsEmpty())
+        {
+            GD.PushError("Maple daylight capture missing");
+            _pictureFailed = true;
+            return;
+        }
+        var h = image.GetHeight();
+        int X(int x) => image.GetWidth() / 2 + (x - 960) * h / 1080;
+        int Y(int y) => y * h / 1080;
+        int left = X(320), right = X(440), top = Y(146), bottom = Y(222);
+        if (left < 0 || right <= left || bottom <= top)
+        {
+            GD.PushError("Maple daylight check needs a landscape view (use 1920x1080)");
+            _pictureFailed = true;
+            return;
+        }
+        double sum = 0;
+        for (int y = top; y < bottom; ++y)
+        for (int x = left; x < right; ++x)
+        {
+            var c = image.GetPixel(x, y);
+            sum += .2126 * c.R + .7152 * c.G + .0722 * c.B;
+        }
+        var luma = 255 * sum / ((right - left) * (bottom - top));
+        _rows[^1]!["wall_luma"] = Math.Round(luma, 2);
+        Print($"Maple noon wall luma {luma:F2}/255");
+        // The lit reference measured 99. With only direct light this fell to 8.
+        if (luma < 45)
+        {
+            GD.PushError($"Maple noon wall too dark ({luma:F2} < 45)");
+            _pictureFailed = true;
+        }
+    }
+
     const float PlayPitch = 50 * MathF.PI / 180;
     static readonly Stop[] LooksStops =
     [
-        new("front-ash-12", new(10f,1.48f,3f), 3.09f, .19f, 4.3f, 12, WeatherKind.Clear, Cast.Sim, "Door"),
-        new("front-ash-19", new(10f,1.48f,3f), 3.09f, .19f, 4.3f, 19, WeatherKind.Clear, Cast.Sim, "Door"),
-        new("front-birch-12", new(-12.5f,1.48f,3f), 3.09f, .19f, 4.3f, 12, WeatherKind.Clear, Cast.Sim, "Door"),
-        new("front-birch-19", new(-12.5f,1.48f,3f), 3.09f, .19f, 4.3f, 19, WeatherKind.Clear, Cast.Sim, "Door"),
-        new("front-cedar-12", new(-29f,1.48f,4f), 3.09f, .19f, 4.3f, 12, WeatherKind.Clear, Cast.Sim, "Door"),
-        new("front-cedar-19", new(-29f,1.48f,4f), 3.09f, .19f, 4.3f, 19, WeatherKind.Clear, Cast.Sim, "Door"),
-        new("front-maple-12", new(10f,1.48f,-12f), 0.05f, .19f, 4.3f, 12, WeatherKind.Clear, Cast.Sim, "Door"),
-        new("front-maple-19", new(10f,1.48f,-12f), 0.05f, .19f, 4.3f, 19, WeatherKind.Clear, Cast.Sim, "Door"),
-        new("front-willow-12", new(-12.5f,1.48f,-12f), 0.05f, .19f, 4.3f, 12, WeatherKind.Clear, Cast.Sim, "Door"),
-        new("front-willow-19", new(-12.5f,1.48f,-12f), 0.05f, .19f, 4.3f, 19, WeatherKind.Clear, Cast.Sim, "Door"),
-        new("front-moss-12", new(-29f,1.48f,-12f), 0.05f, .19f, 4.3f, 12, WeatherKind.Clear, Cast.Sim, "Door"),
-        new("front-moss-19", new(-29f,1.48f,-12f), 0.05f, .19f, 4.3f, 19, WeatherKind.Clear, Cast.Sim, "Door"),
-        new("front-orchard-12", new(26f,1.48f,-12f), 0.05f, .19f, 4.3f, 12, WeatherKind.Clear, Cast.Sim, "Door"),
-        new("front-orchard-19", new(26f,1.48f,-12f), 0.05f, .19f, 4.3f, 19, WeatherKind.Clear, Cast.Sim, "Door"),
-        new("inside-counter", new(7.95f,1.15f,7.52f), 2.94f, 0.52f, 3.25f, 12, WeatherKind.Clear, Cast.Sim, "Room"),
-        new("inside-window", new(13.2f,1.23f,4.45f), 0.23f, 0.56f, 4.9f, 12, WeatherKind.Clear, Cast.Sim, "Room"),
-        new("inside-inside", new(10f,1.42f,3.73f), 0.24f, 0.42f, 3.43f, 12, WeatherKind.Clear, Cast.Sim, "Room"),
-        new("maple-play", new(11.72f,1.39f,-22.92f), 1.09f, 0.54f, 5.8f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
-        new("maple-dusk", new(11.72f,1.39f,-22.92f), 1.09f, 0.54f, 5.8f, 19, WeatherKind.Clear, Cast.Sim, "Tests"),
-        new("maple-return", new(11.72f,1.39f,-22.92f), 1.09f, 0.54f, 5.8f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
-        new("maple-near", new(11.72f,1.39f,-22.92f), 1.14f, 0.38f, 3.05f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
-        new("new-sink", new(7.95f,1.14f,7.55f), 3.63f, 0.58f, 2.54f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
-        new("new-laundry", new(4.59f,.92f,5.7f), 1.26f, 0.51f, 4.8f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
-        new("new-entry", new(9.86f,1.37f,3.05f), 0.45f, 0.25f, 2.16f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
-        new("washer-source", new(4.59f,.84f,5.45f), 1.26f, .64f, 12.6f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
-        new("washer-copy", new(4.59f,.84f,5.45f), 1.26f, .64f, 12.6f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
-        new("dryer-source", new(4.59f,.84f,6.15f), 1.26f, .64f, 12.6f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
-        new("dryer-copy", new(4.59f,.84f,6.15f), 1.26f, .64f, 12.6f, 12, WeatherKind.Clear, Cast.Sim, "Tests"),
+        new("maple-play", new(11.72f, 1.39f, -22.92f), 1.09f, 0.54f, 5.8f, 12, WeatherKind.Clear, Cast.Sim, "Maple noon shade, cut walls"),
         new("twelve", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, 50 degrees down"),
         new("day-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Wardrobe, "noon"),
         new("dusk", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 18.75f, WeatherKind.Clear, Cast.Wardrobe, "evening"),

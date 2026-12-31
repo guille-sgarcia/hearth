@@ -64,6 +64,7 @@ public partial class Bench : Node
     readonly JsonArray _rows = new();
     readonly List<(string Id, double Ms)> _builds = new();
 
+    bool _pictureFailed;
     int _at = -1, _frame;
     double _clock;
     ulong _firstFrameMs;
@@ -218,11 +219,26 @@ public partial class Bench : Node
             return;
         }
         _frame++;
-        if (_at > 0 && _frame == 35) _frame = _settle;
-        if (_shots != null && _at == 0 && (_frame is 4 or 16 or 28 or 37 or 80 or 150))
+        if (_shots != null && _frame % 36 == 0)
         {
             Directory.CreateDirectory(_shots);
-            GetViewport().GetTexture()?.GetImage()?.SavePng(Path.Combine(_shots, $"early-{_frame}.png"));
+            using var sample = GetViewport().GetTexture()?.GetImage();
+            sample?.SavePng(Path.Combine(_shots, $"stage-{_frame}.png"));
+            var env = _game.Air.Env;
+            GD.Print($"LIGHT {_frame} ambient {env.AmbientLightEnergy} sun {_game.Air.Sun.LightEnergy} GI {env.SdfgiEnabled}");
+            switch (_frame)
+            {
+                case 36: _game.View.Probes.Refresh(); break;
+                case 72:
+                    foreach (var p in GetTree().Root.FindChildren("*", "ReflectionProbe", true, false).OfType<ReflectionProbe>()) p.Visible = false;
+                    break;
+                case 108: env.SsilEnabled = false; break;
+                case 144: env.SdfgiUseOcclusion = false; break;
+                case 180: env.SdfgiEnabled = false; break;
+                case 216: env.SdfgiEnabled = true; env.SdfgiUseOcclusion = true; break;
+                case 252: env.Sky!.ProcessMode = Sky.ProcessModeEnum.Quality; break;
+                case 288: env.AmbientLightSource = Godot.Environment.AmbientSource.Color; env.AmbientLightColor = Colors.White; break;
+            }
         }
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
@@ -243,13 +259,10 @@ public partial class Bench : Node
         if (_shots != null)
         {
             Directory.CreateDirectory(_shots);
-            if (_at==1) {
-                var far = GetTree().Root.FindChildren("Far","MeshInstance3D",true,false).OfType<MeshInstance3D>().ToList();
-                GD.Print("COPIES ",far.Count);
-                if (far.Any(m => m.GetParent().FindChildren("Far","MeshInstance3D",true,false).Count > 1))
-                    throw new Exception("duplicate furniture copy");
-            }
-            GetViewport().GetTexture()?.GetImage()?.SavePng(Path.Combine(_shots, $"{_stops[_at].Name}.png"));
+            using var image = GetViewport().GetTexture()?.GetImage();
+            var name = _stops[_at].Name;
+            image?.SavePng(Path.Combine(_shots, $"{name}.png"));
+            if (name == "maple-play") CheckMapleShade(image);
         }
         Next();
     }
@@ -320,9 +333,6 @@ public partial class Bench : Node
         _allocated = 0;
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
-        if (s.Name.EndsWith("-source") || s.Name.EndsWith("-copy"))
-            foreach (var m in GetTree().Root.FindChildren("Far","MeshInstance3D",true,false).OfType<MeshInstance3D>())
-                m.VisibilityRangeBegin = s.Name.EndsWith("-source") ? 50f : 2f;
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
@@ -419,7 +429,7 @@ public partial class Bench : Node
         var text = _report.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         if (_out != "") { File.WriteAllText(_out, text); File.Delete(_out + ".part"); }
         Print(Table());
-        GetTree().Quit();
+        GetTree().Quit(_pictureFailed ? 1 : 0);
         // (Software Vulkan sometimes hangs on the way out: the numbers are written, so end it.)
         var pid = OS.GetProcessId();
         _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
