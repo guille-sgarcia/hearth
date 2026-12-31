@@ -8,8 +8,12 @@ using SimLayout = Hearth.Core.Sim.Layout;
 namespace Hearth.Core.Tests.Sim;
 
 /// <summary>test/layout.test.ts.</summary>
+[Collection("Walk field")]
 public class LayoutTests
 {
+    // (Every world publishes its walls and furniture for the whole process: these ask about the plain lane, whichever test ran before.)
+    public LayoutTests() => Occupy.SetWalkField(null);
+
     [Fact]
     public void StandsTheLampPostsOnTheVergeOffTheCarriageway()
     {
