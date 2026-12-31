@@ -189,7 +189,8 @@ public static class Club
         club.In[agent.Id] = new ClubVisit
         {
             Since = Life.Now(world), Why = why, By = ask?.By,
-            Goal = Played(agent) || social ? 0 : 2 + Math.Floor(Life.Hash(world, agent.Id, "club-sets", world.Clock.Day) * 1.6),
+            // (With under an hour and a quarter left there is no time to train: they come for the company.)
+            Goal = Played(agent) || social || Left(world) < 75 ? 0 : 2 + Math.Floor(Life.Hash(world, agent.Id, "club-sets", world.Clock.Day) * 1.6),
         };
         club.Asked.Remove(agent.Id);
         if (social && !Played(agent)) return;

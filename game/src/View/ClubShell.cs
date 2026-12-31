@@ -63,7 +63,6 @@ public static class ClubShell
                 case "p": Mark(mesh, "wall"); break;
                 case "roof": Mark(mesh, "roof"); break;
                 case "ceiling": Mark(mesh, "ceiling"); break;
-                case "awning": Mark(mesh, "awning"); break;
                 case "door":
                     Mark(mesh, "door_panel");
                     var at = mesh.GetParent<Node3D>() == shell ? mesh.Transform : mesh.GetParent<Node3D>().Transform * mesh.Transform;

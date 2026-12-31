@@ -66,8 +66,19 @@ def metals(p, steel=True):
     return (iron, rubber, p.material('GymSteel', .24, .85)) if steel else (iron, rubber)
 
 
+def ground(p):
+    """Godot forgets the vertex paint of a mesh's first material, so that one keeps its lightest tone as its own colour."""
+    for m in {next(iter(group)) for group in p.groups.values() if group}:
+        parts = [group[m][0] for group in p.groups.values() if m in group]
+        if p.materials[m][3] == 'oak' or m in p.diffuse or m in p.base_colors: continue
+        top = tuple(max(v[3][k] for part in parts for v in part) for k in range(3))
+        p.base_colors[m] = top
+        for part in parts: part[:] = [(*v[:3], tuple(a/b if b else 0 for a, b in zip(v[3], top))) for v in part]
+
+
 def write(p, path, contacts, moving=(), on=()):
     """Save, hang the parts of `on` (child, parent) on their parent, and put the contract beside it."""
+    ground(p)
     where = f'public/models/{path}.glb'
     p.save(where, {'hearth_kind': 'prop'})
     if on:

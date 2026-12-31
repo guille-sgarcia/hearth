@@ -4,21 +4,24 @@ Metres; the origin is the middle of the plan (world x 45, z 11.3), the street at
 its name (ClubShell.cs): w_FACE_* an outside wall and what hangs on it, p_* a partition, roof_*, ceiling_*, floor_*,
 door_*. A wall is a base to 0.85 and an upper with the windows, so that cut down to a stub it has no holes in it."""
 import json
+import struct
 from math import cos, sin, atan2, hypot, tau
 from random import Random
 from kit import ROOT, Piece, unit
 
 p = Piece('floor_slab')
-SIDING = p.material('club_siding', .8)
-TRIM = p.material('club_trim', .5)
-PLASTER = p.material('club_plaster', .92)
+# (The lane draws a wall in its material's one colour; the paint in the corners only varies it up close.)
+SIDING = p.material('club_siding', .8, base='8ba08d')
+TRIM = p.material('club_trim', .5, base='efe7d3')
+PLASTER = p.material('club_plaster', .92, base='e8dfca')
 OAK = p.material('club_oak', .5, relief='oak')
 GLASS = p.material('club_glass', .07, 0, .3)
-MIRROR = p.material('club_mirror', .05, .95)
-SLAB = p.material('club_slab', .92)
-RUBBER = p.material('club_rubber', .9)
-TILE = p.material('club_tile', .32)
-SHINGLE = p.material('club_shingle', .78)
+MIRROR = p.material('club_mirror', .08, .3, base='c3d0d4')
+SLAB = p.material('club_slab', .92, base='a39d92')
+SIGN = p.material('club_sign', .5, base='c9653f')
+RUBBER = p.material('club_rubber', .9, base='4a5154')
+TILE = p.material('club_tile', .32, base='c9dbd4')
+SHINGLE = p.material('club_shingle', .78, base='656d74')
 CREAM, WALL = 'efe7d3', 'e8dfca'
 rng = Random(17)
 moving = []
@@ -162,8 +165,8 @@ for ch in 'THE BELLOWS':
         p.box(TRIM, 'f6ecd2', (x0+x1)/2, (y0+y1)/2, -8.273, hypot(x1-x0, y1-y0)+.026, .028, .02, .004, atan2(y1-y0, x1-x0))
     at += (.95 if ch in 'OW' else .82 if ch != ' ' else .45)*tall
 def bag(x, y, z): return (x, y*(.62+1.55*x), z), 1
-p.box(TRIM, 'c9653f', 1.02, 2.88, -8.275, .3, .27, .03, .008, 0, bag)
-p.box(TRIM, '8a3a24', 1.02, 2.88, -8.291, .2, .17, .008, .003, 0, bag)
+p.box(SIGN, 'c9653f', 1.02, 2.88, -8.275, .3, .27, .03, .008, 0, bag)
+p.box(SIGN, '8a3a24', 1.02, 2.88, -8.291, .2, .17, .008, .003, 0, bag)
 p.box(TRIM, 'e2b26a', .80, 2.88, -8.275, .15, .04, .028, .008)
 for s in (-1, 1): p.box(TRIM, 'e2b26a', 1.235, 2.88+s*.075, -8.275, .16, .035, .026, .008, s*.12)
 
@@ -236,7 +239,7 @@ for k in range(5):
 def cap(x, y, z): return (x*(1-1.45*(y+.13)), y, z*(1-1.45*(y+.13))), 1
 p.box(SHINGLE, '56606a', 0, 5.41, 0, 1.1, .26, 1.1, .02, 0, cap)
 
-node('awning_door')
+node('roof_porch')
 put(OAK, '9b6a40', -1.35, 1.35, 2.46, 2.505, -9.12, -8.2, .012)
 for i in range(9): put(OAK, ('a5724a','b07b4c')[i % 2], -1.33+i*.297, -1.33+i*.297+.285, 2.505, 2.53, -9.13, -8.21, .005)
 for x in (-1.15, 1.15):
@@ -258,6 +261,16 @@ for y0, y1 in ((.40,1.02), (1.12,2.15)): put(GLASS, 'd6e8ec', -.62, .605, y0, y1
 if __name__ == '__main__':
     path = 'public/models/shells/bellows-club.glb'
     p.save(path, {'hearth_kind': 'floor'}, 'building')
+    # The lane reads an untextured colour as it was picked on a screen (LaneMaterials), so it is written down that way.
+    raw = (ROOT/path).read_bytes()
+    n, = struct.unpack_from('<I', raw, 12)
+    doc, rest = json.loads(raw[20:20+n]), raw[20+n:]
+    for m in doc['materials']:
+        pbr = m['pbrMetallicRoughness']
+        if 'baseColorTexture' not in pbr: pbr['baseColorFactor'] = [v**(1/2.2) for v in pbr['baseColorFactor'][:3]]+pbr['baseColorFactor'][3:]
+    meta = json.dumps(doc, separators=(',', ':')).encode()
+    meta += b' '*(-len(meta) % 4)
+    (ROOT/path).write_bytes(struct.pack('<4s4I', b'glTF', 2, 20+len(meta)+len(rest), len(meta), 0x4e4f534a)+meta+rest)
     (ROOT/path).with_suffix('.model.json').write_text(json.dumps({
         'class': 'building', 'source': 'art/fittings/bellows.py', 'stem': 'shells/bellows-club',
         'contacts': {'floor': [0,0,0], 'doorway': [0,.074,-8.1], 'door pull': [.66,1.12,-8.17]},

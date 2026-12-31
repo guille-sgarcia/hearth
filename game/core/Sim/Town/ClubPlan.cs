@@ -54,8 +54,8 @@ public static class ClubPlan
         new("club-mat-1", "mat", "Mat", 42, 17.9, 42, 17, 0, 0, "club/mat.glb"),
         new("club-mat-2", "mat", "Mat", 43.1, 17.9, 43.1, 17, 0, 0, "club/mat.glb"),
         new("club-mat-3", "mat", "Mat", 44.2, 17.9, 44.2, 17, 0, 0, "club/mat.glb"),
-        new("club-lockers", "clublocker", "Lockers", 48.62, 17.3, 47.9, 16.8, 0.5, 2.2, "club/lockers.glb"),
-        new("club-lockers-2", "clublocker", "Lockers", 48.62, 17.8, 47.9, 17.8, 0, 0, ""),
+        new("club-lockers", "clublocker", "Lockers", 48.62, 17.3, 47.9, 17.3, 0.5, 2.2, "club/lockers.glb"),
+        new("club-lockers-2", "clublocker", "Lockers", 48.62, 17.95, 47.9, 17.95, 0, 0, ""),
         new("club-shower-1", "shower", "Shower", 45.6, 18.8, 45.6, 17.85, 0.95, 0.95, "club/shower.glb"),
         new("club-shower-2", "shower", "Shower", 46.9, 18.8, 46.9, 17.85, 0.95, 0.95, "club/shower.glb"),
     };
