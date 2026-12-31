@@ -33,6 +33,9 @@ public static class Workouts
 
     public static Workout? Of(string? label) => label != null && BY_LABEL.TryGetValue(label, out var row) ? row : null;
 
+    /// <summary>The first way to train on a machine (null: it is none, or a mat, which is for more than that).</summary>
+    public static Workout? At(string? fixture) => fixture is null or "mat" ? null : ALL.FirstOrDefault((row) => row.Fixture == fixture);
+
     /// <summary>The offers of a piece that is only for training (a mat keeps its own and has these beside it).</summary>
     public static ObjectOffer[] For(string fixture) => ALL.Where((row) => row.Fixture == fixture).Select((row) => row.Offer).ToArray();
 
@@ -47,7 +50,7 @@ public static class Workouts
         "press" => Acts.Has("bench press") ? 0.18 : 1.27,
         "dumbbells" => 0.95,
         "pullup" => 0,
-        "punchbag" => 0.62,
+        "punchbag" => 0.80,
         _ => null,
     };
 

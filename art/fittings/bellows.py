@@ -18,7 +18,6 @@ OAK = p.material('club_oak', .5, relief='oak')
 GLASS = p.material('club_glass', .07, 0, .3)
 MIRROR = p.material('club_mirror', .08, .3, base='c3d0d4')
 SLAB = p.material('club_slab', .92, base='a39d92')
-SIGN = p.material('club_sign', .5, base='c9653f')
 RUBBER = p.material('club_rubber', .9, base='4a5154')
 TILE = p.material('club_tile', .32, base='c9dbd4')
 SHINGLE = p.material('club_shingle', .78, base='656d74')
@@ -161,7 +160,7 @@ node('w_e_mirrorframe')
 for y in (.41, 2.25): put(OAK, 'a5724a', 3.855, 3.892, y, y+.045, -1.45, 4.23, .008)
 for z in (-1.45, 4.19): put(OAK, 'a5724a', 3.855, 3.892, .41, 2.295, z, z+.045, .008)
 
-# ---- the sign: the name in cream on oak, and a pair of bellows
+# ---- the sign: the name in cream on oak, the board's whole width (a small picture beside it could not be made out)
 node('w_s_sign')
 on('s', OAK, '7d5231', -1.42, 1.42, 2.66, 3.1, .11, .165, .014)
 for v in (2.66, 3.07): on('s', OAK, 'b98654', -1.42, 1.42, v, v+.03, .15, .18, .008)
@@ -171,18 +170,13 @@ LETTERS = {'T': [(0,1,.6,1),(.3,0,.3,1)], 'H': [(0,0,0,1),(.6,0,.6,1),(0,.5,.6,.
            'B': [(0,0,0,1),(0,1,.45,1),(0,.5,.5,.5),(0,0,.45,0),(.45,1,.55,.75),(.55,.75,.5,.5),(.5,.5,.6,.25),(.6,.25,.45,0)],
            'L': [(0,0,0,1),(0,0,.52,0)], 'O': [(.15,0,.5,0),(.5,0,.65,.25),(.65,.25,.65,.75),(.65,.75,.5,1),(.5,1,.15,1),(.15,1,0,.75),(0,.75,0,.25),(0,.25,.15,0)],
            'W': [(0,1,.2,0),(.2,0,.4,.7),(.4,.7,.6,0),(.6,0,.8,1)], 'S': [(.55,.85,.4,1),(.4,1,.15,1),(.15,1,0,.78),(0,.78,.55,.28),(.55,.28,.42,0),(.42,0,.15,0),(.15,0,0,.15)]}
-at, tall = -.62, .2
+at, tall = -1.09, .25
 for ch in 'THE BELLOWS':
     # Whoever reads it stands in the street, so it runs toward -X.
     for a, b, c, d in LETTERS.get(ch, ()):
-        x0, y0, x1, y1 = -(at+a*tall), 2.78+b*tall, -(at+c*tall), 2.78+d*tall
-        p.box(TRIM, 'f6ecd2', (x0+x1)/2, (y0+y1)/2, -8.273, hypot(x1-x0, y1-y0)+.026, .028, .02, .004, atan2(y1-y0, x1-x0))
+        x0, y0, x1, y1 = -(at+a*tall), 2.76+b*tall, -(at+c*tall), 2.76+d*tall
+        p.box(TRIM, 'f6ecd2', (x0+x1)/2, (y0+y1)/2, -8.273, hypot(x1-x0, y1-y0)+.032, .034, .02, .004, atan2(y1-y0, x1-x0))
     at += (.95 if ch in 'OW' else .82 if ch != ' ' else .45)*tall
-def bag(x, y, z): return (x, y*(.62+1.55*x), z), 1
-p.box(SIGN, 'c9653f', 1.02, 2.88, -8.275, .3, .27, .03, .008, 0, bag)
-p.box(SIGN, '8a3a24', 1.02, 2.88, -8.291, .2, .17, .008, .003, 0, bag)
-p.box(TRIM, 'e2b26a', .80, 2.88, -8.275, .15, .04, .028, .008)
-for s in (-1, 1): p.box(TRIM, 'e2b26a', 1.235, 2.88+s*.075, -8.275, .16, .035, .026, .008, s*.12)
 
 # ---- partitions, their feet and casings
 SPLITS = {'lounge_w': (-3.89,-.61,.05,3.12,-1.81,-1.59), 'lounge_e': (1.81,3.89,.05,3.12,-1.81,-1.59), 'lounge_head': (-.61,1.81,2.4,3.12,-1.81,-1.59),

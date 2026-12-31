@@ -16,7 +16,7 @@ public sealed class LaneLights
     sealed class Lamp
     {
         public required Light3D Light;
-        public required string Kind; // "", "bed", "work", "street", "porch"
+        public required string Kind; // "", "bed", "work", "hall", "street", "porch"
         public required string Structure;
         public string Switch = "";
         public float Full;
@@ -75,6 +75,13 @@ public sealed class LaneLights
                         omni.OmniRange = 7.5f;
                         lamp = new Lamp { Light = omni, Kind = "work", Structure = structure, Full = 1.2f };
                         break;
+                    case "hall":
+                        // One for a long room, wide and without a shadow: several with one each cost more and left the middle dark.
+                        omni.LightColor = new Color("#ffdcb8");
+                        omni.OmniRange = 11f;
+                        omni.OmniAttenuation = 0.9f;
+                        lamp = new Lamp { Light = omni, Kind = "hall", Structure = structure, Full = 1.7f };
+                        break;
                     default:
                         omni.LightColor = new Color("#ffd2a8");
                         omni.OmniRange = 9f;
@@ -121,8 +128,9 @@ public sealed class LaneLights
         HangPorchSconces(lane, parent);
     }
 
-    /// <summary>The Bellows' two, which go with its street wall (<see cref="WallCutaway.FrontDown"/>) and are batched with it.</summary>
-    public Node3D? ClubFront { get; private set; }
+    /// <summary>By workplace, the lamps on its street wall: they go with it (<see cref="WallCutaway.FrontDown"/>) and are batched with it.</summary>
+    public IReadOnlyDictionary<string, Node3D> Fronts => _fronts;
+    readonly Dictionary<string, Node3D> _fronts = new();
 
     /// <summary>Two sconces beside each house's and workplace's front door, as the web build's porch lights.</summary>
     void HangPorchSconces(LaneIndex lane, Node3D parent)
@@ -136,9 +144,9 @@ public sealed class LaneLights
         {
             if (structure.Kind is not (StructureKind.House or StructureKind.Workplace)) continue;
             var hung = group;
-            if (structure.Id == Hearth.Core.Sim.Club.ID)
+            if (structure.Kind == StructureKind.Workplace)
             {
-                hung = ClubFront = new Node3D { Name = "ClubFront" };
+                hung = _fronts[structure.Id] = new Node3D { Name = "Front_" + structure.Id };
                 hung.SetMeta("extras", new Godot.Collections.Dictionary { ["hearth_kind"] = "front", ["hearth_structure"] = structure.Id });
                 parent.AddChild(hung);
             }
@@ -217,6 +225,7 @@ public sealed class LaneLights
             {
                 "bed" => 1f,
                 "work" => 0.55f + dark * 0.45f,
+                "hall" => 0.3f + dark * 0.7f,
                 // The web build's 0.6 + dark * 11: a faint glow by day, full at night. (By day it lights little and costs every pixel in the room.)
                 "" => 0.05f * (PictureSettings.Recipe.DayLamps ? 1 : Mathf.Clamp(dark * 20, 0, 1)) + dark * 0.95f,
                 _ => Mathf.Clamp((dark - 0.15f) / 0.6f, 0f, 1f),

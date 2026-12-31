@@ -553,7 +553,8 @@ public sealed partial class LaneBatches : Node3D
                 foreach (var node in batch.Drawn) if (node.Visible != seen) node.Visible = seen;
             }
             if (batch.Shadow == null) continue;
-            var casts = batch.Standing && (!batch.Inside || batch.Structure == viewed || batch.Box.Grow(InsideShadows).HasPoint(eye));
+            // (Nobody makes out through the Bellows' panes what a machine's shadow does.)
+            var casts = batch.Standing && (!batch.Inside || batch.Structure == viewed || batch.Structure != Hearth.Core.Sim.Club.ID && batch.Box.Grow(InsideShadows).HasPoint(eye));
             if (batch.Shadow.Visible != casts) batch.Shadow.Visible = casts;
         }
     }

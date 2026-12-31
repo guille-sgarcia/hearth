@@ -16,6 +16,8 @@ public static class ClubShell
     public const string Path = "res://models/shells/bellows-club.glb";
     /// <summary>Further off than this its rooms are not drawn while it is closed: glass and roof hide them.</summary>
     public const float RoomsFrom = 38f;
+    /// <summary>And whoever minds the desk is there from this far off: a whole figure, small behind the glass.</summary>
+    public const float MinderFrom = 16f;
 
     static readonly Vector3 Middle = new((float)(ClubPlan.MinX + ClubPlan.MaxX) / 2, 0, (float)(ClubPlan.MinZ + ClubPlan.MaxZ) / 2);
 
@@ -23,10 +25,10 @@ public static class ClubShell
     public static readonly IReadOnlyList<Furnish.Piece> Pieces = ClubPlan.PIECES.Concat(ClubPlan.STILL).Where((piece) => piece.Model != "")
         .Select((piece) => new Furnish.Piece(piece.Id, piece.Kind, Club.ID, piece.Label, piece.X, piece.Z, piece.UseX, piece.UseZ, piece.Sx, piece.Sz, piece.Model)).ToList();
 
-    /// <summary>Room lamps (x, z) and whether they burn by day as well. (Three do: every one more is worked out again for each point of the floor.)</summary>
+    /// <summary>Room lamps (x, z) and whether they burn by day as well. (Every one more is worked out again for each point of the floor.)</summary>
     static readonly (float X, float Z, string Lamp)[] Lamps =
     {
-        (45f, 6.4f, ""), (44.6f, 12.4f, ""), (45.4f, 17.3f, "work"),
+        (45f, 6.4f, ""), (44.8f, 13.4f, "hall"),
     };
 
     static void Mark(Node node, string kind, string facing = "", bool outside = false)

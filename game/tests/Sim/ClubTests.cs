@@ -364,5 +364,8 @@ public class ClubTests
     {
         Assert.Equal(new[] { "treadmill walk", "treadmill run", "bike", "bench press", "dumbbells", "pull ups", "punch bag", "yoga", "stretch down" }, Workouts.ALL.Select((row) => row.ActId));
         Assert.All(Workouts.ALL, (row) => Assert.True(Acts.Has(Workouts.ActOf(row)), row.ActId));
+        // (Asked of the machine alone, it is the first of its ways, under the club's own name for the machine.)
+        Assert.All(Workouts.ALL.Where((row) => row.Fixture != "mat").GroupBy((row) => row.Fixture), (ways) =>
+            Assert.Equal(Workouts.ActOf(ways.First()), Acts.ForUse("exercise", ways.Key).Id));
     }
 }

@@ -200,7 +200,7 @@ public partial class TownLife : Node3D
         var snap = _session.Snapshot;
         var (opens, closes) = Club.Hours(snap.Day);
         var here = snap.Minute >= opens - 10 && snap.Minute < closes + 10 && snap.Objects.Exists((obj) => obj.Id == "club-desk") &&
-            new Vector2((float)ClubPlan.Minder.X - eye.X, (float)ClubPlan.Minder.Z - eye.Z).Length() < ClubShell.RoomsFrom;
+            new Vector2((float)ClubPlan.Minder.X - eye.X, (float)ClubPlan.Minder.Z - eye.Z).Length() < (_view.Opened == Club.ID ? ClubShell.RoomsFrom : ClubShell.MinderFrom);
         _passerSnap.Agents.Add(new AgentSnapshot("club-minder", Club.MINDER, "passer", here ? ClubPlan.Minder.X : Townsfolk.WEST - 20, here ? ClubPlan.Minder.Z : StreetMap.LANE_Z, -Math.PI / 2, 0,
             here ? null : "ride", null, null, null, 80, 80, 80, 60, 70, 80, 80, 0, "content", null, null, look) { Posture = here ? null : "ride", Mood = "Steady" });
     }

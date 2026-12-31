@@ -70,10 +70,25 @@ head). `f` is forward, `s` sideways (each hand or foot is at plus and minus), `h
 | `press` | `bench press` | 1.90 x 1.60 x 1.25 | f -1.27 | hips f -0.18 | floor f -0.62, s 0.26 | pad top h 0.44, 0.28 wide, f -0.60 to 0.60, head f 0.42 | bar s 0.40, f 0.42; racked h 0.95, f 0.27; at the chest h 0.68 |
 | `dumbbells` | `dumbbells` | 1.60 x 0.50 x 0.95 | f -0.95 | f -0.95 | floor, s 0.14 | | one in each hand, handle 0.032 thick, 0.30 long overall |
 | `pullup` | `pull ups` | 1.25 x 0.95 x 2.35 | f -0.95 | f 0 | floor f 0, then hanging | | bar s 0.30, f 0, h 2.20 |
-| `punchbag` | `punch bag` | 0.36 x 0.36, h 0.55 to 1.65 | f -0.80 | f -0.62 | floor, left foot leading | | hits at h 1.30 and h 0.95 |
+| `punchbag` | `punch bag` | 0.36 x 0.36, h 0.55 to 1.65 | f -0.80 | f -0.80 | floor, left foot leading | | hits at h 1.30 and h 0.95 |
 | `mat` (existing) | `yoga`, `stretch down` | 0.66 x 1.80 x 0.02 | f -0.90 | f 0 | on the mat | lies along f, head forward | |
 
 Until a clip exists its id plays the act `exercise` (`Workouts` in `game/core/Sim/Live/Workouts.cs`, one row per id).
+
+**What the clips plug into.** The id of the act is the only name both sides share: once `Acts` has it, `Workouts.ActOf` hands it out for
+the offer and for the machine alone (`Acts.ForUse("exercise", "press")`), and nothing else changes here. The names of the pieces are the club's own:
+
+| Piece (`Fixture`) | Offer | Act |
+| --- | --- | --- |
+| `treadmill` | Walk on the treadmill | `treadmill walk` |
+| `treadmill` | Run on the treadmill | `treadmill run` |
+| `bike` | Ride the exercise bike | `bike` |
+| `press` | Lift weights | `bench press` |
+| `dumbbells` | Train with dumbbells | `dumbbells` |
+| `pullup` | Do pull-ups | `pull ups` |
+| `punchbag` | Hit the punch bag | `punch bag` |
+| `mat` | Do yoga | `yoga` |
+| `mat` | Stretch out | `stretch down` |
 
 ## Where it is
 

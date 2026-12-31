@@ -149,6 +149,8 @@ public static class Acts
     /// </summary>
     public static Act ForUse(string? clip, string? fixture, string? label = null, double roll = 0)
     {
+        // (Asked of the machine alone, before anybody has chosen what to do on it.)
+        if (label == null && clip == "exercise" && Workouts.At(fixture) is { } machine) return BY_ID[Workouts.ActOf(machine)];
         if (label != null)
         {
             if (label.StartsWith("Cuddle with ", StringComparison.Ordinal) || label == LiveOffers.CUDDLE) return BY_ID["cuddle"];

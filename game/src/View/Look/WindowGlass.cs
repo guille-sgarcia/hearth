@@ -21,6 +21,8 @@ uniform float wet = 0.0;
 uniform int home_count;
 uniform vec4 homes[16];
 uniform int awake = -1;
+// The Bellows: big panes with a real room behind them.
+uniform vec4 club = vec4(1.0, 1.0, 0.0, 0.0);
 // The house standing open to the eye (x, z, far x, far z; x > far x for none): its panes are seen from in the room.
 uniform vec4 open_plan = vec4(1.0, 1.0, 0.0, 0.0);
 varying vec3 at;
@@ -41,6 +43,7 @@ void vertex() {
 			break;
 		}
 	}
+	if (all(greaterThan(at.xz, club.xy)) && all(lessThan(at.xz, club.zw))) occupied = -2.0;
 	// No UVs on these panes. Interpolate the colour and strength across
 	// the glass instead of cutting a window in two at a grid boundary.
 	shade = 0.5 + 0.5 * sin(vec2(dot(at.xz, vec2(1.71, 1.26)), dot(at.xz, vec2(2.25, -1.81))));
@@ -78,6 +81,16 @@ void fragment() {
 		vec3 warm = mix(vec3(1.0, 0.43, 0.085), vec3(1.0, 0.61, 0.21), shade.y);
 		EMISSION = warm * light * lit;
 		alpha = mix(alpha, max(alpha, 0.66 + 0.14 * cloth), lit);
+	} else if (lit > 0.0 && occupied < -1.5) {
+		// Near by, the room itself is seen, under a glow that hangs from the ceiling. Further off nothing in it is
+		// drawn: then the glass is fuller and has the machines and people on it as soft dark shapes.
+		float far = smoothstep(24.0, 36.0, distance(CAMERA_POSITION_WORLD, at));
+		float up = smoothstep(0.7, 2.7, at.y);
+		float tall = 1.25 + 0.3 * sin(along * 2.3) + 0.22 * sin(along * 5.1 + 1.0);
+		float shape = (1.0 - smoothstep(tall - 0.12, tall + 0.12, at.y)) * smoothstep(-0.2, 0.35, sin(along * 3.7 + 0.6));
+		vec3 warm = mix(vec3(1.0, 0.50, 0.17), vec3(1.0, 0.70, 0.40), up);
+		EMISSION = warm * lit * mix(0.10 + 0.55 * up, (0.35 + 0.75 * up) * (1.0 - 0.7 * shape), far);
+		alpha = mix(alpha, max(edge, mix(0.34, 0.86, far)), lit);
 	} else if (lit > 0.0) {
 		vec3 room = floor(vec3(at.x + 0.35, 0.0, at.z + 0.35) / 2.4);
 		float own = hash(room + 5.0);
@@ -103,7 +116,12 @@ void fragment() {
         var plans = new Vector4[16];
         foreach (var s in lane.Structures.Values)
         {
-            if (_homes.Count == plans.Length) break;
+            if (s.Id == Club.ID && s.Plan.Size != Vector2.Zero)
+            {
+                var around = s.Plan.Grow(0.4f);
+                _pane.SetShaderParameter("club", new Vector4(around.Position.X, around.Position.Y, around.End.X, around.End.Y));
+            }
+            if (_homes.Count == plans.Length) continue;
             if (s.Kind != StructureKind.House || s.Plan.Size == Vector2.Zero) continue;
             var r = s.Plan.Grow(0.4f);
             plans[_homes.Count] = new Vector4(r.Position.X, r.Position.Y, r.End.X, r.End.Y);
