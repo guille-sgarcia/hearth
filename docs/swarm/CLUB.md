@@ -35,7 +35,8 @@ A 2.2 m opening joins lounge and gym. Every doorway is at least 1.2 m, so nobody
 | Club evening | Thursday 18:30 to 21:00, free entry to the lounge |
 
 Someone is at the desk whenever it is open. Nobody is let in for a new visit in the last 45 minutes. At closing time whatever is
-going on ends, everyone changes back and goes home. Nobody is charged twice in a day.
+going on ends, everyone changes back and goes home; for the first minutes of that nobody stops to think again or to chat, or two
+friends hold each other there. Nobody is charged twice in a day.
 
 ## Rules
 
@@ -46,6 +47,8 @@ going on ends, everyone changes back and goes home. Nobody is charged twice in a
   market they are welcome at about to start, and with time for two hours there and half an hour at home before work or bed.
   Reasons are fitness, company, low spirits, a rainy day, or a friend who asked.
   The reason weighed is the reason recorded.
+- Whoever has never trained there is curious: any day will do, a little less spare time and rest are enough, and one set makes the visit.
+- A session carried to its goal lifts the spirits (`Club.GOOD_SESSION`).
 - Most go straight from the shift. Whoever arrives peckish has a snack at the counter first.
 - Once home, character decides the evening: the ambitious, playful, anxious, bookish, outdoorsy, romantic and loners have something of
   their own that comes first (`Club.Pull`).
@@ -89,29 +92,32 @@ Treadmill, weights (the `press` above) and mat on the build shelf, each plain, g
 
 ## Measured
 
-Twenty-four lanes of 28 days, seeds 801 to 824, swarm/next (5bf968e0) alone and with the club, everybody living their own day.
-The last column is the standard error of the difference between pairs.
+Ninety-six lanes of 28 days, seeds 1001 to 1096, swarm/next (7a2ee557) alone and with the club, everybody living their own day.
+The last column is the standard error of the difference between pairs, where it was worked out.
 
 | | Without | With | Error |
 | --- | --- | --- | --- |
-| Minutes there per person and day | 0 | 10.1 | 0.6 |
-| Minutes a day with two or more inside | 0 | 21 | 1.8 |
-| Minutes on the Green per person and day | 23.3 | 21.5 | 0.7 |
-| Visits to homes per day | 2.01 | 1.94 | 0.10 |
-| Conversations per day | 16.5 | 16.1 | 0.6 |
-| Pairs who are friends at the end | 14.5 | 16.2 | 0.8 |
-| Dates | 4.9 | 4.6 | 0.5 |
-| Sleep, hours | 8.92 | 8.88 | 0.02 |
-| Late for work, of 195 shifts | 9.6 | 9.7 | 0.2 |
-| Hours below 20 hunger, all residents together | 11.0 | 14.4 | 3.0 |
-| Hours below 20 cleanliness, all residents together | 76 | 90 | 8 |
-| Hours below 20 fun, all residents together | 55 | 73 | 9 |
-| Fitness points | 21.0 | 25.3 | 0.7 |
-| Two people on one piece | 0 | 0 |  |
+| Minutes there per person and day | 0 | 10.8 | |
+| Minutes on the Green per person and day | 22.2 | 22.2 | 0.4 |
+| Visits to homes per day | 1.8 | 1.8 | |
+| Conversations per day | 16.1 | 16.1 | |
+| Pairs who are friends at the end | 14.7 | 14.8 | |
+| Dates | 4.8 | 4.7 | 0.2 |
+| Late for work, of 195 shifts | 9.4 | 9.6 | 0.1 |
+| Hours below 20 hunger, all residents together | 11.1 | 13.4 | 1.3 |
+| Hours below 20 cleanliness, all residents together | 84.3 | 86.1 | 4.0 |
+| Hours below 20 company, all residents together | 28.7 | 27.6 | |
+| Hours below 20 fun, all residents together | 72.2 | 77.0 | 4.5 |
+| Anybody inside after closing | 0 | 0 | |
 
-Step time, 36 runs each, turn about: 0.173 ms without, 0.177 ms with the club.
+Low fun was 55 hours without the club in an earlier set of 24 lanes; that set was a lucky one. In the first week (seeds 31 to 36)
+there are 3, 6, 8, 4, 6 and 5 visits.
 
-A visit to train takes about two hours: two or three sets, a drink and a shower. In one of 24 lanes at a slightly lower rate somebody was inside two hours after closing (seed 821); not looked into yet.
+Drawing, 1920x1080 on a GTX 1650 Ti (laptop), Medium, milliseconds of GPU without and with the club: before it by day 5.3 and 5.7,
+in the evening 5.8 and 6.5; looking into it by day 4.6 and 5.3, in the evening 4.9 and 6.6 (Ash House in the evening: 7.2). One run
+each. It has three room lamps for that reason. Step time before the last changes: 0.173 ms without, 0.177 ms with the club.
+
+A visit to train takes about two hours: two or three sets, a drink and a shower.
 
 Known and older than the club: a resident can get into the gap between the yard bench and the hedge at Ash House (6.3, 2.1), and
 no route leads out of it (seed 702, day 10).
