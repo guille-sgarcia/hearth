@@ -18,6 +18,7 @@ public partial class HouseholdView
             var z = alongX ? Vector3.Back : Vector3.Left;
             var shapes = new Shapes();
             var surface = shapes.On(node.GetActiveMaterial(0));
+            bool bedside = name.StartsWith("ash_curtain_s_");
             bool rail = name.EndsWith("_rod");
             var up = Vector3.Up;
             Vector3 At(float x, float y, float depth) => u*x + up*y + z*depth;
@@ -59,7 +60,10 @@ public partial class HouseholdView
                     float f = i/24f;
                     float wave = Mathf.Sin(f*Mathf.Tau*3 + .22f*t);
                     float x = side*(.253f+.258f*f + t*(f-.46f)*.064f);
-                    float y = 2.058f - t*(1.232f+.009f*wave);
+                    // Above the two south beds the panels stop above the oak
+                    // headboard and gather inside the adjacent brass bedposts.
+                    if (bedside) x -= side*.145f*f*Mathf.SmoothStep(0, .69f, t);
+                    float y = 2.058f - t*((bedside ? .78f : 1.232f)+.009f*wave);
                     // A 55 mm kick at the hem keeps the deepest pleat clear of the projecting sill.
                     float depth = .055f*t*t + (.025f+.009f*t)*wave + face*(t >= .98f ? .007f : .004f);
                     return At(x,y,depth);
