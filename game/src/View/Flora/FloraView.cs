@@ -82,7 +82,7 @@ public sealed partial class FloraView : Node3D
         foreach (var (mesh, kind) in lane.Meshes)
         {
             if (kind is not ("tree" or "hedge") && !mesh.Name.ToString().Contains("_shrub_")) continue;
-            mesh.Layers = 0;
+            Hearth.View.RenderLayers.Set(mesh, 0);
             mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             mesh.GIMode = GeometryInstance3D.GIModeEnum.Disabled;
         }

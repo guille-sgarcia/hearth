@@ -285,7 +285,7 @@ void fragment() {
         foreach (var (mesh, _) in lane.Meshes)
         {
             if (mesh.Name.ToString() is not ("ground" or "field")) continue;
-            mesh.Layers = 0;
+            Hearth.View.RenderLayers.Set(mesh, 0);
             mesh.CastShadow = ShadowCastingSetting.Off;
             mesh.GIMode = GIModeEnum.Disabled;
         }
