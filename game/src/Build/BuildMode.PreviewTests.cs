@@ -1,4 +1,4 @@
-#if HOUSEHOLD_TESTS
+#if DEBUG || HOUSEHOLD_TESTS
 using System;
 using Godot;
 using Hearth.Core.Building;

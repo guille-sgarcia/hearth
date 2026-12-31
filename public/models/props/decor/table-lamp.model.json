@@ -1,0 +1,24 @@
+{
+  "class": "accessory",
+  "source": "art/fittings/living.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "switch": [
+      0.034,
+      0.2592,
+      0.022
+    ],
+    "light": [
+      0,
+      0.3776,
+      0
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "decor/table-lamp",
+  "front": "+Z"
+}

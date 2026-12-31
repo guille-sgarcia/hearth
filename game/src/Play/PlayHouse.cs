@@ -172,8 +172,8 @@ public partial class PlayHouse : Node3D
             shell.Retired.AddRange(shell.House.Replaced);
             shell.OverLane = roof;
             shell.Show(model);
-#if HOUSEHOLD_TESTS
-            if (model.ResidencePlaceId == "ash-house") shell.CheckFurniture();
+#if DEBUG || HOUSEHOLD_TESTS
+            if (model.ResidencePlaceId == "ash-house" && OS.GetCmdlineUserArgs().Contains("--check-furniture")) shell.CheckFurniture();
 #endif
             if (!walls || shell.House.Replaced.Count != 0) shell.House.MountFront(_view, model);
             if (walls && model.AdoptedStructureId == AshBath.HOUSE && Hearth.Core.Sim.BuildLife.OriginalBath(model))

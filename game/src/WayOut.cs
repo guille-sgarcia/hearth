@@ -87,7 +87,10 @@ public static class WayOut
     /// <summary>The textures all surfaces share are kept by the code, not by the scene: hand them back before the renderer counts what is left.</summary>
     public static void HandBack()
     {
+        Play.DrawnHouse.Drop();
         View.Grain.Drop();
+        View.TelevisionView.Drop();
+        View.LampView.Drop();
         People.Surfaces.SurfaceMaps.Drop();
         People.SkinRelief.Drop();
         // (What C# has let go of but not yet collected still holds its own textures.)

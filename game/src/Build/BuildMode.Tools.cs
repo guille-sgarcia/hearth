@@ -231,7 +231,7 @@ public partial class BuildMode
                 Footprint = card.Footprint ?? new Footprint(0.8, 0.6),
                 Catalog = card.Catalog,
                 // A kit piece starts oak; a Sculta prop starts as it was authored until a swatch is picked.
-                Finish = card.Kind == "prop" ? null : "oak",
+                Finish = card.PlacementFinish,
                 Story = _level,
                 Paid = PriceOf(card),
             };

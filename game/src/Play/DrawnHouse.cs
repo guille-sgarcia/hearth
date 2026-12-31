@@ -23,9 +23,6 @@ public sealed partial class DrawnHouse
     public List<Node3D> Retired { get; } = new();
     readonly List<Rid> _solids = new();
     readonly List<Door> _doors = new();
-    readonly List<(string Id, double Story, OmniLight3D Light)> _lamps = new();
-    /// <summary>The stories over the person are put away.</summary>
-    bool _overhead;
 
     sealed class Door
     {
@@ -61,15 +58,19 @@ public sealed partial class DrawnHouse
     public bool TryFurniture(HouseholdModel model, bool bath)
     {
         if (_model == null || Bath != bath) return false;
-        var shell = model with { Furniture = _model.Furniture, Beds = _model.Beds, Storage = _model.Storage };
-        if (BuildingIndex.SerializeBuilding(shell) != BuildingIndex.SerializeBuilding(_model)) return false;
+        // These collections are diffed separately. Keep them out of the
+        // structural comparison, including when a save replaced the records.
+        static HouseholdModel Shell(HouseholdModel m) => m with { Furniture = [], Beds = new(), Storage = new() };
+        var shell = Shell(model);
+        var prior = Shell(_model);
+        if (BuildingIndex.SerializeBuilding(shell) != BuildingIndex.SerializeBuilding(prior)) return false;
 
         var previous = _model.Furniture.ToDictionary(p => p.Id);
         var changed = new List<string>();
         foreach (var piece in model.Furniture)
         {
             if (previous.Remove(piece.Id, out var old) &&
-                Hearth.Core.Js.JsJson.Stringify(old) == Hearth.Core.Js.JsJson.Stringify(piece))
+                (old == piece || Hearth.Core.Js.JsJson.Stringify(old) == Hearth.Core.Js.JsJson.Stringify(piece)))
             {
                 if (piece.Kind != "food_storage" || Portions(_model, piece.Id) == Portions(model, piece.Id)) continue;
             }
@@ -81,16 +82,6 @@ public sealed partial class DrawnHouse
 
         foreach (var id in changed)
         {
-            var was = _model.Furniture.FirstOrDefault(p => p.Id == id);
-            if (was?.Catalog == "decor/floor-lamp")
-            {
-                var key = Hearth.Core.Sim.Builtins.SimId(was, _model);
-                var index = _lamps.FindIndex(l => l.Id == key);
-                var light = _lamps[index].Light;
-                _house.RemoveChild(light);
-                light.QueueFree();
-                _lamps.RemoveAt(index);
-            }
             _house.RefreshPiece(model, id);
             if (_house.Pieces.TryGetValue(id, out var node))
             {
@@ -101,8 +92,6 @@ public sealed partial class DrawnHouse
                     node.AddChild(Body(shape, LaneCollision.WorldLayer));
                 else CollidePiece(node);
             }
-            if (model.Furniture.FirstOrDefault(p => p.Id == id) is { Catalog: "decor/floor-lamp" } lamp)
-                AddLamp(model, lamp);
         }
         _model = model;
         if (changed.Count != 0)
@@ -146,7 +135,6 @@ public sealed partial class DrawnHouse
         Closed = false;
         _solids.Clear();
         _doors.Clear();
-        _lamps.Clear();
         Present(true);
         if (model == null)
         {
@@ -156,8 +144,6 @@ public sealed partial class DrawnHouse
         }
         _bounds = Bounds(model);
         _house.Sync(model, keep);
-        foreach (var piece in model.Furniture.Where(f => f.Catalog == "decor/floor-lamp" && f.Builtin != "ash-lamp"))
-            AddLamp(model, piece);
         for (var story = 0; story < _rooms.Length; story++)
         {
             var rooms = Rooms.DeriveRooms(model, story);
@@ -165,18 +151,6 @@ public sealed partial class DrawnHouse
         }
         Collide(keep);
         Index(model);
-    }
-
-    void AddLamp(HouseholdModel model, FurniturePiece piece)
-    {
-        var y = Stories.FinishedFloorY(piece.Story ?? 0, Stories.GroundWallTop(model)) + 1.47;
-        var lamp = new OmniLight3D
-        {
-            Position = new((float)piece.Position.X, (float)y, (float)piece.Position.Z),
-            OmniRange = 6.4f, LightColor = Color.FromHtml("#ffd394"),
-        };
-        _house.AddChild(lamp);
-        _lamps.Add((Hearth.Core.Sim.Builtins.SimId(piece, model), piece.Story ?? 0, lamp));
     }
 
     /// <summary>In the picture and in physics, or neither.</summary>
@@ -192,12 +166,6 @@ public sealed partial class DrawnHouse
         if (_model == null) return;
         Cut(dt);
         Swing(dt);
-        foreach (var (id, story, lamp) in _lamps)
-        {
-            // (With its room: these cast no shadow, and one whose room is put away lit the roof over it and, through the walls, the lawn.)
-            lamp.Visible = _state.LampSwitch(id) && !Closed && !(_overhead && story > _lastStory);
-            lamp.LightEnergy = .35f + 2.4f * Mathf.Clamp((Mathf.Abs(12 - _state.Hour) - 5) / 2, 0, 1);
-        }
     }
 
     // ---- Collision and doors -----------------------------------------------------------------
@@ -251,6 +219,16 @@ public sealed partial class DrawnHouse
     static readonly Dictionary<string, ConcavePolygonShape3D> Shapes = new();
     static bool _prepared;
 
+    public static void Drop()
+    {
+        foreach (var shape in Shapes.Values) shape.Dispose();
+        Shapes.Clear();
+        _shopShape?.Dispose();
+        _shopShape = null;
+        _shopStem = null;
+        _prepared = false;
+    }
+
     public static void PrepareFurnishings()
     {
         if (_prepared) return;
@@ -290,8 +268,9 @@ public sealed partial class DrawnHouse
                 return;
             }
             var prop = card.Kind == "prop";
-            var finish = prop ? null : "oak";
-            if (!prop) HouseholdView.TintPiece(node, finish);
+            var finish = card.PlacementFinish;
+            if (prop) HouseholdView.TintProp(node, finish);
+            else HouseholdView.TintPiece(node, finish);
             if (HomeCopies.Has(stem)) HomeCopies.Add(node, stem, finish, prop);
             else if (card.Kind != "food_storage") HomeCopies.AddIfComplex(node, stem, finish);
         }
@@ -406,7 +385,6 @@ public sealed partial class DrawnHouse
         var window = eye.Y < (Closed ? 5 : 6) &&
             Near(Geom.CityToLocal(model.CityAnchor, new Vec2(eye.X, eye.Z)), Closed ? 12 : 15);
         var closed = !inside && !beside && !window && (OverLane || model.Roofs.Count > 0);
-        _overhead = OverLane || (inside && mode != WallMode.Up);
         // When the lane is showing the roof, the hidden interior cannot be cut.
         // Doors, lights and collision continue to run independently.
         if (!_cutDirty && closed && Closed && OverLane && story == _lastStory) return;
@@ -440,7 +418,7 @@ public sealed partial class DrawnHouse
             }
             // Inside, the stories over the person are away (their floors, walls and pieces).
             // Over the lane's own drawing the upper story is there only for someone on it.
-            var above = level > story && _overhead;
+            var above = level > story && (OverLane || (inside && mode != WallMode.Up));
             var visible = !above && !(closed && piece.Indoors);
             // A picture or curtain goes down with the wall it hangs on, including a baked wall.
             if (visible && level == story && inside && mode != WallMode.Up && piece.Mount is { } normal)
@@ -475,7 +453,7 @@ public sealed partial class DrawnHouse
         foreach (var piece in _pieces)
         {
             if (piece.Kind != "opening" || !GodotObject.IsInstanceValid(piece.Node)) continue;
-            var shown = !(piece.Story > story && _overhead) && !(piece.WallId != null && lowered.Contains(piece.WallId));
+            var shown = !(piece.Story > story && (OverLane || (inside && mode != WallMode.Up))) && !(piece.WallId != null && lowered.Contains(piece.WallId));
             piece.Node.Visible = shown && !(closed && piece.Indoors);
             // A door or window put away with its wall leaves physics with it.
             piece.Node.ProcessMode = shown ? Node.ProcessModeEnum.Inherit : Node.ProcessModeEnum.Disabled;

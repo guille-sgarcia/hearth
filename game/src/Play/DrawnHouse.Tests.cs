@@ -1,5 +1,5 @@
-#if HOUSEHOLD_TESTS
-// Build with -p:DefineConstants=HOUSEHOLD_TESTS and enter a furnished game.
+#if DEBUG || HOUSEHOLD_TESTS
+// Run the editor build with --new --check-furniture.
 // Compare independent shell drawings in the live scene tree, including physics.
 using System;
 using System.Linq;
@@ -7,6 +7,7 @@ using Godot;
 using Hearth.Build;
 using Hearth.Core.Building;
 using Hearth.View;
+using Hearth.Core.Sim;
 
 namespace Hearth.Play;
 
@@ -20,6 +21,16 @@ public sealed partial class DrawnHouse
         _checked = true;
         var initial = _model!;
         BuildMode.CheckPreview(initial);
+        var bookcase = new Card { Kind = "prop", Catalog = "bookcase", Finish = "walnut" };
+        PrepareShopPiece(bookcase, false);
+        PrepareShopPiece(bookcase, true);
+        if (!HomeCopies.Cached("bookcase", "walnut", true) || _shopStem != "bookcase" || _shopShape == null)
+            throw new Exception("No matching preview copy or collision shape");
+        Node? ancestor = _house;
+        while (ancestor != null && ancestor is not Main) ancestor = ancestor.GetParent();
+        var game = (Main)ancestor!;
+        var lamps = game.Lamps.Count;
+        var screens = game.Televisions.Count;
         var state = new LaneState();
         DrawnHouse Full(HouseholdModel model)
         {
@@ -36,12 +47,35 @@ public sealed partial class DrawnHouse
             if (!current.TryFurniture(model, false)) throw new Exception(action + " rebuilt the shell");
             current.Step(1);
             var reference = Full(model);
+            void Registered(DrawnHouse drawing)
+            {
+                foreach (var lamp in BuildKit.Walk(drawing.House).OfType<LampView>())
+                {
+                    if (game.Lamps.Count(v => v == lamp) != 1) throw new Exception("Lamp registration");
+                    state.LampSwitch = _ => false;
+                    lamp.Update(state);
+                    state.LampSwitch = _ => true;
+                    lamp.Update(state);
+                }
+                foreach (var screen in BuildKit.Walk(drawing.House).OfType<TelevisionView>())
+                {
+                    if (game.Televisions.Count(v => v == screen) != 1) throw new Exception("TV registration");
+                    var watching = new SimSnapshot();
+                    watching.Agents.Add(new AgentSnapshot { Action = "use", ObjectId = $"raised-{model.ObjectPrefix}test-tv", Clip = "watch", Stage = "hold" });
+                    screen.Update(watching, 22, .1);
+                }
+            }
+            Registered(reference);
+            Registered(current);
             var expected = reference.Description();
             var actual = current.Description();
             if (!actual.SequenceEqual(expected))
                 throw new Exception(action + " mismatch: " + actual.Except(expected).FirstOrDefault() +
                     " expected " + expected.Except(actual).FirstOrDefault());
             reference.House.Free();
+            if (game.Lamps.Count != lamps + BuildKit.Walk(current.House).OfType<LampView>().Count() ||
+                game.Televisions.Count != screens + BuildKit.Walk(current.House).OfType<TelevisionView>().Count())
+                throw new Exception(action + " left an old view registered");
             GD.Print("PASS furniture ", action);
         }
         var bed = new FurniturePiece { Id = "test-bed", Kind = "bed", Position = new(7, 12), Catalog = "bed" };
@@ -62,9 +96,19 @@ public sealed partial class DrawnHouse
         Check("child", child);
         var movedIn = child with { Furniture = [.. child.Furniture, bed with { Id = "third", Story = 1 }] };
         Check("move in", movedIn);
-        var bought = movedIn with { Furniture = [.. movedIn.Furniture, lamp] };
+        var tv = lamp with { Id = "test-tv", Catalog = "living/television", Position = new(8, 11) };
+        var tableLamp = lamp with { Id = "test-table-lamp", Catalog = "home/lamp-plain" };
+        var shelf = lamp with { Id = "test-shelf", Catalog = bookcase.Catalog, Finish = bookcase.PlacementFinish };
+        var bought = movedIn with { Furniture = [.. movedIn.Furniture, lamp, tv, tableLamp, shelf] };
         Check("buy upstairs", bought);
-        var moved = bought with { Furniture = [.. movedIn.Furniture, lamp with { Story = 0, Finish = "oak", Rotation = 1 }] };
+        if (!BuildKit.Walk(current.House.Pieces[tv.Id]).OfType<TelevisionView>().Any() ||
+            !BuildKit.Walk(current.House.Pieces[lamp.Id]).OfType<LampView>().Any() ||
+            !BuildKit.Walk(current.House.Pieces[tableLamp.Id]).OfType<LampView>().Any())
+            throw new Exception("Missing lamp or TV attachment");
+        var moved = bought with { Furniture = [.. movedIn.Furniture,
+            lamp with { Story = 0, Finish = "oak", Rotation = 1 },
+            tableLamp with { Story = 0, Finish = "oak" },
+            tv with { Position = new(7, 11), Finish = "walnut" }] };
         Check("move and finish", moved);
         Check("sell", movedIn);
         Check("undo", moved);
@@ -86,7 +130,8 @@ public sealed partial class DrawnHouse
     string[] Description()
     {
         var rows = _pieces.Select(p => $"{p.Node.Name} {p.Kind} {p.Story} {p.WallId} {p.Indoors} {p.Partition} {p.Mount} {p.Node.Visible} {p.Node.ProcessMode}").ToList();
-        rows.AddRange(_lamps.Select(l => $"lamp {l.Id} {l.Story} {l.Light.Position} {l.Light.Visible}"));
+        foreach (var view in BuildKit.Walk(House).OfType<Node3D>().Where(n => n is LampView or TelevisionView))
+            rows.Add($"{view.Name} {view.GetParent().Name} {view.Transform} {view.Visible}");
         foreach (var (id, node) in House.Pieces)
         {
             rows.Add($"{id} {node.Transform} {House.Rest[id]}");
