@@ -211,4 +211,18 @@ public class ReviewFoundTests : IDisposable
         var back = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world, "x"));
         Assert.Equal(Crime.EventsSince(back, 0).Count, Crime.EventsSince(world, 0).Count);
     }
+
+    /// <summary>The constable from the town charges from 50 on; a hearing wants 60, and adds up the very same file. So the same neighbour is taken in and let go, again and again.</summary>
+    [Fact]
+    public void TheConstableDoesNotChargeWhatCannotHold()
+    {
+        var world = Lane(67);
+        var item = Crime.Happened(world, "attempt", Kit.P(world, "nia").HomeChunkId, 10, -17, 0, "nia", "maren");
+        Crime.Reported(world, item, "nia");
+        Hold(world, item, "seen", "chance", 0.95, "maren", "nia", "It was Maren. I looked Maren in the face");
+        Hold(world, item, "quarrel", "motive", 0.55, "maren", "nia", "Maren and I have been at odds for a long while");
+        double proof = -1;
+        for (var n = 0; n < 1500 && proof < 0; n++) { SimLoop.Simulate(world, 1); if (item.Hearing is { Guilty: not null } heard) proof = heard.Proof; }
+        Assert.True(proof is < 0 or >= Law.PROVED, $"charged by the constable and let go with {proof} of the {Law.PROVED} it takes, though the victim had named the one who did it");
+    }
 }

@@ -95,3 +95,18 @@ index d1d2f382..68da5ee7 100644
          if (book.Experience is double earned) book.Experience = Math.Clamp(F(earned), 0, 20);
          book.Warned = Math.Clamp(Math.Floor(F(book.Warned)), 0, 2);
          if (book.Way == "steady" || WAYS.All((item) => item.Id != book.Way)) book.Way = null;
+diff --git a/game/core/Sim/Work/WorkExperience.cs b/game/core/Sim/Work/WorkExperience.cs
+index 3bed4826..8090c8bb 100644
+--- a/game/core/Sim/Work/WorkExperience.cs
++++ b/game/core/Sim/Work/WorkExperience.cs
+@@ -9,9 +9,7 @@ public static partial class Careers
+     static int ExperienceNeeded(string career, double next) => career switch
+     {
+         Police => next switch { 1 => 5, 2 => 7, 3 => 9, 4 => 10, _ => 12 },
+-        "clinic" when next >= 3 => next == 3 ? 11 : 14,
+-        "stall-keeper" when next >= 3 => next == 3 ? 13 : 17,
+-        _ => 0
++                        _ => 0
+     };
+ 
+     static void RecordExperience(Agent a, WorkBook book, string career, double rung, double share, double score)
