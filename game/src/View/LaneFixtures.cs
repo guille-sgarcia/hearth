@@ -56,6 +56,7 @@ public static class LaneFixtures
             Collide(node);
             // Keep the cached mesh in model space. Ash also uses a smaller, turned bookcase.
             if (HomeCopies.Has(def.Kit.Stem)) HomeCopies.Add(node.GetChild<Node3D>(0), def.Kit.Stem, null);
+            TelevisionView.Attach(node.GetChild<Node3D>(0), def.Kit.Stem, def.ObjectId ?? def.Id);
             lane.Pieces[def.Id] = node;
         }
     }
