@@ -168,7 +168,7 @@ public sealed partial class AsideColumn : VBoxContainer
     public bool AnswerKey(InputEvent e)
     {
         if (pending is not { } q || !asked.IsVisibleInTree() || hud.Muted || hud.CardOpen ||
-            GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return false;
+            Nav.Typing(GetViewport())) return false;
         if (e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Y or JoyButton.X } pad)
             Reply(q, pad.ButtonIndex == JoyButton.Y);
         else if (e is InputEventKey { Pressed: true, Echo: false, ShiftPressed: false, CtrlPressed: false, AltPressed: false, MetaPressed: false, Keycode: Key.Y or Key.X } key && Hearth.Menu.Prefs.ActionOf(e) == null)
@@ -236,7 +236,7 @@ public sealed partial class AsideColumn : VBoxContainer
         if (live.Count(a => told.Add(a.Id)) > 0) Alerted?.Invoke();
         var item = s.Town.Events.FirstOrDefault(e => e.State == "planned" && e.Id != passed && e.Id != s.Reminder?.EventId &&
             (e.Day - s.Day) * 1440 + e.Start - s.Minute is > 0 and <= 30);
-        var next = $"{s.AgentId}|{item?.Id}|{s.Question != null}|{s.Reminder}|{s.WorkReminder}|{string.Join("/", live.Select(a => a.Id + a.Text))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
+        var next = $"{s.AgentId}|{item?.Id}|{s.Question != null}|{s.Reminder}|{s.WorkReminder}|{string.Join("/", live.Select(a => a.Id + a.Text + (a.Id == "rent" ? $"{s.Marks:0}" : "")))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
         if (next == stamp)
         {
             return;

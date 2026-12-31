@@ -288,7 +288,7 @@ public sealed partial class MenuLayer
         var row = Setting(label);
         var slider = new HSlider
         {
-            Name = label.Replace(" ", ""), MinValue = least, MaxValue = most, Step = step, Value = now, FocusMode = Control.FocusModeEnum.All,
+            Name = label.Replace(" ", ""), MinValue = least, MaxValue = most, Step = step, Value = now, Scrollable = false, FocusMode = Control.FocusModeEnum.All,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(180, 32),
         };
         var value = Kit.Words(say(now), 19, 680, Kit.Ink, figures: true);

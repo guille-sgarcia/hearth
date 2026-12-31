@@ -47,4 +47,11 @@ public class ActionIconsTests
     }
 
     static string Here([CallerFilePath] string path = "") => path;
+
+    [Fact]
+    public void OnlyAGoodMoodSmiles()
+    {
+        var good = new[] { "content", "cheerful", "happy" };
+        Assert.Equal(good.Order(), Moods.EMOTIONS.Where((mood) => ActionIcons.Emotion(mood) == "smiley").Order());
+    }
 }
