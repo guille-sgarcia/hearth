@@ -66,11 +66,30 @@ public static class Revise
         if (piece == null) return Fail("not-found", $"No furnishing {furnitureId}");
         var removed = Validate.TryRemoveFurniture(model, furnitureId);
         if (!removed.Ok) return removed;
-        return Validate.TryAddFurniture(removed.Value, piece.DeepCopy() with
+        // Pick up the whole group before placing any of it. A rotation can exchange
+        // the positions of two objects. Validate the final positions as one edit.
+        var carried = Catalog.CarriedBy(model, piece).ToArray();
+        if (carried.Length > 0)
+            removed.Value.Furniture.RemoveAll(p => carried.Any(item => item.Id == p.Id));
+        var placed = Validate.TryAddFurniture(removed.Value, piece.DeepCopy() with
         {
             Position = position,
             Rotation = rotation ?? piece.Rotation,
         }, model);
+        var turn = (rotation ?? piece.Rotation) - piece.Rotation;
+        foreach (var item in carried)
+        {
+            if (!placed.Ok) return placed;
+            var dx = item.Position.X - piece.Position.X;
+            var dz = item.Position.Z - piece.Position.Z;
+            placed = Validate.TryAddFurniture(placed.Value, item.DeepCopy() with
+            {
+                Position = new Vec2(position.X + dx * Math.Cos(turn) + dz * Math.Sin(turn),
+                                    position.Z - dx * Math.Sin(turn) + dz * Math.Cos(turn)),
+                Rotation = item.Rotation + turn,
+            }, model);
+        }
+        return placed;
     }
 
     public static BuildingResult<HouseholdModel> TryTurnFurniture(HouseholdModel model, string furnitureId, double rotation)

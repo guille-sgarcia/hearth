@@ -36,10 +36,14 @@ public static class BuiltinDrawing
     public static IReadOnlyList<(Node3D Node, float Height)> NodesOf(string pieceId) =>
         Placed.TryGetValue(pieceId, out var nodes) ? nodes : System.Array.Empty<(Node3D, float)>();
 
+    public static event System.Action? Reapplied;
+
     /// <summary>Draw the last house again: for lane pieces made after it was first drawn.</summary>
     public static void Reapply(LaneIndex lane)
     {
-        if (_models.Count > 0) ApplyAll(lane, _models);
+        if (_models.Count == 0) return;
+        ApplyAll(lane, _models);
+        Reapplied?.Invoke();
     }
 
     static void Tint(Node3D node, string finish)
@@ -53,6 +57,10 @@ public static class BuiltinDrawing
 
     /// <summary>Whether the house last drawn carries this builtin itself (taken in and still standing).</summary>
     public static bool Governs(string builtinId) => _models.Any(m => Builtins.Governed(m, builtinId) && !Builtins.Cleared(m, builtinId));
+
+    // Includes loose props supplied by the lane as well as named nodes baked into the city.
+    internal static IEnumerable<Node3D> Furniture(LaneIndex lane) =>
+        lane.Structures.Keys.SelectMany(id => Builtins.Of(id)).SelectMany(def => NodesOf(lane, def));
 
     static IEnumerable<Node3D> NodesOf(LaneIndex lane, Builtins.Def def)
     {
