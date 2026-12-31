@@ -28,6 +28,11 @@ for run in "$@"; do
   size=1920x1080
   args=("--bench=$stem.json" "--picture=$quality")
   case "$index" in
+    sweep-*)
+      export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PAN=1 SPEED_ZOOM=house SPEED_CUTS=lamp-guard,lamp-guard4two SPEED_PRESETS=medium,medium
+      size=160x90
+      flags+=(--fixed-fps 24)
+      args+=("--bench-shots=$stem" "--bench-stops=${index#*-}" --bench-frames=96,96 --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
     fogpan-*|rainfirst-*|equal-*|maple16-*|maple4-*)
       export SPEED_TINY=1 SPEED_STAGES=1
       size=160x90
