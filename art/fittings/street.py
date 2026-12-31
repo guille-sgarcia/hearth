@@ -7,7 +7,7 @@ def car(patrol=False):
     stem = 'town-patrol' if patrol else 'town-cab'
     p = FurnPiece('Coach')
     paint = p.material('Enamel', .32, .15)
-    satin = p.material('Leather', .78)
+    satin = p.material('Rubber', .78, base_color='242c30')
     metal = p.material('Hardware', .26, .61)
     glass = p.material('Smoke', .13, opacity=.46)
     front = p.material('Headlamps', .19, emissive=(1, .78, .46))
@@ -79,9 +79,9 @@ def car(patrol=False):
         box(paint,pine,s*.627,.931,.434,.138,.094,.073,.031)
         box(metal,'abc8cc',s*.627,.931,.396,.107,.067,.012,.005)
         for z in (.136,-.506):
-            box(satin,'824633',s*.228,.912,z,.411,.226,.118,.056)
-            box(satin,'ad6846',s*.228,1.043,z,.244,.098,.092,.043)
-        box(satin,'432f29',s*.228,.872,.472,.43,.101,.135,.034)
+            box(paint,'824633',s*.228,.912,z,.411,.226,.118,.056)
+            box(paint,'ad6846',s*.228,1.043,z,.244,.098,.092,.043)
+        box(paint,'432f29',s*.228,.872,.472,.43,.101,.135,.034)
         rod(satin,black,[(s*.223,.854,.567),(s*.23-.173,.924,.529)],.009)
         rod(satin,black,[(s*.23-.222,.932,.525),(s*.23+.051,.901,.541)],.011)
     def pane(a,b,c,d,n):
