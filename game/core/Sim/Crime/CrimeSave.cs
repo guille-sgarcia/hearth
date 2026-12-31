@@ -147,7 +147,9 @@ public static class CrimeSave
             body.Close = (body.Close ?? new()).Where((row) => row != null && known.Contains(row.Who ?? "") && double.IsFinite(row.How)).ToList();
             foreach (var row in body.Close) row.Relation ??= "";
             body.Known = (body.Known ?? new()).Where((row) => row != null && here.Contains(row.Who ?? "")).DistinctBy((row) => row.Who).ToList();
-            foreach (var row in body.Known) (row.Word, row.Title, row.Stage) = (row.Word ?? "", row.Title ?? "", row.Stage ?? "");
+            body.Seat = body.Seat is >= 0 and < 100 ? Math.Floor(body.Seat.Value) : null;
+            body.Wool = Look.Wools.Of(body.Wool)?.Name;
+            foreach (var row in body.Known) (row.Word, row.Title, row.Stage, row.Mine, row.Theirs) = (row.Word ?? "", row.Title ?? "", row.Stage ?? "", Math.Clamp(Finite(row.Mine, 0), 0, 100), Math.Clamp(Finite(row.Theirs, 0), 0, 100));
         }
         state.Trail = (state.Trail ?? new()).Where((stay) => stay != null && known.Contains(stay.Who ?? "") && !string.IsNullOrEmpty(stay.Place) && double.IsFinite(stay.From) && double.IsFinite(stay.Until)).ToList();
         var locks = new Js.OrderedMap<double>();

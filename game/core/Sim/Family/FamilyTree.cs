@@ -50,7 +50,9 @@ public static class FamilyTree
         var agent = world.Agents.FirstOrDefault((one) => one.Id == person.Id);
         var note = person.Died is { } died ? person.Aged is { } aged ? FormattableString.Invariant($"lived to {Math.Floor(aged):0}") : FormattableString.Invariant($"died on day {died:0}") : person.Left is { } left ? FormattableString.Invariant($"left the lane on day {left:0}")
             : infant != null ? infant.Years < 1 ? "a baby" : FormattableString.Invariant($"{Math.Floor(infant.Years):0}")
-            : agent != null ? FormattableString.Invariant($"{Math.Floor(Aging.YearsOf(agent)):0}") : "moved away";
+            : agent != null ? FormattableString.Invariant($"{Math.Floor(Aging.YearsOf(agent)):0}")
+            // (Whom nobody has found yet has not moved anywhere, as far as anybody knows.)
+            : world.Life.Crime?.Bodies.Find((body) => body.Who == person.Id) is { } unseen ? FormattableString.Invariant($"{Math.Floor(unseen.Years):0}") : "moved away";
         return new(person.Id, person.Name.Split(' ')[0], word, note, person.Died != null, infant != null, person.Parents);
     }
 }

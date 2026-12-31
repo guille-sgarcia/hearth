@@ -74,7 +74,7 @@ public sealed class HouseholdMenus
         if (Homes.Visible && HomesKeyOf(s) != homesKey) DrawHomes(s);
     }
 
-    static string Key(HudState s) => string.Join("|", s.Members.Select((m) => $"{m.Id}:{m.Name}:{m.Occasion}")) + string.Join("|", s.Bonds.Select((b) => $"{b.AgentId}:{b.Word}:{b.Stage}"));
+    static string Key(HudState s) => string.Join("|", s.Members.Select((m) => $"{m.Id}:{m.Name}:{m.Occasion}:{m.Missing}")) + string.Join("|", s.Bonds.Select((b) => $"{b.AgentId}:{b.Word}:{b.Stage}"));
     static string HomesKeyOf(HudState s) => string.Join("|", s.Homes.Select((h) => $"{h.Id}:{h.Played}"));
 
     void DrawPeople(HudState s)
@@ -89,6 +89,13 @@ public sealed class HouseholdMenus
             head.AddChild(Text("MenuHeading", member.Name));
             if (member.Occasion != null) head.AddChild(Text("FaintLabel", "· " + HudCapture.OccasionLabel(member.Occasion)));
             section.AddChild(head);
+            // (Nobody can dress somebody who is not there.)
+            if (member.Missing != null)
+            {
+                section.AddChild(Text("FaintLabel", member.Missing));
+                peopleList.AddChild(section);
+                continue;
+            }
             var look = Button("MenuPill", "Change look", () =>
             {
                 TogglePeople(false);

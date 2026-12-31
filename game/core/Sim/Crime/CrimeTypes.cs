@@ -425,6 +425,10 @@ public sealed class Known : JsObject
     public string Word { get; set; } = "";
     public string Title { get; set; } = "";
     public string Stage { get; set; } = "";
+    /// <summary>How close they felt, this one to them and they to this one (0..100), and whether they were friends.</summary>
+    public double Mine { get; set; }
+    public double Theirs { get; set; }
+    public bool? Friend { get; set; }
 }
 
 /// <summary>Somebody who has been killed and not been found yet. They are off the lane already; nobody knows it.</summary>
@@ -445,6 +449,11 @@ public sealed class Body : JsObject
     public string? Career { get; set; }
     /// <summary>How they stood with those who knew them, as those people's lists had it.</summary>
     public List<Known> Known { get; set; } = new();
+    /// <summary>What a list of the household still shows of them: which place they had in it, their wool, and how they looked and how old (for their picture).</summary>
+    public double? Seat { get; set; }
+    public string? Wool { get; set; }
+    public Appearance? Look { get; set; }
+    public string? Stage { get; set; }
     /// <summary>Whom their marks go to once they are found, and how many.</summary>
     public string? Heir { get; set; }
     public double? Marks { get; set; }

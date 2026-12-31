@@ -57,6 +57,7 @@ public class ReviewSecrets : IDisposable
         void Heard(string where, string text)
         {
             if (text.Length < 4) return;
+            text = System.Text.RegularExpressions.Regex.Replace(text, "[Rr]aised-", "");
             foreach (var (id, name) in names)
             {
                 if (id == me.Id || id == target.Id) continue;

@@ -43,13 +43,15 @@ public static class FamilyCapture
         var home = Households.HouseholdById(world, player.HouseholdId);
         var little = Family.InfantsAt(world, player.HouseholdId).ToList();
         var beds = home == null ? 0 : world.Objects.Count((obj) => obj.ChunkId == home.HomeChunkId && obj.Unreachable != true && ObjectActions.FixtureOf(obj) == "bed");
-        var heads = home?.MemberIds.Count ?? 0;
+        // (Whoever has only not been seen is counted, and keeps their bed.)
+        var unseen = world.Life.Crime?.Bodies.Count((body) => body.HouseholdId == player.HouseholdId) ?? 0;
+        var heads = (home?.MemberIds.Count ?? 0) + unseen;
         var cot = Care.CotOf(world, player.HouseholdId)?.Id ?? "";
         return new HudFamily
         {
             Home = home?.Name ?? "",
             Beds = $"{heads} {(heads == 1 ? "person" : "people")}{(little.Count > 0 ? $" and {little.Count} little {(little.Count == 1 ? "one" : "ones")}" : "")}, {beds} {(beds == 1 ? "bed" : "beds")}"
-                + (home != null && Lodging.BedRoom(world, home.HomeChunkId) <= 0 ? ", no room for another" : ""),
+                + (home != null && Lodging.BedRoom(world, home.HomeChunkId) - unseen <= 0 ? ", no room for another" : ""),
             Coming = state.Expecting.Where((row) => new[] { row.A, row.B }.Any((id) => world.Agents.Any((agent) => agent.Id == id && agent.HouseholdId == player.HouseholdId))).Select((row) => Coming(world, row)).ToList(),
             Little = little.Select((infant) =>
             {
@@ -62,7 +64,7 @@ public static class FamilyCapture
             Pupils = world.Agents.Where((agent) => agent.HouseholdId == player.HouseholdId && !Grown.Is(agent)).Select((agent) =>
                 new HudPupil(agent.Id, Life.First(agent), Upbringing.Report(world, agent), Upbringing.CanSend(world, agent))).ToList(),
             Ask = state.Ask is { } ask ? new HudAsk(Family.NameOf(world, ask.From), Family.NameOf(world, ask.To), ask.Kind == "adoption",
-                $"{Family.NameOf(world, ask.From)} would like {(ask.Kind == "adoption" ? "to adopt a child" : "to have a baby")} with {Family.NameOf(world, ask.To)}.", home == null || Lodging.BedRoom(world, home.HomeChunkId) > 0) : null,
+                $"{Family.NameOf(world, ask.From)} would like {(ask.Kind == "adoption" ? "to adopt a child" : "to have a baby")} with {Family.NameOf(world, ask.To)}.", home == null || Lodging.BedRoom(world, home.HomeChunkId) - unseen > 0) : null,
             Span = Lifespan.Of(world),
             Kin = KinOf(world, state),
         };
@@ -78,7 +80,7 @@ public static class FamilyCapture
     static IReadOnlyDictionary<string, HudKin> KinOf(World world, FamilyState state)
     {
         var couples = world.Life!.Bonds.Where((bond) => bond.Romance is "partners" or "living").Select((bond) => bond.A + bond.B + bond.Romance);
-        var key = $"{state.People.Count}|{state.Infants.Count}|{world.Agents.Count}|{Math.Floor(Life.Now(world) / 720)}|{string.Join(",", couples)}|{string.Join(",", state.Infants.Select((infant) => infant.Name))}";
+        var key = $"{state.People.Count}|{state.Infants.Count}|{world.Agents.Count}|{world.Life!.Crime?.Bodies.Count}|{Math.Floor(Life.Now(world) / 720)}|{string.Join(",", couples)}|{string.Join(",", state.Infants.Select((infant) => infant.Name))}";
         if (kept is { } last && ReferenceEquals(last.Of, state) && last.Key == key) return last.Kin;
         var kin = state.People.ToDictionary((person) => person.Id, (person) => new HudKin(person.Id, person.Name, FamilyTree.Around(world, person.Id)));
         kept = (state, key, kin);

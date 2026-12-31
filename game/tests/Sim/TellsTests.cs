@@ -186,6 +186,52 @@ public class TellsTests : IDisposable
         Assert.False(HudBondOf(world, me, "hugo", out _));
     }
 
+    /// <summary>And at home: they keep their place in the household, its count and its tree, until they are found.</summary>
+    [Fact]
+    public void AHousemateLyingUnfoundIsStillOfTheHousehold()
+    {
+        var world = CrimeSample.Lane();
+        Crime.SetDark(world, "everyone");
+        var hugo = CrimeSample.P(world, "hugo");
+        var me = world.Agents.First((agent) => agent.Id != "hugo" && Grown.Is(agent) && agent.HouseholdId != hugo.HouseholdId);
+        foreach (var agent in world.Agents) agent.Role = agent == me ? "player" : "resident";
+        Life.Relocate(world, hugo, me.HouseholdId);
+        // (First in the list, so that it can be seen that they do not go to the end of it.)
+        var home = Households.HouseholdById(world, me.HouseholdId)!;
+        home.MemberIds.Remove("hugo");
+        home.MemberIds.Insert(0, "hugo");
+        world.Clock.Minute = 20 * 60 + 40;
+        SocialModel.Feelings(world, me.Id, "hugo").Familiarity = SocialModel.Feelings(world, "hugo", me.Id).Familiarity = 60;
+        var close = SocialModel.Feelings(world, me.Id, "hugo").Closeness = 47;
+        var before = Seen(world, me);
+        var item = CrimeSample.Stage(world, "killing", false);
+        Aftermath.Killed(world, Crime.StateOf(world), item, hugo, Life.Now(world));
+        world = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world, "x"));
+        me = world.Agents.First((agent) => agent.Role == "player");
+        var after = Seen(world, me);
+        Assert.Equal(before.Members.Select((row) => (row.Id, row.Name)), after.Members.Select((row) => (row.Id, row.Name)));
+        Assert.All(before.Members, (row) => Assert.Null(row.Missing));
+        Assert.Equal("Not seen since 20:30", after.Members[0].Missing);
+        Assert.All(after.Members.Skip(1), (row) => Assert.Null(row.Missing));
+        Assert.Equal(before.People["hugo"], after.People["hugo"]);
+        Assert.Equal(before.Family!.Beds, after.Family!.Beds);
+        Assert.Equal(Cells(before, "hugo"), Cells(after, "hugo"));
+        Assert.NotNull(Crime.StateOf(world).Bodies[0].Look);
+        Assert.Equal(close, Crime.StateOf(world).Bodies[0].Known.Single((row) => row.Who == me.Id).Mine);
+        Aftermath.Alarm(world, Crime.CaseOf(world, item.Id)!, CrimeSample.P(world, "nia"), Life.Now(world));
+        after = Seen(world, me);
+        Assert.DoesNotContain(after.Members, (row) => row.Id == "hugo");
+        Assert.True(after.Family!.Kin["hugo"].Rows.SelectMany((row) => row).Single((cell) => cell.Id == "hugo").Gone);
+    }
+
+    static Hearth.Hud.HudState Seen(World world, Agent me)
+    {
+        Hearth.Hud.HudCapture.Invalidate(world);
+        return Hearth.Hud.HudCapture.Capture(world, me.Id)!;
+    }
+
+    static List<(string, string, string, bool)> Cells(Hearth.Hud.HudState state, string id) => state.Family!.Kin[id].Rows.SelectMany((row) => row).Select((cell) => (cell.Id, cell.Word, cell.Note, cell.Gone)).ToList();
+
     static bool HudBondOf(World world, Agent me, string id, out Hearth.Hud.HudBond bond)
     {
         Hearth.Hud.HudCapture.Invalidate(world);

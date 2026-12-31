@@ -153,6 +153,9 @@ public static class HudCapture
             .Where((a) => a != null)
             .Select((a) => new HudMember(a!.Id, a.Name, string.IsNullOrEmpty(a.Wearing?.Occasion) ? null : a.Wearing.Occasion))
             .ToList();
+        // (The same for the household: they keep their place in it.)
+        var unseen = (world.Life?.Crime?.Bodies ?? new()).Where((body) => body.HouseholdId == player.HouseholdId).OrderBy((body) => body.Seat ?? 99).ToList();
+        foreach (var body in unseen) members.Insert((int)Math.Min(body.Seat ?? 99, members.Count), new HudMember(body.Who, body.Name, null) { Missing = Missed(world, body.At) });
         var homes = world.Households.Select((h) => new HudHome(h.Id, h.Name, h.Id == player.HouseholdId)).ToList();
 
         var duties = Workplaces.AllSites.Select((site) => Duties.DutyViewOf(world, site.Id)).Where((v) => v != null).Select((v) => v!).ToList();
@@ -161,6 +164,7 @@ public static class HudCapture
 
         var people = new Dictionary<string, HudPerson>();
         foreach (var agent in world.Agents) people[agent.Id] = new HudPerson(FirstName(agent.Name), Hearth.Core.Sim.Look.Wools.For(world, agent).Name);
+        foreach (var body in world.Life?.Crime?.Bodies ?? new()) people[body.Who] = new HudPerson(FirstName(body.Name), body.Wool ?? "");
 
         return new HudState
         {

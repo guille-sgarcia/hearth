@@ -65,7 +65,11 @@ public sealed record HudLife
 public sealed record HudStanding(string Label, string Reason, bool Good);
 
 /// <summary>A member of the controlled household, for the People menu.</summary>
-public sealed record HudMember(string Id, string Name, string? Occasion);
+public sealed record HudMember(string Id, string Name, string? Occasion)
+{
+    /// <summary>"Not seen since 20:30": they are still of the household, and nobody can play, dress or go to them. Null: they are about.</summary>
+    public string? Missing { get; init; }
+}
 
 /// <summary>A household on the lane, for the Homes menu.</summary>
 public sealed record HudHome(string Id, string Name, bool Played);
