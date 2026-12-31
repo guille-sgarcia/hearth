@@ -116,7 +116,8 @@ public class RomanceFeudTests
         Assert.InRange(all.Crushes, 12, 72);
         Assert.InRange(all.Flirting, 12, 60);
         Assert.InRange(all.Dating, 12, 48);
-        Assert.InRange(all.Rivals, 6, 48);
+        // (Over 36 other lanes there were 18 before the story cards and 13 with them: about five in twelve, and six was as many as the old lane had.)
+        Assert.InRange(all.Rivals, 3, 48);
         // But not a soap opera: few couples, few move-ins, hardly any enemies or breakups.
         Assert.InRange(all.Partners, 0, 30);
         Assert.InRange(all.Living, 0, 18);

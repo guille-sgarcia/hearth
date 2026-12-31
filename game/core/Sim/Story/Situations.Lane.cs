@@ -173,7 +173,7 @@ public static partial class Situations
                         Mood(v, v.Me, "Settled their quarrel", 9, "happy", 36);
                         return $"{v.O} and {v.T} talked it out at {v.M}'s, and made peace";
                     }
-                    Both(v, v.Other!, v.Third!, ("resentment", 8));
+                    Both(v, v.Other!, v.Third!, ("resentment", 16));
                     Reactions.Stage(v.World, "row", v.Other!, v.Third!);
                     return $"{v.O} and {v.T} met at {v.M}'s, and had the same quarrel all over again";
                 }, (v) => $"The meeting at {v.M}'s did not happen: {Absent(v.Me.HomeChunkId, v.Other!, v.Third!)} was not there"),
@@ -194,8 +194,9 @@ public static partial class Situations
             {
                 var good = Axis(v.Other!.Traits.Diligence) * 0.6 + Fond(v, v.Other) * 0.2 + Life.Hash(v.World, v.Id, "repaid") * 0.5 > 0.42;
                 if (good && Purse(v, v.Other) >= Marks(v)) return Off(v, "back");
-                Feel(v, v.Me, v.Other, ("trust", -12), ("resentment", 10));
-                Recall(v, v.Me, "let_down", $"{v.O} has not said a word about the {v.What} marks", v.Other, -0.5, 58);
+                // (Whoever comes to say so is forgiven sooner than whoever says nothing.)
+                Feel(v, v.Me, v.Other, good ? new[] { ("trust", -6.0), ("resentment", 4.0) } : new[] { ("trust", -20.0), ("resentment", 24.0), ("friendship", -14.0) });
+                Recall(v, v.Me, good ? "story" : "let_down", good ? $"{v.O} cannot pay back the {v.What} marks yet" : $"{v.O} has not said a word about the {v.What} marks", v.Other, good ? -0.15 : -0.5, good ? 44 : 58);
                 Recall(v, v.Other, "story", $"I still owe {v.M} {v.What} marks", v.Me, -0.3, 44);
                 return good ? $"{v.O} came to say, \"I can't pay you back yet.\"" : $"{v.O} has not paid back the {v.What} marks, and has not mentioned them";
             }),
@@ -410,7 +411,7 @@ public static partial class Situations
                 {
                     Reactions.Stage(v.World, "row", v.Other!, v.Third!);
                     Recall(v, v.Third!, "argument", $"{v.O} had it out with me over what I had said", v.Other, -0.5, 56);
-                    Both(v, v.Other!, v.Third!, ("resentment", 6), ("respect", 4));
+                    Both(v, v.Other!, v.Third!, ("resentment", 14), ("respect", 4));
                     return $"{v.O} had it out with {v.T} about the gossip";
                 }, (v) => $"{v.O} and {v.T} never got to have it out"),
                 D("source", (v) => To(v.Me, v.Third!, $"A word with {v.T}", 12), (v) =>
@@ -674,7 +675,7 @@ public static partial class Situations
             {
                 var fond = Fun(v) > 0.45;
                 Recall(v, v.Me, "story", fond ? $"I have come to like {v.O}'s music" : $"{v.O} plays music late at night", v.Other, fond ? 0.3 : -0.25, 44);
-                if (fond) Cheer(v.Me, 14); else Feel(v, v.Me, v.Other!, ("resentment", 6));
+                if (fond) Cheer(v.Me, 14); else Feel(v, v.Me, v.Other!, ("resentment", 14));
                 return fond ? $"{v.M} has come to like {v.O}'s music" : $"{v.M} is still annoyed about {v.O}'s music";
             }))
         {

@@ -19,6 +19,8 @@ public class SpeedFigures
         {
             var world = Worlds.CreateLane(seed);
             world.Clock.TimeScale = Time.PACE_SCALE[3];
+            // (HEARTH_ALONE=1: nobody moves in, so that as many people are counted as on a lane without the stories.)
+            if (Environment.GetEnvironmentVariable("HEARTH_ALONE") == "1") typeof(SpeedFigures).Assembly.GetType("Hearth.Core.Tests.Sim.NobodyMovesIn")?.GetMethod("On")!.Invoke(null, new object[] { world });
             double Now() => world.Clock.Day * 1440 + world.Clock.Minute;
             var (start, watch) = (Now(), Stopwatch.StartNew());
             while (Now() - start < int.Parse(parts[0]) * 1440) SimLoop.Simulate(world, Time.SUBSTEP);

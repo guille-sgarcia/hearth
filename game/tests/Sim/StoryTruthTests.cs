@@ -93,6 +93,25 @@ public class StoryTruthTests
     }
 
     [Fact]
+    public void WhoeverComesToSayTheyCannotPayIsNotSaidToHaveSaidNothing()
+    {
+        var (came, silent) = (0, 0);
+        for (var day = 0; day < 40; day++)
+        {
+            var w = Card("loan", out _);
+            var ask = w.Life!.Story!.Open[0];
+            var def = Situations.Def("loan")!;
+            var view = new StoryView(w, def, P(w, ask.Me), P(w, ask.Other!), null, ask.What) { Id = "s" + day, Since = Life.Now(w) };
+            Empty(w, ask.Other!);
+            var line = def.Answer("lend")!.Later!(view);
+            var said = P(w, ask.Me).Memory.Any((m) => m.Text.Contains("has not said a word"));
+            if (line.Contains("came to say")) { came++; Assert.False(said, line); }
+            else { silent++; Assert.True(said, line); }
+        }
+        Assert.True(came > 0 && silent > 0, $"{came} {silent}");
+    }
+
+    [Fact]
     public void HalfForgivenIsHalfOwed()
     {
         for (var day = 12; day < 40; day++)

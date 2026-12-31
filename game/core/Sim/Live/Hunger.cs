@@ -88,7 +88,7 @@ public static class Hunger
     /// </summary>
     static SimObject? Homeward(World world, Agent agent)
     {
-        if (agent.Role == "player" || agent.Needs.Hunger >= STARVING + FAR || !Applies(world, agent) || Kept(world, agent) || Upbringing.InClass(world, agent) != null || SocialStories.Appointment(world, agent) != null) return null;
+        if (agent.Role == "player" || agent.Needs.Hunger >= STARVING + FAR || !Applies(world, agent) || Kept(world, agent) || Upbringing.InClass(world, agent) != null || SocialStories.ReservedHour(world, agent)) return null;
         if (world.Objects.FirstOrDefault((obj) => obj.ChunkId == agent.HomeChunkId && Food(obj) && obj.Unreachable != true && obj.Servings is not <= 0 && !Headway.Avoids(world, agent, obj.Id)) is not { } piece) return null;
         var far = Math.Abs(piece.UseX - agent.X) + Math.Abs(piece.UseZ - agent.Z);
         return far > 20 && agent.Needs.Hunger < STARVING + Math.Min(FAR, far * 0.15) ? piece : null;
@@ -101,6 +101,8 @@ public static class Hunger
         if (!(agent.Needs.Hunger < BEFORE_OUT) || !Applies(world, agent) || Kept(world, agent)) return null;
         // (A promise is kept on an empty stomach, and a wedding on a very empty one.)
         var promised = SocialStories.Appointment(world, agent);
+        // (Beside each other at their own they are where they promised to be, and it no longer counts as somewhere to go: called home from there, one was sent back at the first step.)
+        if (promised == null && agent.Needs.Hunger >= 3 && WeddingReception.WithPartner(world, agent)) return null;
         if (promised != null && agent.Needs.Hunger >= (promised.Kind == "wedding" ? 3 : COMPANY + LONG_WAY)) return null;
         // (In class there is something from home in their bag at noon, and nobody lets them out before: a hungry one set off for the
         // larder and was sat down again, over and over, until the bell.)

@@ -263,7 +263,7 @@ public static partial class Situations
             {
                 if (v.Well == false)
                 {
-                    Recall(v, v.Me, "story", $"{v.O} and {v.T} did not take to each other", v.Other, 0, 44);
+                    Recall(v, v.Me, "story", $"{v.O} and {v.T} did not take to each other", v.Other, -0.1, 44);
                     return $"{v.O} and {v.T} have not met again since that evening";
                 }
                 foreach (var one in new[] { v.Other!, v.Third! }) Recall(v, one, "kind", $"{v.M} introduced us", v.Me, 0.55, 54);
@@ -290,9 +290,9 @@ public static partial class Situations
                 D("three", (v) => Round(v, v.Me, $"An evening at {v.M}'s", 45, "chat", v.Me, v.Other!, v.Third!), (v) =>
                 {
                     var well = Luck(v, "take to", 0.6 + Skills.Level(v.Me, "charisma") * 0.08);
-                    Both(v, v.Other!, v.Third!, ("familiarity", 14), ("friendship", well ? 9 : 0));
+                    Both(v, v.Other!, v.Third!, ("familiarity", 14), ("friendship", well ? 9 : -8), ("resentment", well ? 0 : 14));
                     foreach (var one in new[] { v.Me, v.Other!, v.Third! }) Company(one, 18);
-                    return Went(well ? $"{v.O} and {v.T} spent the evening at {v.M}'s, and got on well" : $"{v.O} and {v.T} spent the evening at {v.M}'s, and had little to say to each other", well);
+                    return Went(well ? $"{v.O} and {v.T} spent the evening at {v.M}'s, and got on well" : $"{v.O} and {v.T} spent the evening at {v.M}'s, and did not like each other", well);
                 }, (v) => $"The evening at {v.M}'s did not happen: {Absent(v.Me.HomeChunkId, v.Other!, v.Third!)} was not there"),
                 D("say", (v) => To(v.Me, v.Other!, $"To tell {v.O} about {v.T}", 10), (v) =>
                 {

@@ -471,3 +471,13 @@ public class SituationsTests
         Assert.NotNull(old.Life.Story);
     }
 }
+
+/// <summary>For the figures on speed (<see cref="SpeedFigures"/>, which is also run on lanes from before there were stories): the letter from away has been.</summary>
+public static class NobodyMovesIn
+{
+    public static void On(World world)
+    {
+        Life.Ensure(world);
+        foreach (var agent in world.Agents) Director.StateOf(world).Past.Add(new StoryPast { Id = "none-" + agent.Id, Kind = "relative", Me = agent.Id, Answer = "", Line = "No letter came", Day = Math.Floor(world.Clock.Day) - 25, At = Life.Now(world) - 25 * 1440 });
+    }
+}

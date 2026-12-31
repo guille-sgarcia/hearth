@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         lane: [fresh, own, classic, house]
-        seed: [241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252]
+        seed: [253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -36,7 +36,7 @@ jobs:
   pace:
     strategy:
       fail-fast: false
-      matrix: { seeds: [551-552, 553-554, 555-556, 557-558, 559-560, 561-562] }
+      matrix: { seeds: [563-564, 565-566, 567-568, 569-570, 571-572, 573-574] }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -48,7 +48,7 @@ jobs:
   speed:
     strategy:
       fail-fast: false
-      matrix: { seeds: ["900,971,972,973,974", "900,975,976,977,978", "900,979,980,981,982"] }
+      matrix: { seeds: ["900,971,972,973,974", "900,975,976,977,978", "900,979,980,981,982"], alone: [0, 1] }
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -62,5 +62,5 @@ jobs:
           cp story/game/tests/Sim/SpeedFigures.cs base/game/tests/Sim/
           for d in base story; do dotnet build $d/game/tests -c Release > /dev/null; done
           for d in base story story base base story story base; do
-            HEARTH_SPEED="9:${{ matrix.seeds }}" dotnet test $d/game/tests -c Release --no-build --filter "FullyQualifiedName~AnHourOfTheLane" --logger "console;verbosity=detailed" | grep SPEED | sed "s/^ */$d /"
+            HEARTH_ALONE=${{ matrix.alone }} HEARTH_SPEED="9:${{ matrix.seeds }}" dotnet test $d/game/tests -c Release --no-build --filter "FullyQualifiedName~AnHourOfTheLane" --logger "console;verbosity=detailed" | grep SPEED | sed "s/^ */$d${{ matrix.alone }} /"
           done

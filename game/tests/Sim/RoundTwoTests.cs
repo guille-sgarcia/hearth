@@ -398,6 +398,35 @@ public class RoundTwoTests
         Assert.True(agent.Action?.Next?.Label == "Home for something to eat", $"{agent.Id} of {agent.HomeChunkId} at {agent.X:0.0},{agent.Z:0.0} hunger {agent.Needs.Hunger:0} {agent.Action?.Type} {agent.Action?.Next?.Label} {agent.Action?.Next?.Verb} food {string.Join(" ", world.Objects.Where((p) => p.ChunkId == agent.HomeChunkId).Select((p) => p.Kind + p.UseX.ToString("0") + ":" + p.Servings + p.OccupantId))} clock {world.Clock.Minute:0} think {agent.ThinkAt - Life.Now(world):0} level {agent.Life?.Autonomy}");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACoupleAtTheirOwnWeddingAreNotCalledHomeToEat(bool taken)
+    {
+        // (Own lane 242: called home for food from beside her, and called back to the wedding at the first step, he walked on the spot for an hour and a half.)
+        var (world, agent, larder) = FarOff();
+        var other = world.Agents.First((one) => one != agent && one.Role != "player" && one.HouseholdId != agent.HouseholdId && Grown.Is(one));
+        if (taken) larder.OccupantId = other.Id;
+        Assert.True(Hunger.Calls(world, agent));
+        world.Clock.Minute = 18 * 60 + 5;
+        world.Life!.Minute = Math.Floor(Life.Now(world));
+        Life.Couple(world, agent, other, "partners");
+        var item = Happenings.HostGathering(world, agent.Id, "wedding", "Their wedding", world.Clock.Day, 1080, 1260, "cinder-green", world.Agents.Select((one) => one.Id))!;
+        item.State = "on";
+        Life.BondOf(world, agent.Id, other.Id)!.MeetingId = item.Id;
+        foreach (var one in new[] { agent, other })
+        {
+            one.Action = new SimAction { Type = "linger", EventId = item.Id, Remaining = 50, Clip = "idle" };
+            one.Channels = null;
+        }
+        Assert.True(WeddingReception.WithPartner(world, agent));
+        Assert.False(Hunger.Calls(world, agent));
+        // (On nothing at all they go, wedding or no.)
+        agent.Needs.Hunger = 1;
+        larder.OccupantId = null;
+        Assert.True(Hunger.Calls(world, agent));
+    }
+
     [Fact]
     public void SomebodyAsleepIsNotStillAtTheCupboard()
     {
