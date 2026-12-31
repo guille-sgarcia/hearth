@@ -240,6 +240,34 @@ public partial class Bench
                 _glow ??= Enumerable.Range(0, 7).Select(i => env.GetGlowLevel(i)).ToArray();
                 for (int i = 0; i < 7; i++) env.SetGlowLevel(i, group == "levels" && i >= 3 ? 0 : _glow[i]);
             }
+            if (mode.StartsWith("guard-study-") || mode.StartsWith("guard-final-"))
+            {
+                var sun = _game.Air.Sun;
+                sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
+                sun.DirectionalShadowSplit1 = .30f;
+                sun.DirectionalShadowBlendSplits = false;
+            }
+            if (mode.StartsWith("guard-final-"))
+            {
+                var goals = (System.Environment.GetEnvironmentVariable("SPEED_FINAL") ?? "").Split(',');
+                bool apply = group != "before";
+                TrialPeople(apply && goals.Contains("twin") ? "coarsest" : "base");
+                if (apply && goals.Contains("depth")) env.VolumetricFogEnabled = false;
+                int volume = apply && goals.Contains("small") ? 32 : 64;
+                RenderingServer.EnvironmentSetVolumetricFogVolumeSize(volume, volume);
+                RenderingServer.DirectionalShadowAtlasSetSize(apply && goals.Contains("atlas") ? 2048 : 4096, true);
+                if (apply && goals.Contains("two")) env.SdfgiCascades = 2;
+                if (apply && goals.Contains("open")) env.SdfgiUseOcclusion = false;
+                if (apply && goals.Contains("slow")) RenderingServer.EnvironmentSetSdfgiFramesToUpdateLight(RenderingServer.EnvironmentSdfgiFramesToUpdateLight.In16Frames);
+                if (apply && goals.Contains("four")) RenderingServer.EnvironmentSetSdfgiRayCount(RenderingServer.EnvironmentSdfgiRayCount.Count4);
+                if (apply && goals.Contains("eight")) RenderingServer.EnvironmentSetSdfgiRayCount(RenderingServer.EnvironmentSdfgiRayCount.Count8);
+                if (group.StartsWith("fsr2"))
+                {
+                    view.Scaling3DMode = Viewport.Scaling3DModeEnum.Fsr2;
+                    view.Scaling3DScale = group.EndsWith("50") ? .50f : group.EndsWith("55") ? .55f : .60f;
+                    view.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled;
+                }
+            }
             GD.Print($"MUTE {mode} {_changed.Count}");
             _game.Air.Moon.DirectionalShadowMaxDistance = LaneLights.Trial.Contains("single") ? 24f : 40f;
         }
