@@ -203,7 +203,7 @@ jobs:
           if game/tools/quits.sh 2 true > /dev/null; then echo "quits.sh passes a program that does nothing"; exit 1; fi
           # (And that it can tell an end that hung: the game cuts it short for the player, which is no good end.)
           if QUITS_FLAGS=--hang-at-end game/tools/quits.sh 2 windows/Hearth.exe > hung.txt; then echo "quits.sh passes an end that hangs"; exit 1; fi
-          grep -q 'cut short: 2 ' hung.txt || { cat hung.txt; exit 1; }
+          grep -qE 'cut short: 2\b' hung.txt || { cat hung.txt; exit 1; }
           game/tools/quits.sh 100 windows/Hearth.exe
       - name: One world after another in a running game, thirty rounds
         if: ${{ !cancelled() }}
@@ -296,7 +296,7 @@ jobs:
           if game/tools/quits.sh 2 true > /dev/null; then echo "quits.sh passes a program that does nothing"; exit 1; fi
           # (And that it can tell an end that hung: the game cuts it short for the player, which is no good end.)
           if QUITS_FLAGS=--hang-at-end game/tools/quits.sh 2 unpacked/Hearth.app/Contents/MacOS/Hearth > hung.txt; then echo "quits.sh passes an end that hangs"; exit 1; fi
-          grep -q 'cut short: 2 ' hung.txt || { cat hung.txt; exit 1; }
+          grep -qE 'cut short: 2\b' hung.txt || { cat hung.txt; exit 1; }
           game/tools/quits.sh 40 unpacked/Hearth.app/Contents/MacOS/Hearth
       - name: One world after another in a running game, thirty rounds
         if: ${{ !cancelled() }}
