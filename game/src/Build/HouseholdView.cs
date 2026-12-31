@@ -494,6 +494,13 @@ void fragment() {
             AddChild(_yardNode);
         }
         LastSyncOnlyRoofs = roofsChanged && !nonRoofChanged;
+
+        // Edited roofs and upper floors can move or be cut away without
+        // moving the camera far enough to rebuild the static lighting cache.
+        if (roofsChanged || nonRoofChanged)
+            foreach (var part in RoofNodes.Concat(_floorNodes))
+                if (part.HasMeta("hearth_build") && (part.GetMeta("hearth_build").AsString() == "roof" || part.GetMeta("hearth_story").AsDouble() > 0))
+                    foreach (var mesh in BuildKit.Meshes(part)) mesh.GIMode = GeometryInstance3D.GIModeEnum.Dynamic;
     }
 
     public IEnumerable<Node3D> RoofNodes => _roofNodes.Values.Select((v) => v.Node);
