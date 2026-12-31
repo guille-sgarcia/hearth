@@ -117,6 +117,11 @@ public class SmallMeasure
             {
                 var guilty = item.Suspects.Find((row) => row.State == "guilty")?.Who;
                 var end2 = item.Kind == "lost" ? item.Settled ?? "-" : guilty == null ? "-" : guilty == item.Doer ? "right" : "WRONG";
+                if (item.State is "closed" or "open")
+                {
+                    var file = Crime.File(world, item.Id);
+                    Out($"unsolved {how} {seed} {item.Kind} said {string.Join(",", item.Statements.Select((said) => said.Who + ":" + said.Topic))} looked {item.Looked.Count} | {string.Join("; ", file?.Suspects.Select((row) => $"{row.Who}{(row.Who == item.Doer ? "*" : "")} {row.Weight.Total} {row.State} may {Settling.May(world, item.Id, row.Who, "word", Crime.TOWN)}") ?? Array.Empty<string>())} | left {string.Join(",", world.Life!.Crime!.Clues.Where((clue) => clue.CaseId == item.Id).Select((clue) => $"{clue.Kind}/{clue.Source}:{clue.State}:{clue.Holder}{(clue.Lab == true && clue.Read != true ? ":lab" : "")}"))} | next {(file == null ? "" : string.Join(",", SmallWork.Leads(world, file, me.Id).Take(3).Select((lead) => lead.Task + " " + lead.Target)))}");
+                }
                 Out($"small {how} {seed} case {item.Kind} {item.State} {end2} {item.Settled ?? "-"} hours {(item.Closed is double over && item.Reported is double told ? (over - told) / 60 : -1):0} by {(item.Lead == Crime.TOWN ? "town" : item.Lead == null ? "none" : item.Lead == me.Id ? "me" : "officer")} at {Time.FormatClock(item.At % 1440).Replace(" ", "")} day {Math.Floor(item.At / 1440)} | {Crime.Title(world, item)}");
             }
             Out($"chance {how} {string.Join("; ", chance.Select((row) => $"{row.Key}={row.Value}"))}");

@@ -13,7 +13,7 @@ namespace Hearth.Core.Sim;
 static class Scrapes
 {
     /// <summary>The least days between two of them: where the player's own person is in the police, and where not.</summary>
-    const double BUSY = 1.3, QUIET = 5;
+    const double BUSY = 1, QUIET = 5;
     /// <summary>One person is not in trouble again for this many days.</summary>
     const double AGAIN = 14;
     /// <summary>A purse with less than this is a short one; a pane of glass; how near a neighbour hears music.</summary>
@@ -29,7 +29,7 @@ static class Scrapes
     static bool Fresh(World world, CrimeState state, string kind, double now)
     {
         var last = state.Cases.FindLast((item) => item.Kind == kind)?.At;
-        return last == null || now - last >= (kind == "lost" ? 8 : 3) * (PlayerServes(world) ? 1 : 2) * 1440;
+        return last == null || now - last >= (kind == "lost" ? 6 : 2) * (PlayerServes(world) ? 1 : 2) * 1440;
     }
 
     static double Gap(World world) => PlayerServes(world) ? BUSY : QUIET;
@@ -132,7 +132,7 @@ static class Scrapes
         Life.Remember(world, first, "petty_did", $"I hit {hurt}. It was over before I knew", other.Id, -0.35, 44);
         Life.AddMoodlet(world, first, "petty:blows", $"Came to blows with {hurt}", -5, "angry", 480);
         Life.AddMoodlet(world, other, "petty:blows", $"{name} hit me", -8, "angry", 720);
-        Left(world, item, "seen", "chance", 0.6, first.Id, "sight", $"{name} hit me. I never raised a hand", other.Id);
+        Left(world, item, "seen", "chance", 0.78, first.Id, "sight", $"{name} hit me. I never raised a hand", other.Id);
         // What it was over, the one who was hit remembers.
         if (other.Memory.FindLast((memory) => memory.About == first.Id && memory.Id != null && memory.Kind is "argument" or "insult" or "offended") is { } row) Left(world, item, "quarrel", "motive", 0.5, first.Id, $"memory:{row.Id}", $"We had words first. {row.Text}", other.Id);
         foreach (var witness in saw)
@@ -175,14 +175,16 @@ static class Scrapes
                 other.Needs.Energy = Needs.ClampNeed(other.Needs.Energy - 8);
                 Life.AddMoodlet(world, other, "petty:noise", $"Kept awake by {sound} next door", -5, "tense", 720);
                 var knows = SocialModel.Feelings(world, other.Id, who.Id).Familiarity >= 25;
-                var clue = Left(world, item, "seen", "chance", knows ? 0.62 : 0.3, knows ? who.Id : null, "heard", knows ? $"{Capital(sound)} from {House(place)}, gone {At(now)}. That was {name}, I know it was" : $"{Capital(sound)} from {House(place)}, gone {At(now)}", other.Id);
-                if (!knows) clue.Fits = world.Agents.Where((one) => one.HouseholdId == who.HouseholdId && Grown.Is(one)).Select((one) => one.Id).ToList();
+                // (Where only one person lives there is not much to guess.)
+                var alone = world.Agents.Count((one) => one.HouseholdId == who.HouseholdId && Grown.Is(one)) == 1;
+                var clue = Left(world, item, "seen", "chance", knows || alone ? 0.78 : 0.3, knows || alone ? who.Id : null, "heard", $"{Capital(sound)} from {House(place)}, gone {At(now)}" + (knows ? $". That was {name}, I know it was" : alone ? $". Only {name} lives there" : ""), other.Id);
+                if (clue.Points == null) clue.Fits = world.Agents.Where((one) => one.HouseholdId == who.HouseholdId && Grown.Is(one)).Select((one) => one.Id).ToList();
                 var memory = Life.Remember(world, other, "petty_noise", $"{Capital(sound)} from {House(place)} until all hours", knows ? who.Id : null, -0.35, 34);
                 if (knows) SocialModel.NudgeFrom(world, other.Id, who.Id, memory, ("resentment", 5));
             }
             foreach (var other in world.Agents.Where((one) => one.Id != who.Id && Grown.Is(one) && Trail.PlaceOf(one) == place && SocialModel.PostureOf(one) != "sleep").Take(2))
                 Left(world, item, "seen", "chance", 0.6, who.Id, "sight", other.HouseholdId == who.HouseholdId ? $"{name} was still up at {At(now)}. I did say something" : $"We were at {name}'s. It may have gone on a bit", other.Id);
-            Left(world, item, "trace", "means", 0.5, who.Id, "deed", obj != null ? $"The {obj.Label.ToLowerInvariant()}, with the knob turned right up" : "Glasses on every shelf, and the chairs pushed back", null, null, obj != null ? $"{place}/{obj.Id}" : $"{place}/ground", null, now + 2 * 1440);
+            Left(world, item, "trace", "means", 0.5, who.Id, "deed", obj != null ? $"The {obj.Label.ToLowerInvariant()}, with the knob turned right up" : "Glasses on every shelf, and the chairs pushed back", null, null, $"{place}/ground", null, now + 2 * 1440);
             Crime.Reported(world, item, by.Id);
             if (who.Role == "player") Actions.Notify(world, $"{Life.First(by)} is at the window next door. That was too loud for this hour");
             return true;
