@@ -448,8 +448,8 @@ public static partial class Actions
         // Ambient repositioning must not stack new strolls over a suspended route.
         if (next.Type == "idle" && TouchPause.Active(agent)) return;
         BuildLife.PublishHousehold(world);
-        StepOut(world, agent, PostureOf(agent));
         ReleaseSupersededWalk(world, agent, next);
+        StepOut(world, agent, PostureOf(agent));
         var answering = next.Type == "use" && next.Clip == "answer";
         if (next.Type == "use" && !answering)
         {
