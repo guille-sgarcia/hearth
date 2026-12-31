@@ -47,19 +47,27 @@ make() { # preset, file
   [ -s "$2" ] || { echo "Nothing was made for $1"; exit 1; }
 }
 # (tools/keep-alive has been at the binding: without that the game crashes now and then. Each processor has a copy of its own.)
-kept() { # copies there should be, then the command that prints them all
-  local want="$1"; shift
-  [ "$("$@" | grep -a -o HearthKeptAlive | wc -l)" -ge "$want" ] || { echo "GodotSharp.dll went out as it comes: tools/keep-alive did not run"; exit 1; }
+made="$(sed -n 's/^const string Made = "\([0-9a-f]\{64\}\)";.*/\1/p' "$here/tools/keep-alive/Program.cs")"
+[ -n "$made" ] || { echo "tools/keep-alive/Program.cs does not say what it makes"; exit 1; }
+kept() { # the copies in the game: each must be, byte for byte, the one tools/keep-alive makes
+  local one sum
+  [ $# -gt 0 ] || { echo "No GodotSharp.dll in the game"; exit 1; }
+  for one in "$@"; do
+    sum="$( (sha256sum "$one" 2> /dev/null || shasum -a 256 "$one") | tr -d '\\' | cut -c1-64)"
+    [ "$sum" = "$made" ] || { echo "$one is not the one tools/keep-alive makes (SHA-256 $sum, not $made)"; exit 1; }
+  done
 }
 for target in "$@"; do
   case "$target" in
     windows) make Windows "$out/windows/Hearth.exe"; [ -s "$out/windows/Hearth.pck" ] && [ -s "$out/windows/data_Hearth_windows_x86_64/Hearth.dll" ]
-      kept 1 cat "$out/windows/data_Hearth_windows_x86_64/GodotSharp.dll"
+      kept "$out/windows/data_Hearth_windows_x86_64/GodotSharp.dll"
       write_notices; cp "$notices" "$out/windows/LICENSES.txt" ;;
-    linux) make Linux "$out/linux/Hearth.x86_64"; [ -s "$out/linux/Hearth.pck" ]; kept 1 cat "$out/linux/data_Hearth_linuxbsd_x86_64/GodotSharp.dll"
+    linux) make Linux "$out/linux/Hearth.x86_64"; [ -s "$out/linux/Hearth.pck" ]; kept "$out/linux/data_Hearth_linuxbsd_x86_64/GodotSharp.dll"
       write_notices; cp "$notices" "$out/linux/LICENSES.txt" ;;
     macos) make macOS "$out/macos/Hearth.zip"; [ "$(unzip -l "$out/macos/Hearth.zip" | grep -c '/Hearth\.dll$')" -ge 1 ]
-      kept "$(unzip -l "$out/macos/Hearth.zip" | grep -c '/GodotSharp\.dll$')" unzip -p "$out/macos/Hearth.zip" '*/GodotSharp.dll'
+      inside="$(mktemp -d)"; unzip -q "$out/macos/Hearth.zip" '*/GodotSharp.dll' -d "$inside"
+      find "$inside" -name GodotSharp.dll > "$inside/list"; copies=(); while IFS= read -r one; do copies+=("$one"); done < "$inside/list"
+      kept ${copies[@]+"${copies[@]}"}; rm -r "$inside"
       # (Before it is signed: sign-macos.sh seals it with the rest.)
       write_notices; inside="$(mktemp -d)"; mkdir -p "$inside/Hearth.app/Contents/Resources"; cp "$notices" "$inside/Hearth.app/Contents/Resources/"
       (cd "$inside" && zip -q "$out/macos/Hearth.zip" Hearth.app/Contents/Resources/LICENSES.txt); rm -r "$inside" ;;
