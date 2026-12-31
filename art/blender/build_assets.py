@@ -3519,7 +3519,9 @@ def _ash_gable_walls(spec: dict, parent, mat, base: float, rise: float, overhang
             row = []
             for i in range(steps + 1):
                 z = z_start + (z_end - z_start) * i / steps
-                top = height(z)
+                # The roof already closes both ends. Keep the wall cap below
+                # the tiles so the two surfaces never compete for depth.
+                top = height(z) - 0.008
                 row.append((v(x - band, z, 2.68), v(x + band, z, 2.68), v(x - band, z, top), v(x + band, z, top)))
             for i in range(steps):
                 a0, b0, c0, d0 = row[i]
