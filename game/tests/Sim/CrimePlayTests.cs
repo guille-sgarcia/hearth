@@ -99,7 +99,7 @@ public class CrimePlayTests : IDisposable
             if (why != null)
             {
                 ended.Add($"{n}: {why}");
-                if (Environment.GetEnvironmentVariable("HEARTH_PLAYS") == "all") foreach (var line in screen.Lines.TakeLast(12)) output.WriteLine($"PLAY({n}) {line}");
+                if (Environment.GetEnvironmentVariable("HEARTH_PLAYS") == "all") foreach (var line in screen.Lines.TakeLast(60)) output.WriteLine($"PLAY({n}) {line}");
                 continue;
             }
             output.WriteLine($"PLAY {title}, luck {n} (before it: {string.Join("; ", ended)})");
@@ -118,6 +118,9 @@ public class CrimePlayTests : IDisposable
         CrimePathTests.MakePlayer(world, DOER);
         var me = P(world, DOER);
         Life.Spend(world, me, Life.PurseOf(world, me) - 80);
+        // (Somebody on this lane would rather have a few marks than a clear conscience; who it is, and what they see, the days decide.)
+        foreach (var other in world.Agents.Where((agent) => agent.Id is not (DOER or TARGET))) if (!Disposition.Has(other, "ambitious")) other.Life!.Traits = new() { "ambitious", "lazy" };
+        S(world).NextId += 13 * n;
         foreach (var (target, over) in PlotCards.Thoughts(world, me)) screen.Say(world, $"THOUGHTS: dark thoughts about {Family.NameOf(world, target)}: {over}");
         var (plan, why) = Plots.Begin(world, me, P(world, TARGET));
         Assert.True(plan != null, why);
@@ -178,7 +181,12 @@ public class CrimePlayTests : IDisposable
         Danger.Lock(world, P(world, TARGET).HouseholdId);
         var item = Danger.TellPolice(world, P(world, TARGET));
         if (item == null) return "nothing to tell";
-        if (!screen.Play(world, 12, () => plan.State == "over")) return $"still {plan.State}";
+        if (!screen.Play(world, 12, () => plan.State == "over"))
+        {
+            screen.Say(world, $"(still {plan.State}, doubt {plan.Doubt:0}, case {item.State}, said {string.Join(",", item.Statements.Select((row) => row.Who))}, names {string.Join(",", item.Suspects.Select((row) => row.Who))}, lead {item.Lead})");
+            return $"still {plan.State}";
+        }
+        screen.Say(world, $"(ended {plan.End}, doubt {plan.Doubt:0}, case {item.State}, names {string.Join(",", item.Suspects.Select((row) => row.Who))})");
         if (plan.End != "warned") return $"ended {plan.End}";
         Assert.Contains(world.Agents, (agent) => agent.Id == TARGET);
         Assert.DoesNotContain(S(world).Cases, (row) => row.Kind is "attempt" or "killing");
