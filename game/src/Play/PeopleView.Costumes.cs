@@ -225,7 +225,7 @@ public partial class PeopleView
         bool stood = person.Kind == PoseKind.Idle && person.Motion.Speed < 0.06f && person.Puppet.Touch == null;
         // (Stood out on the mat: the hair rubbed dry, and round into the clothes at the end of it.)
         if (stood && rig.Dried == 0 && rig.ComeOut > 0.06f) { rig.Dried = rig.ComeOut; person.Anim.Gesture(ActClips.For("rub hair dry")); }
-        bool now = agent.Action is "use" or "shift" or "talk" || rig.ComeOut > 12 || !Weathers.IsSheltered(agent.X, agent.Z) && agent.Story <= 0;
+        bool now = agent.Action is "use" or "shift" or "talk" || rig.ComeOut > 6 || !Weathers.IsSheltered(agent.X, agent.Z) && agent.Story <= 0;
         if (rig.Whirl >= 1 && !now)
         {
             if (stood && rig.Dried > 0 && rig.ComeOut > rig.Dried + ActClips.For("rub hair dry").Seconds * 0.8f) { rig.Whirl = 0; person.Anim.Gesture(ActClips.For("whirl")); }

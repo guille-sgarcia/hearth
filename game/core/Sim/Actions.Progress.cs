@@ -1163,7 +1163,7 @@ public static partial class Actions
         }
         var before = agent.Needs.Energy;
         // The last fast-forward step may cover more than the remaining wash.
-        if (clip == "bathe") simMinutes = Math.Min(simMinutes, Math.Max(0, action.Remaining ?? 0));
+        if (clip == "bathe" || clip == "soak" && Rhythm.On(world)) simMinutes = Math.Min(simMinutes, Math.Max(0, action.Remaining ?? 0));
         Needs.ApplyUseNeeds(agent, action.Verb!, clip, simMinutes, InPublic(world, action.ObjectId!));
         HomePurse.Boost(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);
         Upkeep.Hamper(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);

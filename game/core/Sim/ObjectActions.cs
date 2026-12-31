@@ -76,7 +76,7 @@ public static class ObjectActions
         ["toilet"] = new[] { new ObjectOffer("use", "Use", "sit", "toilet", 6) },
         ["sink"] = new[] { new ObjectOffer("wash", "Wash", "work", "rinse", 5) },
         ["shower"] = new[] { new ObjectOffer("wash-up", "Wash up", "work", "bathe", 16) },
-        ["tub"] = new[] { new ObjectOffer("wash-up", "Wash up", "work", "soak", 20) },
+        ["tub"] = new[] { new ObjectOffer("wash-up", "Wash up", "work", "soak", 8) },
         ["television"] = new[] { new ObjectOffer("watch", "Watch", "sit", "watch", 12) },
         ["phone"] = new[] { new ObjectOffer("chat", "Chat", "sit", "call", 5) },
         ["bookcase"] = new[] { new ObjectOffer("read", "Read", "work", "read", 16) },
@@ -129,6 +129,10 @@ public static class ObjectActions
         var on = obj.Lit != false;
         return offers.Where((offer) => offer.Light != on).ToList();
     }
+
+    /// <summary>A bath in a lived world: time to get in, wash and lie back. (The worlds replayed against the first sim keep the offer's eight.)</summary>
+    public const double BATH = 20;
+    public static double HoldIn(World world, string? clip, double hold) => clip == "soak" && Rhythm.On(world) ? Math.Max(BATH, hold) : hold;
 
     public static bool ApplyOffer(SimObject obj, ObjectOffer offer)
     {

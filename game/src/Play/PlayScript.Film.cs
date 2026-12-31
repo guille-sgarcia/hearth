@@ -154,12 +154,14 @@ public partial class PlayScript
     {
         int count = (int)of("n", 16), every = (int)of("ms", 480), wide = (int)of("wide", 300), across = 8;
         var sheet = Image.CreateEmpty(across * wide, (count + across - 1) / across * wide, false, Image.Format.Rgb8);
-        var next = Godot.Time.GetTicksMsec();
+        // (By the sim's own clock: on a busy machine it goes slower, and the pictures with it.)
+        double next = 0, passed = 0;
+        _filming = true;
         for (var i = 0; i < count;)
         {
             await Frames(1);
-            if (Godot.Time.GetTicksMsec() < next) continue;
-            next += (ulong)every;
+            if ((passed += GetProcessDeltaTime() * 1000 * (_session.Sim.Pace > 0 ? _session.Sim.Pace : 1)) < next) continue;
+            next += every;
             if (await _session.Sim.Ask((world) => Named(world, _filmed) is { } a ? (a.Id, $"{a.Action?.Type} {a.Action?.Clip} {a.Action?.Stage}, talks with {Channels.LiveTalk(a)?.PartnerId ?? "nobody"}") : ("", "")) is { Item1: not "" } now && _people.Of(now.Item1) is { } body)
                 GD.Print($"Film: {name} {i + 1}: {now.Item2}; {body.Kind}, {body.Anim.Acts.Move}, {string.Join('+', body.Anim.Shots.Playing.Select((x) => x.Clip.Name))}");
             var all = GetViewport().GetTexture().GetImage();
@@ -170,6 +172,7 @@ public partial class PlayScript
             sheet.BlitRect(part, new Rect2I(0, 0, wide, wide), new Vector2I(i % across * wide, i / across * wide));
             i++;
         }
+        _filming = false;
         var folder = System.Environment.GetEnvironmentVariable("HEARTH_SHOTS") ?? ProjectSettings.GlobalizePath("user://");
         sheet.SaveJpg(System.IO.Path.Combine(folder, name + ".jpg"), 0.88f);
         return null;

@@ -63,6 +63,8 @@ public partial class PlayScript : Node
     }
 
     bool _waiting;
+    /// <summary>A strip is being taken: bodies and sim at one speed.</summary>
+    bool _filming;
     ulong _frameAt;
 
     /// <summary>
@@ -75,7 +77,7 @@ public partial class PlayScript : Node
         var now = Godot.Time.GetTicksMsec();
         var took = Math.Max(1, now - _frameAt) / 1000.0;
         _frameAt = now;
-        if (_session.Sim.Pace > 0) _session.Sim.Pace = Math.Clamp((_waiting ? 0.3 : 0.02) / took, 0.002, 1);
+        if (_session.Sim.Pace > 0) _session.Sim.Pace = Math.Clamp((_waiting ? 0.3 : _filming ? 0.12 : 0.02) / took, 0.002, 1);
     }
 
     public async void Run()
@@ -172,7 +174,7 @@ public partial class PlayScript : Node
                 }, !not && kind is "doing" or "reaction" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
             }
             case "cost": return await HudCost((int)Num(kind));
-            case "build" or "lay" or "perform" or "strip" or "attend" or "alone" or "shift" or "slow": return await Film(step);
+            case "build" or "lay" or "perform" or "strip" or "attend" or "alone" or "shift" or "slow" or "next": return await Film(step);
             // film NAME COUNT MS: that many pictures, so far apart, into NAME-00.png and on (a strip of a movement)
             case "film":
             {

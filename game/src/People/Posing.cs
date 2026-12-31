@@ -404,12 +404,10 @@ public sealed partial class Posing
                     }
                     else if (manner == 2)
                     {
-                        armR.X = -0.25f;
-                        armR.Z = ArmDown + 0.05f;
-                        foreR.X = -1.45f;
-                        handR.X = -0.3f;
-                        handR.Y = -0.6f;
-                        ShapeR = HandShape.Open;
+                        // (Loose at the side, a little bent: held out with the palm up it asked for something, all the while they stood.)
+                        armR.X = -0.03f;
+                        foreR.X = -0.42f;
+                        handR.X = -0.1f;
                         head.Z = -0.09f;
                         chest.Y = -0.08f;
                     }

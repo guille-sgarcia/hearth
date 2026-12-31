@@ -590,6 +590,7 @@ public static partial class Actions
             (next.Clip, next.Label) = ("eat", "Eat");
         var remaining = next.Hold ??
             (next.Verb == "sleep" ? Math.Max(8, (96 - agent.Needs.Energy) / 2.2) : next.Verb == "eat" ? 6 : next.Verb == "work" ? 18 : 10);
+        remaining = ObjectActions.HoldIn(world, next.Clip, remaining);
         if (next.Clip == "bathe") remaining /= 1 + HomePurse.HygieneBonus * HomePurse.Grade(world, obj.Id);
         Commit(world, agent, replacing, new Action
         {
