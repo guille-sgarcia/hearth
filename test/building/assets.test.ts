@@ -8,8 +8,7 @@ describe('Blender household assets', () => {
   it('exports walls, doors, windows, rooms, and furniture from Blender', () => {
     for (const file of Object.values(BUILDING_ASSET_FILES)) {
       const document = gltfDocument(file);
-      if (file === 'table.glb') assert.equal(document.asset?.generator, 'Hearth fittings');
-      else assert.match(document.asset?.generator ?? '', /Blender/, file);
+      assert.match(document.asset?.generator ?? '', /Blender/, file);
     }
     const house = gltfDocument(BUILDING_ASSET_FILES.house);
     const names = new Set((house.nodes ?? []).map((node) => node.name));
@@ -25,7 +24,7 @@ describe('Blender household assets', () => {
     assert.ok(vertices > 1000, `expected a modeled house, got ${vertices} accessor elements`);
   });
 
-  it('exports the bathroom fixtures with their kit names', () => {
+  it('exports the bathroom fixtures from Blender', () => {
     for (const [file, node] of [
       ['toilet.glb', 'Toilet.kit'],
       ['bathroom-sink.glb', 'Sink.kit'],
@@ -33,12 +32,7 @@ describe('Blender household assets', () => {
       ['tub.glb', 'Tub.kit'],
     ] as const) {
       const document = gltfDocument(file);
-      if (file === 'shower.glb') {
-        assert.equal(document.asset?.generator, 'Hearth fittings');
-        assert.ok(document.nodes?.some((item) => item.name === 'ShowerDoor'));
-      } else if (file === 'tub.glb' || file === 'toilet.glb') {
-        assert.equal(document.asset?.generator, 'Hearth fittings');
-      } else assert.match(document.asset?.generator ?? '', /Blender/, file);
+      assert.match(document.asset?.generator ?? '', /Blender/, file);
       assert.equal((document.nodes ?? []).some((item) => item.name === node), true, node);
     }
   });

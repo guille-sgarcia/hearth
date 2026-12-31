@@ -1,7 +1,5 @@
 # Contributing to Hearth
 
-For new 3D assets, follow the [model standard](docs/MODEL-STANDARD.md).
-
 Thanks for your interest. Bug reports, ideas, and pull requests are welcome.
 
 ## Before you start

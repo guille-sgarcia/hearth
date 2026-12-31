@@ -284,6 +284,32 @@ public partial class Bench : Node
                 image?.SavePng(Path.Combine(_shots, $"{name}.png"));
             }
             CheckWallShade(name, image);
+            if(name=="group-0-far")
+            {
+                var camera = GetViewport().GetCamera3D();
+                foreach(var (mesh,kind) in _game.View.Lane.Meshes)
+                {
+                    if(!mesh.IsVisibleInTree() || mesh.Mesh==null) continue;
+                    var inv=mesh.GlobalTransform.AffineInverse();
+                    var verts=mesh.Mesh.GetFaces();
+                    var bounds=mesh.Mesh.GetAabb();
+                    for(int y=580;y<=670;y+=5)
+                    for(int x=1350;x<=1450;x+=5)
+                    {
+                        var px=new Vector2(x,y);
+                        var start=inv*camera.ProjectRayOrigin(px);
+                        var ray=inv.Basis*camera.ProjectRayNormal(px);
+                        if(!bounds.IntersectsSegment(start,start+ray*45)) continue;
+                        var min=45f;
+                        for(int i=0;i<verts.Length;i+=3)
+                        {
+                            var hit=Geometry3D.RayIntersectsTriangle(start,ray,verts[i],verts[i+1],verts[i+2]);
+                            if(hit.VariantType==Variant.Type.Vector3)min=Math.Min(min,(hit.AsVector3()-start).Length()/ray.Length());
+                        }
+                        if(min<45)GD.Print("RAY ",x," ",y," ",min," ",kind," ",mesh.Name);
+                    }
+                }
+            }
         }
         Next();
     }
@@ -379,7 +405,7 @@ public partial class Bench : Node
         for(int i=0;i<models.Count;i++)
         {
             var m=models[i];var box=boxes[i];
-            Hearth.Build.HomeCopies.Add(m,stems[i],null);
+            if (Hearth.Build.HomeCopies.Has(stems[i])) Hearth.Build.HomeCopies.Add(m,stems[i],null);
             
             stage.AddChild(m);
             m.Position=new(x-box.Position.X,-box.Position.Y,-box.GetCenter().Z);
