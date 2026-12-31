@@ -74,8 +74,11 @@ public static partial class CreatorVM
         switch (part)
         {
             case "body": Keys(ShapeKeys.BODY_KEYS); break;
-            case "face": Keys(ShapeKeys.FACE_KEYS); break;
-            case "eyeShape": Keys(ShapeKeys.ShapesIn("eyes")); break;
+            case "face": Keys(ShapeKeys.FACE_KEYS); p.Head = q.Head; break;
+            case "eyeShape":
+                Keys(ShapeKeys.ShapesIn("eyes"));
+                if (Heads.Read(p.Head) is { } now && Heads.Read(q.Head) is { } then) { now[Heads.EYES] = then[Heads.EYES]; p.Head = Heads.Write(now); }
+                break;
             case "skin": p.Skin = Copy(q.Skin); break;
             case "eyes": p.Eyes = Copy(q.Eyes); break;
             case "hair": p.Hair = Copy(q.Hair); p.HairColor = Copy(q.HairColor); break;

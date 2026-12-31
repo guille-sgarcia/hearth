@@ -15,8 +15,8 @@ namespace Hearth.People;
 
 /// <summary>
 /// Cut figures kept on disk (<c>user://figures</c>), so the lane's people are cut once and read ever after. A file is
-/// good for one look, one state of the code that cuts figures (<see cref="FigureCode"/>) and one base body: any of them
-/// changed, it is cut again. The lane's first residents come ready-cut with the game (<see cref="Shipped"/>). The oldest go
+/// good for one look, one step of the style (<see cref="Style"/>), one state of the code that cuts figures (<see cref="FigureCode"/>) and one base body:
+/// any of them changed, it is cut again. The lane's first residents come ready-cut with the game (<see cref="Shipped"/>). The oldest go
 /// when the folder outgrows <see cref="Most"/>. A file that cannot be read is dropped and the figure cut.
 /// <para>
 /// A figure is two files: <c>.figure</c> has everything it needs to be seen from a few metres off, and <c>.near</c> the
@@ -56,7 +56,8 @@ public static partial class FigureCache
         Directory.CreateDirectory(folder);
         return folder;
     });
-    static readonly Lazy<string> Version = new(() => VersionOf(FigureCode.Hash, FigureCode.Body, FigureMesh.NoLods, Style.Step, Sculpt.On, PlayLook.On, PlayLook.Head));
+    // (Asked anew for every figure: the step of the style is changed while the game runs, and is another on a thread that cuts for another.)
+    static string Version => VersionOf(FigureCode.Hash, FigureCode.Body, FigureMesh.NoLods, Style.Step, true, PlayLook.On, PlayLook.Head);
 
     /// <summary>What a file's name is made from beside the look: the same on every machine, whatever its language writes 1.06 as.</summary>
     public static string VersionOf(string code, string body, bool noLods, int step, bool sculpted, bool playLook, float head) =>
@@ -75,7 +76,7 @@ public static partial class FigureCache
 
     static string PathOf(Appearance look, bool packed)
     {
-        var text = $"{Version.Value} {packed} {Alike(look.ToJson())}";
+        var text = $"{Version} {packed} {Alike(look.ToJson())}";
         var name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)), 0, 12).ToLowerInvariant();
         if (Say) GD.Print($"Figures: {name} is {text}");
         return Path.Combine(Folder.Value, name + ".figure");

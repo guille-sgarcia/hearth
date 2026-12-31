@@ -1,0 +1,26 @@
+# godot --path game -- --script=game/scripts/wedding.txt --new --day=7 --hour=11 --picture=low --max-people=8 --faces=mira,soren,jonah,tess,adele,ren,nia,hugo --passers=off --hud=off
+# Two with six stood close round them: hand in hand, a kiss straight out of it, a slow dance, a long hug (film-*.png); the six make room and watch.
+# (What the sim has a couple at at their own wedding, and when: Touches.AtTheirWedding, in TouchTests.)
+given post soren 34.6,17.6,1.57
+given post tess 35.800000000000004,17.6,-1.57
+given post jonah 34.21,17.77,1.74
+given post mira 34.46,18.48,2.44
+given post adele 35.20,18.60,3.14
+given post ren 35.94,18.48,-2.44
+given post nia 36.19,17.77,-1.74
+given post hugo 36.19,17.02,-1.04
+see 35.2,17.6,3.49,0.22,5
+wait 300
+given touch soren tess hold hands
+film vows 4 900
+given touch soren tess kiss
+film wed 6 560
+wait 200
+given touch soren tess dance
+film dance 12 700
+expect touch soren dance
+expect touch tess dance
+expect touch jonah
+expect touch hugo
+given touch soren tess long hug
+film embrace 6 800

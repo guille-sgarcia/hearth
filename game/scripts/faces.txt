@@ -1,0 +1,39 @@
+# godot --path game -- --script=game/scripts/faces.txt --new --day=7 --hour=11 --picture=medium --max-people=8 --faces=mira,soren,jonah,tess,adele,ren,nia,hugo --passers=off --hud=off
+# People as they stand about: eight of the lane at talking distance and from the play camera; a hug and a kiss (stills).
+given couple mira soren
+given post mira 21.4,-6,0.2
+given post jonah 22.2,-6.3,0
+given post nia 23.0,-6.2,-0.1
+given post hugo 23.8,-6,-0.25
+given post tess 21.0,-7.2,0.3
+given post adele 22.0,-7.5,0.1
+given post ren 23.1,-7.5,-0.1
+given post soren 24.1,-7.2,-0.3
+wait 900
+see 22.6,-6.3,0.05,0.12,3.6
+wait 60
+shot talk.png
+see 22.6,-6.4,0.35,0.87,6.2
+wait 60
+shot play.png
+see 22.0,-6.1,0.25,0.06,1.9
+wait 60
+shot near.png
+given post soren 23.4,-3.4,-1.57
+given post mira 22.2,-3.4,1.57
+see 22.8,-3.4,0.1,0.06,2.6
+wait 260
+given touch soren mira long hug
+film hug 6 900
+wait 200
+given touch soren mira kiss
+film kiss 6 500
+wait 200
+see 22.8,-3.4,3.24,0.06,2.6
+wait 30
+given touch soren mira kiss
+film other 6 500
+wait 200
+see 22.8,-3.4,3.24,0.06,2.6
+given touch soren mira long hug
+film round 6 900

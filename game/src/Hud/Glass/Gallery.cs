@@ -44,7 +44,7 @@ public partial class Gallery : CanvasLayer
             Hearth.Core.Sim.Expect.Give(session.World, "mira", "soren", years, name, body);
         if (args.ContainsKey("faces"))
         {
-            var studio = new FaceStudio((id) => session.World.Agents.FirstOrDefault((a) => a.Id == id) is { } a ? new(a.Appearance, a.LifeStage, a.Emotion?.Name ?? "content") : null);
+            var studio = new FaceStudio((id) => session.World.Agents.FirstOrDefault((a) => a.Id == id) is { } a ? new(a.Appearance, Hearth.Core.Sim.LifeStages.Drawn(a), a.Emotion?.Name ?? "content") : null);
             AddChild(studio);
             Faces.Source = studio;
         }

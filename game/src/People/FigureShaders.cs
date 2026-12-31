@@ -23,7 +23,7 @@ public static class FigureShaders
         _ready = true;
         var clock = Stopwatch.StartNew();
         int count = 0;
-        foreach (var type in new[] { typeof(Materials), typeof(Surfaces.EyeBall) })
+        foreach (var type in new[] { typeof(Materials), typeof(Surfaces.EyeBall), typeof(Parts) })
             foreach (var p in type.GetProperties(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
                 if (p.PropertyType == typeof(Shader) && p.GetValue(null) is Shader shader) { shader.GetRid(); count++; }
         // The engine writes a shader for each kind of plain material too: those of the lashes, teeth and shadow. They

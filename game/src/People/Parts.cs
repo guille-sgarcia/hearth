@@ -100,6 +100,46 @@ public static class Parts
             new Godot.Collections.Array<Godot.Collections.Array> { shape }, ["blink"]);
     }
 
+    // (Once, whoever comes first: figures are made side by side.)
+    static Lazy<Shader> _enamel = new(() => new Shader { Code = EnamelCode });
+    /// <summary>The game closes: handed back with what else all figures share (<see cref="WayOut.HandBack"/>).</summary>
+    public static void Drop() { if (_enamel.IsValueCreated) _enamel.Value.Dispose(); _enamel = new(() => new Shader { Code = EnamelCode }); }
+    /// <summary>
+    /// Teeth: ivory whatever way they face. They stand in the shade of the lips, and lit as anything else they were slate; light that
+    /// falls on the face is taken to reach them, and the shade of the mouth is painted on toward the back.
+    /// </summary>
+    public static Shader Enamel => _enamel.Value;
+    const string EnamelCode = @"shader_type spatial;
+render_mode cull_disabled, shadows_disabled;
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.4;
+	SPECULAR = 0.25;
+	AO = 0.8;
+}
+void light() {
+	float facing = 0.5 + 0.5 * clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	DIFFUSE_LIGHT += facing * (LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION) * LIGHT_COLOR * vec3(1.0, 0.95, 0.86) / PI;
+}
+";
+
+    /// <summary>The upper row, fitted to the mouth it is in (<see cref="Sculpt.Teeth"/>), about <paramref name="from"/>.</summary>
+    public static ArrayMesh TeethFitted(ShapedPerson person, Vector3 from)
+    {
+        var (at, tooth, far) = Sculpt.Teeth(person); int steps = tooth.Length - 1;
+        var v = new Vector3[at.Length]; var n = new Vector3[at.Length]; var c = new Color[at.Length]; var idx = new List<int>();
+        for (int i = 0; i <= steps; i++)
+        {
+            var along = at[Math.Min(steps, i + 1) * 3 + 1] - at[Math.Max(0, i - 1) * 3 + 1];
+            var facing = (new Vector3(-along.Z, 0, along.X).Normalized() + new Vector3(0, 0.6f, 0)).Normalized();
+            // (Ivory, a soft line between two of them, the lip's shade over them, and the dark of the mouth toward the back.)
+            var ivory = new Color(0.90f, 0.83f, 0.71f) * (0.86f + 0.14f * MathF.Pow(tooth[i], 0.35f)) * (1 - 0.55f * MathF.Pow(far[i], 2.6f));
+            for (int k = 0; k < 3; k++) { v[i * 3 + k] = at[i * 3 + k] - from; n[i * 3 + k] = facing; var ink = ivory * (k == 0 ? 0.60f : k == 1 ? 0.90f : 1); ink.A = 1; c[i * 3 + k] = ink; }
+            if (i < steps) for (int k = 0; k < 2; k++) { int a = i * 3 + k, b = a + 3; idx.Add(a); idx.Add(a + 1); idx.Add(b); idx.Add(a + 1); idx.Add(b + 1); idx.Add(b); }
+        }
+        return Mesh(v, n, null, idx.ToArray(), c);
+    }
+
     /// <summary>A row of teeth: an open cylinder wrapped round the front of the mouth, painted with gaps.</summary>
     public static ArrayMesh TeethRow(float arch, float wrap, bool lower)
     {
@@ -111,13 +151,16 @@ public static class Parts
             float t = -wrap + 2 * wrap * i / around;
             var d = new Vector3(MathF.Sin(t), 0, MathF.Cos(t));
             // Each tooth a soft ivory with a shaded gap either side, darker toward the back.
-            float tooth = MathF.Abs(MathF.Sin(t / (2 * wrap) * MathF.PI * 6));
-            var ivory = new Color(0.82f, 0.78f, 0.7f) * (0.75f + 0.25f * MathF.Pow(tooth, 0.3f)) * (1 - 0.6f * MathF.Abs(t) / wrap);
+            float tooth = MathF.Abs(MathF.Sin(t / (2 * wrap) * MathF.PI * 8));
+            var ivory = new Color(0.93f, 0.83f, 0.67f) * (0.92f + 0.08f * MathF.Pow(tooth, 0.3f)) * (1 - 0.5f * MathF.Pow(MathF.Abs(t) / wrap, 2.4f)); ivory.A = 1;
+            // (Turned a little to the sky, or lips keep all light off them and they are slate.)
+            var up = lower ? d : (d + new Vector3(0, 0.75f, 0)).Normalized();
             var gum = new Color(0.55f, 0.22f, 0.22f);
-            float top = lower ? -h / 2 : h / 2, bottom = lower ? h / 2 : -h / 2;
-            v.Add(d * arch + new Vector3(0, top, 0)); n.Add(d); c.Add(gum);
-            v.Add(d * arch + new Vector3(0, top * 0.5f, 0)); n.Add(d); c.Add(ivory);
-            v.Add(d * arch + new Vector3(0, bottom, 0)); n.Add(d); c.Add(ivory);
+            // (Their edge is an arc, as the lower lip is in a smile; and the lip's shade lies on them.)
+            float arc = lower ? 0 : 0.0032f * (t / wrap) * (t / wrap), top = lower ? -h / 2 : h / 2, bottom = lower ? h / 2 : -h / 2 + arc;
+            v.Add(d * arch + new Vector3(0, top, 0)); n.Add(up); c.Add(gum);
+            v.Add(d * arch + new Vector3(0, top * 0.5f, 0)); n.Add(up); c.Add(ivory * (lower ? 1 : 0.80f));
+            v.Add(d * arch + new Vector3(0, bottom, 0)); n.Add(up); c.Add(ivory);
         }
         for (int i = 0; i < around; i++)
             for (int k = 0; k < 2; k++)
