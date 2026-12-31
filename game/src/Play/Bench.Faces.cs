@@ -12,7 +12,9 @@ namespace Hearth.Play;
 /// <summary>
 /// <c>--bench-stops=faces</c>: nine people, always the same, from very fair to very dark, women and men, one old, a child and a toddler, each looked at
 /// from their own eye level and all from the play camera, by day, at dusk, at night and by a lamp indoors, and by day three quarters on as well (<c>faces-turned-…</c>). They are held in one pose with their eyes
-/// open, so a picture from before a change can be laid beside one from after it.
+/// open, so a picture from before a change can be laid beside one from after it. By name only: <c>faces-smile-…</c>, <c>faces-open-…</c> and
+/// <c>faces-shut-…</c> with one of the nine's names (a full smile, an open mouth, shut eyes), and <c>faces-day-guest1</c> to <c>guest8</c>, people
+/// made as the creator's dice make them.
 /// </summary>
 public partial class Bench
 {
@@ -36,7 +38,20 @@ public partial class Bench
         .Append(new Stop($"faces-{l.Name}-play", l.Room ? Room : Street, 0.32f, PlayPitch, l.Room ? 5.6f : 6.2f, l.Hour, WeatherKind.Clear, Cast.Faces, "all nine from the play camera")))
         .Concat(Sitters.Select(s => new Stop($"faces-turned-{s.Id}", Street, 0.32f, 0, 0.78f, 11.5f, WeatherKind.Clear, Cast.Faces, s.Id))).ToArray();
 
-    readonly Hearth.Core.Sim.Appearance[] _sitters = new Hearth.Core.Sim.Appearance[Sitters.Length];
+    /// <summary>Made up like anyone who moves in, always the same ones; three of them getting on in years.</summary>
+    static readonly double[] Guests = [24, 33, 45, 58, 29, 71, 38, 26];
+    static readonly string[] FaceMoves = ["smile", "open", "shut"];
+    static readonly Stop[] AskedFaces = FaceMoves.SelectMany(m => Sitters.Select(s => new Stop($"faces-{m}-{s.Id}", Street, 0.32f, 0, 0.78f, 11.5f, WeatherKind.Clear, Cast.Faces, s.Id)))
+        .Concat(Guests.Select((_, i) => new Stop($"faces-day-guest{i + 1}", Street, 0.32f, 0, 0.78f, 11.5f, WeatherKind.Clear, Cast.Faces, $"guest{i + 1}"))).ToArray();
+
+    readonly Hearth.Core.Sim.Appearance[] _sitters = new Hearth.Core.Sim.Appearance[Sitters.Length], _guests = new Hearth.Core.Sim.Appearance[Guests.Length];
+
+    static Hearth.Core.Sim.Appearance Guest(int i)
+    {
+        string frame = i % 2 == 0 ? "feminine" : "masculine";
+        var look = Natural.Settle(LookRandom.RandomLook(LookData.CATALOGUE, new RngStream((uint)(9001 + i * 97)).Next, frame), FormattableString.Invariant($"guest-{i}")); look.Person.Head = Heads.New(FormattableString.Invariant($"guest-{i}"), frame);
+        return LookProject.WornLook(look, new Wearing { Occasion = "everyday", Outfit = look.Outfits["everyday"][0].Id }, LookData.CATALOGUE);
+    }
 
     SimSnapshot Sitting(SimSnapshot sim)
     {
@@ -56,12 +71,22 @@ public partial class Bench
             }
             double side = (i % 5 - (i < 5 ? 2 : 1.5)) * (room ? 0.56 : 0.72), front = i < 5 ? 0.45 : -0.45;
             // (Looked at from close by, they are there alone.)
-            if (alone >= 0) (side, front) = i == alone ? (0, 0) : (i * 0.8 - 3, -14);
+            if (alone >= 0 || Now?.Note.StartsWith("guest", StringComparison.Ordinal) == true) (side, front) = i == alone ? (0, 0) : (i * 0.8 - 3, -14);
             var at = Now?.At ?? Street;
             _cast.Agents.Add(original with
             {
                 Id = s.Id, Appearance = _sitters[i], LifeStage = s.Age < 13 ? "child" : s.Age >= 65 ? "elder" : "adult", DrawnStage = s.Age < 13 ? "child" : s.Age >= 65 ? $"elder:{s.Age}" : $"adult:{s.Age}",
                 X = at.X + side * Math.Cos(turn) + front * Math.Sin(turn), Z = at.Z - side * Math.Sin(turn) + front * Math.Cos(turn), Yaw = turn + (i % 2 == 0 ? 0.12 : -0.12) * (turned ? 0 : 1) + (turned ? 0.62 : 0), Story = 0,
+                Action = null, ObjectId = null, PartnerId = null, Clip = null, Posture = null, Stage = null, Verb = null, Attention = null, Speaking = false, HandsObjectId = null, HandsClip = null, Held = null, ReactKind = null, TalkLine = "",
+            });
+        }
+        if (_stops.Any(s => s.Note.StartsWith("guest", StringComparison.Ordinal))) for (int i = 0; i < Guests.Length; i++)
+        {
+            string id = $"guest{i + 1}"; bool here = Now?.Note == id; var at = Now?.At ?? Street; double side = here ? 0 : i * 0.8 - 3, front = here ? 0 : -22;
+            _cast.Agents.Add(sim.Agents[0] with
+            {
+                Id = id, Appearance = _guests[i] ??= Guest(i), LifeStage = Guests[i] >= 65 ? "elder" : "adult", DrawnStage = $"{(Guests[i] >= 65 ? "elder" : "adult")}:{Guests[i]}",
+                X = at.X + side * Math.Cos(turn) + front * Math.Sin(turn), Z = at.Z - side * Math.Sin(turn) + front * Math.Cos(turn), Yaw = turn, Story = 0,
                 Action = null, ObjectId = null, PartnerId = null, Clip = null, Posture = null, Stage = null, Verb = null, Attention = null, Speaking = false, HandsObjectId = null, HandsClip = null, Held = null, ReactKind = null, TalkLine = "",
             });
         }
@@ -76,6 +101,8 @@ public partial class Bench
         {
             if (_game.People.Of(agent.Id) is not { } person) continue;
             person.Frozen = true; person.LookTarget = null;
+            person.Mood = stop.Name.StartsWith("faces-smile-", StringComparison.Ordinal) ? Hearth.Anim.FaceMap.For("happy", 1) : Hearth.Anim.FaceMap.For("content", 0.3f);
+            person.Express("jaw", stop.Name.StartsWith("faces-open-", StringComparison.Ordinal) ? 0.6f : 0); person.Express("blink", stop.Name.StartsWith("faces-shut-", StringComparison.Ordinal) ? 1 : 0);
             person.Position = new Vector3((float)agent.X, person.Position.Y, (float)agent.Z); person.Rotation = new Vector3(0, (float)agent.Yaw, 0);
         }
         if (stop.Pitch != 0 || _game.People.FaceAt(stop.Note) is not { } face) return;

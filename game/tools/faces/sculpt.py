@@ -282,12 +282,16 @@ def kinder(h, male):
     have = np.abs(h.P[a.lm['mouthCorners'], 0]).max(); cx = (22.4 if male else 20.2) + .5 * (have - (25.5 if male else 22)); h.P[:, 0] *= 1 + (cx / have - 1) * np.exp(-((h.P[:, 1] - my) / 14) ** 2) * ease(-16, 4, h.P[:, 2]) * h.w
     # the chin's front, and the jaw behind it from the ear down
     def broad(y, z): return np.abs(h.P[skin & (np.abs(h.P[:, 1] - y) < 3) & (h.P[:, 2] > z), 0]).max()
-    y, z = h.P[:, 1], h.P[:, 2]; chin = broad(cy - 2, 5); to = (34.5 if male else 32) + .5 * (chin - (33 if male else 29)); under = 1 - ease(cy - 16, cy - 34, y)
-    side = broad(cy, -60); jaw_ = (50.5 if male else 48.5) + .5 * (side - (49 if male else 43)); low = ease(my + 26, cy + 1, y)
-    k = (max(to / chin, .94) - 1) * ease(-30, 0, z) + (np.clip(jaw_ / side, .97, 1.2) - 1) * (1 - ease(-30, 0, z)) * ease(-130, -40, z); h.P[:, 0] *= 1 + k * low * under * h.w
+    y, z = h.P[:, 1], h.P[:, 2]; chin = broad(cy - 2, 5); to = (37 if male else 32) + .5 * (chin - (33 if male else 29)); under = 1 - ease(cy - 16, cy - 34, y)
+    side = broad(cy, -60); jaw_ = 53.5 + .45 * (side - 49) if male else 48.5 + .5 * (side - 43); low = ease(my + 26, cy + 1, y)
+    k = (max(to / chin, .94) - 1) * ease(-30, 0, z) + (np.clip(jaw_ / side, .95, 1.24 if male else 1.2) - 1) * (1 - ease(-30, 0, z)) * ease(-130, -40, z); h.P[:, 0] *= 1 + k * low * under * h.w
     def plane(strength, lam):
         """Smoothed in and out only: skin that slid along itself would pull at whatever part of another's face lies beside it."""
         was = h.P.copy(); n = normals(was, a.tri); h.fair(strength, lam); h.P = was + n * ((h.P - was) * n).sum(1)[:, None]
+    # a man's jaw has a corner under the ear: where a face ran as a cone from the cheekbone to the chin it gets one, a square one keeps its own
+    if male:
+        x, y, z = np.abs(h.P[:, 0]), h.P[:, 1], h.P[:, 2]; have = broad(my - 8, -60); more = np.clip(.6 * (64.5 - have), 0, 6.5); line = my - 14 - .16 * (z + 30)
+        h.P[:, 0] += np.sign(h.P[:, 0]) * more * np.exp(-((y - line) / 15) ** 2) * ease(-104, -66, z) * (1 - ease(-34, 2, z)) * ease(24, 40, x) * h.w
     x, y, z = np.abs(h.P[:, 0]), h.P[:, 1], h.P[:, 2]
     plane(.85 * ease(sy + 6, my + 2, y) * (1 - ease(cy - 8, cy - 24, y)) * ease(-84, -40, z) * ease(13, 20, h.ring) * ease(9, 19, x), 90)
     # the lips
@@ -300,6 +304,10 @@ def kinder(h, male):
     h.P[:, 2] -= 1.0 * np.exp(-((h.ring - 2) / 1.5) ** 2) * (h.ring < 6) * a.skin * (1 - ease(.7, 1, up))
     h.brush((cx + 1.5, my, 18), (6, 6, 10), (-.2, .3, -1.7)); x, y, z = np.abs(h.P[:, 0]), h.P[:, 1], h.P[:, 2]
     plane(.8 * ease(cx + 1, cx + 5, x) * (1 - ease(cx + 14, cx + 24, x)) * np.exp(-((y - my) / 11) ** 2) * (h.ring > 6) * (z > -20), 90); h.brush((0, my - 14.5, 29), (13, 4.2, 11), (0, .5, -1.5), (h.ring > 12).astype(float))
+    # where the lips end the skin closes over them softly: the upper one ran on past the corner as a shelf, and its end stood up
+    c = h.P[a.lm['mouthCorners']]; c = np.array([np.abs(c[:, 0]).max(), c[:, 1].mean(), c[:, 2].mean()]); sink = 1.5 if male else .6
+    d = np.linalg.norm((np.c_[np.abs(h.P[:, 0]), h.P[:, 1:]] - c) * [1, 1.1, .5], axis=1); h.P[:, 1] -= sink * np.exp(-(d / 8) ** 2) * h.w
+    d = np.linalg.norm((np.c_[np.abs(h.P[:, 0]), h.P[:, 1:]] - c - [3, -sink, 0]) * [1, 1.15, .5], axis=1); h.fair(.95 * np.exp(-(d / 8.5) ** 4) * ease(1.5, 6 + 9 * (1 - ease(cx - 9, cx - 1, np.abs(h.P[:, 0]))), h.ring), 220)
     # a short scooped nose is a button on a plate: it gets a bridge to stand on, and sides that run into the cheek
     m = marks(h); short = np.clip((35 - (m['nasion'][1] - m['noseTip'][1])) / 9, 0, 1)
     if short > 0:

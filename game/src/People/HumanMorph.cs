@@ -426,7 +426,7 @@ public static class HumanMorph
         return out_;
     }
 
-    /// <summary>The normals of the face with a move applied (the closed lid shaded as the socket round it).</summary>
+    /// <summary>The normals of the face with a move applied (the closed lid a little as the socket round it, so that it lies in the face).</summary>
     public static float[] MoveNormals(MorphedHuman m, HumanMove move, float[] d, float[] moved)
     {
         var asset = m.Asset;
@@ -472,7 +472,8 @@ public static class HumanMorph
             if (bl > 1e-9f) { bx /= bl; by /= bl; bz /= bl; }
             else { bx = low[v * 3]; by = low[v * 3 + 1]; bz = low[v * 3 + 2]; }
             float x = normals[v * 3], y = normals[v * 3 + 1], z = normals[v * 3 + 2];
-            x += (bx - x) * w; y += (by - y) * w; z += (bz - z) * w;
+            // (Only a little: shaded wholly as the socket, a shut lid was a flat disc laid over the eye.)
+            w *= 0.3f; x += (bx - x) * w; y += (by - y) * w; z += (bz - z) * w;
             float l = Hyp(x, y, z); if (l == 0) l = 1;
             normals[v * 3] = x / l; normals[v * 3 + 1] = y / l; normals[v * 3 + 2] = z / l;
         }

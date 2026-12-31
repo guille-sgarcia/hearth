@@ -93,7 +93,7 @@ public partial class Bench : Node
         _out = output;
         _shots = shots;
         var wanted = stops?.Split(',');
-        _stops = wanted == null ? Stops : Stops.Concat(LooksStops).Concat(FaceStops).Where(s => wanted.Contains(s.Name) || s.People == Cast.Faces && wanted.Contains("faces")).ToArray();
+        _stops = wanted == null ? Stops : Stops.Concat(LooksStops).Concat(FaceStops).Concat(AskedFaces).Where(s => wanted.Contains(s.Name) || s.People == Cast.Faces && wanted.Contains("faces") && FaceStops.Contains(s)).ToArray();
         if (wanted?.Contains("morning") == true) _stops = [.. _stops, .. FirstMorning(game.Session.Snapshot)];
         (_settle, _sample) = frames;
         Name = "Bench";
