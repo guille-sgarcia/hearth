@@ -2,7 +2,7 @@
 
 Saved rises now draw at their recorded height. The build tool's 1.1 m rise used to appear 2.2 m tall. Existing saves need no conversion. Hollows lower the grass and terraces keep their level top. Overlapping edits add together as they do for walking.
 
-The lawn keeps its paving, weather and grass material. Edited squares start with half-metre cells. The mesh adds vertices where a straight edge would lie more than 13 mm below the walking profile, or more than 20 mm above it, at its midpoint or quarter points. (Below it a shoe stands over a gap; above it the grass hides the sole. The looser limit falls on the foot of a bank, where the small triangles crowd.) Feet, yard furniture and pointer hits sample the profile directly. The foliage texture uses 12.5 cm samples. The existing 40 cm navigation step limit still applies.
+The lawn keeps its paving, weather and grass material. Edited squares start with half-metre cells. The mesh adds vertices where a straight edge would miss the walking profile by more than 11 mm at its midpoint or quarter points. Feet, yard furniture and pointer hits sample the profile directly. The foliage texture uses 12.5 cm samples. The existing 40 cm navigation step limit still applies.
 
 ## Doors and existing saves
 

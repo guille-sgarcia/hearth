@@ -324,9 +324,11 @@ public sealed class Puppet
                 under = MathF.Max(under, MathF.Max(Ground(x + toe.X, z + toe.Y), Ground(x - toe.X * 0.4f, z - toe.Y * 0.4f)));
                 if (sole[f] > lower + 0.03f) under = MathF.Max(under, Ground(x + toe.X + ahead.X, z + toe.Y + ahead.Y));
             }
-            _feet[f].On = under;
             // (What is eased is a tread's edge. Up and down a slope the ground goes with the foot, or it would lag centimetres behind a stride.)
-            if (_standing) _feet[f].Under.Value += slope.Dot(new Vector2(x, z) - _feet[f].Over);
+            float climb = under - _feet[f].On;
+            if (_standing && (slope != Vector2.Zero || _feet[f].Slope != Vector2.Zero) && MathF.Abs(climb) < 1.2f * new Vector2(x, z).DistanceTo(_feet[f].Over) + 0.002f)
+                _feet[f].Under.Value += climb;
+            _feet[f].On = under;
             if (_standing) _feet[f].Under.Step(under, 0.045f, dt);
             else _feet[f] = new Foot { Under = new Spring(under), On = under, At = new Vector2(ankle[f].X, ankle[f].Z) };
             _feet[f].Slope = slope;
@@ -339,6 +341,7 @@ public sealed class Puppet
         if (_standing && PlantFeet) _base.Value += (_feet[0].Slope + _feet[1].Slope).Dot(here - _came) / 2 * up;
         _came = here;
         _visualY = _standing ? _base.Step(ground, 0.07f, dt) : (_base = new Spring(ground)).Value;
+        float stood = Root.Origin.Y;
         Root = new Transform3D(Root.Basis, new Vector3(Root.Origin.X, _visualY, Root.Origin.Z));
         float want = -lower * up;
         if (bed > 0) want += bed * (BedHeight - (Posing.Rests is { } rests ? Posing.Lowest(rests).Y * s : 0));
@@ -403,7 +406,8 @@ public sealed class Puppet
             if (MathF.Abs(rise) < 1e-5f && foot.Held == Vector2.Zero && !treads && lean == Vector2.Zero) continue;
             // (Turned about the ankle a sole comes nearer the ground under it.)
             rise += (ankle[f].Y - flat.Origin.Y - sole[f]) * (MathF.Sqrt(1 + lean.LengthSquared()) - 1);
-            var target = new Vector3(at.X + foot.Held.X, ankle[f].Y + Lift + rise, at.Y + foot.Held.Y);
+            // (The ankles were read before the body went up or down with the ground this frame.)
+            var target = new Vector3(at.X + foot.Held.X, ankle[f].Y + _visualY - stood + Lift + rise, at.Y + foot.Held.Y);
             Posing.LockFoot(f == 0 ? 1 : -1, inv * target / s, up + sat);
             if (treads) Posing.TurnFoot(f == 0 ? 1 : -1, foot.Turn, lifted * 1.8f);
             if (lean != Vector2.Zero)
