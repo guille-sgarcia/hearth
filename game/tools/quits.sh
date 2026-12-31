@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Does an exported build end well every time? game/tools/quits.sh TIMES PROGRAM [its first arguments...]
 # Saves and quits TIMES times: in turn a new game that ends as a script does, and its save opened and closed by the window's
-# button, soon after the start, while plants and people are still being made. Fails on any exit code but 0, on an end that hung and was cut short (exit 86, WayOut.cs), on a step that failed, and when
+# button, soon after the start, while plants and people are still being made. Fails on any exit code but 0, on an exception nobody caught, on an end that hung and was cut short (exit 86, WayOut.cs), on a step that failed, and when
 # the next start would say that the game stopped without closing.
 # A run counts only with proof that it was one. Each new game and the opening of its save have an empty data folder of their own, and must say that the day began and the house
 # was drawn, which save was opened (the one just made, with the marks it was given), that the key and the close were done and nothing was left to save; and the save must be on the disk,
@@ -15,7 +15,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/apart.sh"
 times="${1:?how often}"; shift
 logs="${QUITS_LOGS:-$(mktemp -d)}"; mkdir -p "$logs"; logs="$(cd "$logs" && pwd)"
-bad=0; odd=0; proven=0; cut=0
+bad=0; odd=0; proven=0; cut=0; thrown=0
 broken='already initialized RID|uninitialized RID|wrong RID|Parameter "(m|mesh)" is null'
 save() { find "$data" -path "*scripted/saves/$1-*.json" ! -name '*.card.json' ! -name '*.previous.json' -size +10k 2> /dev/null | head -1; }
 clock() { # a save: its day and minute as one number of minutes
@@ -57,7 +57,8 @@ for n in $(seq "$times"); do
   # (Counted by what it says as well: whoever starts the game may hand on another code.)
   hung=""; if [ "$code" = 86 ] || grep -qa '^Way out: cut short' "$logs/$n" "$logs/$n.err"; then hung=yes; cut=$((cut + 1)); fi
   [ -n "$gaps" ] || proven=$((proven + 1))
-  if [ "$code" != 0 ] || [ -n "$hung" ] || [ -n "$gaps" ] || [ -n "$marks" ] || [ -n "$mesh" ] || grep -qa '^FAIL' "$logs/$n"; then
+  faults="$(cat "$logs/$n" "$logs/$n.err" | grep -caE "$FAULTS")"; [ "$faults" = 0 ] || thrown=$((thrown + 1))
+  if [ "$code" != 0 ] || [ "$faults" != 0 ] || [ -n "$hung" ] || [ -n "$gaps" ] || [ -n "$marks" ] || [ -n "$mesh" ] || grep -qa '^FAIL' "$logs/$n"; then
     bad=$((bad + 1))
     echo "$n (${how[0]}, $wait frames): exit $code after $((SECONDS - began)) s${marks:+, left $marks}"
     [ -z "$gaps" ] || sed 's/^/  /' <<< "$gaps"
@@ -69,5 +70,5 @@ for n in $(seq "$times"); do
   # (A pair is a dozen megabytes: figures cut, shaders kept.)
   [ -n "${QUITS_LOGS:-}" ] || [ "$kind" = new ] || rm -rf "$data"
 done
-echo "Ended badly: $bad of $times; shown to have started, played, saved and closed: $proven of $times; hung and cut short: $cut (mesh errors in $odd, logs in $logs)"
+echo "Ended badly: $bad of $times; shown to have started, played, saved and closed: $proven of $times; hung and cut short: $cut; with exceptions nobody caught: $thrown (mesh errors in $odd, logs in $logs)"
 [ "$bad" = 0 ] && [ "$proven" = "$times" ]

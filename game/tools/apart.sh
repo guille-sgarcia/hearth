@@ -8,3 +8,5 @@ apart() { # folder: the game keeps everything there from now on
     *) APPDATA="$(cygpath -w "$1")"; export APPDATA ;;
   esac
 }
+# What a game says of an exception nobody caught (C#'s own words, or the engine passing them on), and of an array that was freed while the engine read it.
+FAULTS='(^|[ :])(System|Godot|Hearth)[A-Za-z.]*Exception( \(0x[0-9A-Fa-f]+\))?:|^Unhandled exception|Condition "!success" is true'
