@@ -192,6 +192,12 @@ public sealed class OneShots
             if (!Held || Leaving > 0) return;
             Leaving = MathF.Max(0.01f, fade);
         }
+        /// <summary>Over with it from here: a loop is let go of, a gesture goes to its end.</summary>
+        public void End(float fade)
+        {
+            if (Held) { Release(fade); return; }
+            if (Clip.Seconds - Time > fade) (Time, FadeOut) = (Clip.Seconds - fade, fade);
+        }
         public float Envelope => Held ? Mixer<int>.Smooth(Time / Math.Max(1e-3f, FadeIn)) * (Leaving > 0 ? Mixer<int>.Smooth(1 - Left / Leaving) : 1) : Math.Min(Mixer<int>.Smooth(Time / Math.Max(1e-3f, FadeIn)), Mixer<int>.Smooth((Clip.Seconds - Time) / Math.Max(1e-3f, FadeOut)));
     }
 
@@ -250,12 +256,7 @@ public sealed class OneShots
     /// <summary>Fade every shot out now (the body has to do something else).</summary>
     public void Cancel(float fade = 0.2f)
     {
-        foreach (var s in _shots)
-        {
-            if (s.Held) { s.Release(fade); continue; }
-            float left = s.Clip.Seconds - s.Time;
-            if (left > fade) { s.Time = s.Clip.Seconds - fade; s.FadeOut = fade; }
-        }
+        foreach (var s in _shots) s.End(fade);
     }
 
     public void Sample(PoseDelta into, float weight = 1)

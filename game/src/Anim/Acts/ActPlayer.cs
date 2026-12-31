@@ -10,7 +10,7 @@ namespace Hearth.Anim;
 public sealed class ActPlayer
 {
     readonly Random _rng;
-    OneShots.Shot? _hold;
+    OneShots.Shot? _hold, _over;
     int _move = -1;
     float _left, _aside, _asideLeft;
     string _asideFace = "";
@@ -101,6 +101,8 @@ public sealed class ActPlayer
             int at = Array.FindIndex(act.Moves, m => m.Clip == led.Move);
             if (at < 0) { if (_begun) Stop(0.3f); return; }
             if (at != _move) Next(act, shots, _move < 0 ? 0.25f : 0.3f, at);
+            // (Led through a step, as off a saddle, the hands are wanted: an aside begun before it is let go of.)
+            if (led.Round >= 0 && _over is { } over) { over.End(0.25f); _over = null; _asideLeft = 0; }
             if (led.Round >= 0) (_hold!.Time, _hold.Rate) = (Math.Clamp(led.Round, 0, 1) * _hold.Clip.Seconds, 0);
             else _hold!.Rate = 1;
             if (led.Round >= 0) return;
@@ -119,7 +121,7 @@ public sealed class ActPlayer
         // (Nothing to do with what is in hand just now: later.)
         if (!Hearth.Core.Sim.Acts.Fits(aside.Clip, With)) { _aside = 2; return; }
         var shot = ActClips.For(aside.Clip);
-        shots.Play(shot, 1, 0.3f, 0.35f);
+        _over = shots.Play(shot, 1, 0.3f, 0.35f);
         _asideFace = aside.Face; _asideLeft = aside.Face.Length > 0 ? shot.Seconds * 0.85f : 0;
         _aside = shot.Seconds + Wait(act);
     }

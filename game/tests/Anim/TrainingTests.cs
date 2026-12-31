@@ -146,6 +146,21 @@ public class TrainingTests
         Assert.DoesNotContain(Visit("bike", 30, 9, true), s => s.Now == MachineVisit.Part.Changes);
     }
 
+    [Fact]
+    public void ABrowBeingWipedIsLeftToGetOffWithBothHands()
+    {
+        var acts = new ActPlayer(3); var shots = new OneShots();
+        acts.Play(Acts.ById("bike"));
+        void Go(float seconds) { for (float t = 0; t < seconds; t += 1 / 60f) { acts.Step(1 / 60f, shots, true); shots.Tick(1 / 60f); } }
+        for (int i = 0; i < 60 * 60 && !shots.Gesturing; i++) Go(1 / 60f);
+        Go(0.5f);
+        Assert.True(shots.Gesturing);
+        acts.Led = (MachineVisit.GetOn, 0.9f);
+        Go(0.3f);
+        Assert.False(shots.Gesturing);
+        Assert.Equal(MachineVisit.GetOn, acts.Move);
+    }
+
     [Theory]
     [InlineData(1.5f)]
     [InlineData(3.2f)]
