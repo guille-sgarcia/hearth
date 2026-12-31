@@ -522,8 +522,8 @@ public partial class PeopleView : Node3D
         else
         {
             var at = rig.FloorAt;
-            // (In the shower, the room's floor: the tray is laid over it.)
-            if ((rig.Tray != null || rig.Bath != null || rig.Toilet != null) && agent.ObjectId is { } tray && _objects.TryGetValue(tray, out var bath)) floor = rig.TrayFloor ??= FloorUnder((float)bath.UseX, (float)bath.UseZ, story, rig.Floor, true);
+            // (In the shower and on a machine, the room's floor: felt for under them it would be the tray, the bench or the deck.)
+            if ((rig.Tray != null || rig.Training != null || rig.Bath != null || rig.Toilet != null) && agent.ObjectId is { } tray && _objects.TryGetValue(tray, out var bath)) floor = rig.TrayFloor ??= FloorUnder((float)bath.UseX, (float)bath.UseZ, story, rig.Floor, true);
             else if (at.Story == story && at.Standing == standing && MathF.Abs(at.X - place.X) + MathF.Abs(at.Z - place.Z) < 0.01f && _clock - rig.FloorTime < 0.5) floor = rig.Floor;
             else
             {

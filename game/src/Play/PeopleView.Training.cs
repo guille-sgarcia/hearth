@@ -69,12 +69,15 @@ public partial class PeopleView
         }
         if (chore || beside) return;
         // Something to train in: changed into in a turn on the spot before they get on, unless the sim has them in it.
-        if (agent.Wearing == "active") return;
-        Ready(rig, agent.Appearance, Costume.Sport);
-        if (was == null && rig.Wears == Costume.Own && agent.Stage == "enter" && rig.Costumes[(int)Costume.Sport] != null) { rig.Whirl = 0; rig.Person.Anim.Gesture(ActClips.For("whirl")); }
+        // (Out of a towel in any case, into their own things where there is nothing better.)
+        bool dressed = agent.Wearing == "active";
+        if (dressed && rig.Wears == Costume.Own) return;
+        if (!dressed) Ready(rig, agent.Appearance, Costume.Sport);
+        var into = !dressed && rig.Costumes[(int)Costume.Sport] != null ? Costume.Sport : Costume.Own;
+        if (was == null && rig.Wears != into && agent.Stage == "enter") { rig.Whirl = 0; rig.Person.Anim.Gesture(ActClips.For("whirl")); }
         if (rig.Whirl < 1) rig.Whirl = MathF.Min(1, rig.Whirl + (float)_dt / 0.58f);
         // (Not ready in time: they train as they are, rather than change in the middle of it.)
-        if (rig.Whirl is > 0.45f and < 1) Change(rig, Costume.Sport);
+        if (rig.Whirl is > 0.45f and < 1 && !Change(rig, into) && rig.Wears != Costume.Own) Change(rig, Costume.Own);
         rig.ComeOut = 0;
     }
 

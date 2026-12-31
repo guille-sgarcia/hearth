@@ -174,7 +174,7 @@ public partial class PeopleView
         if (near && agent.Action is "go" or "use" && (at || agent.Action == "go")) Ready(rig, agent.Appearance, Bathing);
         if (!at)
         {
-            if (rig.Bath == null && rig.Toilet == null) rig.TrayFloor = null;
+            if (rig.Bath == null && rig.Toilet == null && rig.Training == null) rig.TrayFloor = null;
             rig.Stage0 = rig.Gestured = "";
             if (rig.Training != null || rig.Bath != null || rig.Toilet != null) { }
             else if (rig.Wears == Costume.Lowered) Change(rig, Costume.Own);
