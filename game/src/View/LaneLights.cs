@@ -215,7 +215,7 @@ public sealed class LaneLights
                 "bed" => 1f,
                 "work" => 0.55f + dark * 0.45f,
                 // The web build's 0.6 + dark * 11: a faint glow by day, full at night.
-                "" => 0.05f + dark * 0.95f,
+                "" => 0.05f * (PictureSettings.Applied == PictureQuality.High ? 1 : Mathf.Clamp(dark * 20, 0, 1)) + dark * 0.95f,
                 _ => Mathf.Clamp((dark - 0.15f) / 0.6f, 0f, 1f),
             };
             var energy = on ? lamp.Full * level : 0f;
