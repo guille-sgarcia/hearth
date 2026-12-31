@@ -91,6 +91,8 @@ public partial class Bench : Node
     }
     long mainStart, renderStart, mainElapsed, renderElapsed;
     int mainThread, renderThread;
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint="_exit")]
+    static extern void NativeExit(int code);
     long _allocated;
     long _begin, _beginBytes;
     readonly bool _trace = OS.GetCmdlineUserArgs().Contains("--bench-trace");
@@ -235,6 +237,33 @@ public partial class Bench : Node
             return;
         }
         _frame++;
+        if (_frame == 32)
+        {
+            var variant = OS.GetEnvironment("FIT");
+            foreach (var m in GetTree().Root.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+            {
+                if (m.Mesh == null) continue;
+                string name = m.Name.ToString();
+                var shadow = m.CastShadow;
+                bool proxy = name is "Far" or "Shade";
+                bool trim = name.Contains("_trim") || name.Contains("_inside") || name.Contains("_door_panel") || name.Contains("_curtain_");
+                if (variant=="shadow" && (proxy || trim) || variant=="proxy" && proxy || variant=="detail" && trim)
+                    m.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
+                if (variant=="stock" && m.IsVisibleInTree() && m.Layers!=0 && (proxy || trim) && shadow!=GeometryInstance3D.ShadowCastingSetting.Off)
+                    GD.Print("CAST ",_stops[_at].Name," ",m.GetPath()," ",m.Mesh.GetSurfaceCount()," ",m.Mesh.GetFaces().Length/3);
+                if (variant=="paint" && (m.VisibilityParent.ToString().EndsWith("Far") || name=="Far"))
+                {
+                    for (int k=0;k<m.Mesh.GetSurfaceCount();k++)
+                    {
+                        if (m.GetActiveMaterial(k) is not StandardMaterial3D source) continue;
+                        var mat=(StandardMaterial3D)source.Duplicate();
+                        mat.NormalEnabled=false;mat.AlbedoTexture=null;mat.Metallic=0;mat.Roughness=1;
+                        mat.Transparency=BaseMaterial3D.TransparencyEnum.Disabled;
+                        m.SetSurfaceOverrideMaterial(k,mat);
+                    }
+                }
+            }
+        }
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
         if (_frame == _settle + 1)
@@ -360,6 +389,7 @@ public partial class Bench : Node
         _game.Camera.Pitch = s.Pitch;
         _game.Camera.TargetDistance = s.Distance;
         _game.Camera.Snap();
+        if (OS.GetEnvironment("FIT_Q") == "medium") PictureSettings.SetScale(GetViewport(),.6f);
         if (stop == 0) _scale = GetViewport().Scaling3DScale;
         GetViewport().Scaling3DScale = Software ? 0.5f * _scale : _scale;
         _game.View.Settle();
@@ -464,7 +494,7 @@ public partial class Bench : Node
         var text = _report.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         if (_out != "") { File.WriteAllText(_out, text); File.Delete(_out + ".part"); }
         Print(Table());
-        GetTree().Quit(_pictureFailed ? 1 : 0);
+        NativeExit(_pictureFailed ? 1 : 0);
         // (Software Vulkan sometimes hangs on the way out: the numbers are written, so end it.)
         var pid = OS.GetProcessId();
         _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
