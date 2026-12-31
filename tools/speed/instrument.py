@@ -312,7 +312,9 @@ p.write_text(s)
 p = Path('src/View/PictureSettings.cs')
 s = p.read_text()
 needle = 'env.SdfgiCascades = q == PictureQuality.High ? 4 : 3;'
-if Path('src/View/PictureRecipe.cs').exists():
+if Path('src/View/PictureRecipe.cs').exists() and 'FourRays' in Path('src/View/PictureRecipe.cs').read_text():
+    pass
+elif Path('src/View/PictureRecipe.cs').exists():
     p = Path('src/View/PictureRecipe.cs')
     s = p.read_text()
     needle = 'env.SdfgiCascades = Cascades;'
@@ -386,3 +388,8 @@ if 'GroundUnder' in s:
     s = p.read_text().replace('    public override void _Process(double delta)', '''    static readonly bool TrialDry = System.Environment.GetEnvironmentVariable("SPEED_RAIN") == "dry";
     public override void _Process(double delta)''').replace('Materials.SetWetness(_wet);', 'Materials.SetWetness(TrialDry ? 0 : _wet);')
     p.write_text(s)
+
+p = Path('src/Play/Bench.Looks.cs')
+p.write_text(p.read_text().replace('        new("kitchen",', '''        new("sill", new(6.8f, 1.28f, 3.6f), .12f, .25f, 4, 12, WeatherKind.Clear, Cast.Sim, "North window"),
+        new("rail", new(15.22f, 1.45f, 6.15f), -1.32f, .5f, 5.2f, 12, WeatherKind.Clear, Cast.Sim, "Ash stair"),
+        new("kitchen",'''))

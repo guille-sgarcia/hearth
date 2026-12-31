@@ -165,6 +165,18 @@ public partial class Bench
         var lane = _game.View;
         var env = _game.Air.Env;
         var view = GetViewport();
+        if (cut is "half" or "fullgi" or "player")
+        {
+            RenderingServer.GISetUseHalfResolution(cut == "half");
+            if (cut == "player")
+            {
+                new PictureSettings { Quality = PictureQuality.Medium }.Apply(view, env, _game.Air.Sun);
+                if (!_autoAdded) { AddChild(new FrameKeeper()); _autoAdded = true; }
+            }
+            else PictureSettings.SetScale(view, .60f);
+            _scale = view.Scaling3DScale;
+            return;
+        }
         if (cut.StartsWith("storm-"))
         {
             if (_tour[_at / _tourSize] == "medium") PictureSettings.SetScale(view, .6f);
