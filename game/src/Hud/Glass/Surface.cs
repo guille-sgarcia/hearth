@@ -31,6 +31,14 @@ public abstract partial class Surface : MarginContainer, Pane.IGround
     public override void _Notification(int what)
     {
         if (what is (int)NotificationResized or (int)NotificationEnterTree) Again();
+        // The wheel ends at the outermost glass: it is not for the camera behind it. (Glass in a list lets it through, or the list would not scroll.)
+        if (what == NotificationEnterTree) MouseForcePassScrollEvents = Under(this);
+    }
+
+    static bool Under(Node part)
+    {
+        for (var over = part.GetParent(); over != null; over = over.GetParent()) if (over is Surface) return true;
+        return false;
     }
 
     public override void _Draw() => Pane.Draw(this, Size, Look);
@@ -130,6 +138,9 @@ public sealed partial class GlassPanel : Surface
         heading.AddChild(part);
         heading.MoveChild(part, close.GetIndex());
     }
+
+    /// <summary>There is no x on the heading: it is not for closing.</summary>
+    public bool Stays { get => !close.Visible; set => close.Visible = !value; }
 
     /// <summary>Back to the top of it.</summary>
     public void Rewind() => scroll.ScrollVertical = 0;

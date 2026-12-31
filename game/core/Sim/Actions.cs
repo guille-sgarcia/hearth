@@ -319,37 +319,61 @@ public static partial class Actions
         var channels = Channels.EnsureChannels(agent);
         var dropped = channels.Paused.ToList();
         channels.Paused.Clear();
-        foreach (var item in dropped)
-        {
-            if (item.Action.Type == "talk") EndPausedTalk(world, agent, item.Action);
-            else if (item.Action.Type == "use") ReleaseUse(world, agent, item.Action);
-            else if (item.Action.Type == "go" && item.Action.Next!.Type == "use") ReleaseFollowup(world, agent, item.Action.Next);
-        }
+        foreach (var item in dropped) Forget(world, agent, item.Action);
         var running = new[] { channels.Posture, channels.Hands, channels.Attention }.Where(action => action != null).Select(action => action!).ToList();
-        foreach (var action in running)
-        {
-            if (Commute.WorkTrip(action) && Commute.MarkLeft(agent)) RememberLeftTrip(world, agent);
-            if (action.Type == "talk")
-            {
-                LeaveTalk(world, agent);
-                continue;
-            }
-            if (action.Type == "use" && action.Clip != "answer")
-            {
-                var clip = action.Clip ?? ObjectActions.ClipFor(action.Verb!);
-                var stage = action.Stage ?? "hold";
-                if (stage == "exit") continue;
-                var into = stage == "enter" ? Math.Min(1, (action.StageTime ?? 0) / ObjectActions.ENTER_SECONDS[clip]) : 1;
-                action.Stage = "exit";
-                action.StageTime = ObjectActions.EXIT_SECONDS[clip] * (1 - into);
-                action.Remaining = 0;
-                if (clip == "call") EndAnswers(world, action.ObjectId!);
-                continue;
-            }
-            Commit(world, agent, action, null);
-        }
+        foreach (var action in running) End(world, agent, action);
         ReleaseUnheld(world, agent);
         Channels.Mirror(agent);
+    }
+
+    /// <summary>
+    /// Stop on one of several things a person does at once ("posture", "hands" or "attention"): the rest goes on, a chat over a meal without
+    /// the meal, and what waits keeps waiting. With nothing else running it is Stop itself, which empties the list too.
+    /// </summary>
+    public static void StopOne(World world, Agent agent, string channel)
+    {
+        var channels = Channels.EnsureChannels(agent);
+        if (Channels.RunningActivities(agent).Count < 2) { StopAction(world, agent); return; }
+        if (channels.Get(channel) is not { } action) return;
+        // (What it had pushed aside does not come back for it.)
+        var dropped = channels.Paused.FindAll(item => item.Channel == channel);
+        channels.Paused.RemoveAll(item => item.Channel == channel);
+        foreach (var item in dropped) Forget(world, agent, item.Action);
+        End(world, agent, action);
+        ReleaseUnheld(world, agent);
+        Channels.Mirror(agent);
+    }
+
+    /// <summary>Something paused is not taken up again.</summary>
+    static void Forget(World world, Agent agent, Action action)
+    {
+        if (action.Type == "talk") EndPausedTalk(world, agent, action);
+        else if (action.Type == "use") ReleaseUse(world, agent, action);
+        else if (action.Type == "go" && action.Next!.Type == "use") ReleaseFollowup(world, agent, action.Next);
+    }
+
+    /// <summary>Something running ends: a walk where they are, a talk for both, a use with its own get-up.</summary>
+    static void End(World world, Agent agent, Action action)
+    {
+        if (Commute.WorkTrip(action) && Commute.MarkLeft(agent)) RememberLeftTrip(world, agent);
+        if (action.Type == "talk")
+        {
+            LeaveTalk(world, agent);
+            return;
+        }
+        if (action.Type == "use" && action.Clip != "answer")
+        {
+            var clip = action.Clip ?? ObjectActions.ClipFor(action.Verb!);
+            var stage = action.Stage ?? "hold";
+            if (stage == "exit") return;
+            var into = stage == "enter" ? Math.Min(1, (action.StageTime ?? 0) / ObjectActions.ENTER_SECONDS[clip]) : 1;
+            action.Stage = "exit";
+            action.StageTime = ObjectActions.EXIT_SECONDS[clip] * (1 - into);
+            action.Remaining = 0;
+            if (clip == "call") EndAnswers(world, action.ObjectId!);
+            return;
+        }
+        Commit(world, agent, action, null);
     }
 
     /// <summary>Where a stair takes the person from the floor they are on: up from its foot, down from its top.</summary>

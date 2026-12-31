@@ -207,4 +207,45 @@ public class ChannelsTests
         Assert.Null(desk.OccupantId);
         Assert.Equal(mira.Id, seat.OccupantId);
     }
+
+    static (World World, Agent Mira) SittingAndEating()
+    {
+        var world = Worlds.CreateWorld(3);
+        var mira = PlayerOf(world);
+        Park(world, mira.Id);
+        var table = Obj(world, "ash-table");
+        var approach = ObjectActions.ApproachOf(world, table, mira.Id, "eat");
+        (mira.X, mira.Z, mira.Story) = (approach.X, approach.Z, table.Story ?? 0);
+        mira.Action = Sit(Obj(world, "ash-seat"), 30);
+        Obj(world, "ash-seat").OccupantId = mira.Id;
+        Actions.QueueUse(world, mira, table.Id, "eat");
+        Actions.ProgressAction(world, mira, 1, 0);
+        return (world, mira);
+    }
+
+    [Fact]
+    public void EachOfSeveralThingsAtOnceIsShownAndStopsByItself()
+    {
+        var (world, mira) = SittingAndEating();
+        mira.Queue = new List<QueuedUse> { new() { ObjectId = "ash-table", Verb = "eat", Label = "Eat again" } };
+        var shown = Hearth.Hud.HudCapture.QueueOf(world, mira);
+        Assert.Equal(new[] { "posture", "hands" }, shown.Where((item) => item.Kind == "stop").Select((item) => item.Channel));
+        Actions.StopOne(world, mira, "hands");
+        Assert.Equal("exit", mira.Channels!.Hands!.Stage);
+        Assert.Equal("hold", mira.Channels.Posture!.Stage);
+        Assert.Single(mira.Queue);
+        Actions.StopOne(world, mira, "posture");
+        Assert.Equal("exit", mira.Channels.Posture!.Stage);
+    }
+
+    [Fact]
+    public void StoppingTheOnlyThingEmptiesTheListAsEver()
+    {
+        var (world, mira) = SittingAndEating();
+        mira.Channels!.Hands = null;
+        mira.Queue = new List<QueuedUse> { new() { ObjectId = "ash-table", Verb = "eat", Label = "Eat again" } };
+        Actions.StopOne(world, mira, "posture");
+        Assert.Equal("exit", mira.Channels.Posture!.Stage);
+        Assert.Empty(mira.Queue);
+    }
 }

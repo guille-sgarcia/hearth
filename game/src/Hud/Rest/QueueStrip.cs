@@ -20,8 +20,8 @@ public sealed partial class QueueStrip : Control
     /// <summary>The list of what waits.</summary>
     public GlassPanel Waits { get; } = new("What waits", 430) { Name = "Waits", Visible = false };
     readonly List<RoundButton> rounds = new();
-    Bar? bar;
-    double whole;
+    /// <summary>How far along each thing they do now is, by its channel.</summary>
+    readonly List<(Bar Bar, string Channel, double Whole)> bars = new();
     string key = "";
 
     public QueueStrip(GameHud hud)
@@ -44,50 +44,39 @@ public sealed partial class QueueStrip : Control
         Kit.Show(Waits, open);
         foreach (var r in rounds) r.On = open;
         if (open) Nav.Into(Waits.Body);
-        else if (Waits.IsAncestorOf(GetViewport().GuiGetFocusOwner() ?? this)) Nav.Into(rounds.FirstOrDefault());
+        else if (GetViewport().GuiGetFocusOwner() is not { } on || Waits.IsAncestorOf(on)) Nav.Into(rounds.FirstOrDefault());
     }
 
     public void Paint(HudState s)
     {
-        var next = string.Join("|", s.Queue.Select((q) => $"{q.Kind}:{q.AgentId}:{q.Index}:{q.Label}:{q.Place}:{q.Disabled}:{q.Raisable}:{q.Duration}"));
+        var next = string.Join("|", s.Queue.Select((q) => $"{q.Kind}:{q.AgentId}:{q.Index}:{q.Label}:{q.Place}:{q.Disabled}:{q.Raisable}:{q.Duration}:{q.Channel}"));
         if (next != key)
         {
             key = next;
             Fill(s);
         }
-        if (bar != null && s.Queue.FirstOrDefault((q) => q.Kind == "stop") is { } now) bar.Share = (float)Math.Clamp(1 - now.Remaining / whole, 0, 1);
+        foreach (var (bar, channel, whole) in bars)
+            if (s.Queue.FirstOrDefault((q) => q.Kind == "stop" && q.Channel == channel) is { } now) bar.Share = (float)Math.Clamp(1 - now.Remaining / whole, 0, 1);
     }
 
     void Fill(HudState s)
     {
+        using var kept = Nav.Keep(strip);
+        using var held = Nav.Keep(Waits, rounds.Count > 0 ? strip : null);
         HudParts.Clear(row);
         rounds.Clear();
-        bar = null;
+        bars.Clear();
         Visible = s.Queue.Count > 0;
-        var now = s.Queue.FirstOrDefault((q) => q.Kind == "stop");
-        if (now != null)
+        var now = s.Queue.Where((q) => q.Kind == "stop").ToList();
+        // (One thing stands in the row itself; a meal, the chair under it and the talk over it stand under each other, each with its own x.)
+        var several = now.Count > 1;
+        var into = several ? Kit.Column(6) : (BoxContainer)row;
+        if (several) row.AddChild(into);
+        foreach (var run in now)
         {
-            row.AddChild(new RoundButton(HudIcons.Action("", now.Label), 52, "") { On = true, FocusMode = FocusModeEnum.None, MouseFilter = MouseFilterEnum.Ignore });
-            var words = Kit.Column(1);
-            words.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            var line = Kit.Row(8);
-            line.AddChild(Kit.Words(now.Label, 20, 700, most: 11 * Kit.SizeOf(20)));
-            if (now.Place.Length > 0 && now.Place != now.Label) line.AddChild(Kit.Words(now.Place, 18, 560, Kit.Soft, most: 6.7f * Kit.SizeOf(18)));
-            words.AddChild(line);
-            if (now.Duration > 0)
-            {
-                whole = Math.Max(1, Math.Max(now.Duration, now.Remaining));
-                words.AddChild(bar = new Bar(9) { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-                bar.CustomMinimumSize = new Vector2(150, 9);
-            }
-            row.AddChild(words);
-            if (!now.Disabled)
-            {
-                var stop = new MiniButton("x", Kit.IconInk) { Name = "Stop", Tip = $"Stop · {now.Hint}" };
-                stop.Pressed += () => hud.Post(new HudCommand.Stop(now.AgentId));
-                row.AddChild(stop);
-            }
-            else row.AddChild(new Control { CustomMinimumSize = new Vector2(8, 0), MouseFilter = MouseFilterEnum.Ignore });
+            var line = several ? Kit.Row(8) : row;
+            if (several) into.AddChild(line);
+            Running(run, line, several);
         }
         var waiting = s.Queue.Where((q) => q.Kind != "stop").ToList();
         foreach (var q in waiting.Take(waiting.Count > Most ? Most - 1 : Most))
@@ -134,6 +123,34 @@ public sealed partial class QueueStrip : Control
         if (waiting.Count == 0 && Kit.Shown(Waits)) Toggle(false);
         foreach (var r in rounds) r.On = Kit.Shown(Waits);
         Lay();
+    }
+
+    void Running(HudQueueItem now, HBoxContainer into, bool several)
+    {
+        into.AddChild(new RoundButton(HudIcons.Action("", now.Label), several ? 40 : 52, "") { On = true, FocusMode = FocusModeEnum.None, MouseFilter = MouseFilterEnum.Ignore });
+        var words = Kit.Column(1);
+        words.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        words.SizeFlagsHorizontal = several ? SizeFlags.ExpandFill : SizeFlags.Fill;
+        var line = Kit.Row(8);
+        line.AddChild(Kit.Words(now.Label, 20, 700, most: 11 * Kit.SizeOf(20)));
+        if (now.Place.Length > 0 && now.Place != now.Label) line.AddChild(Kit.Words(now.Place, 18, 560, Kit.Soft, most: 6.7f * Kit.SizeOf(18)));
+        words.AddChild(line);
+        if (now.Duration > 0)
+        {
+            var bar = new Bar(several ? 7 : 9) { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            words.AddChild(bar);
+            bar.CustomMinimumSize = new Vector2(150, several ? 7 : 9);
+            bars.Add((bar, now.Channel, Math.Max(1, Math.Max(now.Duration, now.Remaining))));
+        }
+        into.AddChild(words);
+        if (now.Disabled)
+        {
+            into.AddChild(new Control { CustomMinimumSize = new Vector2(8, 0), MouseFilter = MouseFilterEnum.Ignore });
+            return;
+        }
+        var stop = new MiniButton("x", Kit.IconInk) { Name = "Stop", Tip = several ? $"{(now.Hint == "Stop" ? $"Stop: {now.Label}" : now.Hint)} · the rest goes on" : $"Stop · {now.Hint}" };
+        stop.Pressed += () => hud.Post(new HudCommand.Stop(now.AgentId, several ? now.Channel : ""));
+        into.AddChild(stop);
     }
 
     void Lay()
