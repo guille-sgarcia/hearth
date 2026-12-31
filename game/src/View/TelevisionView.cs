@@ -52,7 +52,12 @@ public partial class TelevisionView : Node3D
     public override void _EnterTree()
     {
         for (Node? node = GetParent(); node != null; node = node.GetParent())
+        {
+            // Build mode edits a separate model while the saved watch action is
+            // paused. Its preview must not replay that action at the new spot.
+            if (node is BuildMode) return;
             if (node is Main main) { _game = main; main.Televisions.Add(this); break; }
+        }
     }
 
     public override void _ExitTree()

@@ -154,7 +154,7 @@ public partial class BuildMode
         if (verb=="sell") return item!=null && Commit(Validate.TryRemoveFurniture(model,item.Id),"Sold") ? null : "cannot sell";
         if (verb=="move" && item==null) return "no television";
         var card = Cards.Shelf.First(c=>c.Catalog=="home/tv-plain");
-        foreach (var pos in new[]{new Vec2(3,2.5),new Vec2(7,2.5),new Vec2(6,6),new Vec2(4,6),new Vec2(2,5)}
+        foreach (var pos in new[]{new Vec2(7,5.5),new Vec2(7,6.5),new Vec2(6,6),new Vec2(4,6),new Vec2(2,5)}
             .Concat(from x in Enumerable.Range(2,20) from z in Enumerable.Range(2,16) select new Vec2(x*.5,z*.5)))
         {
             if(item!=null && Geom.Dist(item.Position,pos)<1) continue;
