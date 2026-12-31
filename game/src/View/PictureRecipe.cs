@@ -29,6 +29,8 @@ public sealed record PictureRecipe
     /// <summary>Bounced light (SDFGI).</summary>
     public bool Bounce { get; init; }
     public int Cascades { get; init; } = 3;
+    /// <summary>Trace four rays per probe instead of sixteen. Keep the same temporal accumulation.</summary>
+    public bool FourRays { get; init; }
     /// <summary>The bounced light worked out for one pixel in four.</summary>
     public bool HalfBounce { get; init; } = true;
     /// <summary>The share of the sky's ambient light the shade takes. (Less where nothing darkens the rooms.)</summary>
@@ -81,7 +83,7 @@ public sealed record PictureRecipe
         // (Bounced light at half size saves a millisecond, and leaves crumbs of light along sills and rails.)
         PictureQuality.Medium => new()
         {
-            Scale = 0.67f, Aniso = 4, Lod = 1.5f, Detail = 1, Bounce = true, HalfBounce = false, Ssao = true, Fog = true, FogGrid = 32, Shadow = 2048, ShadowFilter = 3, LampShadow = 2048,
+            Scale = 0.67f, Aniso = 4, Lod = 1.5f, Detail = 1, Bounce = true, Cascades = 2, FourRays = true, HalfBounce = false, Ssao = true, Fog = true, FogGrid = 32, Shadow = 2048, ShadowFilter = 3, LampShadow = 2048,
         },
         // (Fine shadows on Low too: coarser ones, or few reads of wide ones, left dots all over people.)
         _ => new()
@@ -116,6 +118,10 @@ public sealed record PictureRecipe
         People.Surfaces.CutOut.Spread(Msaa > 1 && !CleanCuts);
         env.SdfgiEnabled = Bounce;
         env.SdfgiCascades = Cascades;
+        // The ray budget is global, so High must restore it after a change of preset.
+        RenderingServer.EnvironmentSetSdfgiRayCount(FourRays
+            ? RenderingServer.EnvironmentSdfgiRayCount.Count4
+            : RenderingServer.EnvironmentSdfgiRayCount.Count16);
         env.SsilEnabled = Ssil;
         env.SsrEnabled = Ssr;
         env.SsaoEnabled = Ssao;
