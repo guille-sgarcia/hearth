@@ -9,12 +9,13 @@ namespace Hearth.Core.Tests.Sim;
 [Collection("Walk field")]
 public class DailyTests
 {
-    [Fact]
-    public void MiraFinishesJonahsChatBeforeLeavingForWork()
+    // (In the last two she came two minutes late, as the talk ran on past the time to leave.)
+    [Theory, InlineData(811), InlineData(806), InlineData(821)]
+    public void MiraFinishesJonahsChatBeforeLeavingForWork(int seed)
     {
         BuildLife.ResetPublished();
         Hearth.Core.Building.Occupy.SetWalkField(null);
-        var w = Worlds.CreateLane(811);
+        var w = Worlds.CreateLane(seed);
         var jonah = w.Agents.Single(a => a.Id == "jonah");
         var mira = w.Agents.Single(a => a.Id == "mira");
         HomeHousing.SwitchHousehold(w, jonah.HouseholdId);

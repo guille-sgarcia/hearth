@@ -93,23 +93,25 @@ Treadmill, weights (the `press` above) and mat on the build shelf, each plain, g
 ## Measured
 
 Ninety-six lanes of 28 days, seeds 1001 to 1096, swarm/next (7a2ee557) alone and with the club, everybody living their own day.
-The last column is the standard error of the difference between pairs, where it was worked out.
+The last column is the standard error of the difference between pairs. (With the club: also with talks that no longer make anybody late for work, `Chatter.MakesLate`.)
 
 | | Without | With | Error |
 | --- | --- | --- | --- |
-| Minutes there per person and day | 0 | 10.8 | |
-| Minutes on the Green per person and day | 22.2 | 22.2 | 0.4 |
-| Visits to homes per day | 1.8 | 1.8 | |
-| Conversations per day | 16.1 | 16.1 | |
-| Pairs who are friends at the end | 14.7 | 14.8 | |
-| Dates | 4.8 | 4.7 | 0.2 |
-| Late for work, of 195 shifts | 9.4 | 9.6 | 0.1 |
-| Hours below 20 hunger, all residents together | 11.1 | 13.4 | 1.3 |
-| Hours below 20 cleanliness, all residents together | 84.3 | 86.1 | 4.0 |
-| Hours below 20 company, all residents together | 28.7 | 27.6 | |
-| Hours below 20 fun, all residents together | 72.2 | 77.0 | 4.5 |
-| Anybody inside after closing | 0 | 0 | |
+| Minutes there per person and day | 0 | 10.5 | 0.3 |
+| Minutes on the Green per person and day | 22.2 | 22.1 | 0.4 |
+| Visits to homes per day | 1.83 | 1.77 | 0.04 |
+| Conversations per day | 16.1 | 16.0 | 0.2 |
+| Pairs who are friends at the end | 14.7 | 14.8 | 0.4 |
+| Dates | 4.8 | 4.8 | 0.2 |
+| Late for work, of 194 shifts | 9.4 | 9.4 | 0.1 |
+| Hours below 20 hunger, all residents together | 11.1 | 11.6 | 1.3 |
+| Hours below 20 cleanliness, all residents together | 84.3 | 84.6 | 4.1 |
+| Hours below 20 company, all residents together | 28.7 | 27.2 | 3.0 |
+| Hours below 20 fun, all residents together | 72.2 | 77.7 | 4.5 |
+| Fitness points | 21.4 | 24.5 | 0.3 |
+| Two people on one piece | 0 | 0 | |
 
+Nobody stays after closing; on two evenings of 2,688 somebody came to the door late and was turned back within two minutes.
 Low fun was 55 hours without the club in an earlier set of 24 lanes; that set was a lucky one. In the first week (seeds 31 to 36)
 there are 3, 6, 8, 4, 6 and 5 visits.
 

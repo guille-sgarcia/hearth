@@ -168,7 +168,7 @@ public static class Club
         if (!On(world)) return null;
         if (!IsOpen(world)) return $"The Bellows opens at {Time.FormatClock(Hours(world.Clock.Day).Opens)}";
         if (LifeStages.StageOf(agent) == "child") return "The Bellows is for those of twelve and up";
-        return PaidUp(world, agent) || Upkeep.Purse(world, agent.HouseholdId) >= DAY_MARKS ? null : $"A day at the Bellows costs {DAY_MARKS:0} marks";
+        return PaidUp(world, agent) || Upkeep.Purse(world, agent.HouseholdId) >= DAY_MARKS ? null : $"A day at the Bellows costs {JsNumber.Format(DAY_MARKS)} marks";
     }
 
     /// <summary>At a piece, or at the desk: let in and paid for, once a day, or the reason why not.</summary>
@@ -207,7 +207,7 @@ public static class Club
     {
         if (!Link.SpendPurse(world, agent, DAY_MARKS, ID, "club-day")) return false;
         world.Town!.Club!.Paid[agent.Id] = Works.Today(world);
-        if (agent.Role == "player") Actions.Notify(world, $"Paid {DAY_MARKS:0} marks for a day at the Bellows");
+        if (agent.Role == "player") Actions.Notify(world, $"Paid {JsNumber.Format(DAY_MARKS)} marks for a day at the Bellows");
         return true;
     }
 
@@ -216,7 +216,7 @@ public static class Club
         if (!Link.SpendPurse(world, agent, WEEK_MARKS, ID, "club-join")) return false;
         world.Town!.Club!.Members[agent.Id] = Works.Today(world) + MEMBER_DAYS - 1;
         Keep(world, agent, "Joined the Bellows for the week", null, 20, 0.3);
-        if (agent.Role == "player") Actions.Notify(world, $"A member of the Bellows for {MEMBER_DAYS:0} days");
+        if (agent.Role == "player") Actions.Notify(world, $"A member of the Bellows for {JsNumber.Format(MEMBER_DAYS)} days");
         return true;
     }
 
