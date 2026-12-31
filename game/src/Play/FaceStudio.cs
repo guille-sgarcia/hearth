@@ -62,6 +62,8 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         /// <summary>Nobody waits for it: the moods they are not in now.</summary>
         public bool Quiet;
         public ulong Since;
+        /// <summary>People's look (<see cref="Style.Step"/>) when it was asked for: what is drawn, and what it is called, go by this one.</summary>
+        public int Step = Style.Step;
     }
 
     readonly record struct Cutting(Person? Person, float Chin, Dictionary<string, (Image, Image)> Found);
@@ -175,7 +177,12 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     };
 
     /// <summary>What a look is called on disk, the same on every machine: who it is (what is drawn has touches of their own), their look, the stage of life, the mood and the art's number.</summary>
-    string KeyOf(string id, Sitter of, string mood)
+    string KeyOf(string id, Sitter of, string mood) => KeyOf(id, of, mood, Style.Step);
+
+    /// <summary>By the look the sitting was asked for in: People's look can be changed while they sit, and the picture is still of the old one.</summary>
+    string KeyOf(Job job, string mood) => KeyOf(job.Id, job.Of, mood, job.Step);
+
+    string KeyOf(string id, Sitter of, string mood, int step)
     {
         // (A look is a new object when it changes, and writing it out is not free.)
         if (!_keys.TryGetValue(of.Look, out var look))
@@ -183,10 +190,10 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             if (_keys.Count > 200) _keys.Clear();
             _keys[of.Look] = look = LookBridge.KeyOf(of.Look);
         }
-        if (_names.TryGetValue((id, look, of.Stage, Style.Step), out var name)) return $"{name}-{mood}";
-        name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Art}{(Style.Step == 1 ? "" : $"/{Style.Step}")}|{id}|{of.Stage}|{look}")))[..20].ToLowerInvariant();
+        if (_names.TryGetValue((id, look, of.Stage, step), out var name)) return $"{name}-{mood}";
+        name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Art}{(step == 1 ? "" : $"/{step}")}|{id}|{of.Stage}|{look}")))[..20].ToLowerInvariant();
         if (_names.Count > 400) _names.Clear();
-        _names[(id, look, of.Stage, Style.Step)] = name;
+        _names[(id, look, of.Stage, step)] = name;
         return $"{name}-{mood}";
     }
     readonly Dictionary<(string, string, string, int), string> _names = new();
@@ -280,9 +287,9 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     {
         _job = job;
         var look = LookBridge.ToDrawn(job.Of.Look, job.Id, job.Of.Stage);
-        var wanted = job.Moods.Select((m) => (Mood: m, Key: KeyOf(job.Id, job.Of, m), Anew: _anew.Contains(KeyOf(job.Id, job.Of, m)))).ToList();
+        var wanted = job.Moods.Select((m) => (Mood: m, Key: KeyOf(job, m), Anew: _anew.Contains(KeyOf(job, m)))).ToList();
         var folder = ProjectSettings.GlobalizePath(Own);
-        var step = Style.Step;
+        var step = job.Step;
         _cut = Beside.Run(Task.Run(() =>
         {
             var found = new Dictionary<string, (Image, Image)>();
@@ -352,7 +359,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         _person.Rotation = new Vector3(0, _sitting.Turn, 0);
         _person.Arrange = _sitting.Bones;
         _person.LookAway = _sitting.Gaze;
-        (_step, _tries, _rounds, _top) = (0, 0, 0, _tops.GetValueOrDefault(KeyOf(job.Id, job.Of, job.Moods[_at]), float.NaN));
+        (_step, _tries, _rounds, _top) = (0, 0, 0, _tops.GetValueOrDefault(KeyOf(job, job.Moods[_at]), float.NaN));
     }
 
     /// <summary>Has the picture read back from the card without holding it up; where that is not to be had, at once.</summary>
@@ -426,7 +433,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             return;
         }
         var mood = job.Moods[_at];
-        var key = KeyOf(job.Id, job.Of, mood);
+        var key = KeyOf(job, mood);
         // It is looked at before it is shown: what is no face is taken again from the start, and after that the old one stays.
         if (fault != null)
         {
@@ -465,20 +472,20 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
 
     void Keep(Job job, string mood, Image bust, Image head)
     {
-        var print = _kept[KeyOf(job.Id, job.Of, mood)] = new Print(bust, head);
+        var print = _kept[KeyOf(job, mood)] = new Print(bust, head);
         while (_kept.Count > Kept) _kept.Remove(_kept.MinBy((k) => k.Value.Asked).Key);
         if (job.Quiet) return;
         _last[job.Id] = print;
         Waited += (Godot.Time.GetTicksMsec() - job.Since) / 1000.0;
         Faces.Tell(job.Id);
         // Their other moods, when nothing else is asked for: a mood that changes in play then finds its picture ready.
-        var others = Sitting.MOODS.Where((m) => m != mood && !_kept.ContainsKey(KeyOf(job.Id, job.Of, m)) && !_failed.Contains(KeyOf(job.Id, job.Of, m))).ToList();
-        if (others.Count > 0) Ask(new Job { Id = job.Id, Key = "", Of = job.Of, Moods = others, Quiet = true });
+        var others = Sitting.MOODS.Where((m) => m != mood && !_kept.ContainsKey(KeyOf(job, m)) && !_failed.Contains(KeyOf(job, m))).ToList();
+        if (others.Count > 0) Ask(new Job { Id = job.Id, Key = "", Of = job.Of, Moods = others, Quiet = true, Step = job.Step });
     }
 
     void Drop(bool failed)
     {
-        if (failed && _job is { } job) foreach (var mood in job.Moods.Skip(_at)) _failed.Add(KeyOf(job.Id, job.Of, mood));
+        if (failed && _job is { } job) foreach (var mood in job.Moods.Skip(_at)) _failed.Add(KeyOf(job, mood));
         _person?.QueueFree();
         (_person, _job, _cut, _print, _pixels, _at) = (null, null, null, null, null, 0);
     }
