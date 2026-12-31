@@ -10,6 +10,8 @@ using System.Text.Json.Nodes;
 using Godot;
 using Hearth.Core.Sim;
 using Hearth.View;
+using Hearth.Core.Building;
+using Build = Hearth.Build;
 
 namespace Hearth.Play;
 
@@ -232,17 +234,6 @@ public partial class Bench : Node
             return;
         }
         _frame++;
-        if (_frame == 4 && _shots != null)
-        {
-            Directory.CreateDirectory(_shots);
-            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(_shots, $"{_stops[_at].Name}-4.png"));
-        }
-        if (_frame == 1)
-        {
-            var lane = _game.View.Lane;
-            foreach (var r in lane.Structures["maple-house"].Roofs) GD.Print($"ROOF {r.Name} {r.GIMode} vis {r.IsVisibleInTree()}");
-            GD.Print($"SUN {_game.Air.Sun.LightEnergy} {_game.Air.Sun.GlobalRotation}, ambient {_game.Air.Env.AmbientLightEnergy}");
-        }
         if (_frame <= _settle || _effect >= 0) { if (_effect >= 0) Effect(wall); return; }
         var view = GetViewport().GetViewportRid();
         if (_frame == _settle + 1)
@@ -348,6 +339,27 @@ public partial class Bench : Node
         _allocated = 0;
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
+        if (s.Name == "build-facade")
+        {
+            var m = Sample.CreateHousehold("trial", "cinder-lane-house");
+            void Set(BuildingResult<HouseholdModel> result)
+            {
+                if (!result.Ok) throw new InvalidDataException(string.Join(", ",result.Issues.Select(i=>i.Message)));
+                m = result.Value;
+            }
+            var pts = new Vec2[] { new(-4,-3), new(4,-3), new(4,3), new(-4,3) };
+            for (int i=0;i<4;i++)
+                Set(Validate.TryAddWall(m,new WallSegment { Id=$"test{i}", A=pts[i], B=pts[(i+1)%4], Thickness=.16, Height=2.65, Exterior="clapboard" }));
+            Set(Validate.TryAddOpening(m,new Opening { Id="front", WallId="test0", Kind="door", Along=3.5, Width=1, Height=2.05, Sill=0 }));
+            Set(Validate.TryAddOpening(m,new Opening { Id="sash", WallId="test0", Kind="window", Along=.6, Width=1.5, Height=1.25, Sill=.86 }));
+            var stair = new StairRun { Id="flight", Position=new Vec2(0,2.33), Width=1, Run=3.2, Rise=2.65, Steps=15 };
+            Set(Validate.TryAddStair(m,stair));
+            if (Build.HouseholdView.OpenSides(m,stair) != (false,true)) throw new InvalidDataException("Wrong open side");
+            var house = new Build.HouseholdView();
+            _game.View.AddChild(house);
+            house.Sync(m);
+            house.Position = Vector3.Up * .18f;
+        }
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
