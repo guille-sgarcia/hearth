@@ -87,3 +87,15 @@ jobs:
       - run: |
           for n in $(seq 1 12); do echo "$((61000+n)) 84"; done |
             xargs -P4 -I{} sh -c 'HEARTH_HASH="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneHashTests --logger "console;verbosity=detailed" | grep -E "hash|HASH|OUT |[0-9a-fA-F]{12,}|Exception" | sed "s/^ */OUT /"; true'
+  cost:
+    if: contains(github.event.head_commit.message, '[cost]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: python3 .github/cost.py && dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          for s in 62001 62002 62004 62007 62010 62012; do HEARTH_CRIME_STRESS="$s 45" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ALaneAtBoilingPoint --logger "console;verbosity=detailed" | grep "OUT " | sed "s/OUT /OUT stress /"; done
+          for s in 63001 63004 63007; do HEARTH_SMALL="$s 28 player" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~SmallMeasure --logger "console;verbosity=detailed" | grep "OUT cost\|OUT slow" | sed "s/OUT /OUT small /"; done

@@ -40,4 +40,47 @@
 - **Off** against the accepted `cdaf6ac0`: 12 of 12 lanes of 84 days identical.
 - **The crime part of a tick by itself:** 6 to 11 us a sim minute on average; the longest single one 24.9 ms with a garbage collection in it, 19.0 ms without (6 boiling lanes of 45 days, 3 lanes with a played officer).
 - **An officer** costs 1.2 to 2.4 ms a game hour, an ordinary resident 2.3 on average.
-- The sealed investigation trial was not run again: the rules, thresholds and clues of the dark cases are as they were. What did change for them: residents and the board take dark cases first, and a threat can be reported again.
+
+## After the critic
+The critic's tests are ours now (`CriticCrimeTests`), with what we changed in them marked "(Ours: ...)". All numbers below are from seeds not used before.
+
+**Sealed trial** (`CRITIC_TRIAL="930001 360"`, seven days for each case): 331 cases from 360 lanes, 113 killings (94 provable) and 218 attempts (208 provable).
+
+| How it is worked | killings solved | attempts solved | wrong arrests | wrong convictions | blocked routes | median days |
+|---|---|---|---|---|---|---|
+| a careful player | 78 (69 %) | 189 (87 %) | 1 of 284 | 0 | 0 | 2.5 |
+| a resident officer | 37 (33 %) | 169 (78 %) | 0 of 228 | 0 | 0 | 2.5 |
+| a hasty player | 29 (26 %) | 154 (71 %) | 9 of 306 (3 %) | 0 | 0 | 4.5 |
+| the constable from the town | 30 (27 %) | 152 (70 %) | 0 of 265 | 0 | 0 | 5.5 |
+
+The critic's run on `257d0733` had 372 blocked routes for the careful player. After the door steps and stairs were mended a first run (910001 to 910360) still had 271. Two more causes, not in the report: a colleague behind the front desk whom nobody could get past, and "The way there" inside a hedge or wall on open ground. Residents and the constable are still below the 35 to 50 % of killings we aimed at.
+
+**Small cases** (`CRITIC_SMALL="940001 24 player|staff"`, 28 days, half of the lanes with dark stories off): player 214 cases, 103 settled rightly, 79 things given back, 32 open; staff 101 cases, 71, 17, 13. Nobody wrongly settled, no clue untrue.
+
+**Off** against `257d0733`: 12 of 12 lanes of 84 days identical (61001 to 61012).
+
+## How rare it is
+New games with nothing staged and "Everyone" (`HEARTH_CAUSES="seed 112"`), 24 lanes (83001 to 83024) of 112 days.
+
+| | before | now | aim |
+|---|---|---|---|
+| lanes with a sworn enmity | 0 | 11 | most |
+| pairs of sworn enemies | 0 | 27 | |
+| residents' plans | 0 | 22, on 11 lanes | about 24 |
+| plans that have ended | 0 | 21 | |
+| of these, reached an attempt or a killing | 0 | 2 (10 %) | a third |
+| plans on lanes with no sworn enmity | 0 | 0 | 0 |
+| people on a lane at the end | | 10.9 | |
+
+- **What it comes from:** being cheated on 13 of the 21, left 3, ruined 2, an old feud 2, slights 1.
+- **How it ends otherwise:** talked out of it by friends 6, too much doubt 5, one of the two left the lane or died 4 (counted by what `Plan.Because` says), a word from the police 2, never the right moment 2, a change of heart at the last 1.
+- **What was wrong before:** 368 cheatings and 92 thefts or breakages in those lanes, and half of the grief was gone within a day, because it lived only as long as the memory was fresh. A wrong is a wound now, which heals over weeks.
+- **Not met:** attempts. Four settings close to each other gave 5 of 17, 4 of 22, 4 of 22 and 2 of 21; with so few plans that is chance as much as tuning. The seeds are the ones it was tuned on. It wants one more pass when story is merged.
+
+**A player who means to** (`HEARTH_WANT="seed clumsy|careful"`, 24 lanes each, 84001 to 84024, nothing staged, 35 days to do it and 30 to be caught; after three evenings of a locked door this player waits for them out of doors):
+
+| | reached a deed | killings | attempts | not caught in 30 days |
+|---|---|---|---|---|
+| clumsy | 24 of 24 | 12 | 12 | 8 (7 killings, 1 attempt) |
+| careful | 24 of 24 | 9 | 15 | 13 (8 killings, 5 attempts) |
+
