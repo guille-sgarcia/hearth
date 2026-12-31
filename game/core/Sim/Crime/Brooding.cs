@@ -19,7 +19,7 @@ public static class Brooding
     public const double EVERY = 360;
 
     /// <summary>How deep each sort of wrong can go.</summary>
-    static double Depth(string kind) => kind switch { "bereaved" => 0.92, "cheated" => 0.94, "attacked" => 0.8, "feud" => 0.74, "betrayed" => 0.62, "ruined" => 0.58, "shamed" => 0.55, _ => 0 };
+    static double Depth(string kind) => kind switch { "bereaved" => 0.92, "cheated" => 0.94, "attacked" => 0.8, "left" => 0.78, "feud" => 0.74, "betrayed" => 0.62, "ruined" => 0.58, "shamed" => 0.55, _ => 0 };
 
     /// <summary>What there is in somebody's nature for it to catch on, 0 (nothing: it never will) to 1.</summary>
     public static double Temper(Agent agent, string kind)
@@ -30,9 +30,9 @@ public static class Brooding
         if (Disposition.Has(agent, "grudge-holder")) temper += 0.36;
         if (Disposition.Has(agent, "loner")) temper += 0.12;
         if (Disposition.Has(agent, "ambitious")) temper += kind is "ruined" or "shamed" ? 0.22 : 0.1;
-        if (Disposition.Has(agent, "vain")) temper += kind is "shamed" or "cheated" ? 0.25 : 0.08;
-        if (Disposition.Has(agent, "jealous")) temper += kind == "cheated" ? 0.3 : 0.05;
-        if (Disposition.Has(agent, "romantic")) temper += kind == "cheated" ? 0.12 : -0.05;
+        if (Disposition.Has(agent, "vain")) temper += kind is "shamed" or "cheated" or "left" ? 0.25 : 0.08;
+        if (Disposition.Has(agent, "jealous")) temper += kind is "cheated" or "left" ? 0.3 : 0.05;
+        if (Disposition.Has(agent, "romantic")) temper += kind is "cheated" or "left" ? 0.12 : -0.05;
         if (Disposition.Has(agent, "family-minded")) temper += kind == "bereaved" ? 0.2 : -0.2;
         if (Disposition.Has(agent, "generous")) temper -= 0.4;
         if (Disposition.Has(agent, "playful")) temper -= 0.12;
@@ -43,25 +43,65 @@ public static class Brooding
         return Math.Clamp(temper, 0, 1);
     }
 
+    /// <summary>Days until half of it has healed by itself.</summary>
+    static double Heals(string kind) => kind switch { "bereaved" => 70, "attacked" => 50, "cheated" => 34, "betrayed" => 30, "left" => 28, "shamed" => 22, "ruined" => 18, _ => 7 };
+
+    /// <summary>How far one such thing opens it: a kiss, a killing, a wedding with nobody at the altar are enough by themselves; a flirt, a lie or a theft have to come again.</summary>
+    static double Cuts(Wrong wrong) => wrong.Kind switch
+    {
+        "cheated" => wrong.Text.Contains("kiss", StringComparison.Ordinal) ? 0.85 : 0.22,
+        "left" => 0.6, "bereaved" or "attacked" => 1, "betrayed" => 0.6, "ruined" => 0.34, "shamed" => wrong.Text.Contains(" lying ", StringComparison.Ordinal) ? 0.3 : 0.5, _ => 0,
+    };
+
+    /// <summary>What there is now, beside what is still fresh in mind: the wounds healed a little more, the new ones opened.</summary>
+    static void Hurt(World world, Agent me, Grudge grudge, List<Wrong> wrongs, double days)
+    {
+        // Said sorry to, or somebody new to love: it closes much faster.
+        var sorry = Sorry(me, grudge.Target, Life.Now(world) - EVERY - 1);
+        var loved = Life.PartnerOf(world, me.Id) is { } partner && partner != grudge.Target;
+        foreach (var wound in grudge.Wounds)
+        {
+            wound.Force *= Math.Pow(0.5, days / (Heals(wound.Kind) * (loved && wound.Kind is "cheated" or "left" ? 0.35 : 1)));
+            if (sorry) wound.Force *= 0.45;
+            // (Paid back, or put right in so many words.)
+            if (wound.Counted.Exists((id) => me.Memory.Exists((memory) => memory.Id == id && memory.Repaired == true))) wound.Force *= 0.8;
+        }
+        foreach (var wrong in wrongs)
+        {
+            if (wrong.By != grudge.Target || wrong.MemoryId is not { } id || Cuts(wrong) is var cut && cut <= 0) continue;
+            var wound = grudge.Wounds.Find((row) => row.Kind == wrong.Kind);
+            if (wound == null) grudge.Wounds.Add(wound = new Wound { Kind = wrong.Kind, Text = wrong.Text });
+            if (wound.Counted.Contains(id)) continue;
+            wound.Counted.Add(id);
+            if (wound.Counted.Count > 24) wound.Counted.RemoveAt(0);
+            if (cut >= wound.Worst) (wound.Worst, wound.Text) = (cut, wrong.Text);
+            wound.Force = 1 - (1 - wound.Force) * (1 - cut);
+        }
+        grudge.Wounds.RemoveAll((wound) => wound.Force < 0.04 && !wound.Counted.Exists((id) => me.Memory.Exists((memory) => memory.Id == id)));
+    }
+
     /// <summary>Where it is drawn to, 0..100, and the wrong that goes deepest. Reads only.</summary>
     public static (double Level, Wrong? Why) Level(World world, Agent me, string other) => Level(world, me, other, Wrongs.Of(world, me));
 
     static (double Level, Wrong? Why) Level(World world, Agent me, string other, List<Wrong> wrongs)
     {
+        // Each sort of wrong counts once, as deep as it goes: what is fresh in mind, or what is left of the wound.
+        var deep = new Dictionary<string, Wrong>();
+        void Take(Wrong wrong) { if (!deep.TryGetValue(wrong.Kind, out var had) || wrong.Force > had.Force) deep[wrong.Kind] = wrong; }
+        var wounds = GrudgeOf(world, me.Id, other)?.Wounds;
+        foreach (var wrong in wrongs) if (wrong.By == other) Take(wrong with { Force = wrong.Kind == "feud" ? wrong.Force : wrong.Force * Cuts(wrong) });
+        foreach (var wound in wounds ?? new()) Take(new(other, wound.Kind, wound.Force, wound.Text, wound.Counted.Count > 0 ? wound.Counted[^1] : null));
         double left = 1, most = 0;
         Wrong? why = null;
-        foreach (var wrong in wrongs)
+        foreach (var wrong in deep.Values.OrderBy((row) => row.Kind, StringComparer.Ordinal))
         {
-            if (wrong.By != other) continue;
             var depth = Depth(wrong.Kind) * wrong.Force * Temper(me, wrong.Kind);
-            // Somebody new to love, and what the last one did matters less.
-            if (wrong.Kind == "cheated" && Life.PartnerOf(world, me.Id) is { } partner && partner != other) depth *= 0.45;
             left *= 1 - depth;
             if (depth > most) (most, why) = (depth, wrong);
         }
         if (why == null) return (0, null);
-        // What one no longer resents, one does not brood on.
-        var sore = Math.Clamp(SocialModel.Feelings(world, me.Id, other).Resentment / 45, 0.3, 1);
+        // What one no longer resents one broods on less; but a wound is felt without looking at who made it.
+        var sore = Math.Clamp(SocialModel.Feelings(world, me.Id, other).Resentment / 45, wounds?.Count > 0 ? 0.75 : 0.3, 1);
         return (100 * (1 - left) * sore * (Sworn(world, me.Id, other) != null ? 1.12 : 1), why);
     }
 
@@ -71,7 +111,7 @@ public static class Brooding
     public static double HeatOf(World world, Agent me, string other) => GrudgeOf(world, me.Id, other)?.Heat ?? (Crime.DarkOf(world) == "mine" && me.Role == "player" ? Math.Min(100, Level(world, me, other).Level) : 0);
 
     /// <summary>May it live in this one here? Everyone; or only somebody the player plays, who has already begun.</summary>
-    static bool Followed(World world, CrimeState state, Agent agent) => Crime.DarkOf(world) == "everyone" || state.Plans.Exists((plan) => plan.Who == agent.Id && plan.State != "over");
+    static bool Followed(World world, CrimeState state, Agent agent) => Crime.DarkOf(world) == "everyone" || Crime.DarkOf(world) == "mine" && agent.Role == "player" || state.Plans.Exists((plan) => plan.Who == agent.Id && plan.State != "over");
 
     // ---- four times a day
 
@@ -87,38 +127,47 @@ public static class Brooding
             var followed = Followed(world, state, me);
             if (!followed && mine.Count == 0) continue;
             var wrongs = followed ? Wrongs.Of(world, me) : new();
+            var days = Math.Clamp((now - state.Brooded) / 1440, 0, 2);
             foreach (var other in wrongs.Select((wrong) => wrong.By).Concat(mine.Select((row) => row.Target)).Distinct().ToList())
             {
                 var grudge = mine.Find((row) => row.Target == other);
-                var (level, why) = Level(world, me, other, wrongs);
                 if (grudge == null)
                 {
-                    if (level < 14 || why == null) continue;
+                    // (Somebody it cannot catch on at all keeps no wound.)
+                    if (!wrongs.Exists((wrong) => wrong.By == other && Temper(me, wrong.Kind) > 0.2 && (wrong.Kind == "feud" || Cuts(wrong) > 0))) continue;
                     state.Grudges.Add(grudge = new Grudge { Who = me.Id, Target = other, Since = now, Eased = now });
                 }
+                Hurt(world, me, grudge, wrongs, days);
+                var (level, why) = Level(world, me, other, wrongs);
                 // (A plan feeds what it came of: with one, it wears off more slowly.)
                 if (why != null) (grudge.Kind, grudge.Text, grudge.MemoryId) = (why.Kind, why.Text, why.MemoryId);
-                grudge.Heat += (level - grudge.Heat) * (level > grudge.Heat ? 0.1 : state.Plans.Exists((plan) => plan.Who == me.Id && plan.Target == other && plan.State != "over") ? 0.04 : 0.12) - Relief(world, me, other, grudge, now);
+                grudge.Heat += (level - grudge.Heat) * (level > grudge.Heat ? 0.1 : state.Plans.Exists((plan) => plan.Who == me.Id && plan.Target == other && plan.State != "over") ? 0.04 : 0.12) - grudge.Heat * Relief(world, me, other, grudge, now);
                 grudge.Heat = Math.Clamp(grudge.Heat, 0, 100);
-                if (grudge.Heat < 4 && level < 14) { state.Grudges.Remove(grudge); continue; }
-                Show(world, me, grudge);
+                grudge.Hot = grudge.Heat >= DARK ? grudge.Hot ?? now : null;
+                if (grudge.Heat < 4 && level < 6 && grudge.Wounds.Count == 0) { state.Grudges.Remove(grudge); continue; }
+                // (With "only if I start it" nothing of it is said until there is a plan.)
+                if (Crime.DarkOf(world) == "everyone" || state.Plans.Exists((plan) => plan.Who == me.Id && plan.State != "over")) Show(world, me, grudge);
             }
         }
+        state.Brooded = now;
         state.Grudges.RemoveAll((row) => Crime.Find(world, row.Target) == null || Crime.Find(world, row.Who) == null);
-        if (Crime.DarkOf(world) == "everyone" || state.Grudges.Count > 0) SwearAll(world, state, now);
+        if (Crime.DarkOf(world) == "everyone" || state.Plans.Exists((plan) => plan.State != "over") || world.Life!.Bonds.Exists((bond) => bond.Sworn != null)) SwearAll(world, state, now);
     }
 
-    /// <summary>A good talk with somebody who cares, since the last look: it takes the edge off. (Not with the very one it is about: that is what an apology is for.)</summary>
+    /// <summary>
+    /// A talk with somebody who cares, since the last look, takes the edge off: a share of it (0..0.1), not a piece. Small talk with half the
+    /// lane does nothing, and talking to the very one it is about is what an apology is for.
+    /// </summary>
     static double Relief(World world, Agent me, string other, Grudge grudge, double now)
     {
         double relief = 0;
         foreach (var memory in me.Memory)
         {
             if (memory.Heard != null || memory.Day * 1440 + memory.Minute <= grudge.Eased || memory.About == null || memory.About == other) continue;
-            relief += memory.Kind switch { "comforted" => 5, "confided" => 5, "good_talk" or "kind" => 2, _ => 0 };
+            relief += memory.Kind switch { "comforted" => 0.05, "confided" => 0.04, "good_talk" or "kind" when SocialModel.Feelings(world, me.Id, memory.About).Friendship >= 55 => 0.012, _ => 0 };
         }
         grudge.Eased = now;
-        return Math.Min(8, relief);
+        return Math.Min(0.1, relief);
     }
 
     static void Show(World world, Agent me, Grudge grudge)
@@ -130,6 +179,7 @@ public static class Brooding
             "cheated" => "Can't stop thinking about it: the two of them",
             "bereaved" => $"Can't stop thinking about what {name} did",
             "betrayed" => $"Can't stop thinking about it: {name} told",
+            "left" => $"Can't stop thinking about {name}, who left",
             "shamed" => $"Can't stop thinking about it: {name}, in front of everybody",
             _ => $"Can't stop thinking about {name}",
         };
@@ -150,23 +200,26 @@ public static class Brooding
     {
         foreach (var bond in world.Life!.Bonds)
         {
-            if (bond.Feud != "enemies" && bond.Sworn == null) continue;
+            var (mine, theirs) = (GrudgeOf(world, bond.A, bond.B), GrudgeOf(world, bond.B, bond.A));
+            var worst = (mine?.Heat ?? 0) >= (theirs?.Heat ?? 0) ? mine : theirs;
+            if (bond.Feud != "enemies" && bond.Sworn == null && (worst?.Heat ?? 0) < DARK) continue;
             var (a, b) = (Crime.Find(world, bond.A), Crime.Find(world, bond.B));
             if (a?.Life == null || b?.Life == null || !Grown.Is(a) || !Grown.Is(b)) continue;
             if (bond.Sworn is not { } since)
             {
-                if (now - (bond.EnemiesSince ?? now) < SWORN_AFTER * 1440) continue;
-                var (mine, theirs) = (GrudgeOf(world, a.Id, b.Id), GrudgeOf(world, b.Id, a.Id));
-                var worst = (mine?.Heat ?? 0) >= (theirs?.Heat ?? 0) ? mine : theirs;
-                if (worst == null || worst.Heat < DARK) continue;
+                // Open enemies for days, or one of them unable to let go of what was done to them for as long: either way it is as bad as it gets.
+                if (worst == null || worst.Heat < DARK || Math.Max(now - (bond.EnemiesSince ?? now), now - (worst.Hot ?? now)) < SWORN_AFTER * 1440) continue;
                 bond.Sworn = now;
                 bond.SwornOver = worst.Text;
                 var (sore, with) = worst.Who == a.Id ? (a, b) : (b, a);
                 foreach (var (me, them) in new[] { (a, b), (b, a) })
                 {
                     Life.Remember(world, me, "dark_sworn", $"{Life.First(them)} and I are sworn enemies", them.Id, -0.7, 62);
-                    SocialModel.Nudge(world, me.Id, them.Id, ("resentment", 10), ("friendship", -10), ("trust", -10));
+                    // (Whatever it was between them until now, it is this from here on, on both sides.)
+                    var row = SocialModel.Feelings(world, me.Id, them.Id);
+                    SocialModel.Nudge(world, me.Id, them.Id, ("resentment", Math.Max(10, 68 - row.Resentment)), ("friendship", Math.Min(-10, 18 - row.Friendship)), ("trust", Math.Min(-10, 15 - row.Trust)));
                 }
+                (bond.Feud, bond.EnemiesSince) = ("enemies", bond.EnemiesSince ?? now);
                 Crime.Say(world, $"{Life.First(sore)} and {Life.First(with)} are sworn enemies now", new() { sore.Id, with.Id }, 82, $"{Life.First(sore)} and {Life.First(with)} are sworn enemies. {Life.First(sore)} will not let go of it: “{worst.Text}”");
                 continue;
             }
@@ -176,7 +229,7 @@ public static class Brooding
             // (Nothing has gone quiet while one of them is at something, or after they have gone for the other.)
             var grave = state.Plans.Exists((plan) => plan.State != "over" && (plan.Who == a.Id && plan.Target == b.Id || plan.Who == b.Id && plan.Target == a.Id))
                 || a.Memory.Exists((memory) => memory.Kind == "dark_attack" && memory.About == b.Id && memory.Repaired != true) || b.Memory.Exists((memory) => memory.Kind == "dark_attack" && memory.About == a.Id && memory.Repaired != true);
-            if (!sorry && (grave || now - last < SWORN_QUIET * 1440) && bond.Feud != "")
+            if (!sorry && (grave || now - last < SWORN_QUIET * 1440 || (worst?.Heat ?? 0) >= SHOWS) && bond.Feud != "")
             {
                 // Time alone does little until it has been quiet a good while: it is held where it was.
                 foreach (var (me, them) in new[] { (a, b), (b, a) })

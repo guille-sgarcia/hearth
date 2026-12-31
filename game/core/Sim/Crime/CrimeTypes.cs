@@ -279,6 +279,21 @@ public sealed class Grudge : JsObject
     public double Heat { get; set; }
     /// <summary>The last look: good talks since then count.</summary>
     public double Eased { get; set; }
+    /// <summary>What was done to them, as it still hurts: the memory of the day fades long before this does.</summary>
+    public List<Wound> Wounds { get; set; } = new();
+    /// <summary>Since when it has been as bad as it gets (<see cref="Brooding.DARK"/>); null: it is not.</summary>
+    public double? Hot { get; set; }
+}
+
+/// <summary>One sort of wrong by one person, and how much of it is left (0..1). The same again opens it further.</summary>
+public sealed class Wound : JsObject
+{
+    /// <summary><see cref="Wrong.Kind"/>, the words for the worst of it, and the memories already counted.</summary>
+    public string Kind { get; set; } = "";
+    public string Text { get; set; } = "";
+    public double Force { get; set; }
+    public double Worst { get; set; }
+    public List<string> Counted { get; set; } = new();
 }
 
 /// <summary>One thing to be done for a plan, on a day of its own.</summary>
@@ -316,6 +331,8 @@ public sealed class PlanErrand : JsObject
     public double Stood { get; set; }
     public double Until { get; set; }
     public double Sent { get; set; }
+    /// <summary>What has stood in the way, in words, if it comes to nothing.</summary>
+    public string? Why { get; set; }
 }
 
 /// <summary>Somebody truly saw the one with the plan, at a minute and a place, while it was being done.</summary>
@@ -424,6 +441,8 @@ public sealed class CrimeState : JsObject
     public double NextEvent { get; set; } = 1;
     /// <summary>The last time motives were looked at; and until when no resident begins a new plan.</summary>
     public double Looked { get; set; }
+    /// <summary>The minute wounds were last seen to.</summary>
+    public double Brooded { get; set; }
     public double Calm { get; set; }
     public List<Case> Cases { get; set; } = new();
     public List<Clue> Clues { get; set; } = new();

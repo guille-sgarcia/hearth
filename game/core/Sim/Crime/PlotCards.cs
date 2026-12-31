@@ -33,11 +33,23 @@ public static class PlotCards
             foreach (var step in plan.Steps)
             {
                 if (step.State != "todo") continue;
-                if (step.Id == "way") foreach (var way in Way.All) choices.Add(new("way", way.Id, way.Name, way.Line + (way.Thing == null ? "" : way.Own ? $". With {way.Thing} of their own" : $". Takes {way.Thing}"), Plots.MayStep(world, plan, me, "way")));
+                if (step.Id == "way") foreach (var way in Way.All) choices.Add(new("way", way.Id, way.Name, way.Line + Company(world, plan, way) + (way.Thing == null ? "" : way.Own ? $". With {way.Thing} of their own" : $". Takes {way.Thing}"), Plots.MayStep(world, plan, me, "way")));
                 else choices.Add(new(step.Id, null, Plots.StepName(step.Id), Note(step.Id), Plots.MayStep(world, plan, me, step.Id)));
             }
+        if (plan.State == "ready" && plan.Errand == null)
+            choices.Add(new("now", null, "Go now", "It need not wait for the evening. By day there are more eyes", plan.Place == "out" && !Deed.Dark(world) ? "It wants the dark" : Plots.Free(world, me) ? null : "Not in the middle of something else"));
+        if (plan.State is "planning" or "ready" && plan.Errand == null && plan.Way != null) choices.Add(new("rethink", null, "Another way after all", "Choose the way anew, and get what it takes for it", null));
+        if (plan.State is "planning" or "ready") choices.Add(new("drop", null, "Let it go", "Nothing has happened, and nobody need ever know", null));
         var (risk, why) = Risk(world, plan, me);
         return new(plan.Target, plan.Text, plan.State, plan.Steps, choices, risk, why, plan.Doubt, plan.Way, plan.Hour, plan.Errand != null) { Next = Next(world, plan, me) };
+    }
+
+    /// <summary>Who lives with them, which the player's person knows as well as anybody: with company in the house they are seldom alone there.</summary>
+    static string Company(World world, Plan plan, Way way)
+    {
+        if (way.Places[0] != "home" || Crime.Find(world, plan.Target) is not { } target) return "";
+        var others = world.Agents.Count((other) => other.Id != target.Id && other.HouseholdId == target.HouseholdId);
+        return others == 0 ? $". {Life.First(target)} lives alone" : $". {Life.First(target)} does not live alone, and seldom has the house to themselves";
     }
 
     static string Next(World world, Plan plan, Agent me)
@@ -88,6 +100,9 @@ public static class PlotCards
     public static string? Do(World world, Agent me, string step, string? way = null)
     {
         if (me.Role != "player" || Plots.PlanOf(world, me.Id) is not { } plan) return "There is no plan";
+        if (step == "now") return Plots.Now(world, me);
+        if (step == "rethink") return Plots.Rethink(world, me) ? null : "Not now";
+        if (step == "drop") return Plots.Drop(world, me) ? null : "It is too late for that";
         if (step == "way" && plan.Steps.Find((row) => row.Id == "way") is { State: "todo" } && Way.Of(way) == null) return "Which way?";
         if (step == "way" && Way.Of(way) == null) return "That is done";
         if (step == "way" && Crime.Find(world, plan.Target) is { } target && Way.Of(way)!.Places[0] == "home" && (world.Agents.Exists((other) => other.HouseholdId == target.HouseholdId && !Grown.Is(other)) || Family.InfantsAt(world, target.HouseholdId).Any())) return "Not in a house with a child in it";

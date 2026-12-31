@@ -28,7 +28,7 @@ public static class Wrongs
             case "insult" or "caught_lie" or "missed_meeting" or "betrayed_secret":
                 return SocialStories.Unattributed(memory) ? null : SocialStories.Parties(memory);
             // Written from the side of the one it happened to.
-            case "jealous" or "dark_attack" or "robbed":
+            case "jealous" or "dark_attack" or "robbed" or "petty_hit" or "breakup":
                 return (memory.About, holder.Id);
             default:
                 return null;
@@ -65,6 +65,9 @@ public static class Wrongs
                     break;
                 case "betrayed_secret": Add(did.Actor, "betrayed", fresh, memory.Text, memory.Id); break;
                 case "robbed": Add(did.Actor, "ruined", fresh * 0.6, memory.Text, memory.Id); break;
+                case "petty_hit": Add(did.Actor, "shamed", fresh * 0.7, memory.Text, memory.Id); break;
+                // Left by somebody (whoever did the leaving remembers it as "Broke up with").
+                case "breakup" when memory.Text.EndsWith(" broke up with me", StringComparison.Ordinal): Add(did.Actor, "left", fresh, memory.Text, memory.Id); break;
                 case "dark_attack": Add(did.Actor, "attacked", fresh, memory.Text, memory.Id); break;
                 // Left standing at one's own wedding, in front of everybody.
                 case "missed_meeting" when (memory.Slant ?? 0) <= -0.9: Add(did.Actor, "shamed", fresh, memory.Text, memory.Id); break;

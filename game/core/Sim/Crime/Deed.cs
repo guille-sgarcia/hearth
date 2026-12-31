@@ -12,7 +12,7 @@ static class Deed
 {
     const double WINDOW = 210, MOMENT = 2;
 
-    static bool Dark(World world) => world.Clock.Minute is >= 19.75 * 60 or < 5 * 60;
+    internal static bool Dark(World world) => world.Clock.Minute is >= 19.75 * 60 or < 5 * 60;
 
     /// <summary>Nobody else is there to see, of any age: not in the house, or not in sight of either of them out of doors.</summary>
     static bool Alone(World world, Agent who, Agent target)
@@ -45,21 +45,24 @@ static class Deed
         Plots.OnFoot(who, errand, now);
         if (now > errand.Until)
         {
-            Later(world, plan, way, now);
+            Later(world, plan, way, now, errand.Why);
             return;
         }
         Watch(world, plan, who, target, now);
         if (Math.Floor(now) % 3 == 0) Others(world, plan, who, target, now);
         var home = Trail.PlaceOf(target) == target.HomeChunkId && Layout.InsideClosedHouse(target.X, target.Z) != null;
         var there = plan.Place == "out" ? Trail.Outdoors(target.X, target.Z) && (Sight.Gap(who, target) > 4 || Trail.Outdoors(who.X, who.Z)) && Dark(world) : home;
+        var them = Life.First(target);
+        // (What stood in the way last is what they will say of the evening.)
+        errand.Why = !there ? plan.Place == "out" ? $"{them} was never out alone in the dark" : $"{them} was not at home" : SocialModel.PostureOf(target) == "sleep" ? $"{them} had gone to bed" : errand.Why;
         if (!there || SocialModel.PostureOf(target) == "sleep" || !Danger.MayStrike(world, state, plan, target, now)) return;
         (errand.X, errand.Z, errand.Story, errand.Place) = (target.X, target.Z, target.Story ?? 0, Trail.PlaceOf(target));
         var gap = Sight.Gap(who, target);
         if (plan.Place != "out" && who.HouseholdId != target.HouseholdId && Danger.Locked(world, target.HouseholdId) && gap < 14)
         {
             Danger.Give(world, plan, "door", "Somebody tried the door tonight, and went away again", null);
-            plan.Doubt += 14;
-            Later(world, plan, way, now);
+            plan.Doubt += who.Role == "player" ? 0 : 14;
+            Later(world, plan, way, now, $"{them} keeps the door locked");
             return;
         }
         if (gap > 2.4 || Math.Abs((who.Story ?? 0) - (target.Story ?? 0)) > 0.4 || Sight.Blocked(who.X, who.Z, target.X, target.Z, target.Story ?? 0))
@@ -67,7 +70,7 @@ static class Deed
             Plots.Go(world, who, errand, now);
             return;
         }
-        if (!Alone(world, who, target)) return;
+        if (!Alone(world, who, target)) { errand.Why = $"{them} was not alone for a minute"; return; }
         // It happens now.
         (plan.State, plan.MomentUntil, plan.Errand) = ("moment", now + MOMENT, null);
         foreach (var agent in new[] { who, target })
@@ -79,14 +82,14 @@ static class Deed
     }
 
     /// <summary>Not tonight.</summary>
-    static void Later(World world, Plan plan, Way way, double now)
+    static void Later(World world, Plan plan, Way way, double now, string? why = null)
     {
         plan.Errand = null;
         plan.Postponed += 1;
-        plan.Doubt = Math.Min(100, plan.Doubt + 4);
+        if (Crime.Find(world, plan.Who)?.Role != "player") plan.Doubt = Math.Min(100, plan.Doubt + 4);
         plan.Next = (Math.Floor(now / 1440) + 1) * 1440;
         if (Crime.Find(world, plan.Who) is not { } who) return;
-        if (who.Role == "player") Actions.Notify(world, "Not tonight. There was no right moment");
+        if (who.Role == "player") Actions.Notify(world, $"Not tonight. {why ?? "There was no right moment"}");
         // They are never out alone after dark: it has to be another way.
         else if (plan.Postponed is 2 or 5 && plan.Place == "home") (plan.Way, plan.Place, plan.Hour) = ("dark", "out", 19 * 60 + 45);
         else if (plan.Postponed is 2 or 5 && plan.Place == "out" && !(world.Agents.Exists((other) => other.HouseholdId == Crime.Find(world, plan.Target)?.HouseholdId && !Grown.Is(other)) || Family.InfantsAt(world, Crime.Find(world, plan.Target)?.HouseholdId ?? "").Any()))
@@ -131,7 +134,7 @@ static class Deed
         var played = who.Role == "player";
         var temper = Brooding.Temper(who, plan.Kind);
         // At the last: can they?
-        if (Dice("heart") < (played ? plan.Doubt / 350 : 0.12 + plan.Doubt / 220 + (1 - temper) * 0.3))
+        if (Dice("heart") < (played ? plan.Doubt / 600 : 0.12 + plan.Doubt / 220 + (1 - temper) * 0.3))
         {
             Life.Remember(world, who, "dark_heart", $"I stood there, and could not do it", null, 0.2, 60);
             Plots.End(world, plan, "heart");

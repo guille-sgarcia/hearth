@@ -96,7 +96,7 @@ public static class CrimeSave
     {
         bool Grownup(string? id) => id != null && here.Contains(id) && !young.Contains(id);
         var off = state.Dark == "off";
-        (state.Looked, state.Calm) = (Finite(state.Looked, 0), Finite(state.Calm, 0));
+        (state.Looked, state.Calm, state.Brooded) = (Finite(state.Looked, 0), Finite(state.Calm, 0), Finite(state.Brooded, 0));
         foreach (var bond in world.Life!.Bonds)
         {
             (bond.EnemiesSince, bond.Sworn) = (off ? null : Finite(bond.EnemiesSince), off ? null : Finite(bond.Sworn));
@@ -104,6 +104,12 @@ public static class CrimeSave
         }
         state.Grudges = (state.Grudges ?? new()).Where((row) => row != null && !off && Grownup(row.Who) && Grownup(row.Target) && row.Who != row.Target && double.IsFinite(row.Heat)).DistinctBy((row) => (row.Who, row.Target)).ToList();
         foreach (var row in state.Grudges) (row.Heat, row.Since, row.Eased, row.Kind, row.Text) = (Math.Clamp(row.Heat, 0, 100), Finite(row.Since, 0), Finite(row.Eased, 0), row.Kind ?? "", row.Text ?? "");
+        foreach (var row in state.Grudges)
+        {
+            row.Hot = Finite(row.Hot);
+            row.Wounds = (row.Wounds ?? new()).Where((wound) => wound != null && !string.IsNullOrEmpty(wound.Kind) && double.IsFinite(wound.Force)).DistinctBy((wound) => wound.Kind).ToList();
+            foreach (var wound in row.Wounds) (wound.Force, wound.Worst, wound.Text, wound.Counted) = (Math.Clamp(wound.Force, 0, 1), Finite(wound.Worst, 0), wound.Text ?? "", (wound.Counted ?? new()).Where((id) => id != null).ToList());
+        }
         state.Plans = (state.Plans ?? new()).Where((plan) => plan != null && !off && !string.IsNullOrEmpty(plan.Id) && Has(PLANS, plan.State) && double.IsFinite(plan.Since)
             && (plan.State is "over" or "away" ? known.Contains(plan.Who ?? "") && known.Contains(plan.Target ?? "") && !young.Contains(plan.Who!) && !young.Contains(plan.Target!) : Grownup(plan.Who) && Grownup(plan.Target) && plan.Who != plan.Target)).DistinctBy((plan) => plan.Id).ToList();
         foreach (var plan in state.Plans)

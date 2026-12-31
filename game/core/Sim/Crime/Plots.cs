@@ -116,6 +116,28 @@ public static class Plots
         return true;
     }
 
+    /// <summary>All is ready, and the player would rather not wait for the hour. Null: on the way; else why not.</summary>
+    public static string? Now(World world, Agent who)
+    {
+        if (PlanOf(world, who.Id) is not { State: "ready" } plan || who.Role != "player") return "It is not all ready";
+        if (plan.Errand != null) return "On the way already";
+        if (plan.Place == "out" && !Deed.Dark(world)) return "It wants the dark";
+        if (!Free(world, who)) return "Not in the middle of something else";
+        plan.Errand = new PlanErrand { For = "deed", Until = Life.Now(world) + 240 };
+        plan.Next = Life.Now(world);
+        plan.Seen.Clear();
+        return null;
+    }
+
+    /// <summary>Not like that after all: the way is chosen anew, and what it takes with it.</summary>
+    public static bool Rethink(World world, Agent who)
+    {
+        if (PlanOf(world, who.Id) is not { State: "planning" or "ready", Errand: null, Way: not null } plan || who.Role != "player") return false;
+        (plan.Way, plan.Place, plan.Hour, plan.State) = (null, null, null, "planning");
+        foreach (var step in plan.Steps) if (step.Id is "way" or "thing") (step.State, step.At) = ("todo", null);
+        return true;
+    }
+
     // ---- the steps
 
     public static string StepName(string id) => id switch { "habits" => "Learn their habits", "way" => "Choose a way, a place and an hour", "thing" => "Get what it takes", _ => "Have somewhere to have been" };
@@ -404,7 +426,7 @@ public static class Plots
             if (who.Role == "player")
             {
                 // (The player's own to decide. Only when nothing at all is left of it does it go by itself.)
-                if (heat < 12) End(world, plan, "passed");
+                if (heat < 6) End(world, plan, "passed", $"There is nothing left of it: {Life.First(who)} cannot find the anger any more");
                 continue;
             }
             if (plan.Doubt >= 100) End(world, plan, plan.Notices.Exists((row) => row.Talked != null) ? "talked" : "passed");
