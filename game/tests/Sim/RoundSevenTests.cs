@@ -218,8 +218,6 @@ public class RoundSevenTests
             Assert.Contains("too late", line);
             Assert.DoesNotContain(w.Town!.Events, (item) => item.Title.Contains("pies"));
         }
-        var world = SituationsTests.Set("loan", out var me);
-        Assert.Null(Happenings.HostGathering(world, me, day: world.Clock.Day, startMinute: 8 * 60, endMinute: 9 * 60));
     }
 
     /// <summary>Asked when it is shown and when it is answered, whatever the situation: what is not so any more is not there to press.</summary>

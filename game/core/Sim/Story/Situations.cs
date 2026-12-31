@@ -193,9 +193,9 @@ public static partial class Situations
     static Going Round(StoryView v, Agent host, string label, double minutes, string tone, params Agent[] who) => new("home:" + host.HomeChunkId, label, minutes, who) { Tone = tone, From = Evening(v), Until = Evening(v) + 200 };
     static Going At(SimObject piece, string label, double minutes, params Agent[] who) => new("piece:" + piece.Id, label, minutes, who) { Act = "work" };
 
-    /// <summary>In somebody's name, on the calendar: theirs to say, or it is not put there (<see cref="Consent.Hosts"/>).</summary>
+    /// <summary>In somebody's name, on the calendar: theirs to say, or it is not put there (<see cref="Consent.Hosts"/>); and nobody is asked to what has been and gone.</summary>
     static TownEvent? Gather(StoryView v, Agent host, string kind, string title, double day, double from, double to, string? venue, IEnumerable<string> invited) =>
-        Consent.Hosts(v.World, v.Me, host) ? Happenings.HostGathering(v.World, host.Id, kind, title, day, from, to, venue, invited) : null;
+        Consent.Hosts(v.World, v.Me, host) && day * 1440 + to > Now(v) ? Happenings.HostGathering(v.World, host.Id, kind, title, day, from, to, venue, invited) : null;
 
     static bool Couple(StoryView v, Agent? a, Agent? b) => a != null && b != null && Life.PartnerOf(v.World, a.Id) == b.Id;
     static bool Together(Agent a, Agent? b) => a.HouseholdId == b?.HouseholdId;
