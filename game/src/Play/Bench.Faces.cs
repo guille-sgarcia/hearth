@@ -28,7 +28,7 @@ public partial class Bench
         ("child", "feminine", "mira", 7, "#a86f49", "#4a2f1c", "bob", "#1f1613", 2),
         ("toddler", "masculine", "jonah", 2.4, "#efc9ad", "#6d8ea6", "crop", "#8a5a34", 9),
     ];
-    static readonly (string Name, float Hour, bool Room)[] Lights = [("day", 11.5f, false), ("dusk", 18.75f, false), ("night", 23, false), ("lamp", 21.5f, true)];
+    static readonly (string Name, float Hour, bool Room)[] Lights = [("day", 11.5f, false), ("dusk", 18.45f, false), ("night", 23, false), ("lamp", 21.5f, true)];
     static readonly Vector3 Street = new(22, 1, -6), Room = new(6.75f, 1, 5.8f);
 
     static readonly Stop[] FaceStops = Lights.SelectMany(l => Sitters

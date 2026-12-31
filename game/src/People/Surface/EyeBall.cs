@@ -40,6 +40,7 @@ public static class EyeBall
         m.SetShaderParameter("turn", side * 0.9f + person.EyeL.X * 700);
         SetIris(m, look.Eye);
         m.SetShaderParameter("drawn", Style.Of(0, 0.6f, 1));
+        var skin = Hearth.Core.Sim.Look.LookPalette.Skin(look.Skin, look.LipColor, 0, look.Feminine, 0).Skin; m.SetShaderParameter("about", (skin.R + skin.G + skin.B) / 3);
         ball.AddChild(new MeshInstance3D { Name = "Iris", Mesh = Ball(r, reach), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         return eye;
     }
@@ -129,13 +130,16 @@ public static class EyeBall
         return mesh;
     }
 
-    const string Code = @"shader_type spatial;
+    static string Code => FaceForm.Calmed(Written);
+    const string Written = @"shader_type spatial;
 uniform float radius = 0.012;
 uniform vec3 iris_color = vec3(0.1, 0.06, 0.03);
 // (A wide pupil: a small one in an even ring is a doll's stare.)
 uniform float pupil = 0.43;
 // How far from life it is drawn (Style): a clearer white, a brighter iris, a bigger glint.
 uniform float drawn = 0.0;
+// How light the skin about it is: the white beside it is no lamp.
+uniform float about = 0.4;
 uniform float turn = 0.0;
 // 1 the person's left eye, -1 the right.
 uniform float side = 1.0;
@@ -186,7 +190,7 @@ void fragment() {
 	// ---- the white: warm, pinker toward the corners, its veins gathered there
 	float outward = smoothstep(0.55, 0.98, rho);
 	vec3 white = mix(vec3(0.60, 0.545, 0.50), vec3(0.48, 0.30, 0.26), outward * 0.6);
-	white = mix(white, vec3(0.56, 0.525, 0.495), 0.75 * drawn); // (no lighter than that: beside a skin in the shade it glowed)
+	white = mix(white, mix(vec3(0.44, 0.395, 0.35), vec3(0.56, 0.515, 0.47), smoothstep(0.03, 0.35, about)), 0.8 * drawn); // (no lighter than that: beside a skin in the shade it glowed)
 	float veins = texture(eye_map, d.xy * vec2(0.8, 0.55) + 0.31).b;
 	white = mix(white, vec3(0.46, 0.10, 0.08), veins * (0.05 + 0.4 * outward) * (1.0 - drawn));
 	// (The ring: iris and white run into each other over half a millimetre.)
@@ -218,20 +222,23 @@ void fragment() {
 	// The iris is a shallow bowl: light from one side gathers on the other.
 	iris_n = normalize((VIEW_MATRIX * vec4(turned * normalize(vec3(-q * 0.55, 1.0)), 0.0)).xyz);
 	ROUGHNESS = mix(0.07, 0.22, edge * (1.0 - tear));
+	// (Little of the sky is on it: it lies in, under a brow. By a blue night that was all the light there was, and whites and brown eyes alike shone blue.)
 	SPECULAR = 0.42 * mix(0.3, 1.0, wet) * shade;
-	AO = shade * 0.8;
-	AO_LIGHT_AFFECT = 0.45;
+	AO = shade * mix(0.8, 0.42, drawn);
+	AO_LIGHT_AFFECT = 0.30;
 }
 void light() {
 	float ndl = dot(NORMAL, LIGHT), open_ = mix(ATTENUATION, 1.0, LIGHT_IS_DIRECTIONAL ? 0.45 * drawn : 0.0);
 	float white = pow(clamp((ndl + 0.35) / 1.35, 0.0, 1.0), 1.3), bowl = clamp((dot(iris_n, LIGHT) + 0.2) / 1.2, 0.0, 1.0);
-	DIFFUSE_LIGHT += mix(white, bowl * 1.25, clear_) * open_ * LIGHT_COLOR / PI;
+	// (Of a coloured light the eye next to it keeps more of its own colour than its measure would.)
+	vec3 own_light = mix(LIGHT_COLOR, vec3(dot(LIGHT_COLOR, vec3(0.333))) * vec3(1.06, 1.0, 0.92), 0.65 * drawn);
+	DIFFUSE_LIGHT += mix(white, bowl * 1.25, clear_) * open_ * own_light / PI;
 	vec3 h = normalize(LIGHT + VIEW);
 	float ndh = max(dot(NORMAL, h), 0.0), ndv = max(dot(NORMAL, VIEW), 0.001), lit = max(ndl, 0.0);
 	// The light mirrored in the wet: a small soft disc, as a lamp or a window has a size.
 	// (A high sun would mirror behind the upper lid and leave the eye dull: its image is drawn down toward the middle.)
 	vec3 low = normalize(normalize(LIGHT + VIEW * 0.7) + VIEW);
-	float disc = smoothstep(0.9925 - 0.006 * drawn, 0.9960 - 0.003 * drawn, max(dot(NORMAL, low), 0.0)) * smoothstep(0.0, 0.1, ndl) * (0.55 + 0.5 * drawn) + hearth_glance(0.025, dot(VIEW, h)) * hearth_gloss(ndh, ndv, lit, 0.24) * lit * 0.7;
+	float disc = smoothstep(0.9935 - 0.004 * drawn, 0.9962 - 0.002 * drawn, max(dot(NORMAL, low), 0.0)) * smoothstep(0.0, 0.1, ndl) * (0.55 + 0.5 * drawn) + hearth_glance(0.025, dot(VIEW, h)) * hearth_gloss(ndh, ndv, lit, 0.24) * lit * 0.7;
 	SPECULAR_LIGHT += disc * open_ * LIGHT_COLOR * SPECULAR_AMOUNT * mix(0.15, 1.0, wet) * mix(0.35, 1.0, clear_);
 }
 ";
