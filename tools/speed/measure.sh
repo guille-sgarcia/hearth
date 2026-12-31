@@ -32,8 +32,9 @@ for run in "$@"; do
       export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PROOF=1 SPEED_CUTS=lamp-guard-tile-0,lamp-guard-tile-1,lamp-guard-tile-2,lamp-guard-tile-3 SPEED_PRESETS=medium,medium,medium,medium
       size=160x90
       args+=("--bench-shots=$stem" "--bench-stops=${index#*-}" --bench-frames=90,10 --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
-    sweep-*)
-      export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PAN=1 SPEED_ZOOM=house SPEED_CUTS=lamp-guard,lamp-guard4two SPEED_PRESETS=medium,medium
+    sweep16-*|sweep4-*)
+      export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PAN=1 SPEED_ZOOM=house SPEED_CUTS=lamp-guard SPEED_PRESETS=medium
+      if [[ $index == sweep4-* ]]; then export SPEED_CUTS=lamp-guard4two; fi
       size=160x90
       flags+=(--fixed-fps 30)
       args+=("--bench-shots=$stem" "--bench-stops=${index#*-}" --bench-frames=96,96 --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
