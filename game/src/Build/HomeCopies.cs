@@ -149,7 +149,7 @@ public static class HomeCopies
                     float reflection = (stem, display) switch
                     {
                         ("washer", true) => .82f,
-                        ("washer", false) => i == 0 ? .29f : .095f,
+                        ("washer", false) => i == 0 ? .27f : i <= 20 ? .045f : .075f,
                         (_, true) => .3f,
                         ("dryer", false) => .05f,
                         _ => 0f
@@ -251,6 +251,12 @@ public static class HomeCopies
             float a = -i*Mathf.Tau/20;
             Point(radius*Mathf.Cos(a),centre+radius*Mathf.Sin(a),.345f,glass);
             g.Index.AddRange(new[] { 0,i+1,1+(i+1)%20 });
+        }
+        if (wash)
+        {
+            // Keep the pale drum paddles in the shaded half of the port.
+            Card(-.058f,.541f,.346f,.045f,.021f,"#b7c6ca",.013f);
+            Card(.115f,.441f,.346f,.05f,.021f,"#b7c6ca");
         }
         Card(-.046f,.403f,.347f,.137f,.066f,wash ? "#815450" : "#cc8155",-.021f);
         Card(.052f,.421f,.348f,.105f,.073f,wash ? "#436a7a" : "#79b4a9",.018f);
