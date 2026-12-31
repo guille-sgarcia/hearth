@@ -45,6 +45,7 @@ void fragment() {
 	EMISSION = vec3(0.10, 0.13, 0.15); ALPHA = 0.62 + 0.3 * run;
 }";
     static Shader? _foam, _stream;
+    internal static Shader[] Shaders => [_foam ??= new Shader { Code = FoamCode }, Stream];
     static PlaneMesh? _sheet;
     static CylinderMesh? _rod;
     static readonly StringName Amount = "amount";
@@ -118,6 +119,7 @@ void fragment() {
 }";
     const float Seconds = 3.2f;
     static Shader? _swirl;
+    internal static Shader[] Shaders => [_swirl ??= new Shader { Code = SwirlCode }];
     static PlaneMesh? _disc;
     static readonly StringName Amount = "amount";
     readonly MeshInstance3D _water;

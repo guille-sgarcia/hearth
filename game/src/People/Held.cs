@@ -131,16 +131,19 @@ public partial class Person
         _heldNode.GlobalBasis = _heldLevel ? turn.Scaled(_heldNode.GlobalBasis.Scale) : turn;
     }
 
+    /// <summary>The things acts are done with, read from the disk ahead of the first act that takes them (on a thread of the caller's).</summary>
+    public static void FetchTools()
+    {
+        foreach (var tool in Tools.All.Values) HeldScene(tool.Model);
+    }
+
     static PackedScene? HeldScene(string model)
     {
-        lock (_heldScenes)
-        {
-            if (_heldScenes.TryGetValue(model, out var known)) return known;
-            var path = "res://models/" + model;
-            var scene = ResourceLoader.Exists(path) ? GD.Load<PackedScene>(path) : null;
-            if (scene == null) GD.PushWarning($"held: no {path} (run tools/sync-models.sh)");
-            _heldScenes[model] = scene;
-            return scene;
-        }
+        lock (_heldScenes) if (_heldScenes.TryGetValue(model, out var known)) return known;
+        // (Not under the lock: the thread that fetches them ahead must not hold up the game.)
+        var path = "res://models/" + model;
+        var scene = ResourceLoader.Exists(path) ? GD.Load<PackedScene>(path) : null;
+        if (scene == null) GD.PushWarning($"held: no {path} (run tools/sync-models.sh)");
+        lock (_heldScenes) return _heldScenes.TryGetValue(model, out var first) ? first : _heldScenes[model] = scene;
     }
 }

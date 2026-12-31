@@ -26,6 +26,7 @@ void fragment() {
 	ALPHA = 0.30 * seen * smoothstep(0.5, 0.05, length(UV - 0.5));
 }";
     static Shader? _wisp;
+    internal static Shader[] Shaders => [_wisp ??= new Shader { Code = WispCode }];
     static ArrayMesh? _puffs;
     static readonly StringName Amount = "amount", Tone = "tone";
 

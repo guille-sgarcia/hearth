@@ -104,9 +104,20 @@ public partial class PlayScript : Node
         _ = Task.Delay(20000).ContinueWith((_) => System.Environment.Exit(code));
     }
 
+    /// <summary>Frames that take longer than this many milliseconds are printed (0: none): <c>slow MS</c>.</summary>
+    double _slow, _drawn;
+    ulong _slowAt;
+
     async Task Frames(int count)
     {
-        for (var i = 0; i < count; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        for (var i = 0; i < count; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (_slow <= 0) continue;
+            var now = Godot.Time.GetTicksUsec();
+            if (now - _slowAt > _slow * 1000 && _slowAt > 0) GD.Print($"Script: frame of {(now - _slowAt) / 1000.0:0} ms at {now / 1e6:0.00} s, {Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw) - _drawn:0} pipelines at the draw");
+            (_slowAt, _drawn) = (now, Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw));
+        }
     }
 
     static double Num(string text) => double.Parse(text, CultureInfo.InvariantCulture);
@@ -145,7 +156,7 @@ public partial class PlayScript : Node
                 }, !not && kind is "doing" or "reaction" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
             }
             case "cost": return await HudCost((int)Num(kind));
-            case "build" or "lay" or "perform" or "strip" or "attend" or "alone" or "shift": return await Film(step);
+            case "build" or "lay" or "perform" or "strip" or "attend" or "alone" or "shift" or "slow": return await Film(step);
             // film NAME COUNT MS: that many pictures, so far apart, into NAME-00.png and on (a strip of a movement)
             case "film":
             {

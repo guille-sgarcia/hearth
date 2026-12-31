@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
+using Hearth.People;
 using Hearth.Anim;
 
 namespace Hearth.Play;
@@ -38,6 +40,22 @@ public sealed class Fittings(Func<string, Node3D?> find, Node3D under)
             if (!fitting.Holds || fitting.Step(dt)) _gone.Add(id);
         foreach (var id in _gone) { _all[id].QueueFree(); _all.Remove(id); }
         _gone.Clear();
+    }
+}
+
+/// <summary>
+/// The fittings' shaders, turned into the card's language while the game loads (as the figures' are: <see cref="FigureShaders"/>):
+/// asked for at the first shower, they held the picture for the better part of a second.
+/// </summary>
+public static class FittingShaders
+{
+    static bool _ready;
+
+    public static void Ready()
+    {
+        if (FigureShaders.Off || _ready) return;
+        _ready = true;
+        foreach (var shader in ShowerFitting.Shaders.Concat(BathFitting.Shaders).Concat(FlushFitting.Shaders).Concat(WorkFitting.Shaders)) shader.GetRid();
     }
 }
 
@@ -136,6 +154,7 @@ void fragment() {
 	ALPHA = clamp(max(0.16, fog), 0.0, 0.92);
 }";
     static Shader? _water, _splash, _steam, _mist;
+    internal static IEnumerable<Shader> Shaders => [_water ??= new Shader { Code = WaterCode }, _splash ??= new Shader { Code = SplashCode }, _steam ??= new Shader { Code = SteamCode }, _mist ??= new Shader { Code = MistCode }];
     static ArrayMesh? _curtain, _drops, _puffs;
 
     static readonly StringName Amount = "amount";

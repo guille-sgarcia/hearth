@@ -18,6 +18,7 @@ namespace Hearth.Play;
 /// alone WHO,WHO...                                everybody else out on the lane, for good
 /// strip NAME WHO [same]                           whatever WHO is at, filmed
 /// attend KIND WHO,WHO...                          a happening of that kind on the Green, those stood round it
+/// slow MS                                         from here on, every frame that takes longer is printed (0: no more)
 /// shift WHO                                       at work, at their own workplace, now
 /// </code>
 /// yaw is off the line from the piece to where it is used from (degrees); 90 is a profile.
@@ -47,6 +48,7 @@ public partial class PlayScript
                 // (Whoever comes later is drawn too, under a cap on figures: say it before a child is given.)
                 if (_people.MaxFigures < 1000) _people.MaxFigures += _alone.Length;
                 return await _session.Sim.Ask<string?>((world) => { Send(world); return null; });
+            case "slow": _slow = Num(w[1]); _slowAt = 0; return null;
             case "attend": return await _session.Sim.Ask<string?>((world) => Attend(world, w[1], w[2].Split(',')));
             case "shift": return await _session.Sim.Ask<string?>((world) => AtWork(world, w[1]));
             case "perform":

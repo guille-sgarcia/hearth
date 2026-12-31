@@ -141,6 +141,7 @@ public partial class PeopleView : Node3D
         // The asset is loaded here, once, so the builder never races to load it.
         HumanAsset.Load();
         FigureShaders.Ready();
+        FittingShaders.Ready();
         // While figures are cut beside the game, full collections run beside it too rather than stop it.
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         Figure.Lines = Math.Max(720, GetTree().Root.Size.Y);
@@ -157,6 +158,9 @@ public partial class PeopleView : Node3D
     volatile bool _closing;
 
     long _loose;
+
+    /// <summary>What acts are done with has been read from the disk (once the first people are cut).</summary>
+    bool _fetched;
 
     void BuildLoop()
     {
@@ -181,6 +185,7 @@ public partial class PeopleView : Node3D
                 _done.Enqueue((job.Id, person, job.Key));
                 // (One read back from disk leaves little behind: not worth stopping for each time.)
                 _loose += GC.GetTotalAllocatedBytes() - allocated;
+                if (_jobs.Count == 0 && !_fetched) { _fetched = true; Person.FetchTools(); }
                 if (_jobs.Count == 0 || _loose > 400L << 20) { _loose = 0; Tidy(_jobs.Count == 0); }
             }
             catch (Exception error)
