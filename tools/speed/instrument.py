@@ -312,10 +312,19 @@ p.write_text(s)
 p = Path('src/View/PictureSettings.cs')
 s = p.read_text()
 needle = 'env.SdfgiCascades = q == PictureQuality.High ? 4 : 3;'
-assert s.count(needle) == 1
-p.write_text(s.replace(needle, '''bool shortGi = System.Environment.GetEnvironmentVariable("SPEED_CUTS") == "lamp-guard4two" && q == PictureQuality.Medium;
-        env.SdfgiCascades = q == PictureQuality.High ? 4 : shortGi ? 2 : 3;
-        if (shortGi) RenderingServer.EnvironmentSetSdfgiRayCount(RenderingServer.EnvironmentSdfgiRayCount.Count4);'''))
+if Path('src/View/PictureRecipe.cs').exists():
+    p = Path('src/View/PictureRecipe.cs')
+    s = p.read_text()
+    needle = 'env.SdfgiCascades = Cascades;'
+    assert s.count(needle) == 1
+    p.write_text(s.replace(needle, '''bool shortGi = System.Environment.GetEnvironmentVariable("SPEED_GI4") == "1" && Bounce && Cascades == 3;
+        env.SdfgiCascades = shortGi ? 2 : Cascades;
+        RenderingServer.EnvironmentSetSdfgiRayCount(shortGi ? RenderingServer.EnvironmentSdfgiRayCount.Count4 : RenderingServer.EnvironmentSdfgiRayCount.Count16);'''))
+else:
+    assert s.count(needle) == 1
+    p.write_text(s.replace(needle, '''bool shortGi = System.Environment.GetEnvironmentVariable("SPEED_CUTS") == "lamp-guard4two" && q == PictureQuality.Medium;
+            env.SdfgiCascades = q == PictureQuality.High ? 4 : shortGi ? 2 : 3;
+            if (shortGi) RenderingServer.EnvironmentSetSdfgiRayCount(RenderingServer.EnvironmentSdfgiRayCount.Count4);'''))
 
 # On a normal title launch there is no Bench node. Timestamp entry and the first actual draws.
 p = Path('src/Main.cs')
@@ -353,3 +362,27 @@ for anchor, label in [
     assert anchor in s, anchor
     s = s.replace(anchor, anchor + f'\n        BootPoint("{label}");', 1)
 p.write_text(s)
+
+p = Path('src/View/Rain.cs')
+s = p.read_text()
+if 'GroundUnder' in s:
+    s = s.replace('    const int Drops =', '''    static readonly string? RainTrial = System.Environment.GetEnvironmentVariable("SPEED_RAIN");
+    const int Drops =''')
+    s = s.replace('Code = StreakShader', '''Code = RainTrial == "depth" ? StreakShader.Replace("uniform sampler2D depth_texture : hint_depth_texture, filter_linear;", "").Replace("texture(depth_texture, SCREEN_UV).r", "0.00001") : StreakShader''')
+    s = s.replace('        _drops.SubEmitter =', '''        if (RainTrial == "splash")
+        {
+            _fall.SubEmitterMode = ParticleProcessMaterial.SubEmitterModeEnum.Disabled;
+            _splash.Visible = false;
+        }
+        else _drops.SubEmitter =''')
+    s = s.replace('        AddChild(_ground);', '''        AddChild(_ground);
+        if (RainTrial == "field") _ground.Visible = false;
+        if (RainTrial == "follow") { _ground.TopLevel = false; _ground.FollowCameraEnabled = true; }''')
+    s = s.replace('        Visible = wet;', '''        if (RainTrial == "particles") wet = false;
+        Visible = wet;''')
+    s = s.replace('        _ground.Follow(GlobalPosition);','''        if (RainTrial != "follow" && RainTrial != "field") _ground.Follow(GlobalPosition);''')
+    p.write_text(s)
+    p = Path('src/View/LaneView.cs')
+    s = p.read_text().replace('    public override void _Process(double delta)', '''    static readonly bool TrialDry = System.Environment.GetEnvironmentVariable("SPEED_RAIN") == "dry";
+    public override void _Process(double delta)''').replace('Materials.SetWetness(_wet);', 'Materials.SetWetness(TrialDry ? 0 : _wet);')
+    p.write_text(s)

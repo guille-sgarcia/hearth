@@ -165,6 +165,12 @@ public partial class Bench
         var lane = _game.View;
         var env = _game.Air.Env;
         var view = GetViewport();
+        if (cut.StartsWith("storm-"))
+        {
+            if (_tour[_at / _tourSize] == "medium") PictureSettings.SetScale(view, .6f);
+            _scale = view.Scaling3DScale;
+            return;
+        }
         if (cut.StartsWith("pair-"))
         {
             bool medium = _tour[_at / _tourSize] == "medium";
