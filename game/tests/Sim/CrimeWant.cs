@@ -33,6 +33,8 @@ public class CrimeWant
             world.Clock.TimeScale = Time.PACE_SCALE[3];
             var from = Life.Now(world);
             Plan? plan = null;
+            // (After three evenings before a locked door they look for them out of doors instead.)
+            var other = false;
             double provoke = from, step = from, begun = -1, ready = -1;
             var (outcome, evenings, plans, notes) = ("never a thought", 0, 0, new List<string>());
             while (Life.Now(world) - from < 35 * 1440 && world.Agents.Contains(me) && world.Agents.Contains(target))
@@ -71,12 +73,12 @@ public class CrimeWant
                     if (ready < 0) ready = now;
                     outcome = "ready";
                     // Three evenings of nothing: another way. Else, when they know them at home alone or out in the dark, they go.
-                    if (evenings >= 3 && Can("rethink") != null) { PlotCards.Do(world, me, "rethink"); evenings = 0; }
+                    if (evenings >= 3 && Can("rethink") != null) { PlotCards.Do(world, me, "rethink"); evenings = 0; other = true; }
                     else if (world.Clock.Minute is >= 1140 and < 1290 && Can("now") != null) PlotCards.Do(world, me, "now");
                     continue;
                 }
                 var alone = world.Agents.Count((other) => other.HouseholdId == target.HouseholdId) == 1;
-                var pick = Can("habits") ?? Can("way", plan.Tries > 0 || !alone ? "dark" : careful ? "cup" : "candlestick") ?? Can("way", "dark") ?? Can("thing") ?? Can("alibi");
+                var pick = Can("habits") ?? Can("way", other || plan.Tries > 0 || !alone ? "dark" : careful ? "cup" : "candlestick") ?? Can("way", "dark") ?? Can("thing") ?? Can("alibi");
                 if (pick != null) PlotCards.Do(world, me, pick.Step, pick.Way);
                 else if (card.Choices.Any((row) => row.Step == "way" && row.Not?.StartsWith("Go home", StringComparison.Ordinal) == true) && Commute.HomeDoor(me) is var door) Actions.QueueWalk(world, me, door.X, door.Z, 0);
             }

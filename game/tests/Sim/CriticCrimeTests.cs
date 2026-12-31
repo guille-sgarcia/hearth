@@ -1067,6 +1067,60 @@ public class CriticCrimeTests : IDisposable
         Assert.Empty(problems);
     }
 
+    /// <summary>(Ours: found when we ran the sealed trial again.) Wherever on open ground it happened, "The way there" is a place one can stand.</summary>
+    [Fact]
+    public void Scenes_TheWayThereIsNeverInAHedge()
+    {
+        var w = NewGames.Begin(800202, null);
+        Life.Ensure(w);
+        var wrong = new List<string>();
+        foreach (var place in new[] { "cinder-street", "cinder-green" })
+        {
+            var ground = Layout.ChunkById(place)!.Bounds;
+            for (var x = ground.MinX + 1; x < ground.MaxX; x += 3.3)
+                for (var z = ground.MinZ + 1; z < ground.MaxZ; z += 2.9)
+                {
+                    if (Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, 0)) continue;
+                    var item = new Case { Id = "c0", Kind = "killing", Place = place, X = x, Z = z };
+                    foreach (var spot in Detecting.Around(w, item, place).Where(s => s.Id.EndsWith("/way")))
+                        if (Grid.BodyBlocked(spot.X, spot.Z, Grid.BODY_RADIUS, 0)) wrong.Add($"{place} {x:F1},{z:F1}: {spot.X:F2},{spot.Z:F2}");
+                }
+        }
+        Assert.Empty(wrong);
+    }
+
+    /// <summary>(Ours.) Two behind the front desk: the one with nothing to do steps aside for the one who has been sent out.</summary>
+    [Fact]
+    public void Station_AColleagueMakesWayBehindTheDesk()
+    {
+        var stuck = new List<string>();
+        foreach (var (from, there) in new[] { (76.0, 76.6), (76.0, 77.06), (76.38, 76.97), (75.7, 76.0), (76.0, 76.38) })
+            foreach (var (one, two) in new[] { ("mira", "jonah"), ("jonah", "mira"), ("hugo", "soren") })
+            {
+                BuildLife.ResetPublished();
+                var w = NewGames.Begin(800203, null);
+                Life.Ensure(w);
+                PoliceDay.Register(w);
+                w.Clock.TimeScale = Time.PACE_SCALE[3];
+                var (a, b) = (P(w, one), P(w, two));
+                (w.Clock.Day, w.Clock.Minute) = (w.Clock.Day + 1, 600);
+                foreach (var who in new[] { a, b })
+                {
+                    MakeDetective(w, who);
+                    Actions.CancelAction(w, who);
+                    who.Action = new Hearth.Core.Sim.Action { Type = "shift", WorkplaceId = Station.Id, Remaining = 400 };
+                }
+                (a.X, a.Z, a.Story, b.X, b.Z, b.Story) = (from, -16.5, 0, there, -16.5, 0);
+                var item = Crime.Happened(w, "killing", "cinder-street", 40, -7, 0, "tess", "maren");
+                Crime.Report(w, item.Id, "tess");
+                Crime.Lead(w, item.Id, a.Id);
+                Assert.Null(Investigation.Start(w, a, item.Id, "search", Detecting.Spots(w, item.Id)[0].Id, "saw", "calm"));
+                for (var i = 0; i < 60 && a.Action is { PoliceOrder: not null, Waypoints: not null }; i++) SimLoop.Simulate(w, 1);
+                if (a.Action?.Label == "The way is blocked") stuck.Add($"{one} from {from} past {two} at {there}: {a.X:F2},{a.Z:F2}");
+            }
+        Assert.Empty(stuck);
+    }
+
     // =========================================================================
     // 4. SEALED TRIAL (360 FRESH SEEDS) & SMALL CASES TRUTH CHECK
     // =========================================================================
@@ -1146,8 +1200,14 @@ public class CriticCrimeTests : IDisposable
                 }
             }
             var prevOrder = a?.Action?.PoliceOrder;
+            var path = a?.Action?.Waypoints?.ToList();
             SimLoop.Simulate(w, 1);
-            if (prevOrder != null && a?.Action?.PoliceOrder == null && a?.Action?.Label == "The way is blocked") blocked++;
+            if (prevOrder != null && a?.Action?.PoliceOrder == null && a?.Action?.Label == "The way is blocked") 
+            {
+                blocked++;
+                var near = string.Join(",", w.Agents.Where(o => o != a && (o.Story ?? 0) == (a.Story ?? 0) && double.Hypot(o.X - a.X, o.Z - a.Z) < 1.2).Select(o => $"{o.Id}:{o.Action?.Type}:{o.X:F2}:{o.Z:F2}"));
+                Console.WriteLine($"TRIAL_BLOCK {mode} {prevOrder.Task} {prevOrder.Target} at {a.X:F2},{a.Z:F2},{a.Story ?? 0} next {(path is { Count: > 0 } ? $"{path[0].X:F2},{path[0].Z:F2},{path[0].Story}" : "-")} end {(path is { Count: > 0 } ? $"{path[^1].X:F2},{path[^1].Z:F2},{path[^1].Story}" : "-")} shut {Grid.BodyBlocked(a.X, a.Z, Grid.BODY_RADIUS, a.Story ?? 0)} near {near}");
+            }
         }
         var end = Crime.File(w, caseId);
         var custodies = w.Life.Crime.Custody.Where(c => c.CaseId == caseId).ToList();

@@ -44,7 +44,7 @@ public static class Brooding
     }
 
     /// <summary>Days until half of it has healed by itself.</summary>
-    static double Heals(string kind) => kind switch { "bereaved" => 90, "attacked" => 70, "cheated" or "left" or "betrayed" => 60, "shamed" => 50, "ruined" => 45, "slighted" => 30, _ => 7 };
+    static double Heals(string kind) => kind switch { "bereaved" => 90, "attacked" => 70, "cheated" or "left" or "betrayed" => 70, "shamed" => 58, "ruined" => 52, "slighted" => 30, _ => 7 };
 
     /// <summary>How far one such thing opens it: a kiss, a killing, a wedding with nobody at the altar are enough by themselves; a flirt, a lie or a theft have to come again.</summary>
     static double Cuts(Wrong wrong) => wrong.Kind switch

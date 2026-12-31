@@ -53,13 +53,14 @@ public static class Detecting
         var scene = place == item.Place;
         var (x, z) = scene ? (item.X, item.Z) : ((chunk.Bounds.MinX + chunk.Bounds.MaxX) / 2, (chunk.Bounds.MinZ + chunk.Bounds.MaxZ) / 2);
         var story = scene ? item.Story : 0;
+        if (!scene && Clear(place, "ground", x, z) is { } open) (x, z) = (open.X, open.Z);
         rows.Add(($"{place}/ground", scene ? item.Kind == "lost" ? "Where they last had it" : "Where it happened" : chunk.Kind == "house" ? "The front room" : "The ground", x, z, story, null));
         foreach (var obj in world.Objects.Where((obj) => obj.ChunkId == place && (!scene || (obj.Story ?? 0) == story))
             .OrderBy((obj) => (obj.X - x) * (obj.X - x) + (obj.Z - z) * (obj.Z - z)).ThenBy((obj) => obj.Id, StringComparer.Ordinal).Take(6))
             if (Beside(obj, place) is { } stand) rows.Add(($"{place}/{obj.Id}", obj.Label, stand.X, stand.Z, obj.Story ?? 0, obj.Id));
         if (Workplaces.WorkSiteById(place) is { } site) rows.Add(($"{place}/way", "By the door", site.DoorX, site.OutsideZ, 0, null));
         else if (chunk.Kind == "house" && Households.DoorStep(place) is { } door) rows.Add(($"{place}/way", "By the front door", door.X, door.Z, 0, null));
-        else rows.Add(($"{place}/way", "The way there", x, Math.Max(chunk.Bounds.MinZ, z - 4), 0, null));
+        else if (Clear(place, "way", x, Math.Max(chunk.Bounds.MinZ, z - 4)) is { } way) rows.Add(($"{place}/way", "The way there", way.X, way.Z, 0, null));
         return rows;
     }
 
@@ -69,23 +70,27 @@ public static class Detecting
     /// Where somebody can stand and look at a thing: where it is used from; or, where that is walled up or built round, the nearest
     /// place one can truly walk to; or nowhere (it is left out then). Worked out once for a house as it stands.
     /// </summary>
-    static Spot? Beside(SimObject obj, string place)
+    static Spot? Beside(SimObject obj, string place) => Standing(obj.Id, place, new Spot(obj.UseX, obj.UseZ), new Spot(obj.X, obj.Z), obj.Story ?? 0, 6);
+
+    /// <summary>The same for a place that is not a thing: a point on open ground may lie in a hedge or a wall.</summary>
+    static Spot? Clear(string place, string what, double x, double z) => Standing($"{place}/{what}", place, new Spot(x, z), new Spot(x, z), 0, 16);
+
+    static Spot? Standing(string id, string place, Spot first, Spot round, double story, int rings)
     {
         var known = STANDS.GetValue(Hearth.Core.Building.Occupy.WalkField(), (_) => new());
         lock (known)
         {
-            if (known.TryGetValue((obj.Id, obj.UseX, obj.UseZ), out var had)) return had;
-            var story = obj.Story ?? 0;
-            var door = Households.DoorStep(place);
-            bool Fits(double x, double z) => !Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story) && (story != 0 || door is not { } step || Grid.FindPath(step.X, step.Z, x, z, 0, lived: true) is { Count: > 0 } way && Math.Abs(way[^1].X - x) + Math.Abs(way[^1].Z - z) < 0.6);
-            Spot? found = Fits(obj.UseX, obj.UseZ) ? new Spot(obj.UseX, obj.UseZ) : null;
-            for (var ring = 1; found == null && ring <= 6; ring++)
+            if (known.TryGetValue((id, first.X, first.Z), out var had)) return had;
+            var from = Households.DoorStep(place) ?? new Spot(first.X, StreetMap.LANE_Z);
+            bool Fits(double x, double z) => !Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story) && (story != 0 || Grid.FindPath(from.X, from.Z, x, z, 0, lived: true) is { Count: > 0 } way && Math.Abs(way[^1].X - x) + Math.Abs(way[^1].Z - z) < 0.6);
+            Spot? found = Fits(first.X, first.Z) ? first : null;
+            for (var ring = 1; found == null && ring <= rings; ring++)
                 for (var turn = 0; found == null && turn < 12; turn++)
                 {
-                    var (x, z) = (obj.X + Math.Cos(turn * Math.PI / 6) * ring * 0.3, obj.Z + Math.Sin(turn * Math.PI / 6) * ring * 0.3);
+                    var (x, z) = (round.X + Math.Cos(turn * Math.PI / 6) * ring * 0.3, round.Z + Math.Sin(turn * Math.PI / 6) * ring * 0.3);
                     if (Fits(x, z)) found = new Spot(x, z);
                 }
-            return known[(obj.Id, obj.UseX, obj.UseZ)] = found;
+            return known[(id, first.X, first.Z)] = found;
         }
     }
 

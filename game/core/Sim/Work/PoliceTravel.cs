@@ -104,11 +104,39 @@ public static partial class Actions
         Settle(w, a);
         a.Yaw = JsTrig.Atan2(nx, nz);
         shift.Stuck = double.Hypot(p.X - a.X, p.Z - a.Z) < distance - .00001 ? 0 : (shift.Stuck ?? 0) + seconds;
+        if (shift.Stuck >= 1 && MakeWay(w, a, shift)) { shift.Stuck = 0; return; }
         if (shift.Stuck >= 2 && (shift.Replans ?? 0) < 2)
         {
             var tail = shift.Waypoints!.Skip(1).ToList();
             if (distance < 3 && RoundCorner(w, a, shift, p)) shift.Waypoints!.AddRange(tail);
             else ReplanAround(w, a, shift);
         }
+    }
+
+    /// <summary>
+    /// The room behind the front desk is a body and a half deep. A colleague who stands there with nothing to do takes a step to the
+    /// side for an officer who has somewhere to be, or neither would ever get past.
+    /// </summary>
+    static bool MakeWay(World w, Agent a, Action shift)
+    {
+        if (shift.PoliceOrder == null || Workplaces.InsideWorkplace(a.X, a.Z)?.Id != Station.Id) return false;
+        foreach (var other in w.Agents)
+        {
+            if (other.Id == a.Id || StoryOf(other) != StoryOf(a) || other.Action is not { Type: "shift", WorkplaceId: Station.Id, PoliceOrder: null, Waypoints: null } desk) continue;
+            if (double.Hypot(other.X - a.X, other.Z - a.Z) > 1.1) continue;
+            Waypoint? best = null;
+            var far = double.Hypot(other.X - a.X, other.Z - a.Z);
+            for (var turn = 0; turn < 12; turn++)
+            {
+                var (x, z) = (other.X + Math.Cos(turn * Math.PI / 6) * 0.55, other.Z + Math.Sin(turn * Math.PI / 6) * 0.55);
+                var away = double.Hypot(x - a.X, z - a.Z);
+                if (away <= far || !GapFits(x, z, StoryOf(other)) || HitsBody(w, other, x, z)) continue;
+                (best, far) = (new Waypoint(x, z, StoryOf(other)), away);
+            }
+            if (best == null) continue;
+            (desk.Stage, desk.Waypoints, desk.Stuck) = ("return", new List<Waypoint> { best }, 0);
+            return true;
+        }
+        return false;
     }
 }

@@ -197,7 +197,7 @@ public static class Plots
     {
         if (plan.State != "planning" || plan.Errand != null) return "One thing at a time";
         if (plan.Steps.Find((row) => row.Id == step) is not { State: "todo" }) return "That is done";
-        if (Life.Now(world) < plan.Next) return "Not today. Let a day go by";
+        if (Life.Now(world) < plan.Next) return $"Enough for now. Not before {Time.FormatClock(plan.Next % 1440)}{(Math.Floor(plan.Next / 1440) > world.Clock.Day ? " tomorrow" : "")}";
         if (step == "thing")
         {
             if (Way.Of(plan.Way) is not { } way) return "Choose a way first";
@@ -420,7 +420,7 @@ public static class Plots
             var heat = Brooding.GrudgeOf(world, plan.Who, plan.Target)?.Heat ?? 0;
             var kind = 1 - Brooding.Temper(who, plan.Kind);
             var before = plan.Doubt;
-            plan.Doubt = Math.Clamp(plan.Doubt + kind * 2 + (who.Life!.Mood > 18 ? 1 : 0) + (heat < Brooding.DARK ? 3 : heat > 60 ? -2 : 0), 0, 100);
+            plan.Doubt = Math.Clamp(plan.Doubt + kind * 2 + (who.Life!.Mood > 18 ? 1 : 0) + (heat < Brooding.DARK ? 2 : heat > 60 ? -2 : 0), 0, 100);
             // The very one it is meant for has said sorry since the last look.
             if (Brooding.Sorry(who, plan.Target, now - Brooding.EVERY)) (plan.Doubt, plan.Swayed) = (Math.Min(100, plan.Doubt + 45), "they said sorry");
             Friends(world, plan, who, now);
@@ -461,7 +461,7 @@ public static class Plots
             if (!talked || notice.Talked is double before && now - before < 1440) continue;
             notice.Talked = now;
             plan.Doubt = Math.Min(100, plan.Doubt + 12 + forMe * 0.2);
-            if (Brooding.GrudgeOf(world, plan.Who, plan.Target) is { } grudge) grudge.Heat = Math.Max(0, grudge.Heat - 5);
+            if (Brooding.GrudgeOf(world, plan.Who, plan.Target) is { } grudge) grudge.Heat = Math.Max(0, grudge.Heat - 3);
             Life.AddMoodlet(world, who, "dark:friend", $"{Life.First(other)} asked what is eating me", 4, "content", 720);
             if (who.Role == "player") Actions.Notify(world, $"{Life.First(other)} has noticed something, and talks to {Life.First(who)} about it");
         }
