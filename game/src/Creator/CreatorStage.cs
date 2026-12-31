@@ -88,7 +88,7 @@ public partial class CreatorStage : SubViewport
             yield break;
         }
         // (The figure keeps its meshes' arrays, so a slider drag's live morph needs no read-back.)
-        var task = Task.Run(() => { using (MeshSource.Keeping()) return Person.Build(drawn); });
+        var task = Beside.Run(Task.Run(() => { using (MeshSource.Keeping()) return Person.Build(drawn); }));
         while (!task.IsCompleted) yield return BuildStep<(Person, string)>.Step("wait");
         if (task.IsFaulted)
         {
