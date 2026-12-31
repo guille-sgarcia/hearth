@@ -406,8 +406,9 @@ public sealed class Puppet
             if (MathF.Abs(rise) < 1e-5f && foot.Held == Vector2.Zero && !treads && lean == Vector2.Zero) continue;
             // (Turned about the ankle a sole comes nearer the ground under it.)
             rise += (ankle[f].Y - flat.Origin.Y - sole[f]) * (MathF.Sqrt(1 + lean.LengthSquared()) - 1);
-            // (The ankles were read before the body went up or down with the ground this frame.)
-            var target = new Vector3(at.X + foot.Held.X, ankle[f].Y + _visualY - stood + Lift + rise, at.Y + foot.Held.Y);
+            // (The ankles were read before the body went up or down with the ground this frame. On stairs that frame has always been left out.)
+            rise += (_visualY - stood) * Math.Clamp(foot.Slope.Length() / 0.1f, 0, 1);
+            var target = new Vector3(at.X + foot.Held.X, ankle[f].Y + Lift + rise, at.Y + foot.Held.Y);
             Posing.LockFoot(f == 0 ? 1 : -1, inv * target / s, up + sat);
             if (treads) Posing.TurnFoot(f == 0 ? 1 : -1, foot.Turn, lifted * 1.8f);
             if (lean != Vector2.Zero)
