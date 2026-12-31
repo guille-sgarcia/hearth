@@ -21,7 +21,7 @@ public static class After
 {
     /// <summary>How long somebody who saw waits for an answer (minutes), and the errands there are.</summary>
     const double WAITS = 1440;
-    static readonly string[] GOES = { "clean", "burn", "plant" };
+    static readonly string[] GOES = { "clean", "burn", "plant", "alarm" };
     internal static bool Goes(string? id) => id != null && Array.IndexOf(GOES, id) >= 0;
 
     /// <summary>The deed the player's person carries, if it is not over: neither proved against them nor given up on.</summary>
@@ -47,7 +47,7 @@ public static class After
         var victim = Family.NameOf(world, item.Victim);
         var list = new List<CrimeChoice>();
         void Add(string id, string label, string hint, string? to = null) => list.Add(new(id, to, label, hint, May(world, me, item, id, to)));
-        if (world.Life!.Crime!.Bodies.Exists((body) => body.CaseId == item.Id)) Add("alarm", $"“Find” {victim}", "Somebody has to. The police will ask what you were doing there");
+        if (world.Life!.Crime!.Bodies.Exists((body) => body.CaseId == item.Id)) Add("alarm", $"Go there and “find” {victim}", "Somebody has to. The police will ask what you were doing there");
         Add("clean", "Go back and put things straight", "Whoever sees you there will remember it. Nobody can say what you have missed");
         Add("burn", "Go through your own things", "At home, where nobody looks over your shoulder");
         foreach (var rival in Rivals(world, me, item).Take(3)) Add("plant", $"Leave something of {Life.First(rival)}'s there", "They had their own quarrel. If it is believed, they pay for it", rival.Id);
@@ -78,7 +78,7 @@ public static class After
         if (item.Errand != null) return "One thing at a time";
         switch (id)
         {
-            case "alarm": return Math.Abs(me.X - item.X) + Math.Abs(me.Z - item.Z) > 12 ? "You would have to be there" : null;
+            case "alarm": return null;
             case "clean": return Did(item, "clean") >= 2 ? "There is nothing more you can see" : null;
             case "burn": return Did(item, "burn") >= 1 ? "It is done" : null;
             case "plant": return Did(item, "plant") >= 1 ? "Once is as much as anybody would believe" : Crime.Find(world, to) is { } rival && Rivals(world, me, item).Contains(rival) ? null : "There is nothing of theirs to leave";
@@ -106,14 +106,14 @@ public static class After
         var now = Life.Now(world);
         switch (id)
         {
-            case "alarm": Aftermath.Alarm(world, item, me, now); return null;
+            case "alarm" when Math.Abs(me.X - item.X) + Math.Abs(me.Z - item.Z) <= 12: Aftermath.Alarm(world, item, me, now); return null;
             case "confess": return Aftermath.Confess(world, item.Id, me) ? null : "There is nothing to say";
             case "flee": Flight.Go(world, me, item); return null;
             case "tell": Tell(world, me, item, Crime.Find(world, to)!); return null;
         }
         var home = id == "burn";
         var door = home ? Commute.HomeDoor(me) : new Spot(item.X, item.Z);
-        item.Errand = new PlanErrand { For = id, Place = home ? me.HomeChunkId : item.Place, X = home ? me.X : door.X, Z = home ? me.Z : door.Z, Story = home ? me.Story ?? 0 : item.Story, Need = home ? 8 : 10, Until = now + 300 };
+        item.Errand = new PlanErrand { For = id, Place = home ? me.HomeChunkId : item.Place, X = home ? me.X : door.X, Z = home ? me.Z : door.Z, Story = home ? me.Story ?? 0 : item.Story, Need = home ? 8 : id == "alarm" ? 1 : 10, Until = now + 300 };
         // (At home wherever they are in it; else to the front door first.)
         if (home && Trail.PlaceOf(me) != me.HomeChunkId) (item.Errand.X, item.Errand.Z, item.Errand.Story) = (door.X, door.Z, 0);
         item.ErrandTo = to;
@@ -214,6 +214,7 @@ public static class After
         var to = item.ErrandTo;
         (item.Errand, item.ErrandTo) = (null, null);
         Mark(item, id);
+        if (id == "alarm") { Aftermath.Alarm(world, item, me, now); return; }
         if (id == "plant")
         {
             if (Crime.Find(world, to) is not { } rival) return;

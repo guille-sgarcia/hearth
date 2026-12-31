@@ -109,6 +109,7 @@ public static class Law
         if (!Grown.Is(agent)) return $"{Life.First(agent)} is a child";
         if (item.Suspects.Find((row) => row.Who == who) is not { State: not "cleared" }) return $"{Life.First(agent)} is not a suspect";
         if (Kept(world, who)) return $"{Life.First(agent)} is locked in already";
+        if (by != Crime.TOWN && Crime.TooClose(world, item, by) is { } close) return close;
         var weight = Weigh(world, item, who);
         if (!weight.Named) return $"Nothing points at {Life.First(agent)} by name yet";
         if (!weight.MayArrest) return $"There is not enough against {Life.First(agent)} yet";

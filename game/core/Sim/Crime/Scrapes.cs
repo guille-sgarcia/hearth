@@ -360,7 +360,12 @@ static class Scrapes
             return;
         }
         var played = Family.Played(world, who.HouseholdId);
-        if (item.Kind == "vandalism" && item.Marks is double glass) Life.Spend(world, who, glass);
+        if (item.Kind == "vandalism" && item.Marks is double glass)
+        {
+            // (What the purse truly has for it: that is what there is to make good.)
+            item.Marks = Math.Min(glass, Math.Max(0, Math.Floor(Life.PurseOf(world, who))));
+            Life.Spend(world, who, item.Marks.Value);
+        }
         var text = item.Kind switch { "theft" => $"{Capital(item.What!.Split(" from ")[0])} gone. Somebody has been in here", "vandalism" => "Glass all over the front room", _ => $"I cannot find my {Thing(item)} anywhere" };
         foreach (var agent in world.Agents) if (agent.HouseholdId == who.HouseholdId && (item.Kind != "lost" || agent == who)) Life.AddMoodlet(world, agent, "petty:" + item.Kind, text, item.Kind == "lost" ? -4 : -6, item.Kind == "lost" ? "tense" : "angry", 1080);
         Life.Remember(world, who, "petty_" + item.Kind, text, null, -0.35, 42);

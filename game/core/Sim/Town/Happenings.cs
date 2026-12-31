@@ -113,7 +113,8 @@ public static class Happenings
     {
         Town.Ensure(world);
         var host = world.Agents.FirstOrDefault((agent) => agent.Id == hostId);
-        if (host == null || !(endMinute > startMinute)) return null;
+        // (Whoever is locked in asks nobody round, and nobody can ask them.)
+        if (host == null || !(endMinute > startMinute) || Law.Kept(world, hostId)) return null;
         var on = day ?? Math.Floor(world.Clock.Day);
         if (world.Town!.Events.Any((item) => item.HostId == hostId && item.Day == on && item.State is "planned" or "on")) return null;
         var home = world.Households.FirstOrDefault((item) => item.Id == host.HouseholdId);
@@ -136,7 +137,7 @@ public static class Happenings
             };
         }
         item.HostId = hostId;
-        item.Invited = invited?.Distinct().Where((id) => id != hostId && world.Agents.Any((agent) => agent.Id == id)).ToList() ?? FriendsOf(world, host, 5);
+        item.Invited = invited?.Distinct().Where((id) => id != hostId && !Law.Kept(world, id) && world.Agents.Any((agent) => agent.Id == id)).ToList() ?? FriendsOf(world, host, 5);
         Add(world, item);
         if (!Private(item)) Town.Post(world, "event", kind is "farewell" or "wedding" ? $"{title}: on the Green, {When(world, item)}" : $"{first} is having people round at {item.Place} {When(world, item)}", new List<string> { hostId });
         return item;
@@ -173,7 +174,7 @@ public static class Happenings
 
     static List<string> FriendsOf(World world, Agent host, int most) =>
         world.Agents
-            .Where((agent) => agent.Id != host.Id && agent.HouseholdId != host.HouseholdId)
+            .Where((agent) => agent.Id != host.Id && agent.HouseholdId != host.HouseholdId && !Law.Kept(world, agent.Id))
             .Select((agent) => (agent.Id, Affinity: Math.Max(Relationships.AffinityBetween(world, host.Id, agent.Id),
                 SocialModel.Feelings(world, agent.Id, host.Id).Friendship - 15) + Repute.Draw(world, agent.Id) * 0.6))
             .Where((pair) => pair.Affinity >= 10)
@@ -200,7 +201,7 @@ public static class Happenings
         for (var i = 0; i < world.Agents.Count; i++)
         {
             var agent = world.Agents[i];
-            if (agent.Role == "player") continue;
+            if (agent.Role == "player" || Law.Kept(world, agent.Id)) continue;
             if (town.Events.Any((item) => item.HostId == agent.Id && item.Day > today - 4)) continue;
             if (agent.Needs.Energy < 35 || agent.Needs.Hunger < 25) continue;
             var friends = FriendsOf(world, agent, 5).Count;

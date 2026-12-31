@@ -251,9 +251,11 @@ public class CrimePlayTests : IDisposable
             var choices = PoliceDay.View(world)!.Choices.Where((row) => row.Id.Contains('|')).ToList();
             var text = screen.Board(choices.Take(26)) + (choices.Count > 26 ? $"\n        … {choices.Count - 26} more" : "");
             DutyChoice? First(string kind, Func<DutyChoice, bool>? also = null) => choices.FirstOrDefault((row) => !row.NoteOnly && row.Id.StartsWith(kind + "|", StringComparison.Ordinal) && also?.Invoke(row) != false);
-            var pick = First("take") ?? First("arrest", (row) => careful ? row.Detail?.StartsWith("Enough", StringComparison.Ordinal) == true : row.Detail?.Contains("can arrest now") == true || row.Detail?.StartsWith("Enough", StringComparison.Ordinal) == true)
-                ?? First("name") ?? First("statement", (row) => !careful || row.Label.Contains("Survivor") || row.Label.Contains("Lives there") || row.Label.Contains("Reported it"));
-            if (careful) pick ??= First("lab") ?? First("search", (row) => row.Id.EndsWith("/ground", StringComparison.Ordinal) || row.Id.EndsWith("/way", StringComparison.Ordinal)) ?? First("compare", (row) => row.Id.Contains("|calm|") || row.Id.Contains("|clever|")) ?? First("statement") ?? First("search") ?? First("follow");
+            var pick = First("take", (row) => row.Group!.Contains("attempt") || row.Group.Contains("killing")) ?? First("arrest", (row) => careful ? row.Detail?.StartsWith("Enough", StringComparison.Ordinal) == true : row.Detail?.Contains("can arrest now") == true || row.Detail?.StartsWith("Enough", StringComparison.Ordinal) == true)
+                ?? First("name") ?? First("statement");
+            if (careful) pick ??= First("lab") ?? First("search", (row) => row.Id.EndsWith("/ground", StringComparison.Ordinal) || row.Id.EndsWith("/way", StringComparison.Ordinal)) ?? First("compare", (row) => row.Id.Contains("|clever|")) ?? First("tone");
+            pick ??= First("more", (row) => row.Label.StartsWith("Ask further", StringComparison.Ordinal));
+            if (careful) pick ??= First("search") ?? First("follow");
             if (pick == null) return;
             if (board == "" || pick.Id.StartsWith("arrest", StringComparison.Ordinal)) screen.Say(world, $"DUTY BOARD:{text}");
             board = text;

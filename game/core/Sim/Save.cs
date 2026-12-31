@@ -397,7 +397,7 @@ public static class SaveFormat
         "ride" => Whole(action.Aim) && Walkable(action.Waypoints),
         "use" => action.ObjectId != null && action.Verb != null && (action.Clip == null || ObjectActions.ENTER_SECONDS.ContainsKey(action.Clip)) && Finite(action.Remaining) && (action.StageTime == null || Finite(action.StageTime)),
         "talk" => action.PartnerId != null && Finite(action.Remaining),
-        "shift" => action.WorkplaceId != null && Finite(action.Banked),
+        "shift" => action.WorkplaceId != null && Finite(action.Banked) && (action.Waypoints == null || Walkable(action.Waypoints)),
         null or "" => false,
         _ => true,
     });

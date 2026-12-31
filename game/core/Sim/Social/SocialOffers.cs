@@ -510,6 +510,8 @@ public static class SocialOffers
             Actions.LeaveTalk(world, actor);
             return new SocialResult($"You step away from {First(target)}.", true, false, new List<string>(), new List<SocialMove>());
         }
+        if (Law.Kept(world, actor.Id) != Law.Kept(world, target.Id))
+            return new SocialResult($"{First(Law.Kept(world, actor.Id) ? actor : target)} is locked in", actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         if (offerId == "join")
         {
             if (ordered) Autonomy.Ordered(world, actor);

@@ -43,6 +43,21 @@ public static class Plots
         return Brooding.HeatOf(world, who, target.Id) >= Brooding.DARK ? null : $"{Life.First(who)} has no such thoughts about {Life.First(target)}";
     }
 
+    /// <summary>
+    /// What may never happen, whatever has gone before: asked when a plan is begun, every minute it runs, and once more at the instant
+    /// of the deed. The reason why not, or null. (The setting may have been changed since, or a child come to the house.)
+    /// </summary>
+    internal static string? Forbidden(World world, Plan plan, Agent who, Agent target)
+    {
+        var dark = Crime.DarkOf(world);
+        if (dark == "off" || world.LifeOff || dark == "mine" && who.Role != "player") return "It is not that sort of story any more";
+        if (!Grown.Is(who) || !Grown.Is(target)) return "Not with a child in it";
+        if (Law.Kept(world, who.Id) || Law.Kept(world, target.Id)) return $"{(Law.Kept(world, who.Id) ? Life.First(who) : Life.First(target))} is locked in";
+        if (OnlyCarer(world, target)) return $"There is a child now who has only {Life.First(target)}";
+        if (plan.Place == "home" && (world.Agents.Exists((other) => other.HouseholdId == target.HouseholdId && !Grown.Is(other)) || Family.InfantsAt(world, target.HouseholdId).Any())) return $"There is a child in {Life.First(target)}'s house now";
+        return null;
+    }
+
     /// <summary>The only grown-up some child or little one lives with.</summary>
     internal static bool OnlyCarer(World world, Agent agent) =>
         (Family.InfantsAt(world, agent.HouseholdId).Any() || world.Agents.Exists((other) => other.HouseholdId == agent.HouseholdId && !Grown.Is(other)))
@@ -67,7 +82,7 @@ public static class Plots
     }
 
     /// <summary>Let it go, whoever or whatever brought it about.</summary>
-    internal static void End(World world, Plan plan, string how)
+    internal static void End(World world, Plan plan, string how, string? because = null)
     {
         var state = Crime.StateOf(world);
         (plan.State, plan.End, plan.Errand, plan.MomentUntil) = ("over", how, null, null);
@@ -82,15 +97,22 @@ public static class Plots
         state.Signs.RemoveAll((sign) => sign.PlanId == plan.Id);
         state.Clues.RemoveAll((clue) => clue.PlanId == plan.Id && clue.CaseId == "");
         var relief = how switch { "talked" => "Glad somebody talked to me", "heart" => "I could not do it, and I am glad", "warned" => "The police had a word", "failed" => "It was never going to work", _ => "It has let go of me" };
+        if (because != null && who.Role == "player") Actions.Notify(world, $"The plan is off. {because}");
         Life.AddMoodlet(world, who, "dark:relief", relief, how == "warned" ? -4 : 5, how == "warned" ? "tense" : "content", 1440);
-        if (who.Role == "player") Actions.Notify(world, relief);
+        if (who.Role == "player" && because == null) Actions.Notify(world, "The plan is off. " + how switch
+        {
+            "talked" => $"{Life.First(who)} has been talked out of it",
+            "heart" => $"{Life.First(who)} stood there, and could not do it",
+            "warned" => $"The police have been to see {Life.First(who)} about it",
+            _ => $"{Life.First(who)} has let go of it",
+        });
     }
 
     /// <summary>The player thinks better of it.</summary>
     public static bool Drop(World world, Agent who)
     {
         if (PlanOf(world, who.Id) is not { State: "planning" or "ready" } plan) return false;
-        End(world, plan, "passed");
+        End(world, plan, "passed", $"{Life.First(who)} has thought better of it");
         return true;
     }
 
@@ -264,7 +286,14 @@ public static class Plots
             var (who, target) = (Crime.Find(world, plan.Who), Crime.Find(world, plan.Target));
             if (who == null || Law.Kept(world, plan.Who)) { (plan.State, plan.End, plan.Errand) = ("over", "failed", null); continue; }
             if (plan.State == "away") { Deed.Away(world, plan, who, now); continue; }
-            if (target == null || Law.Kept(world, plan.Target) || OnlyCarer(world, target) && plan.State != "moment") { End(world, plan, "passed"); continue; }
+            if (target == null) { End(world, plan, "passed", $"{Family.NameOf(world, plan.Target)} is not on the lane any more"); continue; }
+            if (Forbidden(world, plan, who, target) is { } why)
+            {
+                // (Another way would still do, where only the house is out of the question.)
+                if (plan.Place == "home" && plan.State != "moment" && why.EndsWith("house now", StringComparison.Ordinal)) Elsewhere(world, plan, who, why);
+                else End(world, plan, "passed", why);
+                continue;
+            }
             if (plan.State == "moment") { Deed.Moment(world, plan, who, target, now); continue; }
             if (plan.State == "ready") { Deed.Hour(world, plan, who, target, now); continue; }
             if (plan.Errand is not { } errand) continue;
@@ -276,6 +305,16 @@ public static class Plots
             if (errand.Stood < errand.Need) continue;
             Finish(world, plan, who, errand, now);
         }
+    }
+
+    /// <summary>Not at their house, then: out of doors, after dark. The player chooses again.</summary>
+    static void Elsewhere(World world, Plan plan, Agent who, string why)
+    {
+        (plan.Errand, plan.MomentUntil) = (null, null);
+        if (who.Role != "player") { (plan.Way, plan.Place, plan.Hour) = ("dark", "out", 19 * 60 + 45); return; }
+        (plan.Way, plan.Place, plan.Hour, plan.State) = (null, null, null, "planning");
+        foreach (var step in plan.Steps) if (step.Id is "way" or "thing") (step.State, step.At) = ("todo", null);
+        Actions.Notify(world, $"{why}. It has to be another way");
     }
 
     /// <summary>It came to nothing today.</summary>

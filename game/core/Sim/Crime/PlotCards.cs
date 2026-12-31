@@ -27,7 +27,7 @@ public static class PlotCards
 
     public static PlotCard? Of(World world, Agent me)
     {
-        if (me.Role != "player" || Plots.PlanOf(world, me.Id) is not { } plan) return null;
+        if (me.Role != "player" || Plots.PlanOf(world, me.Id) is not { } plan || plan.State == "away") return null;
         var choices = new List<PlotChoice>();
         if (plan.State == "planning")
             foreach (var step in plan.Steps)
@@ -77,7 +77,7 @@ public static class PlotCards
         }
         foreach (var (step, text) in new[] { ("habits", "Knows when nobody is about"), ("way", "It is thought through"), ("alibi", "People will say they saw them elsewhere") })
         {
-            if (Plots.Done(plan, step)) { risk -= 0.1; why.Add(new(text, false)); }
+            if (Plots.Done(plan, step) || step == "way" && plan.Way != null) { risk -= 0.1; why.Add(new(text, false)); }
             else why.Add(new(step switch { "habits" => "Does not know who comes and goes", "way" => "Nothing is decided yet", _ => "Nowhere to have been" }, true));
         }
         if (Disposition.Has(me, "hot-headed")) { risk += 0.06; why.Add(new("Never one for patience", true)); }
@@ -89,6 +89,7 @@ public static class PlotCards
     {
         if (me.Role != "player" || Plots.PlanOf(world, me.Id) is not { } plan) return "There is no plan";
         if (step == "way" && plan.Steps.Find((row) => row.Id == "way") is { State: "todo" } && Way.Of(way) == null) return "Which way?";
+        if (step == "way" && Way.Of(way) == null) return "That is done";
         if (step == "way" && Crime.Find(world, plan.Target) is { } target && Way.Of(way)!.Places[0] == "home" && (world.Agents.Exists((other) => other.HouseholdId == target.HouseholdId && !Grown.Is(other)) || Family.InfantsAt(world, target.HouseholdId).Any())) return "Not in a house with a child in it";
         return Plots.Start(world, plan, step, way);
     }

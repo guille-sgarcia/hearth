@@ -56,11 +56,37 @@ public static class Detecting
         rows.Add(($"{place}/ground", scene ? item.Kind == "lost" ? "Where they last had it" : "Where it happened" : chunk.Kind == "house" ? "The front room" : "The ground", x, z, story, null));
         foreach (var obj in world.Objects.Where((obj) => obj.ChunkId == place && (!scene || (obj.Story ?? 0) == story))
             .OrderBy((obj) => (obj.X - x) * (obj.X - x) + (obj.Z - z) * (obj.Z - z)).ThenBy((obj) => obj.Id, StringComparer.Ordinal).Take(6))
-            rows.Add(($"{place}/{obj.Id}", obj.Label, obj.UseX, obj.UseZ, obj.Story ?? 0, obj.Id));
+            if (Beside(obj, place) is { } stand) rows.Add(($"{place}/{obj.Id}", obj.Label, stand.X, stand.Z, obj.Story ?? 0, obj.Id));
         if (Workplaces.WorkSiteById(place) is { } site) rows.Add(($"{place}/way", "By the door", site.DoorX, site.OutsideZ, 0, null));
-        else if (Layout.StructureById(place) is { DoorX: { } door } house) rows.Add(($"{place}/way", "By the front door", door, house.MinZ - 0.8, 0, null));
+        else if (chunk.Kind == "house" && Households.DoorStep(place) is { } door) rows.Add(($"{place}/way", "By the front door", door.X, door.Z, 0, null));
         else rows.Add(($"{place}/way", "The way there", x, Math.Max(chunk.Bounds.MinZ, z - 4), 0, null));
         return rows;
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Hearth.Core.Building.WalkField, Dictionary<(string, double, double), Spot?>> STANDS = new();
+
+    /// <summary>
+    /// Where somebody can stand and look at a thing: where it is used from; or, where that is walled up or built round, the nearest
+    /// place one can truly walk to; or nowhere (it is left out then). Worked out once for a house as it stands.
+    /// </summary>
+    static Spot? Beside(SimObject obj, string place)
+    {
+        var known = STANDS.GetValue(Hearth.Core.Building.Occupy.WalkField(), (_) => new());
+        lock (known)
+        {
+            if (known.TryGetValue((obj.Id, obj.UseX, obj.UseZ), out var had)) return had;
+            var story = obj.Story ?? 0;
+            var door = Households.DoorStep(place);
+            bool Fits(double x, double z) => !Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story) && (story != 0 || door is not { } step || Grid.FindPath(step.X, step.Z, x, z, 0, lived: true) is { Count: > 0 } way && Math.Abs(way[^1].X - x) + Math.Abs(way[^1].Z - z) < 0.6);
+            Spot? found = Fits(obj.UseX, obj.UseZ) ? new Spot(obj.UseX, obj.UseZ) : null;
+            for (var ring = 1; found == null && ring <= 6; ring++)
+                for (var turn = 0; found == null && turn < 12; turn++)
+                {
+                    var (x, z) = (obj.X + Math.Cos(turn * Math.PI / 6) * ring * 0.3, obj.Z + Math.Sin(turn * Math.PI / 6) * ring * 0.3);
+                    if (Fits(x, z)) found = new Spot(x, z);
+                }
+            return known[(obj.Id, obj.UseX, obj.UseZ)] = found;
+        }
     }
 
     /// <summary>The spot a trace left here would lie at: the nearest one, on the same floor.</summary>
@@ -143,18 +169,22 @@ public static class Detecting
     internal static void OwnAccount(World w, Case item, string officer)
     {
         if (!Running(item)) return;
-        var seen = Crime.StateOf(w).Clues.Where(c => c.CaseId == item.Id && c.Holder == officer &&
-            c.Kind == "seen" && c.State == "there").ToList();
-        if (seen.Count == 0) return;
-        var statement = new Statement { Id = Crime.StatementId(w), Who = officer, TakenBy = officer,
-            At = Life.Now(w), Topic = "saw", Way = "calm", Text = string.Join(". ", seen.Select(c => c.Text)) };
-        foreach (var clue in seen)
+        // (Not what speaks against themselves: that is for others to ask.)
+        var known = Crime.StateOf(w).Clues.Where(c => c.CaseId == item.Id && c.Holder == officer && c.State == "there" && c.Points != officer).ToList();
+        foreach (var topic in new[] { "saw", "heard" })
         {
-            Take(w, item, clue, officer);
-            statement.Clues.Add(clue.Id);
+            var mine = known.Where(c => On(item, c, topic, null)).ToList();
+            if (mine.Count == 0) continue;
+            var statement = new Statement { Id = Crime.StatementId(w), Who = officer, TakenBy = officer,
+                At = Life.Now(w), Topic = topic, Way = "calm", Text = string.Join(". ", mine.Select(c => c.Text)) };
+            foreach (var clue in mine)
+            {
+                Take(w, item, clue, officer);
+                statement.Clues.Add(clue.Id);
+            }
+            item.Statements.Add(statement);
+            Crime.Note(w, "statement", item, statement.Text, officer, officer, statement.Id);
         }
-        item.Statements.Add(statement);
-        Crime.Note(w, "statement", item, statement.Text, officer, officer, statement.Id);
     }
 
     // ---- asking
@@ -339,8 +369,10 @@ public static class Detecting
         if (row != null && row.State != "cleared") return null;
         if (row == null) item.Suspects.Add(row = new Suspect { Who = who });
         (row.State, row.By, row.At) = ("named", by, Life.Now(world));
-        if (item.Lead == who) Crime.Lead(world, caseId, Crime.TOWN);
+        Crime.HandOn(world, item);
         Crime.Note(world, "named", item, $"{Life.First(agent)} is a suspect", who, by == Crime.TOWN ? null : by);
+        // Whom it was done to hears that something is being done.
+        if (Crime.IsDark(item.Kind) && item.Kind != "threat" && by != who && Crime.Find(world, item.Victim) is { } told && Family.Played(world, told.HouseholdId) && Crime.Find(world, by)?.Role != "player") Actions.Notify(world, $"The police have been to see {Life.First(told)}. They are looking at {Life.First(agent)}");
         return null;
     }
 

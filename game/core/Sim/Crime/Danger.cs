@@ -56,8 +56,8 @@ public static class Danger
             var name = Family.NameOf(world, about);
             var ways = new List<WayOut> { new("lock", Locked(world, agent.HouseholdId) ? "Keep the door locked" : "Lock the door", "Nobody comes in who does not live here"), new("company", "Stay with others", "Nothing is tried where anybody could see") };
             if (about != null) ways.Add(new("peace", $"Make peace with {name}", "An apology that is meant takes the ground from under it"));
-            var told = world.Life.Crime.Cases.Exists((item) => item.Kind == "threat" && item.State is "open" or "cold" && signs.Any((sign) => sign.PlanId == item.PlanId));
-            ways.Add(told ? new("police", "The police know", "They are looking into it, and will have a word with whoever it is") : new("police", world.Life.Crime.Cases.Exists((item) => item.Kind == "threat" && item.State == "closed" && signs.Any((sign) => sign.PlanId == item.PlanId)) ? "Tell the police that it goes on" : "Tell the police", "They look into it, and have a word"));
+            var told = world.Life.Crime.Cases.Exists((item) => item.Kind == "threat" && item.State is "open" or "cold" && signs.Any((sign) => sign.PlanId == item.PlanId) && !Again(world, item));
+            ways.Add(told ? new("police", "The police know", "They are looking into it, and will have a word with whoever it is") : new("police", world.Life.Crime.Cases.Exists((item) => item.Kind == "threat" && Again(world, item) && signs.Any((sign) => sign.PlanId == item.PlanId)) ? "Tell the police that it goes on" : "Tell the police", "They look into it, and have a word"));
             list.Add(new(agent.Id, signs.DistinctBy((sign) => sign.Text).TakeLast(5).ToList(), ways));
         }
         return list;
@@ -75,6 +75,9 @@ public static class Danger
         else state.Locks.Remove(householdId);
     }
 
+    /// <summary>There has been something new since the police had their word, or since they put it away.</summary>
+    static bool Again(World world, Case item) => item.State is "closed" or "cold" || item.Worded is double word && world.Life!.Crime!.Signs.Exists((sign) => sign.PlanId == item.PlanId && sign.At > word);
+
     /// <summary>Tell the police that somebody means one harm. There is a case then, with whatever has truly been seen so far.</summary>
     public static Case? TellPolice(World world, Agent who)
     {
@@ -84,9 +87,9 @@ public static class Danger
         if (state.Cases.Find((item) => item.Kind == "threat" && item.PlanId == plan.Id) is { } known)
         {
             // It has begun again after the police had put it away: they take it up again, and go and see whoever it was once more.
-            if (known.State is "closed" or "cold" && Played(world, who) && Crime.Reopen(world, known.Id, Crime.TOWN))
+            if (Played(world, who) && Again(world, known) && (known.State == "open" || Crime.Reopen(world, known.Id, Crime.TOWN)))
             {
-                known.Reported = Life.Now(world);
+                (known.Reported, known.Stirred, known.Worded) = (Life.Now(world), Life.Now(world), null);
                 known.Suspects.Clear();
                 known.Statements.Clear();
                 world.Life!.Police?.Warnings?.RemoveAll((row) => row.StartsWith(known.Id + "|", StringComparison.Ordinal));
@@ -109,16 +112,18 @@ public static class Danger
     public static bool Word(World world, string caseId, string who, string by)
     {
         if (Crime.CaseOf(world, caseId) is not { Kind: "threat" } item || !Crime.Officer(world, by) || Crime.Find(world, who) is not { } agent) return false;
+        item.Worded = Life.Now(world);
         Life.AddMoodlet(world, agent, "dark:word", "The police had a word with me", -6, "tense", 1440);
         void Tell(bool over)
         {
             if (Crime.Find(world, item.Victim) is { } told && Played(world, told)) Actions.Notify(world, $"The police have had a word with {Life.First(agent)}. {(over ? "It was enough" : "Tell them if it goes on")}");
         }
         if (Plots.PlanOf(world, who) is not { State: "planning" or "ready" } plan || plan.Id != item.PlanId) { Tell(false); return false; }
-        plan.Doubt += 38 + (1 - Brooding.Temper(agent, plan.Kind)) * 40;
+        plan.Doubt = Math.Min(100, plan.Doubt + 38 + (1 - Brooding.Temper(agent, plan.Kind)) * 40);
         plan.Next = Math.Max(plan.Next, Life.Now(world) + 2 * 1440);
         if (plan.Doubt >= 100) Plots.End(world, plan, "warned");
         Tell(plan.State == "over");
+        if (plan.State == "over") Crime.Close(world, item.Id, by);
         return true;
     }
 

@@ -521,7 +521,7 @@ public static partial class Life
         var life = agent.Life!;
         var now = Now(world);
         var step = JobStep(world, agent.Id);
-        if (step < 0 && life.LostCareer != null && now - life.LostAt >= 2880 && !LifeStages.Young(life.Stage))
+        if (step < 0 && life.LostCareer != null && !Law.Kept(world, agent.Id) && now - life.LostAt >= 2880 && !LifeStages.Young(life.Stage))
         {
             // Taken back after two days, on the first rung.
             var careerId = life.LostCareer;

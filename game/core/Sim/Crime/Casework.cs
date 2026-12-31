@@ -124,21 +124,20 @@ static class Constable
     const double WAITS = 3, LAB = 0.8;
 
     /// <summary>Somebody here can work a case: a detective or above, or the player's own person in the police.</summary>
-    internal static bool Staffed(World world) => world.Agents.Exists((agent) => Careers.HasPoliceRank(world, agent, agent.Role == "player" ? PoliceDuty.Calls : PoliceDuty.SearchScene) && !Law.Kept(world, agent.Id));
+    internal static bool Staffed(World world, Case item) => world.Agents.Exists((agent) => Careers.HasPoliceRank(world, agent, agent.Role == "player" ? Crime.LeadRank(item.Kind) : PoliceDuty.SearchScene) && Crime.MayLead(world, item.Id, agent.Id) == null);
 
     /// <summary>By the half hour, in working hours: about one thing in an hour and a half.</summary>
     internal static void HalfHour(World world, CrimeState state, double now)
     {
         var minute = world.Clock.Minute;
         if (minute is < 9 * 60 or >= 18 * 60) return;
-        bool? staffed = null;
         foreach (var item in state.Cases.ToList())
         {
             if (item.State is not ("open" or "charged") || now - (item.Reported ?? now) < 60) continue;
             if (item.Lead != Crime.TOWN)
             {
-                if (item.Lead != null && Crime.Find(world, item.Lead) is { } lead && Careers.HasPoliceRank(world, lead, PoliceDuty.Calls)) continue;
-                if ((staffed ??= Staffed(world)) && now - item.Stirred < (Crime.IsDark(item.Kind) ? WAITS : 2) * 1440) continue;
+                if (item.Lead != null && Crime.Find(world, item.Lead) is { } lead && Careers.HasPoliceRank(world, lead, Crime.LeadRank(item.Kind))) continue;
+                if (Staffed(world, item) && now - item.Stirred < (Crime.IsDark(item.Kind) ? WAITS : 2) * 1440) continue;
                 Crime.Lead(world, item.Id, Crime.TOWN);
             }
             // Spread over the day, not all at nine.

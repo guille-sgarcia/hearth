@@ -56,7 +56,8 @@ public static class Lodging
         if (world.Economy == null) return;
         foreach (var agent in world.Agents)
         {
-            if (agent.Life == null || !Grown.Is(agent)) continue;
+            // (Nobody is taken on, or hangs up their coat, from a cell.)
+            if (agent.Life == null || !Grown.Is(agent) || Law.Kept(world, agent.Id)) continue;
             var years = Aging.YearsOf(agent);
             var job = Life.EconomyHomeOf(world, agent.Id)?.Employments.FirstOrDefault((item) => item.CharacterId == agent.Id);
             if (job != null)
@@ -101,7 +102,7 @@ public static class Lodging
         foreach (var agent in world.Agents.ToList())
         {
             var years = Aging.YearsOf(agent);
-            if (agent.Role == "player" || agent.Life == null || years < 20 || years >= 60 || Expect.Of(world, agent.Id) != null) continue;
+            if (agent.Role == "player" || agent.Life == null || years < 20 || years >= 60 || Expect.Of(world, agent.Id) != null || Law.Kept(world, agent.Id)) continue;
             var home = Households.HouseholdById(world, agent.HouseholdId);
             if (home == null || home.MemberIds.Count < 2) continue;
             // They live with whoever raised them, and it is time; or the house is fuller than its beds.

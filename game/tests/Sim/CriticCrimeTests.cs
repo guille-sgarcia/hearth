@@ -161,7 +161,7 @@ public class CriticCrimeTests : IDisposable
         var item = Crime.CaseOf(w, plan.CaseId)!;
         // Find body & charge doer
         if (S(w).Bodies.Count > 0) Aftermath.Alarm(w, item, P(w, "mira"), Life.Now(w));
-        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read) = ("found", true);
+        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
         Detecting.Name(w, item.Id, CrimePathTests.DOER, Crime.TOWN);
         var arr = Law.Arrest(w, item.Id, CrimePathTests.DOER, Crime.TOWN);
         Assert.Null(arr.Refused);
@@ -223,7 +223,7 @@ public class CriticCrimeTests : IDisposable
         var w = CrimeSample.Lane();
         var item = CrimeSample.Stage(w, "killing");
         var doer = P(w, CrimeSample.DOER);
-        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read) = ("found", true);
+        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
         Detecting.Name(w, item.Id, doer.Id, Crime.TOWN);
         // Enable ShiftRun for doer (must have a job)
         var job = Careers.JobOf(w, doer.Id);
@@ -248,7 +248,7 @@ public class CriticCrimeTests : IDisposable
         var w = CrimeSample.Lane();
         var item = CrimeSample.Stage(w, "killing");
         var doer = P(w, CrimeSample.DOER);
-        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read) = ("found", true);
+        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
         Detecting.Name(w, item.Id, doer.Id, Crime.TOWN);
         Assert.Null(Law.Arrest(w, item.Id, doer.Id, Crime.TOWN).Refused);
         // Convict into 20-day jail sentence
@@ -278,7 +278,7 @@ public class CriticCrimeTests : IDisposable
         var w = CrimeSample.Lane();
         var item = CrimeSample.Stage(w, "killing");
         var doer = P(w, CrimeSample.DOER);
-        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read) = ("found", true);
+        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
         Detecting.Name(w, item.Id, doer.Id, Crime.TOWN);
         Assert.Null(Law.Arrest(w, item.Id, doer.Id, Crime.TOWN).Refused);
         Assert.True(Law.Kept(w, doer.Id));
@@ -311,7 +311,7 @@ public class CriticCrimeTests : IDisposable
         var w = CrimeSample.Lane();
         var item = CrimeSample.Stage(w, "killing");
         var doer = P(w, CrimeSample.DOER);
-        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read) = ("found", true);
+        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
         Detecting.Name(w, item.Id, doer.Id, Crime.TOWN);
         Assert.Null(Law.Arrest(w, item.Id, doer.Id, Crime.TOWN).Refused);
         w.Clock.Day += 1; w.Clock.Minute = 10 * 60 + 5;
@@ -349,7 +349,7 @@ public class CriticCrimeTests : IDisposable
         var w = CrimeSample.Lane();
         var item = CrimeSample.Stage(w, "killing");
         var doer = P(w, CrimeSample.DOER);
-        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read) = ("found", true);
+        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
         Detecting.Name(w, item.Id, doer.Id, Crime.TOWN);
         Assert.Null(Law.Arrest(w, item.Id, doer.Id, Crime.TOWN).Refused);
         Assert.Equal("charged", item.State);
@@ -381,7 +381,7 @@ public class CriticCrimeTests : IDisposable
             string? mayLead = Crime.MayLead(w, item.Id, doer.Id);
             bool took = Crime.Lead(w, item.Id, doer.Id);
             // Even if clues point to doer, does PoliceRound/Investigation skip naming themselves while holding Lead?
-            foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read) = ("found", true);
+            foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
             w.Clock.Minute = 500;
             Shift.BeginShift(otherDet, Station.Id, w);
             bool otherWorked = Investigation.Decide(w, otherDet);
@@ -405,7 +405,7 @@ public class CriticCrimeTests : IDisposable
             Assert.NotEqual("", Family.Relation(w, officer.Id, suspect.Id));
 
             var item = CrimeSample.Stage(w, "killing");
-            foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read) = ("found", true);
+            foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
             Detecting.Name(w, item.Id, suspect.Id, officer.Id);
             string? mayLead = Crime.MayLead(w, item.Id, officer.Id);
             string? mayArrest = Law.MayArrest(w, item.Id, suspect.Id, officer.Id);
@@ -491,7 +491,7 @@ public class CriticCrimeTests : IDisposable
         Family.StateOf(w).Infants.Add(new Infant { Id = "baby-breakup", Name = "Tiny B", HouseholdId = doer.HouseholdId, Years = 0.5 });
 
         var item = CrimeSample.Stage(w, "killing");
-        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read) = ("found", true);
+        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
         Detecting.Name(w, item.Id, doer.Id, Crime.TOWN);
         // Partner is at home, so arrest succeeds without relocating infant
         Assert.Null(Law.Arrest(w, item.Id, doer.Id, Crime.TOWN).Refused);
@@ -579,7 +579,7 @@ public class CriticCrimeTests : IDisposable
         {
             var w = CrimeSample.Lane();
             var item = CrimeSample.Stage(w, "killing");
-            foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read) = ("found", true);
+            foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
             Detecting.Name(w, item.Id, CrimeSample.DOER, Crime.TOWN);
             Assert.Null(Law.Arrest(w, item.Id, CrimeSample.DOER, Crime.TOWN).Refused);
             // Advance to 08:30 next morning when hearing goers set out
@@ -591,7 +591,7 @@ public class CriticCrimeTests : IDisposable
         {
             var w = CrimeSample.Lane();
             var item = CrimeSample.Stage(w, "killing");
-            foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read) = ("found", true);
+            foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
             Detecting.Name(w, item.Id, CrimeSample.DOER, Crime.TOWN);
             Assert.Null(Law.Arrest(w, item.Id, CrimeSample.DOER, Crime.TOWN).Refused);
             w.Clock.Day += 1; w.Clock.Minute = 10 * 60 + 5;
@@ -602,7 +602,7 @@ public class CriticCrimeTests : IDisposable
         {
             var w = CrimeSample.Lane();
             var item = CrimeSample.Stage(w, "killing");
-            foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read) = ("found", true);
+            foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
             Detecting.Name(w, item.Id, CrimeSample.DOER, Crime.TOWN);
             Assert.Null(Law.Arrest(w, item.Id, CrimeSample.DOER, Crime.TOWN).Refused);
             w.Clock.Day += 1; w.Clock.Minute = 10 * 60 + 5;
@@ -742,7 +742,7 @@ public class CriticCrimeTests : IDisposable
             foreach (var m in w.Agents.Where(a => a.HouseholdId == doer.HouseholdId && a.Id != doer.Id).ToList())
                 Life.Relocate(w, m, otherHome.Id);
             var item = CrimeSample.Stage(w, "killing");
-            foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read) = ("found", true);
+            foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
             Detecting.Name(w, item.Id, doer.Id, Crime.TOWN);
             Assert.Null(Law.Arrest(w, item.Id, doer.Id, Crime.TOWN).Refused);
             var card = Jail.Card(w, doer.Id);
@@ -759,7 +759,7 @@ public class CriticCrimeTests : IDisposable
             var c2 = Crime.Happened(w, "attempt", "cinder-green", 25, 4.2, 0, "nia", doer.Id);
             Crime.Reported(w, c2, "nia");
             // Arrest on c1
-            foreach (var c in S(w).Clues.Where(c => c.CaseId == c1.Id)) (c.State, c.Read) = ("found", true);
+            foreach (var c in S(w).Clues.Where(c => c.CaseId == c1.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
             Detecting.Name(w, c1.Id, doer.Id, Crime.TOWN);
             Assert.Null(Law.Arrest(w, c1.Id, doer.Id, Crime.TOWN).Refused);
             // Try arresting on c2 while already held on c1
@@ -791,10 +791,15 @@ public class CriticCrimeTests : IDisposable
             // Owner spends 10 marks BEFORE noticing the broken window (only 2 left!)
             Life.Spend(w, owner, 10);
             double ownerBeforeNotice = Life.PurseOf(w, owner); // 2
-            // Simulate Noticed spending item.Marks (clamps at 0 -> owner actually lost only 2!)
-            Life.Spend(w, owner, item.Marks.Value);
+            // (Ours: they notice it themselves, at home, by the game's own rule.)
+            Crime.SetPetty(w, true);
+            (owner.X, owner.Z, owner.Story) = (Households.DoorStep(owner.HomeChunkId)!.Value.X, (Layout.StructureById(owner.HomeChunkId)!.MinZ + Layout.StructureById(owner.HomeChunkId)!.MaxZ) / 2, 0);
+            owner.Action = null; owner.Channels = null;
+            w.Clock.Minute += 10;
+            S(w).SmallAt = Life.Now(w);
+            Scrapes.HalfHour(w, S(w), Life.Now(w));
+            Assert.Equal("open", item.State);
             double ownerAfterNotice = Life.PurseOf(w, owner); // 0
-            Crime.Reported(w, item, owner.Id);
             Crime.Leave(w, new Clue { CaseId = item.Id, Kind = "trace", Shows = "chance", Strength = 0.9, Points = vandal.Id, Maker = vandal.Id, Source = "deed", Text = "Print", Place = owner.HomeChunkId, State = "found", FoundBy = Crime.TOWN, FoundAt = Life.Now(w) });
             Crime.Leave(w, new Clue { CaseId = item.Id, Kind = "quarrel", Shows = "motive", Strength = 0.9, Points = vandal.Id, Maker = vandal.Id, Source = "bond", Text = "Feud", Place = owner.HomeChunkId, State = "found", FoundBy = Crime.TOWN, FoundAt = Life.Now(w) });
             Detecting.Name(w, item.Id, vandal.Id, Crime.TOWN);
@@ -867,7 +872,7 @@ public class CriticCrimeTests : IDisposable
         Shift.BeginShift(doer, site.Id, w);
         AdvanceMinutes(w, 120, 1);
         var item = CrimeSample.Stage(w, "killing");
-        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read) = ("found", true);
+        foreach (var c in S(w).Clues.Where(c => c.CaseId == item.Id)) (c.State, c.Read, c.FoundBy, c.FoundAt) = ("found", true, Crime.TOWN, Life.Now(w));
         Detecting.Name(w, item.Id, doer.Id, Crime.TOWN);
         Assert.Null(Law.Arrest(w, item.Id, doer.Id, Crime.TOWN).Refused);
         Actions.TakeNotices(w); // clear arrest notices
@@ -1020,10 +1025,11 @@ public class CriticCrimeTests : IDisposable
         }
 
         // 2. Hearings.Seat(0..4) — check inside station (Z < -13) and unobstructed
-        var bench = Station.Bench(w);
         for (int n = 0; n < 5; n++)
         {
-            double sx = bench.X + (n % 2) * 0.9, sz = bench.Z + (n / 2) * 0.8;
+            // (Ours: it asks the real seats now, not a copy of the old sum.)
+            var seat = Hearings.Seat(w, n);
+            double sx = seat.X, sz = seat.Z;
             bool outside = sz > -13.1;
             bool blocked = Grid.BodyBlocked(sx, sz, Grid.BODY_RADIUS, 0);
             if (outside || blocked)

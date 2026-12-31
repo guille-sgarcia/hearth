@@ -186,6 +186,7 @@ public static class LifeSave
         ReactionHistory.Repair(state);
         FamilySave.Clean(world, state);
         CrimeSave.Clean(world, state);
+        PoliceDay.Clean(world);
         if (state.Scenes != null)
         {
             state.Scenes = state.Scenes.Where((s) => s != null && (s.Kind is "row" or "breakup" or "flirt" or "kiss" || SocialStories.Known(s.Kind)) && ids.Contains(s.A ?? "") && ids.Contains(s.B ?? "") && double.IsFinite(s.At))

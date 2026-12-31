@@ -33,9 +33,10 @@ public static class PoliceRound
     public sealed record FollowUp(string Who, string Topic, string Way, string? About, string Reason, bool VerifyTime = false);
 
     // All follow-ups come from the displayed report. The caller chooses a tone.
-    public static IEnumerable<FollowUp> Compare(CaseFile f, IEnumerable<PoliceContact> contacts)
+    public static IEnumerable<FollowUp> Compare(CaseFile f, IEnumerable<PoliceContact> contacts, Func<string, string>? called = null)
     {
         var people = contacts.ToArray();
+        called ??= id => id;
         foreach (var suspect in f.Suspects.Where(s => s.State == "named").OrderByDescending(s => s.Weight.Total))
         {
             var who = suspect.Who;
@@ -54,7 +55,7 @@ public static class PoliceRound
                 {
                     if (!replies.Any(s => s.Topic == "about" && s.About == who))
                         yield return new(person.Who, "about", "clever", who,
-                            $"“{voucher.Text}” Both give the same place. Did they see one another at {Time.FormatClock(f.At % 1440)}?", true);
+                            $"{called(person.Who)} said: “{voucher.Text}” So did {called(who)}. Did they see one another at {Time.FormatClock(f.At % 1440)}?", true);
                     continue;
                 }
                 if (replies.Any(s => s.Topic == "about" && s.About == who)) continue;
@@ -62,9 +63,13 @@ public static class PoliceRound
                 {
                     var conflict = f.Clashes.FirstOrDefault(c => c.StatementId == reply.Id);
                     var later = f.Clues.FirstOrDefault(c => c.FoundAt > reply.At && c.Points == who && !reply.Clues.Contains(c.Id));
-                    var reason = conflict?.Text ?? later?.Text ?? (reply.Uneasy ? "They sounded unsure" : null);
+                    // (Whose words are whose has to be plain: what came later is somebody else's, or was found.)
+                    var said = $"{called(person.Who)} said: “{reply.Text}”";
+                    var reason = conflict?.Text
+                        ?? (later != null ? later.Witness is { } witness ? witness == person.Who ? null : $"{said} Since then {called(witness)} has said: “{later.Text}”" : $"{said} Since then this has been found: {later.Text}" : null)
+                        ?? (reply.Uneasy ? $"{said} They sounded unsure" : null);
                     if (reason == null) continue;
-                    yield return new(person.Who, "about", "clever", who, $"“{reply.Text}” {reason}");
+                    yield return new(person.Who, "about", "clever", who, reason);
                     break;
                 }
             }
@@ -76,6 +81,7 @@ public static class PoliceRound
         bool Try(string task, string target = "", string topic = "saw") =>
             Investigation.Start(w, a, f.Id, task, target, topic) == null;
         var detective = Careers.HasPoliceRank(w, a, PoliceDuty.SearchScene);
+        if (!detective && f.Lead == null && Try("secure")) return true;
         if (detective && f.Lead != a.Id && Try("take")) return true;
         var contacts = Contacts(w, a, f).ToArray();
         bool Ask(IEnumerable<PoliceContact> people, params string[] topics)

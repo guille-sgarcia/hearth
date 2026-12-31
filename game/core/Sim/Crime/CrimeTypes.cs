@@ -32,6 +32,10 @@ public sealed class Case : JsObject
     public string? ReportedBy { get; set; }
     /// <summary>Who runs it: a grown resident in the police, or <see cref="Crime.TOWN"/>. Null: nobody yet.</summary>
     public string? Lead { get; set; }
+    /// <summary>The first officer at the scene, who kept it as it was.</summary>
+    public string? Secured { get; set; }
+    /// <summary>A threat: when the police last had a word with whoever is behind it.</summary>
+    public double? Worded { get; set; }
     /// <summary>The last time anything new was learnt: ten days without, and it goes cold.</summary>
     public double Stirred { get; set; }
     public List<Suspect> Suspects { get; set; } = new();

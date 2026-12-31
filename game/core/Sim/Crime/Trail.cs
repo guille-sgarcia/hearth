@@ -17,6 +17,9 @@ public static class Trail
     /// <summary>The chunk somebody is in; what lies between the houses is the lane.</summary>
     public static string PlaceOf(Agent agent) => Layout.ChunkContaining(agent.X, agent.Z)?.Id ?? "cinder-street";
 
+    /// <summary>Under the open sky: in no house, no workplace, and not at the station.</summary>
+    internal static bool Outdoors(double x, double z) => Layout.InsideClosedHouse(x, z) == null && Workplaces.InsideWorkplace(x, z) == null && Layout.InsidePavilion(x, z) == null && Layout.ChunkContaining(x, z)?.Id != Station.Id;
+
     internal static void Minute(World world, CrimeState state, double now)
     {
         if (!Wanted(world, state))

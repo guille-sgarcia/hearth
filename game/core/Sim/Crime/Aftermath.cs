@@ -44,7 +44,7 @@ public static class Aftermath
             {
                 var far = Math.Sqrt((other.X - body.X) * (other.X - body.X) + (other.Z - body.Z) * (other.Z - body.Z));
                 if (!Grown.Is(other)) { child |= far < 12; continue; }
-                if (other.Id == doer || other.Life == null || SocialModel.PostureOf(other) == "sleep" || Channels.RunningActivities(other).Exists((action) => action.Type is "shift" or "ride")) continue;
+                if (other.Id == doer || other.Life == null || Law.Kept(world, other.Id) || SocialModel.PostureOf(other) == "sleep" || Channels.RunningActivities(other).Exists((action) => action.Type is "shift" or "ride")) continue;
                 if (far < least) (nearest, least) = (other, far);
                 if (finder == null && now - body.At >= 6 && far < 7 && Math.Abs((other.Story ?? 0) - body.Story) < 0.4 && !Sight.Blocked(other.X, other.Z, body.X, body.Z, body.Story)) finder = other;
             }
@@ -100,7 +100,9 @@ public static class Aftermath
         Life.AddMoodlet(world, target, "dark:shock", "Got away with my life", -12, "tense", 2880);
         Danger.Lock(world, target.HouseholdId, 5);
         Crime.Report(world, item.Id, target.Id);
-        Crime.Say(world, $"Somebody went for {Life.First(target)}, who got away", new() { target.Id }, 92, knew ? $"{Life.First(target)} got away with their life, and says it was {name}" : $"{Life.First(target)} got away with their life, and did not see who it was");
+        var played = target.Role == "player";
+        if (played) Actions.Notify(world, knew ? $"{Life.First(target)} got away. It was {name}, and the police have been told" : $"{Life.First(target)} got away, and did not see who it was. The police have been told");
+        Crime.Say(world, $"Somebody went for {Life.First(target)}, who got away", new() { target.Id }, 92, knew ? $"{Life.First(target)} got away with their life, and says it was {name}" : $"{Life.First(target)} got away with their life, and did not see who it was", !played);
         Fear(world, item, now);
     }
 
@@ -111,7 +113,7 @@ public static class Aftermath
         foreach (var agent in world.Agents)
         {
             // (Children are told no more than they must be: they miss who is gone, and that is enough.)
-            if (agent.Life == null || !Grown.Is(agent) || agent.Id == item.Doer) continue;
+            if (agent.Life == null || !Grown.Is(agent) || agent.Id == item.Doer || agent.Id == item.Victim) continue;
             var days = (now - item.At) / 1440;
             var worth = Math.Max(2, 7 - days) + (Disposition.Has(agent, "anxious") ? 3 : 0);
             Life.AddMoodlet(world, agent, "dark:fear", item.Kind == "killing" ? "Somebody on this lane did it" : "It could have been any of us", -Math.Round(worth), "tense", 1500);
@@ -218,7 +220,7 @@ public static class Aftermath
         if (item.Hush != null)
         {
             var keeper = Crime.Find(world, item.Hush);
-            if (keeper == null || Math.Floor(now / 1440) % 3 != 0) return;
+            if (keeper == null || Math.Floor(now / 1440) % 3 != 0 || Law.Kept(world, keeper.Id) || Law.Kept(world, who.Id)) return;
             // (The player's person has the marks taken from them too: they agreed to it, or it was never begun.)
             if (Life.PurseOf(world, who) >= HUSH_PRICE)
             {
@@ -238,7 +240,7 @@ public static class Aftermath
         foreach (var clue in state.Clues)
         {
             if (clue.CaseId != item.Id || clue.State != "there" || clue.Holder == null || clue.Points != who.Id || clue.Shows != "chance") continue;
-            if (Crime.Find(world, clue.Holder) is not { Role: not "player" } saw || saw.Id == item.Victim || !Greedy(world, saw, who, item)) continue;
+            if (Crime.Find(world, clue.Holder) is not { Role: not "player" } saw || Law.Kept(world, saw.Id) || saw.Id == item.Victim || !Greedy(world, saw, who, item)) continue;
             // (The player's person is asked, and answers for themselves.)
             if (who.Role == "player") { item.Asked = true; After.Press(world, item, saw, now); return; }
             item.Hush = saw.Id;

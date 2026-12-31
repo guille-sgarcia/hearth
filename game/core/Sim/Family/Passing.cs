@@ -131,7 +131,7 @@ public static class Passing
         // The lane gathers the next afternoon.
         var today = Math.Floor(world.Clock.Day);
         var guests = close.Where((row) => row.How >= 8 || row.Relation != "").Select((row) => row.Who.Id).ToList();
-        foreach (var host in close.Where((row) => Grown.Is(row.Who)).Take(4))
+        foreach (var host in close.Where((row) => Grown.Is(row.Who) && !Law.Kept(world, row.Who.Id)).Take(4))
         {
             if (Happenings.HostGathering(world, host.Who.Id, "farewell", $"Remembering {name}", today + 1, 17 * 60, 19 * 60, "cinder-green", guests) is not { } item) continue;
             state.Occasions.Add(new Occasion { EventId = item.Id, Kind = "farewell", About = id, Name = name });

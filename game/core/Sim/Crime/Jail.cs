@@ -73,6 +73,15 @@ public static class Jail
             bond.MeetingId = null;
         }
         world.Visits.RemoveAll((visit) => visit.GuestId == agent.Id);
+        // What they had planned falls through, others go on without them, and the day's work ends here.
+        foreach (var item2 in world.Town?.Events ?? new())
+        {
+            if (item2.State is not ("planned" or "on")) continue;
+            if (item2.HostId == agent.Id) item2.State = "off";
+            item2.Invited?.Remove(agent.Id);
+        }
+        if (agent.Life?.Work is { At: not null } book) (book.At, book.Ask, book.AskUntil, book.Closed) = (null, null, null, Math.Floor(world.Clock.Day));
+        if (agent.Life?.Carry != null) (agent.Life.Carry, agent.Life.CarryUntil) = (null, null);
         Children(world, custody, agent);
         Life.AddMoodlet(world, agent, Mark(world, custody, "cell"), "Locked in", -9, "tense", 1440);
         var item = Crime.CaseOf(world, custody.CaseId)!;

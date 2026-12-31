@@ -31,10 +31,12 @@ static class Hearings
 
     static double Near(World world, Agent agent, string id) => agent.Memory.FindLast((memory) => memory.Kind == "grief" && memory.About == id) is { } grief ? 45 + (grief.Weight ?? 0) * 0.4 : Crime.Find(world, id) == null ? 0 : Family.Fondness(world, agent, id);
 
-    static Spot Seat(World world, int n)
+    /// <summary>On the public bench and beside it, all of them inside.</summary>
+    internal static Spot Seat(World world, int n)
     {
         var bench = Station.Bench(world);
-        return new Spot(bench.X + n % 2 * 0.9, bench.Z + n / 2 * 0.8);
+        var (dx, dz) = (n % SEATS) switch { 0 => (0.0, 0.0), 1 => (0.9, 0.0), 2 => (0.0, 0.8), 3 => (0.9, 0.8), _ => (0.0, -0.8) };
+        return new Spot(bench.X + dx, bench.Z + dz);
     }
 
     internal static void Minute(World world, CrimeState state, double now)

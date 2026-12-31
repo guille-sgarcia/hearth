@@ -131,7 +131,7 @@ public static class Settling
     /// <summary>May it be handed back? The reason why not, or null.</summary>
     public static string? MayReturn(World world, string caseId, string by)
     {
-        if (Crime.CaseOf(world, caseId) is not { State: "open", Kind: "lost" } item) return "There is nothing to hand back";
+        if (Crime.CaseOf(world, caseId) is not { State: "open", Kind: "lost", Settled: null } item) return "There is nothing to hand back";
         if (!Crime.Officer(world, by)) return "They cannot do police work now";
         if (!Detecting.InHand(world, item).Any((clue) => clue.Kind == "thing")) return "It has not been found yet";
         return Crime.Find(world, item.Victim) == null ? "They are not here" : null;

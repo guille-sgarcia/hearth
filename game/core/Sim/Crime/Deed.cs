@@ -51,7 +51,7 @@ static class Deed
         Watch(world, plan, who, target, now);
         if (Math.Floor(now) % 3 == 0) Others(world, plan, who, target, now);
         var home = Trail.PlaceOf(target) == target.HomeChunkId && Layout.InsideClosedHouse(target.X, target.Z) != null;
-        var there = plan.Place == "out" ? Layout.InsideClosedHouse(target.X, target.Z) == null && Dark(world) : home;
+        var there = plan.Place == "out" ? Trail.Outdoors(target.X, target.Z) && (Sight.Gap(who, target) > 4 || Trail.Outdoors(who.X, who.Z)) && Dark(world) : home;
         if (!there || SocialModel.PostureOf(target) == "sleep" || !Danger.MayStrike(world, state, plan, target, now)) return;
         (errand.X, errand.Z, errand.Story, errand.Place) = (target.X, target.Z, target.Story ?? 0, Trail.PlaceOf(target));
         var gap = Sight.Gap(who, target);
@@ -125,6 +125,8 @@ static class Deed
         if (now < plan.MomentUntil) return;
         var way = Way.Of(plan.Way) ?? Way.All[0];
         plan.MomentUntil = null;
+        // Once more, now: these rules know no "it had already begun".
+        if (Plots.Forbidden(world, plan, who, target) is { } never) { Plots.End(world, plan, "passed", never); return; }
         double Dice(string what) => Life.Hash(world, plan.Id, what);
         var played = who.Role == "player";
         var temper = Brooding.Temper(who, plan.Kind);
@@ -153,6 +155,8 @@ static class Deed
         Traces.Deed(world, plan, item, who, target, way, dead, knew, now);
         plan.End = dead ? "killing" : "attempt";
         plan.State = "away";
+        // (It has happened: there is nothing left to be warned of.)
+        state.Signs.RemoveAll((sign) => sign.PlanId == plan.Id);
         // On to where they mean to have been.
         var place = item.Alibi ?? who.HomeChunkId;
         var step = Layout.ChunkById(place)?.Kind == "house" ? Households.DoorStep(place) : new Spot(25, 4.2);

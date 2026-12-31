@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+using Hearth.Core.Building;
 using Hearth.Core.Js;
 
 namespace Hearth.Core.Sim;
@@ -11,20 +12,43 @@ internal static class PoliceTravel
     // Approach and leave the car on foot. Only the carriageway leg uses the lane ride speed.
     internal static List<Waypoint>? Route(Agent a, Waypoint goal)
     {
-        List<Waypoint>? Walk(double x, double z, double u, double v) =>
-            Actions.DutyPath(x, z, u, v, a.Story ?? 0);
-        if ((a.Story ?? 0) == 0 && Math.Abs(goal.X - a.X) >= 24)
+        var (x, z, floor) = (a.X, a.Z, a.Story ?? 0);
+        var to = goal.Story ?? 0;
+        var route = new List<Waypoint>();
+        for (var climbs = 0; floor != to; climbs++)
+        {
+            // By the stairs of the house they are in, or are going to: the nearest to where one comes out.
+            bool up = to > floor;
+            var stair = Occupy.WalkField().Stairs.Where(s => (up ? s.FromStory : s.ToStory) == floor)
+                .OrderBy(s => double.Hypot(s.Position.X - (up ? goal.X : x), s.Position.Z - (up ? goal.Z : z))).FirstOrDefault();
+            if (stair == null || climbs > 3) return null;
+            var enter = Actions.StairEnd(stair, up ? stair.Foot : stair.Land, floor);
+            if (Leg(x, z, enter.X, enter.Z, floor) is not { } walk) return null;
+            route.AddRange(walk);
+            floor = up ? stair.ToStory : stair.FromStory;
+            var leave = Actions.StairEnd(stair, up ? stair.Land : stair.Foot, floor);
+            route.Add(new(leave.X, leave.Z, floor));
+            (x, z) = (leave.X, leave.Z);
+        }
+        if (Leg(x, z, goal.X, goal.Z, floor) is not { } last) return null;
+        route.AddRange(last);
+        return route;
+    }
+
+    static List<Waypoint>? Leg(double x, double z, double u, double v, double story)
+    {
+        if (story == 0 && Math.Abs(u - x) >= 24)
         {
             const double lane = StreetMap.LANE_Z;
-            if (Walk(a.X, a.Z, a.X, lane) is { } start && Walk(goal.X, lane, goal.X, goal.Z) is { } finish)
+            if (Actions.DutyPath(x, z, x, lane, 0) is { } start && Actions.DutyPath(u, lane, u, v, 0) is { } finish)
             {
-                start.Add(new(a.X, lane));
-                start.Add(new(goal.X, lane));
+                start.Add(new(x, lane));
+                start.Add(new(u, lane));
                 start.AddRange(finish);
                 return start;
             }
         }
-        return Walk(a.X, a.Z, goal.X, goal.Z);
+        return Actions.DutyPath(x, z, u, v, story);
     }
 
     internal static bool Clear(Agent a, Waypoint p)

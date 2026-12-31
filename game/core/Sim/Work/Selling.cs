@@ -141,7 +141,7 @@ public static class Selling
         foreach (var home in world.Households)
         {
             if (home.Id == played) continue;
-            var head = world.Agents.FirstOrDefault((agent) => agent.HouseholdId == home.Id && agent.Life != null && !LifeStages.Young(agent.Life.Stage));
+            var head = world.Agents.FirstOrDefault((agent) => agent.HouseholdId == home.Id && agent.Life != null && !LifeStages.Young(agent.Life.Stage) && !Law.Kept(world, agent.Id));
             if (head == null) continue;
             foreach (var obj in world.Objects)
             {

@@ -135,7 +135,7 @@ public static class Wants
         (Agent Who, double Pull)? stranger = null;
         foreach (var other in world.Agents)
         {
-            if (other.Id == agent.Id) continue;
+            if (other.Id == agent.Id || Law.Kept(world, other.Id)) continue;
             var mine = SocialModel.Feelings(world, agent.Id, other.Id);
             var theirs = SocialModel.Feelings(world, other.Id, agent.Id);
             var romance = Life.RomanceOf(world, agent.Id, other.Id);

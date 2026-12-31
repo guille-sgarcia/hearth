@@ -19,7 +19,7 @@ public static class Crime
 
     public static readonly string[] KINDS = { "killing", "attempt", "threat", "theft", "vandalism", "brawl", "noise", "lost" };
     public static readonly string[] CLUES = { "seen", "quarrel", "bought", "thing", "print", "cloth", "trace", "manner", "slip" };
-    public static readonly string[] EVENTS = { "reported", "lead", "clue", "read", "statement", "named", "cleared", "arrested", "hearing", "acquitted", "fined", "jailed", "paroled", "released", "free", "cold", "reopened", "closed", "fled", "settled", "denied", "returned" };
+    public static readonly string[] EVENTS = { "reported", "lead", "clue", "read", "statement", "named", "cleared", "arrested", "hearing", "acquitted", "fined", "jailed", "paroled", "released", "free", "cold", "reopened", "closed", "fled", "settled", "denied", "returned", "secured" };
     public static readonly string[] DARK = { "off", "mine", "everyone" };
 
     /// <summary>The kinds the "Dark stories" setting is about. The others are small cases.</summary>
@@ -57,6 +57,10 @@ public static class Crime
         if (DarkOf(world) == dark) return true;
         var state = StateOf(world);
         state.Dark = dark == "mine" ? null : dark;
+        // Only what the player has begun goes on: whatever a resident had in mind is let go of, at whatever stage.
+        if (dark == "mine")
+            foreach (var plan in state.Plans.ToList())
+                if (plan.State is not ("over" or "away") && Find(world, plan.Who) is not { Role: "player" }) Plots.End(world, plan, "passed");
         if (dark != "off") return true;
         // Whoever nobody has found is at least mourned.
         foreach (var body in state.Bodies.ToList()) Aftermath.LaidToRest(world, body, false);
@@ -136,7 +140,10 @@ public static class Crime
         foreach (var item in state.Cases)
         {
             if (item.Lead == id) item.Lead = null;
-            if (item.State == "charged" && item.Hearing is { Guilty: null } hearing && hearing.Who == id) (item.State, item.Hearing) = ("open", null);
+            if (item.State == "charged" && item.Hearing is { Guilty: null } hearing && hearing.Who == id) {
+                (item.State, item.Hearing) = ("open", null);
+                if (item.Suspects.Find((row) => row.Who == id) is { State: "charged" or "held" } row) row.State = "named";
+            }
         }
         state.Grudges.RemoveAll((row) => row.Who == id || row.Target == id);
         state.Signs.RemoveAll((sign) => sign.Target == id);
@@ -228,7 +235,7 @@ public static class Crime
         foreach (var plan in state.Plans)
             if (plan.State == "moment" && Find(world, plan.Target) is { } target) list.Add(new("", "dust", Trail.PlaceOf(target), target.X, target.Z, target.Story ?? 0, now));
         foreach (var item in state.Cases)
-            if (item.Kind == "killing" && item.Found is double found && now - found < 4 * 1440) list.Add(new(item.Id, now - found < 180 ? "sheet" : "outline", item.Place, item.X, item.Z, item.Story, found));
+            if (item.Kind == "killing" && item.State is not ("solved" or "closed") && item.Found is double found && now - found < 4 * 1440) list.Add(new(item.Id, now - found < 180 ? "sheet" : "outline", item.Place, item.X, item.Z, item.Story, found));
         return list;
     }
 
@@ -242,8 +249,46 @@ public static class Crime
         if (!Officer(world, id)) return "They cannot do police work now";
         if (id == TOWN) return null;
         if (item.Suspects.Exists((row) => row.Who == id && row.State != "cleared")) return "They are named in it";
-        if (item.Victim is { } victim && (victim == id || Family.Relation(world, id, victim) != "")) return "It is too close to home for them";
-        return null;
+        return TooClose(world, item, id);
+    }
+
+    /// <summary>
+    /// Why somebody has to keep their hands off this one, or null: it was done to them or theirs, or somebody of theirs is named in it,
+    /// or (which nobody else is told: it is the same sentence) they had a part in it themselves.
+    /// </summary>
+    internal static string? TooClose(World world, Case item, string id)
+    {
+        bool Near(string? other) => other != null && (other == id || Family.Relation(world, id, other) != "" || Find(world, id) is { } me && Find(world, other) is { } them && me.HouseholdId == them.HouseholdId);
+        return Near(item.Victim) && item.Kind != "lost" || item.Doer == id || item.Suspects.Exists((row) => row.State != "cleared" && Near(row.Who)) ? "It is too close to home for them" : null;
+    }
+
+    /// <summary>
+    /// Whoever leads it may not (a name has come up since, they were moved down, or they are gone): it goes on to somebody who can. Asked
+    /// whenever a name is put on the board, and every half hour.
+    /// </summary>
+    internal static void HandOn(World world, Case item)
+    {
+        if (item.Lead is not { } lead || lead == TOWN || item.State is not ("open" or "charged" or "cold")) return;
+        if (MayLead(world, item.Id, lead) == null && (Find(world, lead) is not { } officer || Careers.HasPoliceRank(world, officer, LeadRank(item.Kind)))) return;
+        item.Lead = null;
+        Note(world, "lead", item, $"{Life.NameOf(world, lead)} has handed it on", lead);
+        if (Find(world, lead) is { Role: "player" }) Actions.Notify(world, $"{Title(world, item)}: somebody else takes it from here");
+    }
+
+    /// <summary>The rank it takes to lead: a killing or an attempt is a detective's; a constable's part in it is the first hour.</summary>
+    internal static PoliceDuty LeadRank(string kind) => kind is "killing" or "attempt" ? PoliceDuty.SearchScene : kind == "lost" ? PoliceDuty.LostProperty : PoliceDuty.Calls;
+
+    /// <summary>
+    /// The first officer there sees that nobody walks through it: what would have gone by the evening keeps a day longer. Then it is a
+    /// detective's, or the town constable's where there is none.
+    /// </summary>
+    public static bool Secure(World world, string caseId, string by)
+    {
+        if (CaseOf(world, caseId) is not { State: "open", Secured: null } item || !Officer(world, by)) return false;
+        item.Secured = by;
+        foreach (var clue in StateOf(world).Clues) if (clue.CaseId == item.Id && clue.State == "there" && clue.Holder == null && clue.Place == item.Place && clue.Fades != null) clue.Fades += 1440;
+        Note(world, "secured", item, by == TOWN ? "The scene has been secured" : $"{Life.NameOf(world, by)} was the first officer there", by == TOWN ? null : by);
+        return true;
     }
 
     public static bool Lead(World world, string caseId, string id)
@@ -261,6 +306,8 @@ public static class Crime
     public static bool Reopen(World world, string caseId, string by)
     {
         if (CaseOf(world, caseId) is not { State: "cold" or "closed" or "solved" } item || !Officer(world, by)) return false;
+        // (What has been settled on the spot, or handed back, is settled.)
+        if (item.Settled != null) return false;
         (item.State, item.Closed, item.Stirred) = ("open", null, Life.Now(world));
         Note(world, "reopened", item, $"{Title(world, item)}: taken up again");
         return true;
@@ -368,6 +415,9 @@ public static class Crime
         Law.Tick(world, state, now);
         foreach (var item in state.Cases)
         {
+            HandOn(world, item);
+            // (What an officer comes to know as a neighbour goes into the file they lead.)
+            if (item.Lead is { } lead && lead != TOWN) Detecting.OwnAccount(world, item, lead);
             if (item.State != "open" || now - item.Stirred < COLD_AFTER * 1440) continue;
             item.State = "cold";
             Note(world, "cold", item, $"{Title(world, item)}: no way forward for now");

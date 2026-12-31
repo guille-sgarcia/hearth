@@ -109,6 +109,7 @@ public static class Shift
     public static void BeginShift(Agent agent, string workplaceId, World? world = null)
     {
         var site = Workplaces.WorkSiteById(workplaceId);
+        if (world != null && Law.Kept(world, agent.Id)) return;
         if (workplaceId == Station.Id && (world == null || !Careers.HasPoliceRank(world, agent, PoliceDuty.Desk))) return;
         Channels.Place(Channels.EnsureChannels(agent), new Action { Type = "shift", WorkplaceId = workplaceId, Banked = 0 }, true);
         Channels.Mirror(agent);
@@ -143,7 +144,7 @@ public static class Jobs
         if (MoneyModeOf(world) != "simple" || !(simMinutes > 0)) return;
         foreach (var agent in world.Agents)
         {
-            if (!LettingShiftRun(world, agent.Id)) continue;
+            if (!LettingShiftRun(world, agent.Id) || Law.Kept(world, agent.Id)) continue;
             var job = Careers.JobNow(world, agent.Id);
             var site = job != null ? Workplaces.WorkSiteById(job.WorkplaceId) : null;
             var career = Careers.CareerOf(job?.CareerId ?? "");

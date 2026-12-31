@@ -24,9 +24,9 @@ public static class CrimeSave
         // (The victim, a suspect or a witness may be gone since, and is still in the tree.)
         var known = (life.Family?.People.Select((person) => person.Id) ?? Enumerable.Empty<string>()).Concat(here).ToHashSet();
         bool Known(string? id) => id != null && known.Contains(id);
-        bool Officer(string? id) => id == Crime.TOWN || Known(id);
         var young = world.Agents.Where((agent) => !Grown.Is(agent)).Select((agent) => agent.Id).ToHashSet();
         bool Young(string? id) => id != null && young.Contains(id);
+        bool Officer(string? id) => id == Crime.TOWN || id != null && here.Contains(id) && !young.Contains(id);
 
         if (!Has(Crime.DARK, state.Dark) || state.Dark == "mine") state.Dark = null;
         if (state.Petty != true) state.Petty = null;
@@ -155,7 +155,7 @@ public static class CrimeSave
         if (!known(item.ReportedBy)) item.ReportedBy = null;
         item.Suspects = (item.Suspects ?? new()).Where((row) => row != null && known(row.Who) && !young(row.Who) && Has(SUSPECTS, row.State)).DistinctBy((row) => row.Who).ToList();
         foreach (var row in item.Suspects) (row.By, row.At, row.Acquitted, row.Denied) = (row.By ?? Crime.TOWN, Finite(row.At, item.At), Finite(row.Acquitted), Finite(row.Denied));
-        item.Statements = (item.Statements ?? new()).Where((said) => said != null && !string.IsNullOrEmpty(said.Id) && known(said.Who) && (Has(Detecting.TOPICS, said.Topic) || said.Topic == "confess") && Has(Detecting.WAYS, said.Way) && said.Text != null && double.IsFinite(said.At)).DistinctBy((said) => said.Id).ToList();
+        item.Statements = (item.Statements ?? new()).Where((said) => said != null && !string.IsNullOrEmpty(said.Id) && known(said.Who) && !young(said.Who) && (Has(Detecting.TOPICS, said.Topic) || said.Topic == "confess") && Has(Detecting.WAYS, said.Way) && said.Text != null && double.IsFinite(said.At)).DistinctBy((said) => said.Id).ToList();
         foreach (var said in item.Statements) (said.Denies, said.Backs, said.Clues, said.TakenBy) = (known(said.Denies) ? said.Denies : null, known(said.Backs) ? said.Backs : null, (said.Clues ?? new()).Where((id) => id != null).ToList(), said.TakenBy ?? Crime.TOWN);
         var looked = new Js.OrderedMap<double>();
         foreach (var (spot, effort) in item.Looked ?? new()) if (!string.IsNullOrEmpty(spot) && double.IsFinite(effort) && effort > 0) looked[spot] = Math.Min(Detecting.THOROUGH, effort);
@@ -163,6 +163,8 @@ public static class CrimeSave
         item.Stays = (item.Stays ?? new()).Where((stay) => stay != null && known(stay.Who) && !string.IsNullOrEmpty(stay.Place) && double.IsFinite(stay.From) && double.IsFinite(stay.Until)).ToList();
         (item.Guilt, item.Found) = (Finite(item.Guilt) is double guilt ? Math.Clamp(guilt, 0, 100) : null, Finite(item.Found));
         if (!known(item.Hush)) item.Hush = null;
+        if (item.Secured != Crime.TOWN && !known(item.Secured)) item.Secured = null;
+        item.Worded = Finite(item.Worded);
         item.Marks = Finite(item.Marks) is double marks ? Math.Clamp(marks, 0, 200) : null;
         if (item.Settled != "returned" && !Has(Settling.HOW, item.Settled)) item.Settled = null;
         item.Afraid = item.Afraid?.Where((id) => known(id)).Distinct().ToList() is { Count: > 0 } afraid ? afraid : null;
@@ -179,7 +181,7 @@ public static class CrimeSave
         if (item.House != null && Layout.ChunkById(item.House) == null) item.House = null;
         if (item.Hearing is { } hearing)
         {
-            if (!known(hearing.Who) || !double.IsFinite(hearing.At)) item.Hearing = null;
+            if (!known(hearing.Who) || young(hearing.Who) || !double.IsFinite(hearing.At)) item.Hearing = null;
             else (hearing.Proof, hearing.Days, hearing.Fine) = (Finite(hearing.Proof, 0), Math.Max(0, Finite(hearing.Days, 0)), Math.Max(0, Finite(hearing.Fine, 0)));
         }
         if (item.Hearing is { } heard)

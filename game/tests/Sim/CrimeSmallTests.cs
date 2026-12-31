@@ -169,7 +169,7 @@ public class CrimeSmallTests
         var noise = Crime.Happened(world, "noise", "birch-house", 0, 5, 0, "hugo", "adele", "music from Birch House");
         Crime.Reported(world, lost, "nia");
         Crime.Reported(world, noise, "hugo");
-        List<string> Board() => Crime.Files(world).SelectMany((file) => SmallWork.Choices(world, me, file)).Where((row) => !row.Choice.NoteOnly).Select((row) => row.File).Distinct().ToList();
+        List<string> Board() => Crime.Files(world).SelectMany((file) => PoliceBoard.For(world, me, file)).Where((row) => !row.Choice.NoteOnly).Select((row) => row.File).Distinct().ToList();
         Assert.Equal(new[] { lost.Id }, Board());
         Careers.StepUp(world, me);
         Assert.Equal(new[] { lost.Id, noise.Id }.OrderBy((id) => id), Board().OrderBy((id) => id));

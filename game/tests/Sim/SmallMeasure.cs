@@ -126,7 +126,7 @@ public class SmallMeasure
                 }
                 if (me.Action is not { Type: "shift", WorkplaceId: Station.Id } shift) continue;
                 if (today != world.Clock.Day) { today = world.Clock.Day; shifts++; had = false; }
-                if (!had && (shift.PoliceOrder != null || Crime.Files(world).Any((file) => SmallWork.Choices(world, me, file).Any((row) => !row.Choice.NoteOnly)))) { had = true; busy++; }
+                if (!had && (shift.PoliceOrder != null || Crime.Files(world).Any((file) => PoliceBoard.For(world, me, file).Any((row) => !row.Choice.NoteOnly)))) { had = true; busy++; }
                 if (shift.PoliceOrder == null && shift.Waypoints == null) foreach (var file in Crime.Files(world)) if (SmallWork.Decide(world, me, file)) break;
             }
             foreach (var item in known.Values.Where((item) => item.Kind != "lost")) Out($"course {how} {seed} {item.Kind} told {Time.FormatClock((item.Reported ?? 0) % 1440)}: {string.Join("  ", steps.Where((row) => row.StartsWith(item.Id + "|", StringComparison.Ordinal)).Select((row) => row[(item.Id.Length + 1)..]))}");

@@ -60,7 +60,7 @@ public static partial class Actions
         // A planned walk names its floor. Passing the top tread in the
         // hall underneath must not silently take this walker to the loft.
         // Manual movement and an actual climb still follow the treads.
-        if (Rhythm.On(world) && PostureOf(agent) is { Type: "go", Waypoints: { Count: > 0 } route } &&
+        if (Rhythm.On(world) && PostureOf(agent) is { Type: "go" or "shift", Waypoints: { Count: > 0 } route } &&
             (route[0].Story ?? 0) == StoryOf(agent)) return;
         var x = agent.X;
         var z = agent.Z;
