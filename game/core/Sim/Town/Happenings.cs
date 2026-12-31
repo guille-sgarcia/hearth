@@ -438,6 +438,7 @@ public static class Happenings
             var r = inner + (k / 360 % 100) / 100.0 * (item.Radius - inner);
             var x = item.X + Math.Cos(angle) * r;
             var z = item.Z + Math.Sin(angle) * r;
+            if (MarketStalls.Takes(item, x, z)) continue;
             if (Grid.BodyBlocked(x, z, 0.32, 0)) continue;
             // Indoor music starts under the roof. Covered means weather moved an outdoor event there.
             if (item.Venue == "cinder-green" && !item.Indoors && !item.Covered && Layout.InsidePavilion(x, z) != null) continue;
@@ -445,6 +446,6 @@ public static class Happenings
             if (crowded) continue;
             return new Spot(x, z);
         }
-        return new Spot(item.X + inner, item.Z);
+        return MarketStalls.InFront(item, inner);
     }
 }

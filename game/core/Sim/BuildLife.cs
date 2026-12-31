@@ -470,7 +470,11 @@ public static class BuildLife
             OpenLawn = Rhythm.On(world),
         };
         var last = PUBLISHED;
-        if (last != null && last.Same(key)) return;
+        if (last != null && last.Same(key))
+        {
+            MarketStalls.Publish(world);
+            return;
+        }
         PUBLISHED = key;
         var models = world.Buildings.Values.Where(Occupy.Placed).ToList();
         Occupy.PublishModels(models, AshBathOn(world), Rhythm.On(world));
@@ -480,6 +484,7 @@ public static class BuildLife
         foreach (var lot in models) AddObjects(lot, built);
         RestoreObjects(world, before, built);
         SyncBuiltins(world);
+        MarketStalls.Publish(world);
     }
 
     static void AddObjects(HouseholdModel model, List<SimObject> built)

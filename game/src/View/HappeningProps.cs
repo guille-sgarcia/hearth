@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Hearth.Core.Sim;
 
 namespace Hearth.View;
 
@@ -90,8 +91,7 @@ public partial class HappeningProps : Node3D
 
     Node3D? Build(HappeningSpot spot) => spot.Kind switch
     {
-        "market" => Market(spot, spot.Covered ? 2 : 3),
-        "cider" => Market(spot, 1),
+        "market" or "cider" => Market(spot),
         "bonfire" => spot.Covered ? Lanterns(spot, 4) : Fire(spot),
         "lanterns" => Lanterns(spot, 6),
         "picnic" => Blankets(spot),
@@ -99,19 +99,18 @@ public partial class HappeningProps : Node3D
         _ => null,
     };
 
-    /// <summary>Stalls round the spot, each facing its middle: posts, a counter, crates and a striped awning.</summary>
-    Node3D Market(HappeningSpot spot, int stalls)
+    /// <summary>The stalls, where the simulation has them (<see cref="MarketStalls"/>): posts, a counter, crates and a striped awning.</summary>
+    Node3D Market(HappeningSpot spot)
     {
         var root = new Node3D { Name = $"Market_{spot.Id}" };
         string[] stripes = { "#b8442e", "#2f6b52", "#c9973a" };
         var wood = Mat("#8a6646");
         var canvas = Mat("#efe6d2", 0.9f);
         string[] produce = { "#c84a2c", "#e2a33a", "#6f9a3c", "#8c3b5a", "#d9c25a" };
-        var ring = stalls == 1 ? 0f : Mathf.Min(2.6f, spot.Radius * 0.62f);
-        for (var i = 0; i < stalls; i++)
+        var stalls = MarketStalls.For(spot.Kind, spot.X, spot.Z, spot.Radius, spot.Covered);
+        for (var i = 0; i < stalls.Count; i++)
         {
-            var angle = stalls == 1 ? Mathf.Pi : i * Mathf.Tau / stalls + 0.4f;
-            var stall = new Node3D { Position = new Vector3(Mathf.Sin(angle) * ring, 0, Mathf.Cos(angle) * ring), Rotation = new Vector3(0, angle + Mathf.Pi, 0) };
+            var stall = new Node3D { Position = new Vector3((float)stalls[i].X - spot.X, 0, (float)stalls[i].Z - spot.Z), Rotation = new Vector3(0, (float)stalls[i].Yaw, 0) };
             root.AddChild(stall);
             // Front faces +z (toward the middle). Counter 1.8 x 0.7, posts at the corners.
             Box(stall, new Vector3(1.8f, 0.08f, 0.7f), new Vector3(0, 0.86f, 0.15f), wood);
