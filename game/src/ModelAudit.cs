@@ -67,6 +67,7 @@ public partial class ModelAudit : Node
                             if (m.GetNodeOrNull<Node>(m.VisibilityParent) != far || m.VisibilityRangeEnd != 0)
                                 throw new InvalidDataException("independent visibility ranges can leave a gap");
                         Compare(parts[0], model, near, far);
+                        if (parts[0] == "bedroom/bedside-lamp") CheckLamp(model);
                         if (parts[0] == "bookcase") CheckRejections(model, near, far);
                         if (parts[0] == "study/bookshelf")
                         {
@@ -105,6 +106,40 @@ public partial class ModelAudit : Node
         foreach (var error in errors) GD.PushError(error);
         GD.Print($"Checked {checkedModels} models including {copies} combined copies and {liners} house liners");
         GetTree().Quit(errors.Count == 0 && copies > 0 ? 0 : 1);
+    }
+
+    static void CheckLamp(Node3D model)
+    {
+        var other = (Node3D)model.Duplicate();
+        try
+        {
+            View.LampView.Attach(model, "bedroom/bedside-lamp", "ash-lamp");
+            View.LampView.Attach(other, "bedroom/bedside-lamp", "neighbour");
+            var ash = model.GetNode<View.LampView>("LampView");
+            var neighbour = other.GetNode<View.LampView>("LampView");
+            static BaseMaterial3D[] Shades(Node3D root) => BuildKit.Meshes(root)
+                .Where(m => m.Mesh != null && m.CastShadow != GeometryInstance3D.ShadowCastingSetting.ShadowsOnly)
+                .SelectMany(m => Enumerable.Range(0, m.Mesh.GetSurfaceCount()).Select(i => m.GetActiveMaterial(i)))
+                .OfType<BaseMaterial3D>().Where(m => m.EmissionEnabled).ToArray();
+
+            var original = Shades(other);
+            var state = new View.LaneState { LampSwitch = id => id != "ash-lamp" };
+            ash.Update(state);
+            neighbour.Update(state);
+            var off = Shades(model);
+            if (off.Length < 2 || off.Any(m => m.EmissionEnergyMultiplier != 0) ||
+                !Shades(other).SequenceEqual(original) || original.Any(m => m.EmissionEnergyMultiplier <= 0))
+                throw new InvalidDataException("Ash's switch must isolate both copies from the neighbour");
+            state.LampSwitch = _ => false;
+            neighbour.Update(state);
+            if (!Shades(other).SequenceEqual(off)) throw new InvalidDataException("off shades should share materials");
+            state.LampSwitch = _ => true;
+            neighbour.Update(state);
+            ash.Update(state);
+            if (!Shades(other).SequenceEqual(original) || Shades(model).Any(m => m.EmissionEnergyMultiplier != 1.4f))
+                throw new InvalidDataException("switching on must restore each shade's finish and brightness");
+        }
+        finally { other.Free(); }
     }
 
     static void CheckTown(View.LaneIndex lane, string models)
