@@ -1,0 +1,1 @@
+2026-12-31 19:45:43Z 0.1.0 (f66c44c4): Way out: cut short. The game had nothing left to do and was still there after 4 s; exit 86

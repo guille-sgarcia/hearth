@@ -1,0 +1,11 @@
+Part A, 2026-12-31: Hearth-windows of run 53013545213 (f66c44c4), exported build, one run at a time, a fresh APPDATA folder each, --picture=medium.
+Four runs done, all four still there after 2 s and 3 s; stopped there as agreed. Times are the whole run, start to exit.
+The driver's own shader store was left as it was; this build had not been run on the laptop before run 1, other builds of the game had.
+Vulkan 1.4.325 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce GTX 1650 Ti
+NVIDIA driver file version 32.0.15.9227
+
+run  exit  seconds  last word to first dump
+a-1  86    44.9     2 s
+a-2  86    44.9     2 s
+a-3  86    44.7     2 s
+a-4  86    42.5     2 s

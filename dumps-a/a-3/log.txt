@@ -1,0 +1,47 @@
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.325 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce GTX 1650 Ti
+
+Opened: a new game
+Lane furniture: 18 pieces stood on their floors
+Lane: 17 structures, 315 walls, 119 roofs, 15 doors, 28 sockets, 55 panes, 22 lanterns
+People: 8 shaders ready in 138 ms
+Binding: kept alive
+Sim: 9 agents, day 1, 9.40 h, playing Mira Ellison
+People: mira came with the game: 366 ms, 107 MB allocated, managed heap 188 MB
+People: figures cut; managed live 3 MB of a 242 MB heap (32 MB fragmented)
+House: 21 walls, 4 street walls, 1 doors drawn in play (ash-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (birch-house)
+House: 13 walls, 0 street walls, 1 doors drawn in play (maple-house)
+House: 11 walls, 0 street walls, 1 doors drawn in play (cedar-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (willow-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (moss-house)
+House: 13 walls, 0 street walls, 1 doors drawn in play (orchard-house)
+People: adele came with the game: 125 ms, 31 MB allocated, managed heap 284 MB
+People: ren came with the game: 138 ms, 28 MB allocated, managed heap 323 MB
+People: the house is drawn 22.2 s after it was opened (31.6 s after the game was started), 3 of 9 people in it
+Lane batches: 1018 meshes into 40
+People: jonah came with the game: 90 ms, 25 MB allocated, managed heap 371 MB
+People: nia came with the game: 198 ms, 86 MB allocated, managed heap 388 MB
+People: hugo came with the game: 110 ms, 23 MB allocated, managed heap 182 MB
+People: maren came with the game: 267 ms, 26 MB allocated, managed heap 227 MB
+People: soren came with the game: 89 ms, 29 MB allocated, managed heap 238 MB
+People: tess came with the game: 82 ms, 25 MB allocated, managed heap 170 MB
+People: all 9 are there 23.3 s after it was opened (32.8 s after the game was started): 9 came with the game, 0 kept from before, 0 cut here
+Script: 3 steps
+People: pool-1 cut here: 1920 ms, 502 MB allocated, managed heap 220 MB
+People: pool-0 cut here: 901 ms, 357 MB allocated, managed heap 403 MB
+People: pool-3 cut here: 760 ms, 299 MB allocated, managed heap 251 MB
+Lane batches: ready; 3 waiting for their walls; 134 surfaces drawn, 37 shadows, 36 standing
+People: pool-8 cut here: 704 ms, 283 MB allocated, managed heap 483 MB
+People: pool-4 cut here: 634 ms, 240 MB allocated, managed heap 470 MB
+People: pool-2 kept from before: 51 ms, 36 MB allocated, managed heap 295 MB
+People: pool-5 cut here: 525 ms, 349 MB allocated, managed heap 476 MB
+People: pool-6 kept from before: 37 ms, 17 MB allocated, managed heap 483 MB
+People: pool-7 kept from before: 63 ms, 13 MB allocated, managed heap 289 MB
+People: figures cut; managed live 5 MB of a 512 MB heap (222 MB fragmented)
+People: pool-9 kept from before: 48 ms, 26 MB allocated, managed heap 305 MB
+PASS 1 wait 300
+PASS 2 key F5
+PASS 3 expect saved
+Script: 3 passed, 0 failed
+Closed: nothing is left to save
