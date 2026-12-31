@@ -262,6 +262,8 @@ public sealed record HudState
     public string DutyHere { get; init; } = "";
     /// <summary>The workplace they are on duty at: on a shift there, or in it and employed there; else empty.</summary>
     public string OnDuty { get; init; } = "";
+    /// <summary>They are on a shift now, not only in the place they work at.</summary>
+    public bool OnShift { get; init; }
 
     public List<HudQueueItem> Queue { get; init; } = new();
     public HudCard? Card { get; init; }

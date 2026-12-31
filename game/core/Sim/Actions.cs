@@ -333,8 +333,9 @@ public static partial class Actions
     public static void StopOne(World world, Agent agent, string channel)
     {
         var channels = Channels.EnsureChannels(agent);
-        if (Channels.RunningActivities(agent).Count < 2) { StopAction(world, agent); return; }
+        // (It ended by itself a moment before, or was pressed twice: then there is nothing to stop.)
         if (channels.Get(channel) is not { } action) return;
+        if (Channels.RunningActivities(agent).Count < 2) { StopAction(world, agent); return; }
         // (What it had pushed aside does not come back for it.)
         var dropped = channels.Paused.FindAll(item => item.Channel == channel);
         channels.Paused.RemoveAll(item => item.Channel == channel);

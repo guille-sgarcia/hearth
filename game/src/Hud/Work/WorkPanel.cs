@@ -157,7 +157,7 @@ public sealed partial class WorkPanel
         if (!string.IsNullOrEmpty(tabLabel)) tabs.Chosen = tabLabel;
         var work = s.Work;
         var duty = s.Duties.FirstOrDefault((d) => d.WorkplaceId == s.OnDuty);
-        var next = work == null ? "none" : string.Join("|", tab, s.AgentId, duty?.WorkplaceId, duty?.Attendance, duty?.RoutineDone, duty?.Choice, duty?.Demand, tab switch
+        var next = work == null ? "none" : string.Join("|", tab, s.AgentId, s.OnShift, duty?.WorkplaceId, duty?.Attendance, duty?.RoutineDone, duty?.Choice, duty?.Demand, tab switch
         {
             "work" => string.Join("|", work.Title, work.Place, work.Hours, work.Rung, work.Standing, work.Boss, work.Crew, work.Today, work.Way, string.Join(",", work.Needs), string.Join(",", work.Openings)),
             "skills" => string.Join(",", work.Skills.Select((skill) => $"{skill.Id}{skill.Level}{Math.Floor(skill.Part * 20)}{skill.Why}")),
@@ -169,14 +169,14 @@ public sealed partial class WorkPanel
         using var kept = Nav.Keep(Root);
         HudParts.Clear(body);
         if (work == null) Say("Work is for grown people, in a game with the day's costs.");
-        else if (tab == "work") FillWork(work, duty);
+        else if (tab == "work") FillWork(work, duty, s.OnShift);
         else if (tab == "skills") FillSkills(work);
         else if (tab == "trade") FillTrade(work);
         else FillHome(work);
         Callable.From(hud.LayoutFixed).CallDeferred();
     }
 
-    void FillWork(HudWork work, DutyView? duty)
+    void FillWork(HudWork work, DutyView? duty, bool onShift)
     {
         if (duty != null)
         {
@@ -192,7 +192,7 @@ public sealed partial class WorkPanel
             card.AddThemeStyleboxOverride("panel", box);
             var col = Kit.Column(6);
             var headRow = Kit.Row(8);
-            var place = Kit.Words($"On duty · {duty.Name}", 20, 740, Kit.Ink);
+            var place = Kit.Words(onShift ? $"On duty · {duty.Name}" : duty.Name, 20, 740, Kit.Ink);
             place.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             headRow.AddChild(place);
             headRow.AddChild(Kit.Words(duty.RoutineDone ? "Routine done" : duty.Running ? "In progress" : duty.Open ? "Open" : "Closed", 18, 660, duty.RoutineDone ? Kit.Plus : Kit.Soft));

@@ -196,5 +196,9 @@ public class HudReadTests
             Assert.Equal(here == own ? own : "", seen.OnDuty);
         }
         Assert.Equal("", At(9, 8).OnDuty);
+        // Only a shift is being on duty; the place itself is not.
+        Assert.False(At(9, 8).OnShift);
+        Shift.BeginShift(me, own);
+        Assert.True(HudCapture.Capture(w, me.Id, null)!.OnShift);
     }
 }

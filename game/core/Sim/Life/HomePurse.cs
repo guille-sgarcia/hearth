@@ -215,6 +215,16 @@ public static class HomePurse
             }
             list.Add(buy);
         }
+        // (Two in one room, or in two bedrooms, are still alike: they are counted, in the order they stand in the house.)
+        foreach (var alike in list.GroupBy((buy) => buy.Label).Where((group) => group.Count() > 1).ToList())
+        {
+            var count = 0;
+            foreach (var buy in alike.ToList())
+            {
+                count++;
+                list[list.IndexOf(buy)] = buy with { Label = buy.Label.EndsWith(')') ? $"{buy.Label[..^1]}, {count})" : $"{buy.Label} ({count})" };
+            }
+        }
         return list.OrderBy((buy) => buy.Marks).ToList();
     }
 

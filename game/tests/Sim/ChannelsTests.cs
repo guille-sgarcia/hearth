@@ -248,4 +248,30 @@ public class ChannelsTests
         Assert.Equal("exit", mira.Channels.Posture!.Stage);
         Assert.Empty(mira.Queue);
     }
+
+    [Fact]
+    public void AStopPressedTwiceStopsNothingElse()
+    {
+        var (world, mira) = SittingAndEating();
+        mira.Queue = new List<QueuedUse> { new() { ObjectId = "ash-table", Verb = "eat", Label = "Eat again" } };
+        // The meal ended by itself just before its stop was pressed.
+        mira.Channels!.Hands = null;
+        Actions.StopOne(world, mira, "hands");
+        Assert.Equal("hold", mira.Channels.Posture!.Stage);
+        Assert.Single(mira.Queue);
+    }
+
+    [Fact]
+    public void ALunchAtWorkIsStoppedWithoutTheShift()
+    {
+        var (world, mira) = SittingAndEating();
+        var lunch = mira.Channels!.Hands;
+        Shift.BeginShift(mira, Workplaces.WORK_SITES[0].Id);
+        mira.Channels.Hands = lunch;
+        var shown = Hearth.Hud.HudCapture.QueueOf(world, mira).Where((item) => item.Kind == "stop").ToList();
+        Assert.Equal(new[] { "posture", "hands" }, shown.Select((item) => item.Channel));
+        Assert.Equal(("Working", Workplaces.WORK_SITES[0].Name, "Leave the shift"), (shown[0].Label, shown[0].Place, shown[0].Hint));
+        Actions.StopOne(world, mira, "hands");
+        Assert.Equal("shift", mira.Channels.Posture?.Type);
+    }
 }

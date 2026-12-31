@@ -44,7 +44,7 @@ public sealed partial class QueueStrip : Control
         Kit.Show(Waits, open);
         foreach (var r in rounds) r.On = open;
         if (open) Nav.Into(Waits.Body);
-        else if (GetViewport().GuiGetFocusOwner() is not { } on || Waits.IsAncestorOf(on)) Nav.Into(rounds.FirstOrDefault());
+        else if (GetViewport().GuiGetFocusOwner() is not { } on || Waits.IsAncestorOf(on)) Nav.Into(rounds.FirstOrDefault(), hud.Portrait);
     }
 
     public void Paint(HudState s)
@@ -62,7 +62,7 @@ public sealed partial class QueueStrip : Control
     void Fill(HudState s)
     {
         using var kept = Nav.Keep(strip);
-        using var held = Nav.Keep(Waits, rounds.Count > 0 ? strip : null);
+        using var held = Nav.Keep(Waits);
         HudParts.Clear(row);
         rounds.Clear();
         bars.Clear();
@@ -149,7 +149,7 @@ public sealed partial class QueueStrip : Control
             return;
         }
         var stop = new MiniButton("x", Kit.IconInk) { Name = "Stop", Tip = several ? $"{(now.Hint == "Stop" ? $"Stop: {now.Label}" : now.Hint)} · the rest goes on" : $"Stop · {now.Hint}" };
-        stop.Pressed += () => hud.Post(new HudCommand.Stop(now.AgentId, several ? now.Channel : ""));
+        stop.Pressed += () => hud.Post(new HudCommand.Stop(now.AgentId, now.Channel));
         into.AddChild(stop);
     }
 
