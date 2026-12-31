@@ -37,7 +37,7 @@ static class Kit
             plan.Doubt = Math.Min(plan.Doubt, 30);
             if (Brooding.GrudgeOf(world, plan.Who, plan.Target) is { } hot) hot.Heat = 95;
         }
-        if (world.Clock.Day < 4 || world.Clock.Minute is < 600 or >= 602 || Math.Floor(world.Clock.Day) % every != 0 || Plots.Active(state) || state.Bodies.Count > 0) return;
+        if (world.Clock.Day < 4 || world.Clock.Minute is < 600 or >= 612 || Math.Floor(world.Clock.Day) % every != 0 || Plots.Active(state) || state.Bodies.Count > 0) return;
         state.Calm = 0;
         var grown = world.Agents.Where((agent) => Grown.Is(agent) && !Law.Kept(world, agent.Id)).OrderBy((agent) => Life.Hash(world, agent.Id, "review", Math.Floor(world.Clock.Day))).ToList();
         if (grown.Count < 7) return;

@@ -1,0 +1,128 @@
+using System;
+using System.IO;
+using System.Linq;
+using Hearth.Core.Building;
+using Hearth.Core.Sim;
+using Hearth.Core.Tests.Sim;
+using Xunit;
+
+namespace Hearth.Core.Tests.Review;
+
+/// <summary>Saves to look at in the running game. <c>REVIEW_SCENES=folder</c>: one folder for each, with <c>save.json</c> in it, as a player's own folder has.</summary>
+[Collection("Walk field")]
+public class ReviewScenes : IDisposable
+{
+    public void Dispose() { BuildLife.ResetPublished(); Occupy.SetWalkField(null); }
+
+    static void Keep(World world, string folder, string name)
+    {
+        world.Clock.TimeScale = Time.PACE_SCALE[1];
+        Directory.CreateDirectory(Path.Combine(folder, name));
+        File.WriteAllText(Path.Combine(folder, name, "save.json"), SaveFormat.SaveWorld(world, "2026-12-31T00:00:00.000Z"));
+        var me = world.Agents.First((agent) => agent.Role == "player");
+        Kit.Out($"SCENE {name} {Time.FormatClock(world.Clock.Minute)} player {me.Id} {me.X:0.0},{me.Z:0.0},{me.Story ?? 0} scenes {string.Join(";", Crime.Scenes(world).Select((scene) => FormattableString.Invariant($"{scene.Kind}@{scene.X:0.0},{scene.Z:0.0},{scene.Story}")))}");
+    }
+
+    static void Go(World world, double minutes, Func<bool>? until = null, double step = 1) { var end = Life.Now(world) + minutes; while (Life.Now(world) < end && until?.Invoke() != true) SimLoop.Simulate(world, step); }
+
+    [Fact]
+    public void Folders()
+    {
+        if (Environment.GetEnvironmentVariable("REVIEW_SCENES") is not { Length: > 0 } folder) return;
+        // At home: they have been found an hour ago, and the player stands in the room.
+        {
+            var (world, plan) = CrimeDeedTests.Going("killing", "stairs");
+            var item = Crime.CaseOf(world, plan.CaseId)!;
+            CrimePathTests.MakePlayer(world, "nia");
+            var me = Kit.P(world, "nia");
+            Actions.CancelAction(world, me);
+            (me.X, me.Z, me.Story) = (item.X + 1.6, item.Z + 1, 0);
+            Aftermath.Alarm(world, item, me, Life.Now(world));
+            world.Clock.TimeScale = Time.PACE_SCALE[1];
+            Keep(world, folder, "home");
+            Go(world, 185);
+            Actions.CancelAction(world, me);
+            (me.X, me.Z, me.Story) = (item.X + 1.6, item.Z + 1, 0);
+            world.Clock.Minute = 11 * 60; world.Clock.Day += 1;
+            Keep(world, folder, "home-day");
+        }
+        // In a workplace, though the rules seldom let it come to that: the view has to know the walls all the same.
+        {
+            var world = CrimeSample.Lane(52);
+            Crime.SetDark(world, "everyone");
+            world.Clock.Minute = 13 * 60;
+            var bakery = Workplaces.WorkSiteById("bakery")!;
+            var item = Crime.Happened(world, "killing", bakery.ChunkId is { Length: > 0 } id ? id : bakery.Id, (bakery.MinX + bakery.MaxX) / 2, (bakery.MinZ + bakery.MaxZ) / 2, 0, "hugo", "maren");
+            var victim = Kit.P(world, "hugo");
+            (item.X, item.Z) = Deed.Room(bakery.UseX, bakery.UseZ + 0.6, 0);
+            Aftermath.Killed(world, Crime.StateOf(world), item, victim, Life.Now(world));
+            var me = world.Agents.First((agent) => agent.Role == "player");
+            Actions.CancelAction(world, me);
+            (me.X, me.Z, me.Story) = (item.X + 1, item.Z + 0.8, 0);
+            Aftermath.Alarm(world, item, me, Life.Now(world));
+            Keep(world, folder, "work");
+        }
+        // The station, lived in: a detective at the desk, a cadet, somebody in a cell with a visitor, people come for a hearing.
+        foreach (var hour in new[] { 9.8, 21.5 })
+        {
+            var world = CrimeSample.NewGame(53);
+            world.Clock.TimeScale = Time.PACE_SCALE[3];
+            Go(world, 4 * 1440, () => world.Clock.Day >= 3 && Calendar.WeekdayIndex(world.Clock.Day) is >= 0 and < 3 && world.Clock.Minute > 700);
+            var officers = world.Agents.Where((agent) => Careers.HasPoliceRank(world, agent, PoliceDuty.Desk)).ToList();
+            var item = CrimeSample.Stage(world, "attempt");
+            foreach (var clue in Crime.StateOf(world).Clues.Where((clue) => clue.CaseId == item.Id)) (clue.State, clue.Read, clue.FoundBy, clue.FoundAt, clue.Strength) = ("found", true, Crime.TOWN, Life.Now(world), 0.9);
+            Detecting.Name(world, item.Id, CrimeSample.DOER, Crime.TOWN);
+            var arrest = Law.Arrest(world, item.Id, CrimeSample.DOER, Crime.TOWN);
+            foreach (var who in new[] { "nia", "tess", "adele", "ren", "jonah" }) if (world.Agents.Exists((agent) => agent.Id == who)) { var row = SocialModel.Feelings(world, who, CrimeSample.DOER); (row.Friendship, row.Trust, row.Closeness, row.Familiarity) = (90, 80, 80, 90); }
+            Go(world, 2 * 1440, () => world.Clock.Minute >= hour * 60 && world.Clock.Minute < hour * 60 + 5 && Life.Now(world) > arrest.Custody!.From + 300);
+            Kit.Out($"SCENE station officers {string.Join(",", officers.Select((one) => $"{one.Id} {one.Action?.Type} {one.X:0.0},{one.Z:0.0}"))} refused {arrest.Refused} inside {string.Join(",", world.Agents.Where((agent) => Trail.PlaceOf(agent) == Station.Id).Select((agent) => $"{agent.Id}:{agent.Action?.Type}:{agent.X:0.0}:{agent.Z:0.0}"))}");
+            Keep(world, folder, hour < 12 ? "station-day" : "station-night");
+        }
+        // An officer half way up the stairs of a house, on duty.
+        {
+            var world = CrimeSample.Lane(54);
+            Crime.SetDark(world, "everyone");
+            var me = Kit.P(world, "jonah");
+            Kit.Detective(world, me);
+            var up = world.Objects.First((obj) => obj.Story == 1);
+            var item = Crime.Happened(world, "attempt", up.ChunkId!, up.UseX, up.UseZ, 1, "hugo", "maren");
+            Crime.Reported(world, item, "hugo");
+            Crime.Lead(world, item.Id, me.Id);
+            while (Calendar.WeekdayIndex(world.Clock.Day) > 4) world.Clock.Day += 1;
+            world.Clock.Minute = 9 * 60;
+            var stair = Occupy.WalkField().Stairs.First();
+            (me.X, me.Z, me.Story) = (stair.Foot.X, stair.Foot.Z + 0.6, 0);
+            Shift.BeginShift(me, Station.Id, world);
+            var spot = Detecting.Spots(world, item.Id).First();
+            var why = Investigation.Start(world, me, item.Id, "search", spot.Id);
+            world.Clock.TimeScale = Time.PACE_SCALE[1];
+            var seen = 0;
+            for (var n = 0; n < 4000 && seen < 3; n++)
+            {
+                SimLoop.Simulate(world, 0.05);
+                if (Occupy.StairVisual(me.X, me.Z, me.Story ?? 0) is not { } tread) continue;
+                if (tread > 0.7 + seen * 0.7) { seen++; Keep(world, folder, $"stairs-{seen}"); Kit.Out($"SCENE stairs-{seen} tread {tread:0.00} yaw {me.Yaw:0.00} at {me.X:0.00},{me.Z:0.00},{me.Story ?? 0} action {me.Action?.Type} why {why}"); }
+            }
+            Kit.Out($"SCENE stairs seen {seen} why {why} at {me.X:0.0},{me.Z:0.0},{me.Story} label {me.Action?.Label}");
+        }
+        // Somebody a minute before their shift at the station, in what they wear at home.
+        {
+            var world = CrimeSample.Lane(55);
+            world.Town!.Costs = true;
+            var me = world.Agents.First((agent) => agent.Role == "player");
+            PoliceDay.Register(world);
+            Careers.TakeOn(world, me, Careers.Police);
+            Careers.StepUp(world, me);
+            while (Calendar.WeekdayIndex(world.Clock.Day) > 4) world.Clock.Day += 1;
+            world.Clock.Minute = 8 * 60 + 2;
+            Actions.CancelAction(world, me);
+            (me.X, me.Z, me.Story) = (75.4, -16.4, 0);
+            Dress.ChangeInto(world, me, "everyday", "player");
+            Kit.Out($"SCENE uniform before {me.Wearing?.Occasion} {me.Wearing?.Outfit}");
+            Keep(world, folder, "uniform-before");
+            Shift.BeginShift(me, Station.Id, world);
+            Kit.Out($"SCENE uniform after {me.Wearing?.Occasion} {me.Wearing?.Outfit}");
+            Keep(world, folder, "uniform-after");
+        }
+    }
+}

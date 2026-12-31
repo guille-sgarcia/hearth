@@ -95,7 +95,7 @@ public class ReviewTrial : IDisposable
             }
             var order = me.Action?.PoliceOrder;
             // (Who stands how, just before a hearing is held.)
-            var hearing = item.State == "charged" && item.Hearing is { Guilty: null } set && set.At - now is < 3 and > -40 ? item.Hearing : null;
+            var hearing = item.State == "charged" && item.Hearing is { Guilty: null } set && set.At - now is < 12 and > -40 ? item.Hearing : null;
             var before = hearing != null ? Standing(world, item) : "";
             SimLoop.Simulate(world, 1);
             if (order != null && me.Action?.PoliceOrder == null && me.Action?.Label == "The way is blocked") blocked++;
@@ -123,7 +123,7 @@ public class ReviewTrial : IDisposable
     /// <summary>Everybody's weight, the highest first: "doer 71 named, nia 40".</summary>
     static string Standing(World world, Case item) => string.Join(",", world.Agents.Where((agent) => Grown.Is(agent) && agent.Id != item.Victim)
         .Select((agent) => (agent.Id, Weight: Law.Weigh(world, item, agent.Id), Board: item.Suspects.Find((row) => row.Who == agent.Id)?.State)).Where((row) => row.Weight.Total >= 8).OrderByDescending((row) => row.Weight.Total).Take(5)
-        .Select((row) => FormattableString.Invariant($"{(row.Id == item.Doer ? "DOER" : row.Id)}:{row.Weight.Total}:{row.Weight.Motive:0.00}/{row.Weight.Chance:0.00}/{row.Weight.Means:0.00}:{(row.Weight.Vouched ? "v" : "-")}{(row.Weight.Named ? "n" : "-")}:{row.Board ?? "off"}")));
+        .Select((row) => FormattableString.Invariant($"{(row.Id == item.Doer ? "DOER" : row.Id)}:{row.Weight.Total}:{row.Weight.Motive:0.00}/{row.Weight.Chance:0.00}/{row.Weight.Means:0.00}:{(row.Weight.Vouched ? "v" : "-")}{(row.Weight.Named ? "n" : "-")}{(item.Victim != null && Crime.StateOf(world).Clues.Exists((clue) => clue.CaseId == item.Id && clue.State == "found" && clue.Holder == item.Victim && clue.Points == row.Id && clue.Shows == "chance") ? "V" : "-")}:{row.Board ?? "off"}")));
 
     /// <summary>What this player presses next, from the lines of the board and nothing else.</summary>
     static DutyChoice? Pick(World world, string caseId, string how, double since)

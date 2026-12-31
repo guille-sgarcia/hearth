@@ -101,6 +101,8 @@ public class ReviewEarlierTests : IDisposable
         To(world, 1, 11);
         Assert.Equal("jail", custody.State);
         Assert.Contains(world.Agents, (agent) => agent.Memory.Exists((memory) => memory.Kind == "dark_convicted" && memory.About == other.Id));
+        // (Nobody owns up by themselves meanwhile.)
+        item.Guilt = null;
         To(world, daysLater, 12);
         Assert.Equal(daysLater < 15 ? "parole" : "over", custody.State);
         var had = Life.PurseOf(world, other);
