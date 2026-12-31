@@ -146,7 +146,14 @@ public static class HomeCopies
                     var paint = details.Tint[i];
                     var linear = paint.SrgbToLinear();
                     // The opaque inset replaces both metal and reflected glass.
-                    float reflection = stem == "washer" ? (display ? .82f : (i == 0 ? .34f : .07f)) : (display ? .3f : stem == "dryer" ? .05f : 0f);
+                    float reflection = (stem, display) switch
+                    {
+                        ("washer", true) => .82f,
+                        ("washer", false) => i == 0 ? .19f : .035f,
+                        (_, true) => .3f,
+                        ("dryer", false) => .05f,
+                        _ => 0f
+                    };
                     details.Tint[i] = linear.Lerp(paint, reflection);
                 }
             far[0] = (part, LinearPaint);
