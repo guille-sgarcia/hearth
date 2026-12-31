@@ -20,7 +20,7 @@ key Space
 expect not held
 # The same with Escape: one press is enough for the menu.
 key Up
-hover hud Clock
+hover hud PeopleButton
 wait 40
 key Escape
 wait 20
@@ -74,6 +74,11 @@ click hud MoreMenu/Dress
 expect open Wardrobe
 key Down
 expect focus Wardrobe
+# (The first is the panel's x; on to the clothes.)
+key Tab
+key Tab
+key Tab
+key Tab
 key Enter
 wait 20
 expect focus Wardrobe

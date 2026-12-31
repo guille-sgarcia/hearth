@@ -44,19 +44,14 @@ key Backspace
 hover ground 6,5.5
 click hud Beds
 click hud Plain bed
-click ground 6,5.5
-expect built bed 1
-key Escape
-click ground 6,5.5
-wait 10
-shot build-keys-1-angle.png
+hover ground 6,5.5
 click hud TrayAngle
 key 3
 key 0
 key Enter
 wait 30
-shot build-keys-2-turned.png
 expect angle 30
+shot build-keys-1-angle.png
 # Left without Enter it is as it was. R on a piece in hand turns it, and a stair stands square whatever was typed before.
 click hud TrayAngle
 key 4
@@ -65,6 +60,17 @@ key Escape
 wait 10
 expect angle 30
 expect not text 45
+# R turns the one in hand by a quarter, and the field says so.
+hover ground 6,5.5
+key R
+expect angle 120
+key Escape
+click hud Plain bed
+click hud TrayAngle
+key 0
+key Enter
+click ground 6,5.5
+expect built bed 1
 # The question at the end keeps the keyboard, and Escape stays.
 key Escape
 hover empty

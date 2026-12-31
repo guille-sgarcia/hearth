@@ -390,6 +390,8 @@ public partial class PlayScript : Node
     /// <summary><c>first STEP</c>: the longest a frame's own work (scripts, layout, the HUD's drawing) takes while something opens, against the usual.</summary>
     async Task<string?> Slowest(string step)
     {
+        // (Without a screen nothing is drawn and no frame can be timed: the step is taken all the same, for those after it.)
+        if (Blind) return await Do(step) ?? SKIP;
         ulong began = 0;
         var took = new List<double>(128);
         long local = 0, peakAllocation = 0;
