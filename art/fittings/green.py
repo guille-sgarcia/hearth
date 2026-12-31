@@ -155,24 +155,44 @@ class GreenPiece(FurnPiece):
         self.grid(m, color, rows)
 
     def leafy(self, m, color, x, y, z, r, seed):
-        """A cut head of greens: a heart and a frilled collar of leaves."""
-        self.fruit(m, mix(color, 'e6efb4', .35), x, y + r * .28, z, r * .62, .95, 0, count=7, rings=4)
-        n = 15
+        """A cut head of greens: a heart, and a collar of round leaves whose lips curl over."""
+        # The heart: leaves folded over each other, each edge a paler line winding up to the middle.
+        heart = []
+        for j, (reach, height) in enumerate(((.78, .02), (.80, .40), (.55, .76), (.12, .80))):
+            row = []
+            for i in range(9):
+                t = tau * i / 8 + seed + j * .45
+                fold = 1 if i % 2 else -1
+                q = r * reach * (1 + .10 * fold)
+                row.append(((x + q * cos(t), y + r * (height + .05 * fold), z + q * sin(t)),
+                            _safe_unit((cos(t + .25 * fold) * (1 - j * .25), .35 + j * .4, sin(t + .25 * fold) * (1 - j * .25))),
+                            (i / 8, j / 3), (.56, .80, .96, .84)[j] + .12 * fold))
+            heart.append(row)
+        self.grid(m, mix(color, 'dfeaa6', .30), heart)
+        n, bands = 16, 2
+
+        def at(t, j):
+            # Four leaves side by side, each a soft wave that grows toward its lip and turns down over the edge.
+            reach, height = ((.66, -.10), (1.12, .30), (1.20, .16))[j]
+            leaf = cos(4 * (t - seed)) * j / bands
+            ruffle = cos(8 * (t - seed)) * (j == 1)
+            far = r * reach * (1 + .08 * leaf)
+            return x + far * cos(t), y + r * (height + .11 * leaf + .06 * ruffle), z + far * sin(t)
+
         rows = []
-        for j, (reach, height, light) in enumerate(((.42, -.25, .5), (.86, .10, .8), (1.12, .52, 1.0))):
+        for j in range(bands + 1):
             row = []
             for i in range(n + 1):
                 t = tau * i / n + seed
-                # Five leaves of three points each, their middles turned up and out.
-                leaf = 1 if i % 3 == 1 else -.55
-                frill = 1 + .10 * leaf * (j / 2)
-                rise = height + .09 * leaf * (j / 2)
-                p = (x + r * reach * frill * cos(t), y + r * rise, z + r * reach * frill * sin(t))
-                row.append((p, _safe_unit((cos(t) * .55, .8, sin(t) * .55)), (i / n, j / 2), light))
+                round_ = _sub(at(t + .1, j), at(t - .1, j))
+                out = _sub(at(t, min(bands, j + 1)), at(t, max(0, j - 1)))
+                row.append((at(t, j), _safe_unit(cross(round_, out)), (i / n, j / bands), (.52, .98, 1.04)[j] + .05 * cos(4 * (t - seed)) * j / bands))
             rows.append(row)
-        # Seen from above and, over the crate's rim, from below.
+        if rows[1][0][1][1] < 0:
+            rows = [[(q, tuple(-c for c in v), uv, l) for q, v, uv, l in row] for row in rows]
         self.grid(m, color, rows, reverse=True)
-        self.grid(m, mix(color, '20361a', .3), [[(p, tuple(-c for c in q), uv, s * .8) for p, q, uv, s in row] for row in rows])
+        # The lip's underside, seen over the crate's rim.
+        self.grid(m, mix(color, '20361a', .3), [[(q, tuple(-c for c in v), uv, l * .8) for q, v, uv, l in row] for row in rows[1:]])
 
     def root(self, m, color, a, b, r, count=6):
         """A carrot or parsnip from its crown a to its tip b."""
@@ -189,6 +209,18 @@ class GreenPiece(FurnPiece):
                 row.append((tuple(p + r * f * q for p, q in zip(c, n)), tuple(n), (i / count, t), .72 + .28 * max(0, n[1])))
             rows.append(row)
         self.grid(m, color, rows)
+
+    def leaf(self, m, color, a, b, w):
+        """One leaf from its stalk a to its tip b, folded a little along the rib, seen from both sides."""
+        along = _safe_unit(_sub(b, a))
+        side = _safe_unit(cross(along, (0, .3, 1)), (1, 0, 0))
+        face = _safe_unit(cross(side, along))
+        mid = [p + (q - p) * .45 for p, q in zip(a, b)]
+        wing = [tuple(c + s * w / 2 * u + .12 * w * f for c, u, f in zip(mid, side, face)) for s in (-1, 1)]
+        for sign in (1, -1):
+            n = tuple(sign * v for v in face)
+            for v in wing:
+                self.grid(m, color, [[(a, n, (0, 0), .8), (v, n, (0, 1), 1)], [(b, n, (1, 0), 1.05), (b, n, (1, 0), 1.05)]])
 
     def bolt(self, m, x, y, z, facing=1, r=.011):
         """A domed coach bolt on a face that looks along z."""
@@ -268,20 +300,24 @@ def fill(p, m, kind, put, w, h, d):
                 p.leafy(m, rng.choice(('7fa646', '6b9a3f', '94b356')), *put((i - 1) * .130 + (j - .5) * .03, h - .012, (j - .5) * .150),
                         .078 * rng.uniform(.95, 1.07), rng.random() * tau)
     elif kind == 'carrot':
+        # Pulled by the handful and laid down anyhow: no two point the same way or are as long.
         for i in range(9):
-            x = (i - 4) * .040
-            lift = .006 * (i % 3)
-            p.root(m, rng.choice(('d8712b', 'e07f35', 'c9641f')), put(x + rng.uniform(-.008, .008), h + .004 + lift, -.045),
-                   put(x + rng.uniform(-.02, .02), h - .004 + lift, .135), .0175 * rng.uniform(.9, 1.1))
-            for s in (-1, 0, 1):
-                p.root(m, rng.choice(('5f8f3a', '4f7d31')), put(x, h + .008 + lift, -.044),
-                       put(x + s * .024, h + .035 + .012 * (s == 0), -.135 - .01 * (i % 2)), .008, 4)
+            x = (i - 4) * .040 + rng.uniform(-.012, .012)
+            lift = (.002, .013, .007)[i % 3] + rng.uniform(-.002, .004)
+            turn, long, back = rng.uniform(-.34, .34), rng.uniform(.125, .195), -.050 + rng.uniform(-.018, .026)
+            x -= sin(turn) * .05
+            def along(d, up, side=0):
+                return put(x + sin(turn) * d + side * cos(turn), up, back + cos(turn) * d - side * sin(turn))
+            p.root(m, rng.choice(('d8712b', 'e07f35', 'c9641f')), along(0, h + .004 + lift),
+                   along(long, h - .006 + lift + rng.uniform(-.004, .006)), .0175 * rng.uniform(.80, 1.16))
+            for s in (-1, 1) if i == 4 else (-1, 0, 1):
+                p.root(m, rng.choice(('5f8f3a', '4f7d31')), along(.001, h + .008 + lift),
+                       along(-rng.uniform(.065, .100), h + .024 + .014 * (s == 0) + rng.uniform(-.004, .010), s * .026 + rng.uniform(-.008, .008)), .008, 4)
 
 
-def market_stall(stem):
-    """Counter 1.8 x 0.7 at 0.9 m, posts at +-0.86: the room it takes on the Green has not changed."""
-    stripe, seed, goods = STALLS[stem]
-    p = GreenPiece('MarketStall', seed)
+def stand(name, stripe, seed):
+    """The frame every stall shares. Counter 1.8 x 0.7 at 0.9 m, posts at +-0.86: the room it takes on the Green (MarketStalls.cs)."""
+    p = GreenPiece(name, seed)
     wood = p.wood()
     canvas = p.material('Canvas', .88, relief='linen')
     iron = p.material('Iron', .44, .55)
@@ -367,18 +403,36 @@ def market_stall(stem):
         s = 1 if x > 0 else -1
         p.tube(canvas, 'd9c69c', [(x + s * .044, 1.90, front + .02), (x + s * .062, 1.98, front + .09), (x + s * .075, 2.072, front + .162)], .006, 5)
 
+    return p, wood, canvas, iron, goods_mat
+
+
+def finish(p, stem):
+    p.tidy()
+    path = f'src/building/assets/{stem}.glb'
+    p.save(path, {}, model_class='street')
+    write_contract(path, 'art/fittings/green.py', 'street', stem, {'floor': [0, 0, 0], 'counter': [0, .9, .47]})
+
+
+def slate(p, m, put, x):
+    """A little chalked price board, hung where put(x, 0, 0) is."""
+    p.board(m, '3a4442', put(x, .050, .176), put(x, .128, .184), .092, .007, .002, (0, 0, 1), .05)
+    for k in range(2):
+        u = put(x - .025 + .014 * k, .102 - .030 * k, .1885 - .003 * k)
+        v = put(x + .018 + .010 * k, .104 - .030 * k, .1885 - .003 * k)
+        p.board(m, 'e9e4d4', u, v, .002, .0055, .0008, (0, 1, 0), .02)
+
+
+def market_stall(stem):
+    stripe, seed, goods = STALLS[stem]
+    p, wood, canvas, iron, goods_mat = stand('MarketStall', stripe, seed)
+    board, rng = p.board, p.rng
+    back, front = -.30, .46
     # Three crates, tipped to the buyer on a batten, each with its slate.
-    names = 0
     for c, kind in enumerate(goods):
         x = -.56 + c * .50
         put = crate(p, wood, x, .934, .150, .445, .115, .335, mix(TIMBER_PALE, TIMBER, .35 * (c % 2)), .13)
         fill(p, goods_mat, kind, put, .425, .115, .315)
-        a, b = put(.10, .050, .176), put(.10, .128, .184)
-        board(goods_mat, '3a4442', a, b, .092, .007, .002, (0, 0, 1), .05)
-        for k in range(2):
-            u = put(.075 + .014 * k, .102 - .030 * k, .1885 - .003 * k)
-            v = put(.118 + .010 * k, .104 - .030 * k, .1885 - .003 * k)
-            board(goods_mat, 'e9e4d4', u, v, .002, .0055, .0008, (0, 1, 0), .02)
+        slate(p, goods_mat, put, .10)
     board(wood, TIMBER_DARK, (-.80, .925, .005), (.70, .925, .005), .030, .046, .005, (0, 1, 0))
 
     # A spring balance with its pan hangs at the free end of the counter.
@@ -400,13 +454,107 @@ def market_stall(stem):
         p.fruit(goods_mat, rng.choice(('b98a5a', 'a87a4b', 'c49a68')), *put((i - 2) * .078, .185 + .012 * (i % 2), .05 * (-1) ** i), .047, .8, .03, count=7, rings=4)
     p.turned(canvas, 'b79a6b', .38, .246, .02, [(.105, 0), (.150, .030), (.166, .110), (.152, .215), (.112, .285), (.128, .325), (.120, .330), (.096, .292), (0, .285)],
              12, .66, 1, True, False)
-    p.tidy()
-    path = f'src/building/assets/{stem}.glb'
-    p.save(path, {}, model_class='street')
-    write_contract(path, 'art/fittings/green.py', 'street', stem, {'floor': [0, 0, 0], 'counter': [0, .9, .47]})
+    finish(p, stem)
 
 
-MADE = {stem: market_stall for stem in STALLS}
+def cask(p, wood, iron, x, y, z, r, long, standing=False, count=18):
+    """An oak cask with its heads let in and four hoops; lying, it faces along z."""
+    half = long / 2
+    belly = [(r * (.80 + .20 * cos(pi / 2 * t * .92)), t * half) for t in (-1, -.72, -.36, 0, .36, .72, 1)]
+    hoops = [(-.90, .055), (-.52, .055), (.52, .055), (.90, .055)]
+
+    def ring(rad, d, n, light):
+        row = []
+        for i in range(count + 1):
+            t = tau * i / count
+            # Every stave has its own tone and a dark joint beside it.
+            tone = light * (.90 + .12 * ((i * 7) % 5) / 4)
+            u, v = cos(t), sin(t)
+            q = (x + rad * u, y + d, z - rad * v) if standing else (x + rad * u, y + rad * v, z + d)
+            m = (n[0] * u, n[1], -n[0] * v) if standing else (n[0] * u, n[0] * v, n[1])
+            shade = .78 + .22 * max(0, m[1]) if not standing else .80 + .20 * min(1, (d + half) / half)
+            row.append((q, _safe_unit(m), (u * rad * 2, v * rad * 2) if n[1] in (-1, 1) and n[0] <= 0 else (d * 2, i / count * 2), tone * shade))
+        return row
+
+    p.grid(wood, 'a0703f', [ring(a, d, (1, .35 * d / half), 1) for a, d in belly])
+    for end in (-1, 1):
+        rim, d = belly[0 if end < 0 else -1]
+        p.grid(wood, 'b98d58', [ring(rim, d, (.2, end), 1), ring(rim - .014, d, (-.4, end), .95), ring(rim - .016, d - end * .020, (-.6, end), .55)])
+        p.fan(wood, 'b1804a', (((x, y + d - end * .020, z) if standing else (x, y, z + d - end * .020)), (0, end, 0) if standing else (0, 0, end), (0, 0), .95),
+              ring(rim - .016, d - end * .020, (0, end), .86))
+    for t, w in hoops:
+        rad = r * (.80 + .20 * cos(pi / 2 * t * .92)) + .003
+        w *= half
+        p.grid(iron, '4a4b48', [ring(rad, t * half - w, (1, -.5), .9), ring(rad, t * half + w, (1, .5), 1)])
+
+
+def jug(p, m, x, y, z, h, color, yaw, tilt=0):
+    """A stoneware cider jug: salt-glazed brown shoulder over a pale body, a cork and one ear."""
+    pale = 'd8c7a3'
+    p.turned(m, pale, x, y, z, [(h * .24, 0), (h * .275, h * .03), (h * .285, h * .30), (h * .28, h * .48)], 11, .72, 1, False, False)
+    p.turned(m, color, x, y, z, [(h * .28, h * .48), (h * .25, h * .66), (h * .15, h * .80), (h * .085, h * .87), (h * .085, h * .94), (h * .105, h * .96), (h * .10, h), (h * .06, h)],
+             11, .86, 1, False, False)
+    p.turned(m, 'b98f5c', x, y, z, [(h * .062, h * .97), (h * .066, h * 1.06), (0, h * 1.065)], 7, .9, 1, False, False)
+    u, v = cos(yaw), sin(yaw)
+    p.tube(m, color, [(x + u * h * a, y + h * b, z + v * h * a) for a, b in ((.09, .91), (.17, .945), (.235, .89), (.25, .78), (.225, .69))], h * .030, 5)
+
+
+def mug(p, m, x, y, z, color, yaw, full=False):
+    """A stoneware mug, some already poured."""
+    p.turned(m, color, x, y, z, [(.034, 0), (.039, .006), (.040, .050), (.0385, .098), (.0355, .101), (.0345, .096), (.0345, .088 if full else .030)], 10, .80, 1, False, False)
+    d = .086 if full else .030
+    p.turned(m, 'c98a2e' if full else mix(color, '3a2a1c', .55), x, y, z, [(.0345, d), (.020, d + (.003 if full else 0)), (0, d + (.004 if full else 0))], 10, .95, 1, False, False)
+    u, v = cos(yaw), sin(yaw)
+    p.tube(m, color, [(x + u * a, y + b, z + v * a) for a, b in ((.037, .082), (.060, .080), (.068, .055), (.058, .030), (.037, .024))], .0055, 4)
+
+
+def cider_stall(stem):
+    """The orchard's own stall on a cider afternoon: the cask on its cradle, jugs to take home and mugs to drink here."""
+    p, wood, canvas, iron, goods = stand('CiderStall', '9c5a2c', 31)
+    board, rng = p.board, p.rng
+    top = .900
+    # The cask lies on two chocks, its tap over the edge of the counter and a pail's room below it.
+    x, z, r = -.50, .150, .185
+    y = top + .040 + r * .94
+    for d in (-.13, .13):
+        board(wood, TIMBER_DARK, (x - .150, top + .024, z + d), (x + .150, top + .024, z + d), .044, .048, .006, (0, 1, 0), .1, .1)
+        for s in (-1, 1):
+            board(wood, TIMBER_DARK, (x + s * .105, top + .046, z + d), (x + s * .172, top + .100, z + d), .040, .034, .006, (0, 0, 1), .1, .1)
+    cask(p, wood, iron, x, y, z, r, .47)
+    face = z + .235 - .020
+    p.turn(iron, 'c39a50', x, y - .095, face, [(.019, 0), (.019, .010), (.011, .014), (.011, .070), (.015, .074), (.015, .088), (0, .092)], 10)
+    p.tube(iron, 'c39a50', [(x, y - .095, face + .078), (x, y - .128, face + .082), (x, y - .142, face + .084)], .0085, 6)
+    p.tube(iron, 'c39a50', [(x, y - .095, face + .050), (x, y - .062, face + .050)], .005, 5)
+    board(wood, TIMBER_DARK, (x - .028, y - .058, face + .050), (x + .028, y - .058, face + .050), .013, .013, .003, (0, 1, 0), 0, .1)
+    p.turned(wood, '8a5f36', x, y + r - .004, z, [(.020, 0), (.017, .022), (0, .024)], 8, .9, 1, False, False)
+
+    # Jugs in a row at the back, the last two still in their crate; mugs in front, three of them poured.
+    for i, (jx, h, tone) in enumerate(((-.150, .270, '7a4a26'), (.015, .235, '8a5a30'), (.165, .275, '6d4122'))):
+        jug(p, goods, jx, top, -.030 + .02 * (i % 2), h, tone, -.5 + 1.1 * i)
+    for i in range(6):
+        mug(p, goods, -.200 + .098 * i + rng.uniform(-.008, .008), top, .340 + .062 * (i % 2) + rng.uniform(-.008, .008),
+            ('c9b489', '8f6236', 'b8a27a')[i % 3], rng.uniform(-.6, .9), i in (1, 2, 4))
+    # Windfalls to eat with it.
+    put = crate(p, wood, .560, .934, .150, .445, .115, .335, TIMBER_PALE, .13)
+    fill(p, goods, 'apple', put, .425, .115, .315)
+    slate(p, goods, put, .10)
+    board(wood, TIMBER_DARK, (.33, .925, .005), (.79, .925, .005), .030, .046, .005, (0, 1, 0))
+    # A bough of the orchard tied under the awning.
+    for k in range(9):
+        a = -.62 + .155 * k
+        for s in (-1, 1):
+            q = (a, 1.985 - .02 * cos(k * 1.3), .505)
+            t = (a + .085 * s * cos(k * .9 + s), 1.985 + rng.uniform(-.075, .03), .515 + rng.uniform(.0, .03))
+            p.leaf(goods, rng.choice(('5f7d3a', '6f8c42', '4f6d33')), q, t, .042)
+        if k % 2:
+            p.fruit(goods, rng.choice(('b8372c', 'c9553a')), a, 1.945, .525, .034, .92, .2, count=7, rings=4)
+    # Behind, on the shelf: a cask standing for the afternoon's second half, and empties.
+    cask(p, wood, iron, -.45, .246 + .20, .055, .150, .40, True, 12)
+    jug(p, goods, .02, .246, .06, .25, '7a4a26', 2.2)
+    finish(p, stem)
+
+
+MADE = {stem: market_stall for stem in STALLS} | {'cider-stall': cider_stall}
 
 if __name__ == '__main__':
     for name in sys.argv[1:] or MADE:
