@@ -119,4 +119,44 @@ public class ResolutionGovernorTests
         Assert.Equal(0, Feed(g, 5, _ => (12, 1000.0 / 60)));
         Assert.Equal(1, g.Scale);
     }
+
+    static ResolutionGovernor Blocked()
+    {
+        var g = new ResolutionGovernor(60, .67);
+        Assert.Equal(2, Feed(g, 10, s => (12 * s * s / (.67 * .67), 1000.0 / 30)));
+        return g;
+    }
+
+    [Fact]
+    public void ABlockedVsyncedSceneCanGetCheaper()
+    {
+        var g = Blocked();
+        Feed(g, 30, _ => (4, 1000.0 / 60));
+        Assert.Equal(1, g.Scale);
+    }
+
+    [Fact]
+    public void ABlockedVsyncedSceneCanBecomeGpuLimited()
+    {
+        var g = Blocked();
+        Assert.Equal(1, Feed(g, 30, s => s > .6 ? (14.5, 1000.0 / 30) : (12, 1000.0 / 60)));
+        Assert.Equal(.6, g.Scale);
+    }
+
+    [Fact]
+    public void TenMinutesOfMissedRefreshDoNotRepeatTheFailedTrial()
+    {
+        var g = Blocked();
+        Assert.Equal(0, Feed(g, 600, _ => (12, 1000.0 / 30)));
+    }
+
+    [Fact]
+    public void ADoubleRefreshWaitFadesInTimeToRecoverWithinThirtySeconds()
+    {
+        var g = new ResolutionGovernor(60, .67);
+        Feed(g, 5, s => s > .6 ? (15, 1000.0 / 30) : (12, 1000.0 / 60));
+        Assert.Equal(.6, g.Scale);
+        Feed(g, 30, _ => (4, 1000.0 / 60));
+        Assert.Equal(1, g.Scale);
+    }
 }

@@ -21,7 +21,7 @@ public sealed class ResolutionGovernor
     readonly double[] _costs = new double[64];
     readonly double[] _lengths = new double[64];
     double _outside, _previousScale, _previousLength, _expectedSaving;
-    double _blockedCost, _beforeGpu, _ceilingCost;
+    double _blockedCost, _beforeGpu, _ceilingCost, _held;
     int _count;
     double _time, _easy, _wait;
 
@@ -53,7 +53,8 @@ public sealed class ResolutionGovernor
         var length = Middle(_lengths);
         bool missed = length > _budget * Miss;
         // A held frame may include a long wait for refresh. Never learn that wait as work.
-        _outside = missed ? Math.Max(0, length - gpu) : _outside * Math.Exp(-_time / 30);
+        _outside = missed ? Math.Max(0, length - gpu) : _outside * Math.Exp(-_time / 10);
+        _held = length <= _budget * 1.01 ? _held + _time : 0;
         _time = 0;
         _count = 0;
 
@@ -66,6 +67,7 @@ public sealed class ResolutionGovernor
             if (missed && gpu < _budget && _previousLength - length < _expectedSaving * 0.25)
             {
                 _blockedCost = _beforeGpu;
+                _ceilingCost = 0;
                 return Set(restore);
             }
         }
@@ -73,7 +75,9 @@ public sealed class ResolutionGovernor
         // alone would make the same CPU-bound scene pulse forever.
         if (_blockedCost > 0)
         {
-            if (length > _budget * 0.99 && gpu <= _blockedCost * 1.25) return false;
+            bool similarGpu = gpu >= _blockedCost * 0.85 && gpu <= _blockedCost * 1.15;
+            bool similarFrame = Math.Abs(length - _previousLength) < _budget * 0.25;
+            if (_held < Up && similarGpu && (!missed || similarFrame)) return false;
             _blockedCost = 0;
         }
         if (missed)
