@@ -1,6 +1,7 @@
 using System.Linq;
 using Godot;
 using Hearth.People;
+using Hearth.Tests.Anim;
 using Xunit;
 
 namespace Hearth.Core.Tests.View;
