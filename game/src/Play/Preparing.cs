@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -11,9 +10,9 @@ namespace Hearth.Play;
 
 /// <summary>
 /// The first start after an update, seen by the player: a card's driver makes its own form of every shader, which takes from seconds to minutes
-/// once and is then kept by the system. It is done here, before the street is built, by threads beside the picture, so that the bar moves and
-/// says how far it is: each of the meshes <see cref="ShaderGather"/> left in <c>res://warm</c> is loaded, and loading one on a thread returns
-/// when all that draws it is made (Godot, <c>mesh_create_from_surfaces</c>). Later starts find it all kept and skip it.
+/// once and is then kept by the system. It is done here, before the street is built, by the engine's threads beside the picture, so that the bar moves and
+/// says how far it is: each of the meshes <see cref="ShaderGather"/> left in <c>res://warm</c> is loaded, and one that is loaded on a thread is there
+/// only when all that draws it is made (Godot, <c>mesh_create_from_surfaces</c>). Later starts find it all kept and skip it.
 /// </summary>
 public sealed partial class Preparing : CanvasLayer
 {
@@ -28,7 +27,7 @@ public sealed partial class Preparing : CanvasLayer
     bool _building;
     string _stillAt = "", _where = "";
     /// <summary>Held until the street stands: the engine lets go of what it made when nothing uses the shader any more.</summary>
-    readonly ConcurrentBag<Resource> _kept = new();
+    readonly List<Resource> _kept = new();
     int _done, _all = 1;
 
     /// <summary>For what the shaders were last made: this build on this card and system.</summary>
@@ -96,7 +95,7 @@ public sealed partial class Preparing : CanvasLayer
         if (_drawn != 0 && now - _drawn > _still) (_still, _stillAt) = (now - _drawn, $"at {_shown:P0}{_where}");
         _drawn = now;
         // (It runs a little ahead inside the piece being made, never past it.)
-        var to = _base + _span * Math.Min(1, (Volatile.Read(ref _done) + 0.6) / _all);
+        var to = _base + _span * Math.Min(1, (_done + 0.6) / _all);
         _shown = Math.Max(_shown, Mathf.Lerp(_shown, to, 1 - Math.Exp(-delta * 1.8)));
         _bar.Size = new Vector2((float)(_track.Size.X * _shown), _track.Size.Y);
         _glint.Position = new Vector2((float)(_clock % 1.6 / 1.6 * (_track.Size.X + 60)) - 50, 0);
@@ -116,27 +115,32 @@ public sealed partial class Preparing : CanvasLayer
         foreach (var node in new Node3D[] { lamp, probe, eye, some }) scene.AddChild(node);
         for (var i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         GD.Print($"Preparing: the first picture after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s");
-
-        var files = new ConcurrentQueue<string>(ResourceLoader.ListDirectory(FOLDER).Where((name) => name.EndsWith(".res")).Select((name) => $"{FOLDER}/{name}"));
-        _all = Math.Max(1, files.Count);
-        // (Each waits for the engine's own workers most of the time.)
-        var hands = Enumerable.Range(0, Math.Clamp(System.Environment.ProcessorCount / 2, 2, 6)).Select((_) => Beside.Run(Task.Factory.StartNew(() =>
-        {
-            // (The game may be closed meanwhile: what is in hand is finished, nothing new is begun, and the way out waits for it.)
-            while (!WayOut.Closing && files.TryDequeue(out var file))
-            {
-                try { if (ResourceLoader.Load(file, "", ResourceLoader.CacheMode.Reuse) is { } one) Keep(one); }
-                catch (Exception error) { GD.PushWarning($"Preparing: {file}: {error.Message}"); }
-                Interlocked.Increment(ref _done);
-            }
-        }, TaskCreationOptions.LongRunning))).ToArray();
-        var work = Task.WhenAll(hands);
-        while (!work.IsCompleted) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        foreach (var node in new Node3D[] { lamp, probe, eye, some }) node.QueueFree();
-        GD.Print($"Preparing: {_done} of {_all} made after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s");
-        _words.Text = "Building Cinder Lane.";
-        // (Only the bar is drawn while the street is put together: a street half there would be drawn, and waited for, for nothing.)
+        // (From here to the street only the bar is drawn. What the engine has seen it remembers; drawn on, it would wait for a shader of its own in the
+        // same line as all of these, and the bar with it.)
         GetViewport().Disable3D = true;
+        foreach (var node in new Node3D[] { lamp, probe, eye, some }) node.QueueFree();
+
+        var files = new Queue<string>(ResourceLoader.ListDirectory(FOLDER).Where((name) => name.EndsWith(".res")).Select((name) => $"{FOLDER}/{name}"));
+        _all = Math.Max(1, files.Count);
+        var hands = Math.Clamp(System.Environment.ProcessorCount / 2, 2, 6);
+        var (pictures, last, longest) = (0, Time.GetTicksMsec(), 0ul);
+        while (files.Count > 0 || _asked.Count > 0)
+        {
+            // (The game may be closed meanwhile: nothing new is asked for, and the way out sees to what is on its way.)
+            if (WayOut.Closing) return;
+            while (_asked.Count < hands && files.TryDequeue(out var file))
+            {
+                if (ResourceLoader.LoadThreadedRequest(file) == Error.Ok) _asked.Add(file);
+                else { GD.PushWarning($"Preparing: {file} cannot be asked for"); _done++; }
+            }
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            var now = Time.GetTicksMsec();
+            (pictures, last, longest) = (pictures + 1, now, Math.Max(longest, now - last));
+            // (Two a picture, so that taking them does not hold up the bar.)
+            foreach (var file in _asked.Where((one) => !Loading(one)).Take(2).ToArray()) Take(file);
+        }
+        GD.Print($"Preparing: {_done} of {_all} made after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s, the bar drawn {pictures} times and {longest} ms apart at the most");
+        _words.Text = "Building Cinder Lane.";
         (_base, _span, _done, _all) = (Making, 0.2, 0, STEPS);
         for (var i = 0; i < 2; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         _building = true;
@@ -213,8 +217,23 @@ public sealed partial class Preparing : CanvasLayer
         foreach (var task in tasks) WorkerThreadPool.WaitForTaskCompletion(task);
     }
 
-    void Keep(Resource one)
+    /// <summary>Asked of the engine's loader and not taken yet.</summary>
+    readonly List<string> _asked = new();
+
+    static bool Loading(string file) => ResourceLoader.LoadThreadedGetStatus(file) == ResourceLoader.ThreadLoadStatus.InProgress;
+
+    /// <summary>
+    /// Nothing of the bar's is being loaded. (The engine's own threads do the loading, never one of ours: C# makes its half of an engine object when it first
+    /// meets it, and two threads doing that at once brought the engine down, about one start in forty.)
+    /// </summary>
+    public static bool Idle => _now is not { } bar || !bar._asked.Exists(Loading);
+
+    /// <summary>Take what has been loaded, on the main thread; all that is C#'s about it happens here.</summary>
+    void Take(string file)
     {
+        _asked.Remove(file);
+        _done++;
+        if (ResourceLoader.LoadThreadedGet(file) is not { } one) { GD.PushWarning($"Preparing: {file} did not load"); return; }
         _kept.Add(one);
         if (one is ArrayMesh mesh && mesh.SurfaceGetMaterial(0) is ShaderMaterial { Shader: { } shader }) View.OneShader.Keep(shader);
     }
@@ -232,7 +251,10 @@ public sealed partial class Preparing : CanvasLayer
     public static void Drop()
     {
         if (_now is not { } bar) return;
+        // (What was asked for has to be taken, or the engine is left with it. One still on its way is waited for here.)
+        foreach (var file in bar._asked.ToArray()) bar.Take(file);
         _now = null;
-        while (bar._kept.TryTake(out var one)) one.Dispose();
+        foreach (var one in bar._kept) one.Dispose();
+        bar._kept.Clear();
     }
 }

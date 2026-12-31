@@ -826,7 +826,7 @@ public partial class Main : Node3D
         GD.Print("Closed: nothing is left to save");
         WayOut.Begin();
         _session?.Dispose();
-        WayOut.Settle(() => PeopleView.Idle);
+        WayOut.Settle(() => PeopleView.Idle && Preparing.Idle);
         PeopleView.DropWaiting();
         WayOut.HandBack();
         Faults.End();
