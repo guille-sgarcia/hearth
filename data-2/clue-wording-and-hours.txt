@@ -1,0 +1,65 @@
+cases 321
+{'doer': 341, 'innocent': 436} I saw <X> out on the lane at about # / 
+{'innocent': 357} A shoe print in the soft ground / It is <X>'s
+{'doer': 338} I saw <X> standing about across from <V>'s house, for no reason I could see / 
+{'doer': 226, 'innocent': 105} I saw <X> by <house> at about # / 
+{'doer': 167, 'innocent': 122} I saw <X> near there at about # / 
+{'doer': 208, 'innocent': 76} <X> and I have been at odds for a long while / 
+{'doer': 24, 'innocent': 171} <X> went out at about #, and did not say where / 
+{'doer': 72, 'innocent': 93} A hand print by the door / It is <X>'s
+{'doer': 153} A shoe print in the soft ground / It is the size and the tread of <X>'s
+{'doer': 117, 'innocent': 32} I saw <X> have a row with <V> / 
+{'doer': 144} A note, pushed under the door / It is in <X>'s hand
+{'innocent': 58, 'doer': 83} <X> came in at about #, and not before / 
+{'doer': 119} A torn bit of cloth, caught on something / It is from something of <X>'s
+{'doer': 117} A page of times, with <V>'s name at the top / It is in <X>'s hand
+{'doer': 99} A coat with a torn sleeve, pushed to the back of the wardrobe / 
+{'innocent': 28, 'doer': 63} <X> and <V> could not stand each other. Everybody knows that / 
+{'doer': 76} A button, with a thread still in it / It is off <X>'s coat
+{'doer': 76} The stall's book has a little brown bottle down, sold to <X> / 
+{'doer': 75} It was dark, but I know that voice. It was <X> / 
+{'doer': 70} It was <X>. I looked <X> in the face / 
+{'nobody': 55} There was a crash from <house> at about #. Then it was quiet / 
+{'doer': 51} I heard voices from <house> at about #, and a crash. One of them was <X>'s / 
+{'doer': 40} There was a heavy candlestick on <X>'s shelf. It is not there now / 
+{'doer': 38} A little brown bottle, thrown into the hedge by the lane / The prints on it are <X>'s
+{'doer': 32} A ring in the dust on the shelf, where a heavy candlestick stood / 
+{'doer': 23, 'innocent': 3} I saw <V> have a row with <X> / 
+{'doer': 24} A heavy candlestick, thrown into the hedge by the lane / It has stood on <X>'s shelf for years
+{'nobody': 22} I saw somebody out on the lane at about #. Neither tall nor small, more I could not make out / 
+{'doer': 20} <X> brought me that cup, and watched me lift it / 
+{'nobody': 17} It was dark, and they came from behind. I never saw the face. Neither tall nor small, that is all I can say / 
+{'nobody': 17} I saw somebody by <house> at about #. Neither tall nor small, more I could not make out / 
+{'nobody': 16} I saw somebody out on the lane at about #. Neither tall nor small, and heavily built, more I could not make out / 
+{'doer': 16} <X> told me what to think of <V>. There was no love lost / 
+{'nobody': 14} I saw somebody out on the lane at about #. Tall, more I could not make out / 
+{'nobody': 13} I saw somebody by <house> at about #. Neither tall nor small, and heavily built, more I could not make out / 
+{'mistaken': 11} I saw somebody out on the lane at about #. I took it for <X> / 
+{'nobody': 11} I saw somebody near there at about #. Neither tall nor small, more I could not make out / 
+{'nobody': 10} I saw somebody out on the lane at about #. Small, and slight, more I could not make out / 
+{'mistaken': 10} I saw somebody by <house> at about #. I took it for <X> / 
+{'doer': 9} A little brown bottle, where it does not belong / The prints on it are <X>'s
+{'nobody': 9} It was dark, and they came from behind. I never saw the face. Tall, that is all I can say / 
+{'doer': 8} I set it down after a sip, it was that bitter. <X> had been here just before / 
+{'doer': 8} A heavy candlestick, where it does not belong / It has stood on <X>'s shelf for years
+{'nobody': 7} I saw somebody near there at about #. Neither tall nor small, and heavily built, more I could not make out / 
+{'doer': 7} <X> stood across the way for a good while, watching the house / 
+{'nobody': 7} I saw somebody by <house> at about #. Tall, more I could not make out / 
+{'nobody': 6} It was dark, and they came from behind. I never saw the face. Small, and slight, that is all I can say / 
+{'nobody': 6} I saw somebody near there at about #. Tall, more I could not make out / 
+
+TIMES (minutes after the deed), doer against innocent
+I saw <X> out on the lane at about # /  | <-60,-60..-25,-25..-12,-12..0,0,1..5,6..30,>30 | doer [113, 150, 34, 0, 0, 0, 44, 0] innocent [0, 167, 74, 195, 0, 0, 0, 0]
+I saw <X> have a row with <V> /  | <-60,-60..-25,-25..-12,-12..0,0,1..5,6..30,>30 | doer [0, 0, 0, 0, 117, 0, 0, 0] innocent [0, 0, 0, 0, 32, 0, 0, 0]
+<X> came in at about #, and not before /  | <-60,-60..-25,-25..-12,-12..0,0,1..5,6..30,>30 | doer [0, 0, 0, 0, 0, 0, 3, 80] innocent [0, 0, 0, 0, 0, 7, 30, 21]
+I saw <X> by <house> at about # /  | <-60,-60..-25,-25..-12,-12..0,0,1..5,6..30,>30 | doer [35, 65, 39, 57, 0, 10, 20, 0] innocent [0, 26, 16, 63, 0, 0, 0, 0]
+A hand print by the door / It is <X>'s | <-60,-60..-25,-25..-12,-12..0,0,1..5,6..30,>30 | doer [0, 0, 0, 0, 72, 0, 0, 0] innocent [38, 28, 7, 19, 1, 0, 0, 0]
+I saw <X> near there at about # /  | <-60,-60..-25,-25..-12,-12..0,0,1..5,6..30,>30 | doer [20, 58, 34, 13, 0, 8, 34, 0] innocent [0, 54, 30, 38, 0, 0, 0, 0]
+<X> went out at about #, and did not say where /  | <-60,-60..-25,-25..-12,-12..0,0,1..5,6..30,>30 | doer [8, 6, 6, 4, 0, 0, 0, 0] innocent [48, 63, 32, 28, 0, 0, 0, 0]
+
+STRENGTH
+0.10 {'doer': 7} A hand print by the door / It is <X>'s
+0.40 {'innocent': 93} A hand print by the door / It is <X>'s
+0.60 {'doer': 65} A hand print by the door / It is <X>'s
+0.40 {'innocent': 357} A shoe print in the soft ground / It is <X>'s
+0.36 {'doer': 153} A shoe print in the soft ground / It is the size and the tre

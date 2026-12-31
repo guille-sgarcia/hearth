@@ -1,0 +1,93 @@
+OUT FORK day 13 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 73 plans planning bodies 0 open 0 kept 0: same
+OUT FORK day 74 plans planning bodies 0 open 0 kept 0: same
+OUT FORK day 76 plans ready bodies 0 open 0 kept 0: same
+OUT FORK day 87 plans planning bodies 0 open 1 kept 0: 1 places .world.life.family.occasions[]
+OUT LONG 984001 112 boil keep grown 12 of 12 plans attempt:2 failed:4 heart:2 | small brawl:3 lost:1 noise:5 theft:5 vandalism:9 | jailed 0 wrongly 0 | turned  | save kB 240 770 979 1199 1449 1633 1614 1559 1372
+OUT FAULT 984001 boil keep goes-on-differently .world.life.family.occasions[] x1: day 87 16:36 plans planning bodies 0 open 1 kept 0: 2 vs 1; first {"eventId":"ev174","kind":"birthday","about":"hugo","name":"Hugo"} vs {"eventId":"ev184","kind":"birthday","about":"tess","name":"Tess"}
+OUT FAULT 984001 boil keep save-differs .world.life.family.occasions[] x1: day 86 16:36 1 vs 0; first {"eventId":"ev174","kind":"birthday","about":"hugo","name":"Hugo"} vs null
+OUT FAULT 984001 boil keep save-differs .world.life.meals x1: day 73 04:36 only running: []
+OUT FORK day 18 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 38 plans planning bodies 0 open 0 kept 1: same
+OUT FORK day 43 plans ready bodies 0 open 0 kept 0: same
+OUT FORK day 45 plans ready bodies 0 open 0 kept 0: same
+OUT FORK day 94 plans away bodies 0 open 1 kept 0: same
+OUT LONG 984002 112 boil keep grown 12 of 12 plans attempt:3 failed:4 heart:1 killing:1 | small brawl:1 noise:5 theft:3 vandalism:14 | jailed 3 wrongly 0 | turned  | save kB 240 770 1003 1242 1470 1674 1657 1618 1427
+OUT FAULT 984002 boil keep save-differs .world.life.journal.days[] x2: day 37 23:30 29 vs 28; first {"day":9,"household":"ash","lines":[{"id":"j236","day":9,"minute":30,"kind":"friends","tex vs {"day":10,"household":"ash","lines":[{"id":"j272","day":10,"minute":30,"kind":"friends","t
+OUT FAULT 984002 boil keep save-differs .world.life.meals x1: day 37 23:30 only running: []
+OUT FORK day 14 plans planning bodies 0 open 2 kept 0: same
+OUT FORK day 15 plans planning bodies 0 open 2 kept 0: same
+OUT FORK day 64 plans ready bodies 0 open 2 kept 0: 1 places .world.life.family.occasions[]
+OUT FORK day 73 plans planning bodies 0 open 1 kept 0: 1 places .world.life.family.occasions[]
+OUT FORK day 92 plans ready bodies 0 open 1 kept 0: 1 places .world.life.family.occasions[]
+OUT LONG 984003 112 boil keep grown 13 of 15 plans attempt:1 failed:6 killing:1 talked:1 | small brawl:2 lost:2 noise:4 theft:4 vandalism:11 | jailed 2 wrongly 0 | turned  | save kB 240 792 995 1191 1527 1827 1822 1742 1615
+OUT FAULT 984003 boil keep goes-on-differently .world.life.family.occasions[] x3: day 64 07:00 plans ready bodies 0 open 2 kept 0: 1 vs 0; first {"eventId":"ev23","kind":"birthday","about":"adele","name":"Adele"} vs null
+OUT FAULT 984003 boil keep save-differs .world.life.family.occasions[] x3: day 63 07:00 2 vs 1; first {"eventId":"ev23","kind":"birthday","about":"adele","name":"Adele"} vs {"eventId":"ev126","kind":"birthday","about":"magnus","name":"Magnus"}
+OUT FAULT 984003 boil keep save-differs .world.life.meals x3: day 13 16:45 only running: []
+OUT FORK day 36 plans planning bodies 0 open 1 kept 0: same
+OUT FORK day 43 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 86 plans planning bodies 0 open 2 kept 0: same
+OUT FORK day 103 plans planning bodies 0 open 1 kept 1: same
+OUT FORK day 110 plans  bodies 0 open 0 kept 0: same
+OUT LONG 984004 112 boil keep grown 13 of 13 plans attempt:2 failed:4 passed:2 | small brawl:2 lost:2 noise:5 theft:4 vandalism:9 | jailed 2 wrongly 0 | turned  | save kB 241 711 1051 1298 1473 1673 1657 1660 1469
+OUT FAULT 984004 boil keep save-differs .world.life.meals x1: day 42 13:18 only running: []
+OUT FORK day 24 plans planning bodies 0 open 0 kept 0: same
+OUT FORK day 75 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 86 plans  bodies 0 open 1 kept 1: same
+OUT FORK day 108 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 110 plans ready bodies 0 open 1 kept 0: same
+OUT LONG 984011 112 boil turn grown 10 of 11 plans attempt:2 failed:3 killing:1 | small vandalism:3 | jailed 1 wrongly 0 | turned 13:small off 30:mine 49:everyone 49:off 65:small on 70:small off 71:everyone | save kB 241 735 973 1113 1161 1170 1265 1055 891
+OUT FORK day 36 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 44 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 61 plans planning bodies 0 open 0 kept 0: same
+OUT FORK day 70 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 108 plans ready bodies 0 open 1 kept 0: same
+OUT LONG 984012 112 boil turn grown 13 of 13 plans attempt:1 failed:2 passed:1 | small brawl:3 lost:2 theft:3 vandalism:10 | jailed 1 wrongly 0 | turned 14:mine 57:everyone 78:small off 87:small on 94:off 101:everyone 107:small off | save kB 241 806 989 1209 1521 1681 1706 1611 1388
+OUT FAULT 984012 boil turn save-differs .world.life.journal.days[] x1: day 43 22:09 29 vs 28; first {"day":15,"household":"ash","lines":[{"id":"j576","day":15,"minute":30,"kind":"friends","t vs {"day":16,"household":"ash","lines":[{"id":"j610","day":16,"minute":342,"kind":"skill","te
+OUT FAULT 984012 boil turn save-differs .world.life.meals x1: day 69 18:15 only running: []
+OUT FORK day 13 plans ready bodies 0 open 1 kept 0: same
+OUT FORK day 14 plans ready bodies 0 open 0 kept 0: same
+OUT FORK day 14 plans ready bodies 0 open 0 kept 0: same
+OUT FORK day 28 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 66 plans planning bodies 0 open 0 kept 0: same
+OUT LONG 984013 112 boil turn grown 13 of 13 plans attempt:2 failed:1 passed:1 | small brawl:2 lost:3 noise:1 theft:3 vandalism:3 | jailed 1 wrongly 0 | turned 21:off 44:everyone 49:mine 60:everyone 72:small off 80:off 91:everyone | save kB 241 777 952 1152 1416 1625 1478 1360 1357
+OUT FAULT 984013 boil turn save-differs .world.life.meals x1: day 13 19:27 only running: []
+OUT FORK day 50 plans ready bodies 0 open 0 kept 0: same
+OUT FORK day 60 plans planning bodies 0 open 0 kept 0: same
+OUT FORK day 66 plans planning bodies 0 open 0 kept 0: same
+OUT FORK day 85 plans ready bodies 0 open 0 kept 1: same
+OUT FORK day 96 plans planning bodies 0 open 1 kept 0: 1 places .world.life.family.occasions[]
+OUT LONG 984014 112 boil turn grown 10 of 10 plans attempt:3 failed:3 passed:2 | small brawl:2 noise:2 theft:1 vandalism:9 | jailed 2 wrongly 0 | turned 30:small off 49:off 52:everyone 60:small on 101:small off 104:small on 107:off | save kB 241 741 953 1019 1067 1071 1238 1215 885
+OUT FAULT 984014 boil turn goes-on-differently .world.life.family.occasions[] x1: day 96 13:45 plans planning bodies 0 open 1 kept 0: 1 vs 0; first {"eventId":"ev162","kind":"birthday","about":"adele","name":"Adele"} vs null
+OUT FAULT 984014 boil turn save-differs .world.life.family.occasions[] x1: day 95 13:45 2 vs 1; first {"eventId":"ev162","kind":"birthday","about":"adele","name":"Adele"} vs {"eventId":"ev173","kind":"birthday","about":"mira","name":"Mira"}
+OUT FAULT 984014 boil turn save-differs .world.life.meals x1: day 49 04:18 only running: []
+OUT FORK day 31 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 74 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 77 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 100 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 102 plans  bodies 0 open 0 kept 0: same
+OUT LONG 984021 112 plain keep grown 11 of 11 plans passed:1 | small brawl:4 lost:3 noise:9 theft:4 vandalism:2 | jailed 0 wrongly 0 | turned  | save kB 241 782 936 1126 1251 1352 1306 1151 1232
+OUT FAULT 984021 plain keep save-differs .world.life.meals x1: day 101 01:45 only running: []
+OUT FORK day 20 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 21 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 30 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 43 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 84 plans  bodies 0 open 1 kept 0: same
+OUT LONG 984022 112 plain keep grown 9 of 9 plans  | small brawl:2 lost:2 noise:9 theft:5 | jailed 0 wrongly 0 | turned  | save kB 241 787 962 1148 1312 1417 1470 1284 958
+OUT FAULT 984022 plain keep save-differs .world.life.meals x3: day 19 08:21 only running: []
+OUT FORK day 13 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 36 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 42 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 59 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 67 plans  bodies 0 open 1 kept 0: same
+OUT LONG 984023 112 plain keep grown 11 of 11 plans  | small brawl:6 lost:2 noise:7 theft:4 vandalism:1 | jailed 0 wrongly 0 | turned  | save kB 240 754 918 1108 1268 1393 1400 1478 1228
+OUT FAULT 984023 plain keep save-differs .world.life.journal.days[] x1: day 58 22:27 29 vs 28; first {"day":30,"household":"ash","lines":[{"id":"j1236","day":30,"minute":360,"kind":"bought"," vs {"day":31,"household":"ash","lines":[{"id":"j1292","day":31,"minute":570,"kind":"raise","t
+OUT FAULT 984023 plain keep save-differs .world.life.meals x2: day 12 04:27 only running: []
+OUT FORK day 11 plans  bodies 0 open 0 kept 0: same
+OUT FORK day 63 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 84 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 89 plans  bodies 0 open 1 kept 0: same
+OUT FORK day 89 plans  bodies 0 open 1 kept 0: same
+OUT LONG 984024 112 plain keep grown 11 of 11 plans  | small lost:7 noise:5 theft:8 | jailed 0 wrongly 0 | turned  | save kB 240 768 924 1131 1358 1358 1409 1181 1214
+OUT FAULT 984024 plain keep save-differs .world.life.journal.days[] x1: day 62 21:24 29 vs 28; first {"day":34,"household":"ash","lines":[{"id":"j1542","day":34,"minute":540,"kind":"raise","t vs {"day":35,"household":"ash","lines":[{"id":"j1596","day":35,"minute":30,"kind":"friends","
+OUT FAULT 984024 plain keep save-differs .world.life.meals x3: day 10 09:06 only running: []
