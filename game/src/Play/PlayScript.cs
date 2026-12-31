@@ -34,6 +34,7 @@ namespace Hearth.Play;
 /// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
 /// portraits ID N        make their picture N times while the camera moves about; every one must be a face ("expect portrait ID": the one shown)
 /// first STEP            do a step and say how long the slowest frame of the next 40 took (what opens for the first time)
+/// pad BUTTON            a button of the pad: Up, Down, Left, Right, A, B, X, Y, Start
 /// inspect ID            open this person's ring where something is refused, with its reason; inspect close to dismiss
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
@@ -131,6 +132,7 @@ public partial class PlayScript : Node
                 _hud.OpenCard(SocialOffers.PERSON_TARGET + kind);
                 return await Until(() => _hud.card.Root.Visible && _hud.card.ShowRefusals() ? null : "no refusals", 4);
             case "key": return await Press(kind);
+            case "pad": return await Pad(kind);
             case "drag": return await Drag(kind == "right" ? MouseButton.Right : kind == "middle" ? MouseButton.Middle : MouseButton.Left, rest.Split(',').Select((n) => (float)Num(n)).ToArray());
             case "wheel":
                 await Move(GetViewport().GetVisibleRect().Size / 2);
@@ -363,6 +365,31 @@ public partial class PlayScript : Node
             await Frames(1);
         }
         return null;
+    }
+
+    /// <summary>A button of the pad: Up, Down, Left, Right, A, B, X, Y, Start.</summary>
+    async Task<string?> Pad(string name)
+    {
+        if (!Enum.TryParse<JoyButton>(name is "Up" or "Down" or "Left" or "Right" ? "Dpad" + name : name, out var button)) return "no such button";
+        foreach (var down in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = button, Pressed = down, Pressure = down ? 1 : 0 });
+            await Frames(1);
+        }
+        return null;
+    }
+
+    /// <summary>From where the focus is, by the four directions alone: null when every button showing can be got to, else those that cannot.</summary>
+    string? Unreached()
+    {
+        if (GetViewport().GuiGetFocusOwner() is not { } start) return "nothing has the focus";
+        var seen = new HashSet<Control> { start };
+        var open = new Queue<Control>(seen);
+        while (open.TryDequeue(out var at))
+            foreach (var side in new[] { Side.Left, Side.Top, Side.Right, Side.Bottom })
+                if (at.FindValidFocusNeighbor(side) is { } next && seen.Add(next)) open.Enqueue(next);
+        var left = Controls(_hud).Where((c) => c.FocusMode == Control.FocusModeEnum.All && c is not BaseButton { Disabled: true } && Clear(c) && !seen.Contains(c)).Select((c) => $"{Path(c)} ({TextOf(c)}{c.TooltipText})").ToList();
+        return left.Count == 0 ? Said($"{seen.Count} parts within reach") : $"{left.Count} of {left.Count + seen.Count} out of reach: {string.Join(", ", left)}";
     }
 
     async Task<string?> Drag(MouseButton button, float[] by)
@@ -818,7 +845,7 @@ public partial class PlayScript : Node
     /// person's head · <c>card NAME</c>, the card's title · <c>near ID</c>, the camera on that person · <c>doing ID WHAT</c>
     /// (a verb, clip or piece; nothing) · <c>listed WHAT</c> in the action list · <c>pace N</c> · <c>build on|off</c> ·
     /// <c>built KIND [N]</c>, pieces of this kind the house holds that were put there (in build mode, and back in play) · <c>piece ID</c>, a piece of the
-    /// sim by the start of its id · <c>saved</c>, a save in the slot · <c>upstairs ID</c> · <c>hour H</c>, the clock past it today · <c>playing ID</c> · <c>picture ID</c>, their portrait is made · <c>reaction A B</c>, A just did something on seeing B · <c>clear A B</c>, two showing nodes that do not overlap.
+    /// sim by the start of its id · <c>saved</c>, a save in the slot · <c>upstairs ID</c> · <c>hour H</c>, the clock past it today · <c>playing ID</c> · <c>picture ID</c>, their portrait is made · <c>reaction A B</c>, A just did something on seeing B · <c>clear A B</c>, two showing nodes that do not overlap · <c>reach</c>, every button showing can be got to from the focus by the four directions · <c>focus NAME</c>, the focus is on that part.
     /// </summary>
     string? Holds(string what)
     {
@@ -844,6 +871,8 @@ public partial class PlayScript : Node
             case "purse": return state.Marks == Num(arg) ? null : $"it is {state.Marks}";
             case "alert": return state.Alerts.Exists((a) => a.Id.StartsWith(arg, StringComparison.Ordinal)) ? null : $"alerts: {string.Join(", ", state.Alerts.Select((a) => a.Id))}";
             case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : _hud.pops.Missing(arg);
+            case "reach": return Unreached();
+            case "focus": return GetViewport().GuiGetFocusOwner() is { } on ? Path(on).Contains(arg, StringComparison.OrdinalIgnoreCase) || TextOf(on).Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"it is on {Path(on)}" : "nothing has the focus";
             case "card": return state.Card != null && _hud.card.Root.Visible && state.Card.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the card is \"{state.Card?.Title ?? "shut"}\"";
             case "picture": return Hearth.Hud.Glass.Faces.Source?.Of(arg) != null ? null : "no picture of them yet";
             case "portrait": return Hearth.Hud.Glass.Faces.Source is not FaceStudio studio ? "no pictures here" : studio.FaultOf(arg);
