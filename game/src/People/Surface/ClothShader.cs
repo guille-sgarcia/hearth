@@ -8,7 +8,8 @@ namespace Hearth.People.Surfaces;
 /// </summary>
 static class ClothShader
 {
-    public static string Code(string mode) => @"shader_type spatial;
+    public static string Code(string mode) => FaceForm.Calmed(Written(mode));
+    static string Written(string mode) => @"shader_type spatial;
 render_mode " + mode + @";
 uniform float roughness_base = 0.82;
 uniform float band_lo = 0.0;

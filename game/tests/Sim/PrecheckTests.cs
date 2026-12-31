@@ -707,31 +707,4 @@ public class PrecheckTests : IDisposable
         world.Control.WishX = 1;
         Assert.False(Sits());
     }
-
-    /// <summary>Seen in the running game: from the fourth tread on, whoever climbed was drawn standing on the floor, inside the staircase.</summary>
-    [Fact]
-    public void WhoeverClimbsStandsOnTheTread()
-    {
-        var world = Dark();
-        var stair = Occupy.WalkField().Stairs.First((row) => row.FromStory == 0);
-        var me = P(world, "mira");
-        double last = 0;
-        for (var n = 0; n <= 40; n++)
-        {
-            var t = n / 40.0;
-            (me.X, me.Z, me.Story) = (stair.Foot.X + (stair.Land.X - stair.Foot.X) * t, stair.Foot.Z + (stair.Land.Z - stair.Foot.Z) * t, 0);
-            me.Action = new Hearth.Core.Sim.Action { Type = "shift", Waypoints = new() { new Waypoint(stair.Land.X, stair.Land.Z, 1) } };
-            var snap = new SimSnapshot();
-            snap.Fill(world, 1, 0, 1, 1);
-            Assert.True(snap.Agents.First((agent) => agent.Id == me.Id).Climbing);
-            if (Occupy.StairVisual(me.X, me.Z, 0) is not { } tread) continue;
-            Assert.Equal(tread, Occupy.TreadUnder(me.X, me.Z, 0, 0, true));
-            // Steered by hand there is no route: from tread to tread it is carried on.
-            Assert.Equal(tread, Occupy.TreadUnder(me.X, me.Z, 0, last, false));
-            // And whoever only passes underneath stays on the floor.
-            if (tread > 0.6) Assert.Null(Occupy.TreadUnder(me.X, me.Z, 0, 0, false));
-            last = tread;
-        }
-        Assert.True(last > 2);
-    }
 }

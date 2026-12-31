@@ -85,6 +85,7 @@ public partial class Main : Node3D
         if (DisplayServer.GetName() == "headless") GetTree().Root.Size = new Vector2I(1280, 720);
         NoScreen.MakeRoom();
         WayOut.Heed();
+        LogOff.Heed();
         ProcessPriority = -20;
         // (A play session is watched whatever flags it has for its picture; stills, scripts and the bench are often ended from outside.)
         Faults.Begin(watchTheEnd: System.Array.TrueForAll(OS.GetCmdlineUserArgs(), (arg) => System.Array.IndexOf(BESIDE_THE_TITLE, arg.Split('=')[0]) >= 0 || arg.Split('=')[0] is "--load" or "--new") || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--watch") >= 0);
@@ -838,6 +839,7 @@ public partial class Main : Node3D
         Faults.Listen(null);
         // (The day is written first, however long that takes; only then may a hung end be cut short.)
         _session?.FinishSaving();
+        LogOff.Unheed();
         GD.Print("Closed: nothing is left to save");
         WayOut.Begin();
         _session?.Dispose();
