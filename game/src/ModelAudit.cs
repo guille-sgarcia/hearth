@@ -48,6 +48,7 @@ public partial class ModelAudit : Node
                         }
                         CheckWallLayers(lane, expected.Keys);
                         CheckStairSides();
+                        CheckJoinery();
                         if (liners != 35) throw new InvalidDataException($"expected 35 house liners, found {liners}");
                         continue;
                     }
@@ -93,6 +94,38 @@ public partial class ModelAudit : Node
         foreach (var error in errors) GD.PushError(error);
         GD.Print($"Checked {checkedModels} models including {copies} combined copies and {liners} house liners");
         GetTree().Quit(errors.Count == 0 && copies > 0 ? 0 : 1);
+    }
+
+    static void CheckJoinery()
+    {
+        foreach (var design in Joinery.All)
+        {
+            var node = HouseholdView.JoineryMesh(BuildKit.Shared, design.Kind, design.Style)
+                ?? throw new InvalidDataException($"Missing {design.Id}");
+            try
+            {
+                var leaf = node.GetNode<MeshInstance3D>("Joinery").Mesh.GetFaces();
+                if (design.Kind != "door" || (design.Panel < 1 && design.Style != "plank")) continue;
+                // Project the opaque leaf onto its closed plane. Glass cannot mask a hole.
+                for (int j = 0; j < 103; j++)
+                for (int i = 0; i < 50; i++)
+                {
+                    var at = new Vector2((i+.5f)/50, (j+.5f)*BuildKit.DoorHeight/103);
+                    Vector2 Corner(int k) => new(leaf[k].X, leaf[k].Y);
+                    bool covered = false;
+                    for (int k = 0; k < leaf.Length && !covered; k += 3)
+                    {
+                        var a = Corner(k);
+                        var b = Corner(k+1);
+                        var c = Corner(k+2);
+                        if (Mathf.Abs((b-a).Cross(c-a)) < 1e-8f) continue;
+                        covered = Geometry2D.IsPointInTriangle(at, a, b, c);
+                    }
+                    if (!covered) throw new InvalidDataException($"{design.Id} has a gap at {at}");
+                }
+            }
+            finally { node.Free(); }
+        }
     }
 
     static void CheckStairSides()

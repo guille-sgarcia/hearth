@@ -6,20 +6,32 @@ import subprocess
 from tempfile import TemporaryDirectory
 from kit import ROOT
 import engine
+import standard
+
+
+def manifest_rows(root, models, legacy):
+    # Keep the existing kit and prop smoke tests as well as all new contracts.
+    for path in sorted(models):
+        model = root / path
+        base = next((b for b in (root/'src/building/assets', root/'public/models/props')
+                     if b in model.parents), None)
+        if base is None and (path in legacy or not path.startswith('public/models/')):
+            continue
+        sidecar = model.with_suffix('.model.json')
+        contract = json.loads(sidecar.read_text()) if sidecar.exists() else {}
+        stem = model.relative_to(base).with_suffix('').as_posix() if base else contract.get('stem')
+        if path not in legacy and not sidecar.exists():
+            raise ValueError(f'{model}: missing contract')
+        if not stem or (sidecar.exists() and (contract.get('far') != 'HomeCopies'
+                or contract.get('stem') != stem or not path.endswith('/'+stem+'.glb'))):
+            raise ValueError(f'{model}: unknown distant mesh')
+        yield f'{stem}\t{model}\t{int(sidecar.exists())}\n'
 
 
 def audit():
     with TemporaryDirectory() as directory:
         manifest = Path(directory) / 'models.tsv'
-        rows = []
-        for base in (ROOT/'src/building/assets', ROOT/'public/models/props'):
-            for model in sorted(base.rglob('*.glb')):
-                stem = model.relative_to(base).with_suffix('').as_posix()
-                sidecar = model.with_suffix('.model.json')
-                contract = json.loads(sidecar.read_text()) if sidecar.exists() else {}
-                if sidecar.exists() and (contract.get('far') != 'HomeCopies' or contract.get('stem') != stem):
-                    raise ValueError(f'{model}: unknown distant mesh')
-                rows.append(f'{stem}\t{model}\t{int(sidecar.exists())}\n')
+        rows = list(manifest_rows(ROOT, standard.models(), standard.legacy_names()))
         rows.append(f"@lane\t{ROOT/'public/models/cinder-lane.glb'}\n")
         manifest.write_text(''.join(rows))
         subprocess.run(['dotnet','build','game/Hearth.csproj','--nologo'], cwd=ROOT, check=True)

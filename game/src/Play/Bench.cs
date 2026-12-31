@@ -10,6 +10,8 @@ using System.Text.Json.Nodes;
 using Godot;
 using Hearth.Core.Sim;
 using Hearth.View;
+using Hearth.Core.Building;
+using Build = Hearth.Build;
 
 namespace Hearth.Play;
 
@@ -342,6 +344,66 @@ public partial class Bench : Node
     /// <summary>No GPU: frame times there say nothing about the game, so each stop is settled and timed at half scale (and counted at full).</summary>
     static bool Software => RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu;
 
+    Node3D? stage;
+    void Gallery(string name)
+    {
+        stage?.Free();
+        stage = new Node3D();
+        _game.View.AddChild(stage);
+        stage.Position = Vector3.Up*.52f;
+        var bits = name.Split('-');
+        void Part(string stem,float x,float z)
+        {
+            var m=Build.BuildKit.Shared.Make(stem)!;
+            if (Build.HomeCopies.Has(stem)) Build.HomeCopies.Add(m,stem,null);
+            stage.AddChild(m);
+            m.Position=new(x,0,z);
+        }
+        void Box(Vector3 at,Vector3 size)
+        {
+            stage.AddChild(new MeshInstance3D { Position=at, Mesh=new BoxMesh { Size=size,Material=new StandardMaterial3D{AlbedoColor=new Color("#c2b59c")} } });
+        }
+        Box(new(0,-.075f,0),new(13,.15f,5));
+        if (bits[0] is "door" or "window")
+        {
+            bool door=bits[0]=="door";
+            int count=door?3:4;
+            var group=Joinery.All.Where(d=>d.Kind==bits[0]).Skip(int.Parse(bits[1])*count).Take(count).ToList();
+            float x=-(float)group.Sum(d=>d.Width+.5)/2;
+            foreach(var design in group)
+            {
+                var node=Build.HouseholdView.JoineryMesh(Build.BuildKit.Shared,design.Kind,design.Style)!;
+                stage.AddChild(node);
+                var w=(float)design.Width;
+                var h=(float)design.Height;
+                var bottom=(float)design.Sill;
+                x+=.25f;
+                node.Position=new(x,bottom,0);
+                node.Scale=new(w,h/(door?2.05f:1f),1);
+                if(name.EndsWith("-open"))node.Rotation=new(0,LaneDoors.Open,0);
+                if(bottom>0)Box(new(x+w/2,bottom/2,0),new(w,bottom,.22f));
+                Box(new(x-.125f,1.29f,0),new(.25f,2.58f,.22f));
+                Box(new(x+w+.125f,1.29f,0),new(.25f,2.58f,.22f));
+                Box(new(x+w/2,(2.58f+h+bottom)/2,0),new(w,2.58f-h-bottom,.22f));
+                x+=w+.25f;
+            }
+        }
+        else if(bits[0]=="oak")
+        {
+            var oak="bed-bench blanket-chest bookcase crib desk-chair desk dresser framed-print laundry-hamper loft-bed mirror nightstand single-bed vanity-stool vanity wardrobe".Split(' ');
+            for(int i=0;i<4;i++) Part("bedroom/"+oak[int.Parse(bits[1])*4+i],(i-1.5f)*1.77f,0);
+        }
+        else if(bits[0]=="flight")
+        {
+            var stair = new StairRun { Id="stairs", Position=new Vec2(0,0), Width=1, Run=3.2, Rise=2.65, Steps=15, Story=bits[1]=="2"?1:0 };
+            float y=bits[1]=="2"?2.65f:0;
+            if(y>0)Box(new(0,y-.1f,0),new(5,.2f,3));
+            stage.AddChild(Build.HouseholdView.StairMesh(stair,y,y+2.65f,(bits[1]!="1",bits[1]!="1")));
+            if(bits[1]=="1")foreach(float z in new[]{-.58f,.58f})Box(new(0,1.25f,z),new(3.2f,2.5f,.16f));
+        }
+        else if(bits[0]=="study") Part("study/bookshelf",0,0);
+        else { Part("washer",0,-.45f); Part("dryer",0,.45f); }
+    }
     void Go(int stop)
     {
         _at = stop;
@@ -352,6 +414,7 @@ public partial class Bench : Node
         if (_trace) _frames.EnsureCapacity(_sample);
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
+        if (s.Name.Split('-')[0] is "flight" or "door" or "window" or "oak" or "laundry" or "study") Gallery(s.Name);
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;

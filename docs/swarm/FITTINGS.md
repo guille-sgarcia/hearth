@@ -1,18 +1,19 @@
 # Hearth furniture trials
 
-These fourteen models are original work in art/fittings. The reference screenshot guided the size and variety of details. No parts or textures were taken from it. Run from the repository root with Python 3, then sync and import as usual.
+These fifteen models are original work in art/fittings. The reference screenshot guided the size and variety of details. No parts or textures were taken from it. Run from the repository root with Python 3, then sync and import as usual.
 
 ```sh
 python3 -B art/fittings/build.py
 python3 -B art/fittings/kitchen.py
 python3 -B art/fittings/bath.py
 python3 -B art/fittings/study.py
+python3 -B art/fittings/phone.py
 python3 -B art/fittings/check.py --all
 node scripts/home-inventory.mjs > docs/swarm/HOME-INVENTORY.md
 bash game/tools/sync-models.sh
 ```
 
-The Python sources supersede the original Blender exports for these fourteen paths only. Run this generator last if rebuilding the older library. The catalog double bed is separate from the single beds baked into cinder-lane.glb. The three Ash bookcases share a model. The bedroom instance is scaled to 70 percent.
+The Python sources supersede the original Blender exports for these fifteen paths only. Run this generator last if rebuilding the older library. The catalog double bed is separate from the single beds baked into cinder-lane.glb. The three Ash bookcases share a model. The bedroom instance is scaled to 70 percent.
 
 ## Work from the silhouette inward
 
@@ -35,7 +36,7 @@ Coordinates below are local to the kit root, in metres. Ash places it at (13.55,
 
 Model | Previous triangles / materials | Trial triangles / materials | 128 square images
 ---|---:|---:|---:
-Washer | 436 / 5 | 6,836 / 5 | 1
+Washer | 436 / 5 | 6,944 / 5 | 1
 Shower | 364 / 4 | 6,730 / 6 | 0
 Bookcase | 288 / 17 | 6,684 / 3 | 2
 Double bed | 16,092 / 8 | 11,100 / 4 | 4
@@ -48,17 +49,17 @@ The Ash fridge keeps the lane root and its interaction ID. LaneFurniture replace
 
 Model | Triangles | Materials
 ---|---:|---:
-Dryer | 4,168 | 5
+Dryer | 4,240 | 5
 Fridge | 3,464 | 3
 Range | 6,584 | 4
-Counter | 4,204 | 4
-Kitchen sink | 6,220 | 4
+Counter | 4,852 | 4
+Kitchen sink | 6,544 | 4
 Compact kitchen sink | 4,760 | 4
-Bathroom sink | 3,344 | 3
+Bathroom sink | 3,588 | 3
 Toilet | 3,348 | 3
 Tub | 4,052 | 3
 
-Counts above include all indexed triangles. The compact sink has 4,268 non-degenerate triangles. Across all fourteen models the 14 embedded images cost at most 1.17 MiB including mipmaps, or 427 KiB for the five distinct tiles.
+Counts above include all indexed triangles. The compact sink has 4,268 non-degenerate triangles. Across all fifteen models, including the telephone, the 83,212 indexed triangles use 17 embedded images. These cost at most 1.42 MiB including mipmaps, or 427 KiB for the five distinct tiles.
 
 The narrow kitchen/sink prop used in all seven furnished homes fits 0.78 × 0.52 m. Its countertop is 0.90 m above the floor, with a closed bowl at 0.745 m and a strainer at 0.752 m. Its two oak tiles add at most 171 KiB including mipmaps before deduplication.
 
@@ -66,7 +67,7 @@ Use bath.py for the tub after any legacy Blender export. Of 81 vertical probes i
 
 ## Study and room props
 
-The freestanding study/bookshelf is 0.98 × 1.82 × 0.37 m, with shelves at 0.509, 0.939 and 1.369 m. Its case uses walnut by default. The wood and paint finishes only change the case. The flat books have separate cover boards, spines and page blocks. Keep the top ten rows of the 128 × 128 cloth atlas free for the blank cloth and ruled paper samples. The other rows have eight 16-pixel-wide strips. Count 5,386 triangles, one mesh, three materials and 85.3 KiB of RGBA8 with mipmaps. The old file had 28,580 triangles, 627 mesh nodes and 21 materials.
+The freestanding study/bookshelf is 0.98 × 1.82 × 0.37 m, with shelves at 0.509, 0.939 and 1.369 m. Its case uses walnut by default. The wood and paint finishes only change the case. The flat books have separate cover boards, spines and page blocks. Keep the top ten rows of the 128 × 128 cloth atlas free for the blank cloth and ruled paper samples. The other rows have eight 16-pixel-wide strips. Count 5,386 triangles, one mesh, three materials and 171 KiB of RGBA8 with mipmaps. The old file had 28,580 triangles, 627 mesh nodes and 21 materials.
 
 The one-time static merge in art/fittings/join.py consumes the original room set at 36eec74f. The source for the rebuilt study case is separate. For a clean reproduction, start with the 72 input files in study, dining and decor from that revision, then run the merge with the current script. Check the [census](MODEL-COSTS.md) for per-file costs. A change to an original rig needs a fresh review of named pivots before the merge.
 
@@ -89,3 +90,9 @@ done
 ```
 
 The report records `wall_luma` on the stop, with a nonzero exit if the shaded patch falls below 45 out of 255. These are Rec. 709 weights on the displayed RGB values. The old black Maple wall measured 8–15. The seven repaired first views measured 81–149. If a window or a tall piece moves, inspect the new frame and keep the sampling rectangle on bare plaster or wallpaper. Repeat on High when changing indirect lighting.
+
+## Ash sitting room
+
+The oak phone stand keeps its 320 mm square top and the handset pivot at (0, 0.86, 0). The dock supports the angled handset. Both use one distance copy. The stand and phone together cost 4,936 indexed triangles (4,856 non-degenerate), four materials and two shared 128 square oak tiles.
+
+When the upholstered kit sofa is registered in HomeCopies, Ash replaces the old mesh children on the existing sofa root. The height scale of 390/445 restores the original cushion height. The two seat positions, rotation, interaction ID and floor placement stay with the original root.

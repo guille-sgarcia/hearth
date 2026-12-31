@@ -197,30 +197,6 @@ public partial class HouseholdView
         node.Mesh = mesh;
     }
 
-    static Node3D? TrimKit(BuildKit kit, string stem)
-    {
-        var piece = kit.Make(stem);
-        if (piece == null) return null;
-        var shapes = new Shapes();
-        if (stem.StartsWith("window"))
-        {
-            SashDetail(shapes, new(.5f,.5f,0), .9f, .9f, true, Trim, Plain("sash-shadow", new Color("#c7beaf")));
-            piece.AddChild(new MeshInstance3D { Name = "SashDetail", Mesh = shapes.Commit() });
-        }
-        else
-        {
-            // The kit leaf is already ajar, with its long edge along (.89,0,.45).
-            foreach (float face in new[] { -1f, 1f })
-            {
-                foreach (float x in new[] { .30f, .67f })
-                    Border(shapes, new(x, .54f, face*.021f), .32f, .76f, .028f, .016f, true, Reveal);
-                Bar(shapes, new(.48f,.119f,face*.020f), new(.71f,.048f,.009f), true, Inlay);
-            }
-            piece.AddChild(new MeshInstance3D { Name = "PanelDetail", Mesh = shapes.Commit(), Position = new(.007f, 0, -.013f), Rotation = new(0, -.489f, 0) });
-        }
-        return piece;
-    }
-
     static void StepDetail(Shapes shapes, float x, float top, float depth, float width, float riser)
     {
         // Return the bullnose into the end grain. The finished surface stays exactly at top.
