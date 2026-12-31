@@ -22,6 +22,34 @@ public class LaneOpeningTests : IDisposable
     static string Source(string file, [CallerFilePath] string here = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, file));
 
+    [Theory]
+    [InlineData("birch-house")]
+    [InlineData("cedar-house")]
+    public void NewStoreyRestsOnTheMeasuredExteriorAndMeetsItsRoof(string lot)
+    {
+        var home = Worlds.CreateFurnishedLane(11).Buildings[lot];
+        var furnishedTop = Stories.GroundWallTop(home);
+        home.Furniture.Clear();
+        home.Walls.RemoveAll(w => w.Exterior == null || BuildLife.InteriorPartition(w.Id));
+        home.Openings.RemoveAll(o => home.Walls.All(w => w.Id != o.WallId));
+        var rise = Stories.FlightRise(0, 1, Stories.GroundWallTop(home));
+        var stair = new StairRun
+        {
+            Id = "up", Position = Geom.Centroid(Rooms.DeriveRooms(home, 0).Single().Polygon),
+            Story = 0, Direction = "up", Form = "straight", Width = 1, Run = 3.2,
+            Rise = rise, Steps = Stories.FlightSteps(rise),
+        };
+        var added = Validate.TryAddStair(home, stair);
+        Assert.True(added.Ok, string.Join(", ", added.Issues.Select(i => i.Message)));
+        var raised = Stories.RaiseForStair(added.Value);
+        var slab = Stories.StorySurfaceY(raised, 1);
+        var eaves = raised.Roofs.Where(r => r.Story == 1).Min(r => r.Eave);
+        Assert.Equal(3.05, slab, 4);
+        Assert.Equal(5.92, eaves, 4);
+        Assert.Equal(2.87, furnishedTop, 4);
+        Assert.Equal(slab - Stories.FINISHED_FLOOR, stair.Rise, 4);
+    }
+
     [Fact]
     public void EachHouseKeepsItsActualWindowsDoorAndWallHeights()
     {
