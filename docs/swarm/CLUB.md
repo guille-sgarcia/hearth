@@ -39,11 +39,12 @@ going on ends, everyone changes back and goes home. Nobody is charged twice in a
 
 ## Rules
 
-- A visit is a chain of ordinary choices: arrive, pay, change, two or three sets, a drink, a shower, perhaps the lounge, home. After
-  each step the person weighs everything again, so hunger, tiredness, a promise or work can end a visit.
+- A visit is a chain of ordinary choices: arrive, pay, change, two or three sets, a drink, a shower, perhaps the lounge, home. Whoever
+  has paid and begun carries it through to the shower. Real hunger or tiredness, a promise or closing time still ends it.
 - A resident thinks of going on at most one day in two (hash of seed, person and day; more for those who like it, and more on
-  Tuesday, Thursday and Saturday, so that there is company), and only when fed, awake, with nothing wilting at home, and with time
-  to be back before work and bed, with an hour at home on a workday. Reasons are fitness, company, low spirits, a rainy day, or a friend who asked.
+  Tuesday, Thursday and Saturday, so that there is company), and only when fed, awake, with nothing wilting at home, with no party or
+  market they are welcome at about to start, and with time for two hours there and half an hour at home before work or bed.
+  Reasons are fitness, company, low spirits, a rainy day, or a friend who asked.
   The reason weighed is the reason recorded.
 - One person to a machine. If it is taken they use another, and if all are they wait up to ten minutes.
 - A set costs energy and cleanliness, makes them thirsty and practises fitness. The home practice limit for a day covers the club too.
@@ -84,30 +85,27 @@ Treadmill, weights (the `press` above) and mat on the build shelf, each plain, g
 
 ## Measured
 
-Twelve lanes of 28 days, seeds 801 to 812, the same seeds with and without the club, nine people each, everybody living their own
-day. The last column is the standard error of the difference between pairs.
+Thirty-six lanes of 28 days, seeds 801 to 836, swarm/next (732fe854) alone and with the club, everybody living their own day.
+The last column is the standard error of the difference between pairs.
 
 | | Without | With | Error |
 | --- | --- | --- | --- |
-| Visits per person and day | 0 | 0.11 | 0.005 |
-| Minutes there per person and day | 0 | 6.4 | 0.4 |
-| Minutes a day with two or more inside | 0 | 10 | 1.0 |
-| Minutes on the Green per person and day | 25.2 | 24.7 | 1.0 |
-| Visits to homes per day | 2.04 | 2.04 | 0.12 |
-| Conversations per day | 11.9 | 11.7 | 0.75 |
-| Pairs who know each other at the end | 31.7 | 31.9 | 1.8 |
-| Pairs who are friends at the end | 12.2 | 10.9 | 0.7 |
-| Dates | 3.3 | 3.5 | 0.7 |
-| Sleep, hours | 9.07 | 9.07 | 0.02 |
-| Late for work, of 194 shifts | 14.5 | 14.7 | 1.2 |
-| Hours below 20 hunger, all residents together | 29 | 35 | 6 |
-| Hours below 20 cleanliness, all residents together | 220 | 252 | 14 |
-| Fitness points | 22.8 | 25.6 | 0.8 |
+| Visits per person and day | 0 | 0.09 | 0.004 |
+| Minutes there per person and day | 0 | 7.3 | 0.4 |
+| Minutes a day with two or more inside | 0 | 15 | 1.2 |
+| Minutes on the Green per person and day | 22.3 | 22.4 | 0.6 |
+| Visits to homes per day | 1.94 | 1.92 | 0.06 |
+| Conversations per day | 16.0 | 16.0 | 0.3 |
+| Pairs who are friends at the end | 14.2 | 15.6 | 0.5 |
+| Dates | 4.9 | 5.0 | 0.35 |
+| Sleep, hours | 8.87 | 8.89 | 0.02 |
+| Late for work, of 194 shifts | 9.7 | 9.9 | 0.3 |
+| Hours below 20 hunger, all residents together | 10.3 | 13.5 | 1.8 |
+| Hours below 20 cleanliness, all residents together | 81 | 90 | 7 |
+| Fitness points | 21.5 | 23.7 | 0.4 |
 | Two people on one piece | 0 | 0 | |
 
-Friendships are somewhat fewer and unwashed hours somewhat more, by about two errors each. They come from 9 to 13 and from 17 to
-21:30, most of them on Tuesday, Thursday and Saturday, and by character: the vain, ambitious and hot-headed more, the lazy, bookish
-and solitary less. In all 336 evenings two people were still inside twenty minutes after closing, for four and seven minutes.
+A visit to train takes about two hours: two or three sets, a drink and a shower. In 36 lanes nobody was in the building long after closing.
 
 Known and older than the club: a resident can get into the gap between the yard bench and the hedge at Ash House (6.3, 2.1), and
 no route leads out of it (seed 702, day 10).

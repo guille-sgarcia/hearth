@@ -687,8 +687,9 @@ public static class Decisions
             Upbringing.Offer(world, agent, Consider);
         }
 
-        var picked = PickIntent(world, options);
-        if ((played || motives.Hunger < 26 || motives.Energy < 16) && Rhythm.On(world))
+        var visit = Club.Steps(world, agent, options);
+        var picked = PickIntent(world, visit ?? options);
+        if (visit == null && (played || motives.Hunger < 26 || motives.Energy < 16) && Rhythm.On(world))
         {
             picked = BeforeAnOuting(world, agent, motives, options, picked);
             if (played) picked = ErrandsFirst(world, agent, motives, options, picked);

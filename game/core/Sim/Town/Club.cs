@@ -65,7 +65,7 @@ public static class Club
     public const double DAY_MARKS = 3, WEEK_MARKS = 10, DRINK_MARKS = 1, SNACK_MARKS = 2, MEMBER_DAYS = 7;
     /// <summary>Nobody sets out with less than this left, nor waits longer than that for a machine.</summary>
     public const double LAST_ENTRY = 45, WAIT_MOST = 10;
-    const double STEP_WAIT = 3, VISIT = 70, VISIT_MOST = 85, AT_HOME = 60, TRAIN_NEEDS = 32, SET_OUT_NEEDS = 45;
+    const double STEP_WAIT = 3, VISIT = 115, VISIT_MOST = 135, AT_HOME = 30, TRAIN_NEEDS = 32, SET_OUT_NEEDS = 55, SET_OUT_FED = 52, PRESSING = 22;
 
     public static bool On(World world) => world.Town?.Club != null && Rhythm.On(world);
     public static bool Is(SimObject? obj) => obj?.ChunkId == ID;
@@ -241,7 +241,7 @@ public static class Club
     /// <summary>Fit to go: fed, awake, of age, with the time for it before work, bed or an appointment, and the money.</summary>
     static bool Fits(World world, Agent agent)
     {
-        if (LifeStages.StageOf(agent) == "child" || agent.Needs.Hunger < SET_OUT_NEEDS || agent.Needs.Energy < SET_OUT_NEEDS) return false;
+        if (LifeStages.StageOf(agent) == "child" || agent.Needs.Hunger < SET_OUT_FED || agent.Needs.Energy < SET_OUT_NEEDS) return false;
         var walk = Walk(agent);
         if (walk > 45 || Left(world) < LAST_ENTRY + walk) return false;
         if (!PaidUp(world, agent) && Upkeep.Purse(world, agent.HouseholdId) < DAY_MARKS * 5) return false;
@@ -266,16 +266,22 @@ public static class Club
     /// <summary>The days most of them come (Tuesday, Thursday and Saturday), so that there is somebody to meet.</summary>
     static bool Regulars(double day) => Calendar.WeekdayIndex(day) is 1 or 3 or 5;
 
+    /// <summary>Something on the lane they are welcome at is on or soon will be: that comes before an ordinary visit.</summary>
+    static bool Expected(World world, Agent agent) => world.Town!.Events.Any((item) =>
+        item.Day == world.Clock.Day && (item.State is "planned" or "on") && item.Kind is not ("club" or "school") &&
+        (item.Invited == null || item.HostId == agent.Id || item.Invited.Contains(agent.Id)) &&
+        world.Clock.Minute > item.Start - VISIT - 30 && world.Clock.Minute < item.End - 30);
+
     /// <summary>Today is a day they feel like it, and this is their time for it: the morning, or after work.</summary>
     static bool Wish(World world, Agent agent)
     {
         var club = world.Town!.Club!;
         var today = Works.Today(world);
         var last = club.Last.GetValueOrDefault(agent.Id, -9);
-        if (last >= today || Life.Hash(world, agent.Id, "club-day", today) >= Keen(world, agent) * (last == today - 1 ? 0.3 : 1) * (Regulars(today) ? 1.7 : 0.4) + (Weathers.WeatherOf(world).Wet ? 0.06 : 0)) return false;
+        if (last >= today || Life.Hash(world, agent.Id, "club-day", today) >= Keen(world, agent) * (last == today - 1 ? 0.3 : 1) * (Regulars(today) ? 2.6 : 0.8) + (Weathers.WeatherOf(world).Wet ? 0.06 : 0)) return false;
         var minute = world.Clock.Minute;
         var early = Commute.Today(world, agent) is { } job ? job.Start >= 12 * 60 : Life.Hash(world, agent.Id, "club-hour", today) < 0.35;
-        return early ? minute < 11.5 * 60 : minute >= 16.5 * 60 && minute < 19.5 * 60;
+        return (early ? minute < 11.5 * 60 : minute >= 16.5 * 60 && minute < 19.5 * 60) && !Expected(world, agent);
     }
 
     /// <summary>What takes them there today, said to whoever asks. The same line is kept as why they chose it.</summary>
@@ -390,7 +396,7 @@ public static class Club
             }
             if (visit.Done >= 1 && !visit.Drank && free.FirstOrDefault((obj) => obj.Kind == "clubbar") is { } bar)
             {
-                consider(122, Intent.Use("fun", bar.Id, "club-water"));
+                consider(122, Intent.Use("fun", bar.Id, agent.Needs.Hunger < 55 && Upkeep.Purse(world, agent.HouseholdId) >= 30 ? "club-snack" : "club-water"));
                 return;
             }
             // The one they like best today of those free and not done yet, beside a friend if there is one.
@@ -412,6 +418,18 @@ public static class Club
         if (visit.Lounged || hurried || !fit) return;
         if (visit.With.Count == 0 && Life.Hash(world, agent.Id, "club-stay", world.Clock.Day) > agent.Traits.Sociability) return;
         Sit(world, agent, 74, consider);
+    }
+
+    /// <summary>
+    /// Someone who has paid and begun carries it through to the shower. The steps of the visit are all they weigh then,
+    /// unless they are really hungry or worn out (a promise to be somewhere is asked before this). Null: weigh everything.
+    /// </summary>
+    internal static List<ScoredIntent>? Steps(World world, Agent agent, List<ScoredIntent> options)
+    {
+        if (!On(world) || VisitOf(world, agent) is not { } visit || !ClubPlan.Within(agent.X, agent.Z, 0.4)) return null;
+        if (agent.Needs.Hunger < PRESSING || agent.Needs.Energy < PRESSING || visit.Done >= visit.Goal && visit.Showered) return null;
+        var steps = options.Where((option) => (option.Intent.OfferId == WAIT_ID || option.Intent.ObjectId?.StartsWith("club-", StringComparison.Ordinal) == true)).ToList();
+        return steps.Count > 0 ? steps : null;
     }
 
     static bool Beside(World world, Agent agent, ClubVisit visit, SimObject obj) => world.Agents.Any((other) =>

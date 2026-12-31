@@ -282,12 +282,45 @@ public class ClubTests
     }
 
     [Fact]
+    public void WhoeverBeginsTrainingCarriesItThroughToTheShower()
+    {
+        try
+        {
+            var (begun, trained, washed) = (0, 0, 0);
+            foreach (var seed in new[] { 31, 32, 33, 34, 35, 36 })
+            {
+                BuildLife.ResetPublished();
+                var world = Worlds.CreateLane(seed);
+                BuildLife.PublishHousehold(world);
+                world.Clock.TimeScale = Time.PACE_SCALE[3];
+                var open = new Dictionary<string, ClubVisit>();
+                while (world.Clock.Day < 7)
+                {
+                    SimLoop.Simulate(world, Time.SUBSTEP);
+                    var inside = world.Town!.Club!.In;
+                    foreach (var (id, visit) in inside) if (visit.Goal > 0) open[id] = visit;
+                    foreach (var id in open.Keys.Where((id) => !inside.ContainsKey(id)).ToList())
+                    {
+                        begun++;
+                        if (open[id].Done > 0) trained++;
+                        if (open[id].Showered) washed++;
+                        open.Remove(id);
+                    }
+                }
+            }
+            Assert.True(begun >= 8, $"{begun} visits to train");
+            Assert.True(trained >= begun * 0.9 && washed >= begun * 0.7, $"{begun} came to train, {trained} did, {washed} washed after");
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
     public void EveryPieceAndTheBuildingHaveAModel()
     {
         var models = System.IO.Path.Combine(Hearth.Core.Tests.Building.Gltf.RepoRoot(), "public", "models");
         Assert.True(System.IO.File.Exists(System.IO.Path.Combine(models, "shells", "bellows-club.glb")));
         // (A place on the dance floor is only a place.)
-        foreach (var piece in ClubPlan.PIECES.Concat(ClubPlan.STILL).Where((p) => p.Kind != "clubfloor"))
+        foreach (var piece in ClubPlan.PIECES.Concat(ClubPlan.STILL).Where((p) => p.Model != ""))
             Assert.True(System.IO.File.Exists(System.IO.Path.Combine(models, "props", piece.Model)), piece.Id);
     }
 
