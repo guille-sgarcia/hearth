@@ -11,7 +11,10 @@ rm -rf "$to"; mkdir -p "$to"
 data="$(mktemp -d)"
 look() { # name, script, flags...: one start of the game
   local name="$1" steps="$2" code=0; shift 2
-  HOME="$data" XDG_DATA_HOME="$data" GODOT_MTL_SHADER_LOAD_STRATEGY=lazy "$godot" --path "$here" --resolution 640x360 --audio-driver Dummy -- "$@" "--script=$steps" > "$data/$name.log" 2>&1 || code=$?
+  HOME="$data" XDG_DATA_HOME="$data" GODOT_MTL_SHADER_LOAD_STRATEGY=lazy "$godot" --path "$here" --resolution 640x360 --audio-driver Dummy -- "$@" "--script=$steps" > "$data/$name.log" 2>&1 & local pid=$!
+  ( sleep "${GATHER_LIMIT:-300}"; kill -9 "$pid" ) > /dev/null 2>&1 & local guard=$!
+  wait "$pid" 2> /dev/null || code=$?
+  kill "$guard" 2> /dev/null || true; wait "$guard" 2> /dev/null || true
   grep -aE '^(Shaders:|FAIL)' "$data/$name.log" || true
   [ "$code" = 0 ] || { echo "$name ended with $code"; tail -30 "$data/$name.log"; exit 1; }
 }

@@ -25,6 +25,7 @@ public sealed partial class Preparing : CanvasLayer
     const double Making = 0.7;
     static Preparing? _now;
     ulong _beaten, _drawn, _still;
+    bool _building;
     string _stillAt = "", _where = "";
     /// <summary>Held until the street stands: the engine lets go of what it made when nothing uses the shader any more.</summary>
     readonly ConcurrentBag<Resource> _kept = new();
@@ -69,7 +70,19 @@ public sealed partial class Preparing : CanvasLayer
 
     public override void _Process(double delta)
     {
+        // (The street is put together between two pictures. One in the middle of that: it broke off, and the log says where.)
+        if (_building) Broken();
         Move(delta);
+    }
+
+    /// <summary>Never a page that promises a street which is not coming.</summary>
+    void Broken()
+    {
+        _building = false;
+        _track.Visible = false;
+        _words.Text = "Something went wrong while Cinder Lane was being built, and Hearth has to close.\nPlease start it again.";
+        GD.PushError("Preparing: the street was not finished");
+        GetTree().CreateTimer(8).Timeout += () => GetTree().Quit(1);
     }
 
     void Move(double delta)
@@ -121,6 +134,7 @@ public sealed partial class Preparing : CanvasLayer
         GetViewport().Disable3D = true;
         (_base, _span, _done, _all) = (Making, 0.2, 0, STEPS);
         for (var i = 0; i < 2; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _building = true;
     }
 
     /// <summary>How often <see cref="Step"/> is called while the street is put together.</summary>
@@ -150,6 +164,7 @@ public sealed partial class Preparing : CanvasLayer
     /// </summary>
     public async Task Look()
     {
+        _building = false;
         (_base, _span, _done, _all) = (Making + 0.2, 0.1, 0, 6);
         _words.Text = "Opening the shutters.";
         var began = Time.GetTicksMsec();
