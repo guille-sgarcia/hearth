@@ -33,7 +33,8 @@ class Standard(unittest.TestCase):
                     pos=[0,0,0]
                     normal=[0,0,0]
                     pos[axis]=int(sign>0)
-                    normal[axis]=sign
+                    normal[axis]=sign*.99863
+                    normal[(axis+1)%3]=.05234  # Deliberately tilted 3 degrees.
                     pos[(axis+1)%3],pos[(axis+2)%3]=u,v
                     vertices.append(struct.pack('<6f',*pos,*normal))
         for copies,expected in [(1,'triangles'),(250,'softened corners')]:

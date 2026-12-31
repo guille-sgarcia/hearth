@@ -51,6 +51,8 @@ public partial class ModelAudit : Node
                     }
                     var near = BuildKit.Meshes(model).Where(m => m.Mesh != null).ToList();
                     if (!near.Any()) throw new InvalidDataException("empty model");
+                    if (parts.Length > 2 && parts[2] == "1" && !HomeCopies.Has(parts[0]))
+                        throw new InvalidDataException($"unregistered distant mesh {parts[0]}");
                     if (HomeCopies.Has(parts[0]))
                     {
                         HomeCopies.Add(model, parts[0], null);

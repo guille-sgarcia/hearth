@@ -1,5 +1,6 @@
 """Run the Godot near/far audit without editing the original assets."""
 import os
+import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -14,7 +15,11 @@ def audit():
         for base in (ROOT/'src/building/assets', ROOT/'public/models/props'):
             for model in sorted(base.rglob('*.glb')):
                 stem = model.relative_to(base).with_suffix('').as_posix()
-                rows.append(f'{stem}\t{model}\n')
+                sidecar = model.with_suffix('.model.json')
+                contract = json.loads(sidecar.read_text()) if sidecar.exists() else {}
+                if sidecar.exists() and (contract.get('far') != 'HomeCopies' or contract.get('stem') != stem):
+                    raise ValueError(f'{model}: unknown distant mesh')
+                rows.append(f'{stem}\t{model}\t{int(sidecar.exists())}\n')
         rows.append(f"@lane\t{ROOT/'public/models/cinder-lane.glb'}\n")
         manifest.write_text(''.join(rows))
         subprocess.run(['dotnet','build','game/Hearth.csproj','--nologo'], cwd=ROOT, check=True)

@@ -9,6 +9,7 @@ Use Python 3.10+, the project's .NET SDK and Godot .NET on a machine with a disp
 ```sh
 python3 -B art/fittings/new.py field-case furniture --out field-case.png
 python3 -B art/fittings/check.py --all --runtime
+bash game/tools/sync-models.sh
 python3 -B art/fittings/sheet.py src/building/assets/washer.glb washer.png
 ```
 
@@ -19,7 +20,7 @@ The first command creates an editable example in art/fittings, its GLB and a .mo
 1. **Play.** Block out the profile, base, openings and negative spaces. Give plain pieces simple joinery, good pieces shaped panels and better fittings, fine pieces distinct proportions and construction. Changing only the colour will not do.
 2. **Near.** Check the back, underside and contact with the ground. Close basins and trays. Add feet, hinges, reveals, catches and seals where construction requires them. Use 6–12 mm wood bevels, 12–23 mm rolled enamel, 4–8 mm pulls. Shade recesses softly and keep broad colour groups. Give cloth weight, wood directional grain and metal its own roughness. Vary spacing and wear with a fixed seed. Reject bare cylinders, flat boxes and single-colour surfaces.
 3. **Night.** Check the controls against the body and the silhouette against the room. Try the piece in the actual game. Test the door swing, use point, seat, hand grip or wearable attachment, swatches and saved placement. Keep stair treads and walk clearances exact.
-4. **Far.** Compare with play. Reject a white copy, a missing roof or a floating accessory. Use HomeCopies for registered furniture, or identify the runtime LOD implementation in the sidecar. Match the four HUD-free views on every revision. For buildings, vehicles and large street pieces also inspect a doorway or moving joint up close.
+4. **Far.** Compare with play. Reject a white copy, a missing roof or a floating accessory. Register the stem in HomeCopies.Has and declare HomeCopies in the sidecar. A new distance system needs its own runtime audit before adoption. Match the four HUD-free views on every revision. For buildings, vehicles and large street pieces also inspect a doorway or moving joint up close.
 
 ## Near budgets
 
@@ -37,7 +38,7 @@ Use shared tiles at roughly 256 texels/m. Reserve geometry for edges visible in 
 
 Join fixed surfaces by material. Each mesh placement counts, even when nodes share a mesh. The limit is one placement per used material plus one per moving part. For a scripted pivot, add its unique node name to the `moving_parts` array in the sidecar. Animation targets count automatically. Keep working hinges, wheels, lids and hand attachments separate. The [legacy census](swarm/MODEL-COSTS.md) records the earlier exceptions.
 
-GitHub checks every push. The runtime check compares the combined copy with the authored surface groups in Godot. It compares four unlit projections in 12-pixel regions, measures bounds, point coverage and mean colour and verifies that the near meshes share one visibility parent. Hidden, shifted and white bookcase copies must all fail. Models without a separate copy keep their original surfaces at distance. The validator counts non-degenerate faces, estimates bevel coverage from the angle between face and corner normals, probes occupied columns from both directions, checks declared contacts against bounds and detects unused resources. It cannot judge the design or exercise an animation. Keep the [fitting examples](swarm/FITTINGS.md) and [home inventory](swarm/HOME-INVENTORY.md) handy. Remove a rebuilt path from art/fittings/legacy.json. Never add a path to that list.
+GitHub checks every push. The runtime check compares the combined copy with the authored surface groups in Godot. It compares four unlit projections in 12-pixel regions, measures bounds, point coverage and mean colour and verifies that the near meshes share one visibility parent. Hidden, shifted and white bookcase copies must all fail. Models without a separate copy keep their original surfaces at distance. The validator counts non-degenerate faces, estimates bevel coverage from the angle between neighbouring geometric faces, probes occupied columns from both directions, checks declared contacts against bounds and detects unused resources. It cannot judge the design or exercise an animation. Keep the [fitting examples](swarm/FITTINGS.md) and [home inventory](swarm/HOME-INVENTORY.md) handy. Remove a rebuilt path from art/fittings/legacy.json. Never add a path to that list.
 
 If your branch predates this guide, merge the standard, add a .model.json and source for each new GLB, fix every reported issue and keep legacy.json limited to its existing entries.
 

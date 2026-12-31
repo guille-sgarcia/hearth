@@ -1,6 +1,7 @@
 """Repository-wide model checks. No editor or third-party Python packages needed."""
 import json
 import math
+import re
 import struct
 import subprocess
 from pathlib import Path
@@ -9,7 +10,7 @@ from kit import ROOT, cross
 
 HERE = Path(__file__).resolve().parent
 LEGACY = 'art/fittings/legacy.json'
-# Near triangles, materials, minimum fraction of corners with blended normals.
+# Near triangles, materials, minimum fraction of corners along curved or bevelled edges.
 LIMITS = {'accessory': (120, 3000, 3, .025), 'held': (300, 4500, 4, .025),
           'garden': (240, 6500, 5, .015), 'street': (500, 9000, 5, .025),
           'furniture': (3000, 12000, 6, .025), 'vehicle': (4000, 24000, 8, .02),
@@ -134,6 +135,10 @@ def inspect(path, contract):
             mat = mats[prim['material']]
             pbr = mat.get('pbrMetallicRoughness',{})
             colors.add(tuple(round(c*30) for c in pbr.get('baseColorFactor',[1]*4)[:3]))
+            # Match split UV/normal seams by position. A softened edge has two
+            # different geometric planes meeting at a shallow angle.
+            edges = {}
+            curved = set()
             for k in range(0,len(ids),3):
                 tri=ids[k:k+3]
                 a,b,c=(pos[i] for i in tri)
@@ -141,12 +146,17 @@ def inspect(path, contract):
                 area=length(normal)
                 if area<1e-11: continue
                 count+=1
-                for i in tri:
-                    dot=sum(x*y for x,y in zip(normal,normals[i]))/area
-                    corners+=1
-                    softened+=.1<dot<.999
+                direction=tuple(v/area for v in normal)
+                corners+=3
+                for j in range(3):
+                    edge=tuple(sorted((pos[tri[j]],pos[tri[(j+1)%3]])))
+                    other=edges.setdefault(edge,(direction,k,j))
+                    if .1 < sum(x*y for x,y in zip(direction,other[0])) < .999:
+                        for offset,start in ((k,j),other[1:]):
+                            curved.update((offset+start,offset+(start+1)%3))
                 if mat.get('alphaMode','OPAQUE')=='OPAQUE' and abs(normal[1])>1e-9:
                     faces.append((a,b,c,normal[1]))
+            softened+=len(curved)
     for i in doc['scenes'][doc.get('scene',0)]['nodes']: visit(i,(0,0,0))
     mesh_budget(doc, contract, len(used))
     review(low<=count<=high, f'{count} non-degenerate triangles, expected {low}–{high}')
@@ -184,12 +194,13 @@ def inspect(path, contract):
     far=contract.get('far')
     if far=='HomeCopies':
         stem=contract.get('stem','')
-        review(stem and (stem.startswith('home/') or '"'+stem+'"' in (ROOT/'game/src/Build/HomeCopies.cs').read_text()),'register the stem in HomeCopies.Has')
+        source=(ROOT/'game/src/Build/HomeCopies.cs').read_text()
+        registry=source.split('public static bool Has(string stem) =>',1)[1].split(';',1)[0]
+        review(stem and (stem.startswith('home/') or stem in re.findall(r'"([^"]+)"',registry)),
+               'register the stem in HomeCopies.Has')
         review(str(path).endswith('/'+stem+'.glb'),'stem does not match model')
     else:
-        review(far and (ROOT/far).is_file() and str(far).endswith('.cs') and
-                any(k in (ROOT/far).read_text() for k in ('VisibilityRangeEnd','GenerateLods','LodBias','HomeCopies.Add')),
-                'point far at the runtime LOD implementation')
+        review(False,'register a verified distant mesh in HomeCopies')
     require(not faults,'\n'.join(faults))
     return f'{count} triangles, {len(mats)} materials, {softened/corners:.1%} softened corners'
 
