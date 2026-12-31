@@ -132,13 +132,12 @@ public partial class Person
     }
 
     static Queue<string>? _ahead;
-    static bool _asked;
 
     /// <summary>
-    /// The things acts are done with, had ready before the first act that takes them: a step of it, once a frame, on the main
-    /// thread (true: there is more). Godot reads each file on a thread of its own, and the copy it is drawn by from afar is made
-    /// here. Never on a thread of ours: an engine object that one thread takes up from C# for the first time while another
-    /// counts it is not wholly there yet, and the game was gone (once in forty starts).
+    /// The things acts are done with, had ready before the first act that takes them: the next of them, read from the disk, and
+    /// the copy it is drawn by from afar made. One a frame, on the main thread (true: there are more). Never on a thread of
+    /// ours: Godot binds what is loaded to C# in two steps, and a second thread that comes for the same file between them
+    /// ends the game (once in forty starts).
     /// </summary>
     public static bool FetchTools()
     {
@@ -147,17 +146,8 @@ public partial class Person
             _ahead = new();
             foreach (var tool in Tools.All.Values) if (!_ahead.Contains(tool.Model)) _ahead.Enqueue(tool.Model);
         }
-        if (!_ahead.TryPeek(out var model)) return false;
-        var path = "res://models/" + model;
-        bool known; lock (_heldScenes) known = _heldScenes.ContainsKey(model);
-        if (!_asked && !known && ResourceLoader.Exists(path) && ResourceLoader.LoadThreadedRequest(path) == Error.Ok) { _asked = true; return true; }
-        if (_asked && ResourceLoader.LoadThreadedGetStatus(path) == ResourceLoader.ThreadLoadStatus.InProgress) return true;
-        // (Taken out again whatever came of it; it stays in the engine's cache for the line below.)
-        var read = _asked ? ResourceLoader.LoadThreadedGet(path) : null;
-        _asked = false;
-        _ahead.Dequeue();
+        if (!_ahead.TryDequeue(out var model)) return false;
         if (HeldScene(model) is { } scene) { var one = scene.Instantiate<Node3D>(); one.Transform = Transform3D.Identity; Farther(one, model); one.Free(); }
-        GC.KeepAlive(read);
         return true;
     }
 
