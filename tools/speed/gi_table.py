@@ -32,7 +32,15 @@ def read(path):
 
 if __name__ == '__main__':
     root = Path(sys.argv[1])
-    runs = [read(next(root.glob(f'medium-gi{part}-*.json'))) for part in ('A1', 'B1', 'B2', 'A2')]
+    runs = []
+    for part in sys.argv[2:] or ('A3', 'B3', 'B4', 'A4'):
+        tour = read(next(root.glob(f'medium-gi{part}-*,*.json')))
+        # Clothing changes as umbrellas go away. Prefer an isolated night launch.
+        isolated = root / f'medium-gi{part}-night.json'
+        if isolated.exists():
+            tour.update(read(isolated))
+        runs.append(tour)
+    assert len(runs) == 4
     for name in runs[0]:
         rows, cast = zip(*(run[name] for run in runs))
         print(name, cast[0][0])
