@@ -32,8 +32,11 @@ public partial class HouseholdView
         if (!door && !laneCasing)
         {
             Bar(-.045f, -.025f, 1.09f, .044f, .32f, trim);
+            // HouseholdView scales the whole assembly in Z with wall thickness.
+            const float casingDepth = .032f;
+            const float offset = BuildKit.WallThickness / 2 + .010f - casingDepth / 2;
             foreach (var face in new[] { -1f, 1f })
-                Border(shapes, new(.5f, .5f, face * .094f), 1.046f, 1.046f, .042f, .032f, true, trim);
+                Border(shapes, new(.5f, .5f, face * offset), 1.046f, 1.046f, .042f, casingDepth, true, trim);
         }
         var baseY = Mathf.Clamp(h * panel, rail, h - rail);
         if (door)

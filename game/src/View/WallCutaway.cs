@@ -153,7 +153,7 @@ public sealed class WallCutaway
     };
 
     /// <summary>"gable" for a gable end, "cap" for a wall-top coping or crown, else null.</summary>
-    static string? CapOf(MeshInstance3D wall)
+    internal static string? CapOf(MeshInstance3D wall)
     {
         var name = wall.Name.ToString();
         if (name.Contains("_gable_")) return "gable";
