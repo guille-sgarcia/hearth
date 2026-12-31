@@ -11,6 +11,16 @@ from furn import (
 )
 
 
+def quilt_normal(point, a, t, columns, rows):
+    # The stitches are narrower than one cell. Average across adjacent vertices
+    # instead of shading the steepest point of a stitch as a whole bank of cloth.
+    def slope(da, dt):
+        hi = point(min(1, a + da), min(1, t + dt))
+        lo = point(max(-1, a - da), max(0, t - dt))
+        return tuple(x - y for x, y in zip(hi, lo))
+    return unit(cross(slope(0, 1 / rows), slope(2 / columns, 0)))
+
+
 def single_bed():
     """Single bed (1.13 x 1.99 m, +Z front, headboard at -Z, mattress top ~0.58 m, duvet ~0.635 m)."""
     p = FurnPiece('single_bed')
@@ -104,28 +114,24 @@ def single_bed():
         foot = max(0.0, (t - 0.92) / 0.08)
         # Organic uneven duvet folds + gentle channel quilting
         folds = (
-            0.0090 * sin(14.5 * x + 3.4 * z + 0.6)
+            0.0055 * sin(14.5 * x + 3.4 * z + 0.6)
             + 0.0060 * sin(23.0 * z + 4.8 * x - 0.4)
-            + 0.0032 * cos(35.0 * x - 11.0 * z)
+            + 0.0015 * cos(35.0 * x - 11.0 * z)
         ) * (1.0 - 0.5 * side)
-        channel = (0.5 + 0.5 * cos(7.0 * tau * a)) ** 4
+        channel = (0.5 + 0.5 * cos(7.0 * pi * a)) ** 2
         # Slightly raised turned-back cuff near t = 0..0.14
         cuff = 0.015 * exp(-((t - 0.055) / 0.055) ** 2) * (1.0 - 0.7 * side)
-        y = 0.610 + folds + cuff - 0.013 * channel - max(0.085 * (side ** 2), 0.068 * (foot ** 2)) - 0.015 * (side ** 2) * (foot ** 2)
+        y = 0.610 + folds + cuff - 0.005 * channel - max(0.085 * (side ** 2), 0.068 * (foot ** 2)) - 0.015 * (side ** 2) * (foot ** 2)
         return (x * (1.0 - 0.025 * side ** 3) + 0.005 * folds * side, y, z - 0.020 * foot ** 3)
 
     def quilt_sample(i, j, nu_q=44, nv_q=36):
         a = -1.0 + 2.0 * i / nu_q
         t = j / nv_q
-        def delta(da, dt):
-            p1 = quilt_pt(a + da, t + dt)
-            p0 = quilt_pt(a - da, t - dt)
-            return (p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2])
-        n = unit(cross(delta(0.0, 0.002), delta(0.002, 0.0)))
-        channel = (0.5 + 0.5 * cos(7.0 * tau * a)) ** 4
+        n = quilt_normal(quilt_pt, a, t, nu_q, nv_q)
+        channel = (0.5 + 0.5 * cos(7.0 * pi * a)) ** 2
         # Subtle woven horizontal accent stripe band near the foot (t in 0.70..0.82)
         band = 0.90 if (0.71 <= t <= 0.73 or 0.79 <= t <= 0.81) else (1.06 if 0.73 < t < 0.79 else 1.0)
-        shade = (0.98 - 0.18 * channel - 0.18 * max(0.0, abs(a) - 0.82) * 5.0) * band
+        shade = (0.98 - 0.09 * channel - 0.18 * max(0.0, abs(a) - 0.82) * 5.0) * band
         return quilt_pt(a, t), n, (a * 1.1, t * 1.6), max(0.62, min(1.0, shade))
 
     nu_q, nv_q = 32, 26
@@ -356,10 +362,7 @@ def bed_plain():
         for i in range(nu_q + 1):
             a = -1.0 + 2.0 * i / nu_q
             p0 = bl_pt(a, t)
-            px1, px0 = bl_pt(a + 0.003, t), bl_pt(a - 0.003, t)
-            pz1, pz0 = bl_pt(a, t + 0.003), bl_pt(a, t - 0.003)
-            n = unit(cross((pz1[0] - pz0[0], pz1[1] - pz0[1], pz1[2] - pz0[2]),
-                           (px1[0] - px0[0], px1[1] - px0[1], px1[2] - px0[2])))
+            n = quilt_normal(bl_pt, a, t, nu_q, nv_q)
             sh = 0.96 - 0.16 * max(0.0, abs(a) - 0.84) * 5.0
             row.append((p0, n, (a * 1.0, t * 1.5), max(0.66, sh)))
         rows.append(row)
@@ -438,9 +441,9 @@ def bed_good():
         side = max(0.0, (abs(a) - 0.87) / 0.13)
         foot = max(0.0, (t - 0.92) / 0.08)
         folds = 0.008 * sin(12.5 * x + 3.0 * z) + 0.005 * sin(20.0 * z + 4.5 * x)
-        channel = (0.5 + 0.5 * cos(8.0 * tau * a)) ** 4
+        channel = (0.5 + 0.5 * cos(6.0 * pi * a)) ** 2
         cuff = 0.016 * exp(-((t - 0.055) / 0.055) ** 2) * (1.0 - 0.7 * side)
-        y = 0.605 + folds + cuff - 0.013 * channel - max(0.110 * (side ** 2), 0.085 * (foot ** 2))
+        y = 0.605 + folds + cuff - 0.005 * channel - max(0.110 * (side ** 2), 0.085 * (foot ** 2))
         return (x, y, z)
 
     nu_q, nv_q = 22, 20
@@ -451,12 +454,9 @@ def bed_good():
         for i in range(nu_q + 1):
             a = -1.0 + 2.0 * i / nu_q
             p0 = q_pt(a, t)
-            px1, px0 = q_pt(a + 0.003, t), q_pt(a - 0.003, t)
-            pz1, pz0 = q_pt(a, t + 0.003), q_pt(a, t - 0.003)
-            n = unit(cross((pz1[0] - pz0[0], pz1[1] - pz0[1], pz1[2] - pz0[2]),
-                           (px1[0] - px0[0], px1[1] - px0[1], px1[2] - px0[2])))
-            channel = (0.5 + 0.5 * cos(8.0 * tau * a)) ** 4
-            sh = 0.98 - 0.17 * channel - 0.16 * max(0.0, abs(a) - 0.85) * 5.0
+            n = quilt_normal(q_pt, a, t, nu_q, nv_q)
+            channel = (0.5 + 0.5 * cos(6.0 * pi * a)) ** 2
+            sh = 0.98 - 0.09 * channel - 0.16 * max(0.0, abs(a) - 0.85) * 5.0
             row.append((p0, n, (a * 1.2, t * 1.6), max(0.64, sh)))
         rows.append(row)
     p.grid(quilt, 'b5664e', rows, reverse=True)
@@ -547,9 +547,9 @@ def bed_fine():
         side = max(0.0, (abs(a) - 0.88) / 0.12)
         foot = max(0.0, (t - 0.92) / 0.08)
         folds = 0.008 * sin(10.5 * x + 2.8 * z) + 0.005 * sin(19.0 * z + 4.0 * x)
-        channel = (0.5 + 0.5 * cos(10.0 * tau * a)) ** 4
+        channel = (0.5 + 0.5 * cos(7.0 * pi * a)) ** 2
         cuff = 0.018 * exp(-((t - 0.05) / 0.05) ** 2) * (1.0 - 0.7 * side)
-        y = 0.645 + folds + cuff - 0.014 * channel - max(0.115 * (side ** 2), 0.085 * (foot ** 2))
+        y = 0.645 + folds + cuff - 0.006 * channel - max(0.115 * (side ** 2), 0.085 * (foot ** 2))
         return (x, y, z)
 
     nu_q, nv_q = 22, 18
@@ -560,12 +560,9 @@ def bed_fine():
         for i in range(nu_q + 1):
             a = -1.0 + 2.0 * i / nu_q
             p0 = s_pt(a, t)
-            px1, px0 = s_pt(a + 0.003, t), s_pt(a - 0.003, t)
-            pz1, pz0 = s_pt(a, t + 0.003), s_pt(a, t - 0.003)
-            n = unit(cross((pz1[0] - pz0[0], pz1[1] - pz0[1], pz1[2] - pz0[2]),
-                           (px1[0] - px0[0], px1[1] - px0[1], px1[2] - px0[2])))
-            channel = (0.5 + 0.5 * cos(10.0 * tau * a)) ** 4
-            sh = 0.98 - 0.16 * channel - 0.15 * max(0.0, abs(a) - 0.86) * 5.0
+            n = quilt_normal(s_pt, a, t, nu_q, nv_q)
+            channel = (0.5 + 0.5 * cos(7.0 * pi * a)) ** 2
+            sh = 0.98 - 0.08 * channel - 0.15 * max(0.0, abs(a) - 0.86) * 5.0
             row.append((p0, n, (a * 1.4, t * 1.6), max(0.66, sh)))
         rows.append(row)
     p.grid(satin, 'ede3cf', rows, reverse=True)
