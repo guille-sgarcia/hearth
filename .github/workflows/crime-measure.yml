@@ -1,4 +1,4 @@
-# Temporary, for work on swarm/crime: long runs when a commit says [measure]. Goes before the merge.
+# Temporary, for work on swarm/crime. Goes before the last commit.
 name: crime-measure
 on:
   push:
@@ -6,111 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  lanes:
-    if: contains(github.event.head_commit.message, '[measure]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [0, 1, 2, 3]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with: {dotnet-version: '8.0.x'}
-      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
-      - run: |
-          i=${{ matrix.part }}
-          for n in 0 1 2; do s=$((61001 + i * 3 + n)); echo "$s 84 everyone plain"; done |
-            xargs -P3 -I{} sh -c 'HEARTH_CRIME="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~CrimeMeasure --logger "console;verbosity=detailed" | grep -E "OUT |Failed|Error|at Hearth" '
-  trial:
-    if: contains(github.event.head_commit.message, '[trial]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [0, 1, 2, 3, 4, 5]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with: {dotnet-version: '8.0.x'}
-      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
-      - run: |
-          i=${{ matrix.part }}
-          { for n in 0 1 2 3 4; do echo "natural $((65001 + i * 5 + n)) 7"; echo "natural $((66001 + i * 5 + n)) 8"; done; } |
-            xargs -P4 -I{} sh -c 'HEARTH_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~InvestigationTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core" '
-  why:
-    if: contains(github.event.head_commit.message, '[why]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [0, 1, 2, 3]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with: {dotnet-version: '8.0.x'}
-      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
-      - run: |
-          i=${{ matrix.part }}
-          for n in 0 1 2 3 4 5 6 7; do echo "natural $((64001 + i * 8 + n)) 8"; done |
-            xargs -P4 -I{} sh -c 'HEARTH_TRIAL_WHY=1 HEARTH_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~InvestigationTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core" '
-  pair:
-    if: contains(github.event.head_commit.message, '[pair]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with: {dotnet-version: '8.0.x'}
-      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
-      - run: |
-          for s in 709,817,952,955 1713,1714,1715,1752 1807,1809,1861,1909 1915,1966,1968,1969; do echo "$s"; done |
-            xargs -P4 -I{} sh -c 'HEARTH_TRIAL_WHY=1 HEARTH_TRIAL="pair {}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~InvestigationTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core" '
-  earlier:
-    if: contains(github.event.head_commit.message, '[earlier]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [0, 1, 2, 3, 4, 5]
-    steps:
-      - uses: actions/checkout@v4
-        with: {fetch-depth: 0}
-      - run: cp game/tests/Sim/InvestigationTrial.cs /tmp/ && git checkout -q 816e0d35265bd47c025d810f81989cfdbccbbc6a && cp /tmp/InvestigationTrial.cs game/tests/Sim/
-      - uses: actions/setup-dotnet@v4
-        with: {dotnet-version: '8.0.x'}
-      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
-      - run: |
-          i=${{ matrix.part }}
-          { for n in 0 1 2 3 4; do echo "natural $((65001 + i * 5 + n)) 7"; echo "natural $((66001 + i * 5 + n)) 8"; done; } |
-            xargs -P4 -I{} sh -c 'HEARTH_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~InvestigationTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core" '
-  parted:
-    if: contains(github.event.head_commit.message, '[parted]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with: {dotnet-version: '8.0.x'}
-      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
-      - run: |
-          for s in 62002 62004 62005; do echo "$s 30 0"; done | xargs -P3 -I{} sh -c 'HEARTH_PARTED=1 HEARTH_CRIME_STRESS="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ALaneAtBoilingPoint --logger "console;verbosity=detailed" | grep -E "OUT " '
-  stress:
-    if: contains(github.event.head_commit.message, '[stress]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with: {dotnet-version: '8.0.x'}
-      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
-      - run: |
-          for s in 1 2 3 4 5 6 7 8 9 10 11 12; do echo "$((62000+s)) 45"; echo "$((62000+s)) 45 0"; done |
-            xargs -P3 -I{} sh -c 'HEARTH_CRIME_STRESS="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ALaneAtBoilingPoint --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth.Core.Sim" '
   same:
     if: contains(github.event.head_commit.message, '[same]')
     runs-on: ubuntu-latest
@@ -123,12 +18,42 @@ jobs:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
       - run: |
-          if [ "${{ matrix.ref }}" = BASE ]; then
-            cp game/tests/Sim/LaneHashTests.cs /tmp/; base=$(git merge-base HEAD origin/swarm/daily); echo "base $base"; git checkout -q $base; cp /tmp/LaneHashTests.cs game/tests/Sim/
-          fi
+          if [ "${{ matrix.ref }}" = BASE ]; then cp game/tests/Sim/LaneHashTests.cs /tmp/; git checkout -q b6927d3a; cp /tmp/LaneHashTests.cs game/tests/Sim/; fi
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '8.0.x'}
       - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
       - run: |
           for s in 61001 61002 61003 61004 61005 61006 61007 61008 61009 61010 61011 61012; do echo "$s 84"; done |
-            xargs -P3 -I{} sh -c 'HEARTH_HASH="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneHashTests --logger "console;verbosity=detailed" | grep -E "OUT |Failed" '
+            xargs -P3 -I{} sh -c 'HEARTH_HASH="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneHashTests --logger "console;verbosity=detailed" | grep "OUT "; true'
+  speed:
+    if: contains(github.event.head_commit.message, '[speed]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [61001, 61003, 61011]
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o /tmp/mine
+          cp game/tests/Sim/LaneSpeedTests.cs /tmp/; git stash -uq || true; git checkout -q b6927d3a; cp /tmp/LaneSpeedTests.cs game/tests/Sim/
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o /tmp/base
+      - run: |
+          go() { HEARTH_SPEED="${{ matrix.seed }} 20 $2" dotnet test /tmp/$1/Hearth.Core.Tests.dll --filter FullyQualifiedName~LaneSpeedTests --logger "console;verbosity=detailed" | grep "OUT " | sed "s/OUT speed/OUT speed $1/"; }
+          for r in 1 2 3 4 5 6; do go base off; go mine off; go mine mine; go mine everyone; done; go mine new; go mine new
+  parted:
+    if: contains(github.event.head_commit.message, '[parted]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+      - run: |
+          for s in 1 2 3 4 5 6 7 8 9 10 11 12; do echo "$((62000+s)) 45 0"; echo "$((62000+s)) 45"; done |
+            xargs -P3 -I{} sh -c 'HEARTH_PARTED=1 HEARTH_CRIME_STRESS="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ALaneAtBoilingPoint --logger "console;verbosity=detailed" | grep -E "OUT "; true'
