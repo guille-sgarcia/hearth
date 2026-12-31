@@ -275,7 +275,7 @@ public partial class Main : Node3D
         };
         _input.Followed += () => LookAt((Vector3?)null);
         // The pictures in the HUD's hoops.
-        _faces = new FaceStudio(Sitter, () => _people.BuildQueue > 0) { Name = "Faces", First = () => _session.ControlledId };
+        _faces = new FaceStudio(Sitter, () => _people.BuildQueue > 0 && !_menus.OnTitle) { Name = "Faces", First = () => _session.ControlledId };
         AddChild(_faces);
         Hearth.Hud.Glass.Faces.Source = _faces;
         AddHud(picture);
