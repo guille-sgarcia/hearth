@@ -67,6 +67,9 @@ public sealed class ClothSolver
     /// </summary>
     public float Lost = float.PositiveInfinity;
     public const int LostFrames = 6;
+    /// <summary>How much of it may be folded back (<see cref="Folded"/>), and for how many frames more than this.</summary>
+    public const float FoldedMost = 0.26f;
+    public const int FoldedFrames = 24;
 
     struct Link { public int A, B; public float Rest, Pull, Push, Wa, Wb, Cut, Ease; }
 
@@ -270,9 +273,11 @@ public sealed class ClothSolver
         Draw(_left / StepSeconds);
         Keep();
         if (Lost > 1) return;
-        if (Stray <= Lost) { _lost = _tries = 0; return; }
+        // (Folded back it may be for a moment, a knee under it on a stair: that long it has to stay so.)
+        bool strays = Stray > Lost;
+        if (!strays && Folded <= FoldedMost) { _lost = _tries = 0; return; }
         // (Lost again at once, what sends it off is still there: it is tried again after twice as long each time, not every few frames.)
-        if (++_lost < LostFrames << Math.Min(_tries, 5)) return;
+        if ((_lost += strays ? FoldedFrames / LostFrames : 1) < FoldedFrames << Math.Min(_tries, 5)) return;
         _lost = 0; _tries++;
         Restart();
     }
@@ -513,14 +518,14 @@ public sealed class ClothSolver
         for (int i = 0; i < Count; i++) Out[i] = _free[i] == 0 ? Target[i] : Ride[i] + Vector3.Lerp(_offWas[i], _off[i], at);
         Near(Body, Out);
         Collide(Body, Seat, Out, false, true);
-        // Under the sitter the body may hold cloth well down in the seat: it is not drawn lower than a cushion gives (a chair's seat is thin).
+        // Under the sitter the body may hold cloth well down in the seat: it is not drawn lower than the top of the seat (a chair has little under that, and it hung out below).
         if (Seat.On && Seat.Edge < Ledge.Endless)
             for (int i = 0; i < Count; i++)
             {
                 if (!_sat[i] || _free[i] == 0) continue;
                 // (Less and less toward the edge: what hangs over that is left hanging.)
                 float inside = Seat.Edge - Vector3.Dot(Out[i], Seat.Forward);
-                Out[i].Y = MathF.Max(Out[i].Y, Seat.Top - 0.028f - 8 * MathF.Max(0, 0.06f - inside));
+                Out[i].Y = MathF.Max(Out[i].Y, Seat.Top - 0.006f - 8 * MathF.Max(0, 0.06f - inside));
             }
     }
 
@@ -535,6 +540,25 @@ public sealed class ClothSolver
             float sum = 0; int free = 0;
             for (int i = 0; i < Count; i++) if (_free[i] != 0) { sum += Vector3.Distance(Out[i], Target[i]) / _leash[i]; free++; }
             return free == 0 ? 0 : sum / free;
+        }
+    }
+
+    /// <summary>
+    /// How much of the cloth is folded back: the share of its hanging points, the far ones counting most, that lie from where they hang another way than the
+    /// body's skinning alone has them (more than about sixty degrees). A skirt hitched up in tiers strays no further than a wind takes it, but is this.
+    /// </summary>
+    public float Folded
+    {
+        get
+        {
+            float back = 0, all = 0;
+            for (int i = 0; i < Count; i++)
+            {
+                int a = _anchor[i]; if (a < 0) continue;
+                var is_ = Out[i] - Out[a]; var due = Target[i] - Target[a];
+                all += _reachCut[i]; if (Vector3.Dot(is_, due) < 0.45f * due.LengthSquared()) back += _reachCut[i];
+            }
+            return all <= 0 ? 0 : back / all;
         }
     }
 

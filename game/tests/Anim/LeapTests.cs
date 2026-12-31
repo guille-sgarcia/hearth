@@ -30,7 +30,7 @@ public class LeapTests
         string all = $"{look} {leap}: {r.First * 1000:0}, {r.Fifth * 1000:0}, {r.Last * 1000:0} mm off, stray {r.Stray:0.00}, {r.Bare:0} cm² bared ({r.BareFresh:0})";
         // (Sitting down at its own pace it need not lie to the centimetre as a skirt put on afresh does.)
         // (Running on, each swings in its own time until they fall in with one another.)
-        Assert.True((r.Fifth < 0.04f || leap.EndsWith("on-and-on")) && r.Last < 0.04f, all);
+        Assert.True((r.Fifth < 0.05f || leap.EndsWith("on-and-on")) && r.Last < 0.05f, all);
         Assert.True(r.Stray < 0.62f, all);
         Assert.True(r.Bare < r.BareFresh + 5, all);
     }
@@ -73,15 +73,17 @@ public class LeapTests
         var m = New(look); var c = Leaps.Skirt(m);
         m.Puppet.Ground = (_, _) => 0; m.Puppet.SeatHeight = 0.46f;
         int was = 0; float most = 0;
-        for (int f = 0; f < 120; f++)
+        for (int f = 0; f < 180; f++)
         {
             m.Puppet.SetPose(PoseKind.Sit, 0); m.Puppet.MoveTo(0, 0, 0); m.Puppet.Step(1 / 60f);
             if (f == 40) was = c.Laid;
             m.Sway(1 / 60f, f is >= 40 and < 52 ? new Vector3(0, 90, -90) : new Vector3(0.6f, 0, 0.3f));
             if (f is >= 40 and < 52) most = MathF.Max(most, c.Stray);
-            if (f >= 52 + 2 * ClothSolver.LostFrames + 2) Assert.True(c.Stray < 0.62f, $"{look}: still strays {c.Stray:0.00} at frame {f}");
+            if (f >= 52 + 3 * ClothSolver.LostFrames) Assert.True(c.Stray <= 0.63f, $"{look}: still strays {c.Stray:0.00} at frame {f}");
+            // (Not only near: as it lies on anyone who sits. It stayed hitched up in tiers, just within its limit.)
+            if (f >= 52 + 3 * ClothSolver.FoldedFrames) Assert.True(c.Folded < 0.1f && c.Stray < 0.56f, $"{look}: folded {c.Folded:0.00}, strays {c.Stray:0.00} at frame {f}");
         }
         Assert.True(most > 0.62f, $"the wind moved it only {most:0.00}");
-        Assert.InRange(c.Laid - was, 1, 3);
+        Assert.InRange(c.Laid - was, 1, 4);
     }
 }

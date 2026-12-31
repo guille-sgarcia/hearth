@@ -494,6 +494,14 @@ switch (args.FirstOrDefault())
         if (Get("out", "") is { Length: > 0 } to) Raster.Png(to, sheet, cols * side, kinds.Length * pairs.Count * side);
         break;
     }
+    case "folds":
+        foreach (var script in Scripts()) foreach (var (name, look) in looks)
+        {
+            var m = new Mannequin(FigureParts.Of(look).Dress()); var said = new StringBuilder();
+            for (int f = 0; f < script.Seconds * 60; f++) { m.Step(script, f / 60f, 1 / 60f); var c = Leaps.Skirt(m); if (f % 6 == 0) said.Append($"{f / 60f:0.0}:{c.Folded:0.00}/{c.Stray:0.00} "); }
+            Console.WriteLine($"{name} {script.Name} {said}");
+        }
+        break;
     case "leaps":
     {
         // Put into another pose, another place or another direction between two frames: what the cloth, the hair and the cords make of it.
@@ -504,7 +512,7 @@ switch (args.FirstOrDefault())
             foreach (var c in Leaps.All)
             {
                 var r = Leaps.Run(() => new Mannequin(FigureParts.Of(parts.Person.Look).Dress()), c, of, of == Leaps.Skirt);
-                Console.WriteLine($"{name,-12}{(of == Leaps.Skirt ? "cloth" : of == Leaps.Hair ? "hair" : "cords"),-6}{c.Name,-22} off {r.First * 1000,5:0} {r.Fifth * 1000,5:0} {r.Last * 1000,5:0} mm  stretch {r.Stretch,5:0.00}  stray {r.Stray,5:0.00}  bare {r.Bare,5:0} cm2 (fresh {r.BareFresh:0})");
+                Console.WriteLine($"{name,-12}{(of == Leaps.Skirt ? "cloth" : of == Leaps.Hair ? "hair" : "cords"),-6}{c.Name,-22} off {r.First * 1000,5:0} {r.Fifth * 1000,5:0} {r.Last * 1000,5:0} mm  stretch {r.Stretch,5:0.00}  stray {r.Stray,5:0.00}  folded {r.Folded,5:0.00}  bare {r.Bare,5:0} cm2 (fresh {r.BareFresh:0})");
             }
         }
         if (Get("out", "") is { Length: > 0 } file)
@@ -534,14 +542,14 @@ switch (args.FirstOrDefault())
         foreach (var (name, of) in new (string, Func<Mannequin, ClothSolver>)[] { ("skirt", Leaps.Skirt), ("mini", Leaps.Skirt), ("dress", Leaps.Skirt), ("cardigan", Leaps.Hair), ("hoodie", Leaps.Cords) })
         {
             if (Get("looks", "") is { Length: > 0 }) break;
-            var most = new List<(float Stray, float Bend, string Where)>();
+            var most = new List<(float Stray, float Bend, float Folded, string Where)>();
             foreach (var script in Scripts())
             {
-                var m = new Mannequin(FigureParts.Of(Wardrobes.All().First(l => l.Name == name).Look).Dress()); float stray = 0, bend = 0;
-                for (int f = 0; f < script.Seconds * 60; f++) { m.Step(script, f / 60f, 1 / 60f); if (f == 0) continue; stray = MathF.Max(stray, of(m).Stray); bend = MathF.Max(bend, of(m).Bend); }
-                most.Add((stray, bend, script.Name));
+                var m = new Mannequin(FigureParts.Of(Wardrobes.All().First(l => l.Name == name).Look).Dress()); float stray = 0, bend = 0, folded = 0;
+                for (int f = 0; f < script.Seconds * 60; f++) { m.Step(script, f / 60f, 1 / 60f); if (f == 0) continue; stray = MathF.Max(stray, of(m).Stray); bend = MathF.Max(bend, of(m).Bend); folded = MathF.Max(folded, of(m).Folded); }
+                most.Add((stray, bend, folded, script.Name));
             }
-            Console.WriteLine($"{name}: strays " + string.Join(", ", most.OrderByDescending(x => x.Stray).Take(4).Select(x => $"{x.Stray:0.00} {x.Where}")) + "; bends (mm a frame) " + string.Join(", ", most.OrderByDescending(x => x.Bend).Take(6).Select(x => $"{x.Bend * 1000:0} {x.Where}")));
+            Console.WriteLine($"{name}: strays " + string.Join(", ", most.OrderByDescending(x => x.Stray).Take(4).Select(x => $"{x.Stray:0.00} {x.Where}")) + "; folded " + string.Join(", ", most.OrderByDescending(x => x.Folded).Take(5).Select(x => $"{x.Folded:0.00} {x.Where}")) + "; bends (mm a frame) " + string.Join(", ", most.OrderByDescending(x => x.Bend).Take(6).Select(x => $"{x.Bend * 1000:0} {x.Where}")));
         }
         break;
     }

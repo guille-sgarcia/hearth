@@ -56,7 +56,11 @@ public sealed class FigureParts
         {
             var P = Person.Human.Positions;
             Hidden = new bool[Person.Human.Asset.Welded];
-            for (int v = 0; v < Hidden.Length; v++) Hidden[v] = covered(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+            // (Never a hand, nor a bare forearm: nothing here is a glove, but on a boy whose hands hang by his hips the shorts' own cover had a corner of
+            // each, and there was a hole in the back of the hand.)
+            bool bare = look.TopStyle is "tee" or "tank" or "dress";
+            for (int v = 0; v < Hidden.Length; v++)
+                Hidden[v] = !(Person.Major[v] is Bone.HandL or Bone.HandR || bare && Person.Major[v] is Bone.ForeL or Bone.ForeR) && covered(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
         }
         Posing.Room = new ArmRoom(Person);
         Posing.Sets = BodySets.Of(Person, Outfit.Soles, Outfit.SoleBones);

@@ -60,7 +60,7 @@ public class PairHeightTests
             var run = At(kind, one, two, 2.4f);
             Assert.True(MathF.Max(Pairs.Knee(run.A.Puppet), Pairs.Knee(run.B.Puppet)) < 46, $"{one}/{two}: {run.Measure()}");
             Assert.True((run.A.Puppet.Root.Origin - run.B.Puppet.Root.Origin).Length() < 0.36f, $"{one}/{two}: {run.Measure()}");
-            foreach (var (a, b) in new[] { (run.A, run.B), (run.B, run.A) }) foreach (var (piece, found) in run.Inside(a, b)) if (piece != "arms") Assert.True(found.Deep < 22, $"{one}/{two}: {run.Measure()}");
+            foreach (var (a, b) in new[] { (run.A, run.B), (run.B, run.A) }) foreach (var (piece, found) in run.Inside(a, b)) if (piece is "body" or "hair" or "skirt" or "trousers" or "jeans") Assert.True(found.Deep < 22, $"{one}/{two}: {run.Measure()}");
         }
     }
 

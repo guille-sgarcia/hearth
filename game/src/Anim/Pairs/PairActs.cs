@@ -177,7 +177,7 @@ public static class PairActs
             // their neck; the left hand has them under the seat, the right lies on the knees.)
             new("pick up", 0.8f, 7, 0.9f, 0.10f,
                 new("delight", new PairHand(1, On.Seat, V(0, 0, 0), V(1, -0.05f, 0.1f), V(-0.1f, 0.55f, 0.83f), V(0.9f, -0.75f, -0.2f), 0.42f, 6.9f, 0.5f, 0.5f, Fist.Open), new PairHand(-1, On.Lap, V(0, 0, 0), V(-1, -0.1f, 0.1f), V(0, 0, -1), V(0.8f, -0.75f, 0.1f), 0.62f, 6.8f, 0.5f, 0.5f, Fist.Open)) { Watches = true, Tilt = -0.06f, Lean = -0.05f, Before = "delight", After = "smile" },
-                new("delight", new PairHand(-1, On.Shoulder, V(0.045f, 0, 0.004f), V(0.25f, 0.05f, -0.97f), V(0, -1, 0), V(0.75f, 0.7f, 0.35f), 0.75f, 6.7f, 0.55f, 0.5f, Fist.Open)) { Watches = true, Tilt = -0.10f, Before = "delight", After = "delight" })
+                new("delight", new PairHand(-1, On.Shoulder, V(0.045f, 0, 0.004f), V(0.25f, 0.05f, -0.97f), V(0, -1, 0), V(0.75f, 0.7f, 0.35f), 0.75f, 6.7f, 0.55f, 0.5f, Fist.Open)) { Watches = true, Tilt = -0.10f, Before = "delight", After = "delight", Beats = [new(0.5f, "delight", Gaze.None), new(3.0f, "smile", Gaze.None)] }) // (up there they look out: turned to who has them, the two noses were in each other)
                 { Lifts = true, Held = true, Level = 1, Let = 0.1f },
             new("shove", 0.45f, 0.75f, 0.7f, 0.33f,
                 new("affront", new PairHand(1, On.Chest, V(-0.02f, 0.02f, 0), V(0.05f, 0.9f, 0.3f), V(0, 0, -1), V(0.9f, -0.35f, 0), 0.12f, 0.24f, 0.45f, 0.4f, Fist.Flat) { Sharp = true },

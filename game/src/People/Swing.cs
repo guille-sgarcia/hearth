@@ -250,10 +250,10 @@ public sealed class BodyShell
             bool Thigh(int b) => b == leg;
             bool Lower(int b) => b == shin;
             // (From just under the hip's joint: started lower, a raised thigh's outer side came through at the hip.)
-            var top = s.Slice(j[leg], j[shin], 0.14f, 0.025f, Thigh, 0.85f);
-            var mid = s.Slice(j[leg], j[shin], 0.62f, 0.02f, Thigh, 0.9f);
-            var knee = s.Slice(j[leg], j[shin], 1f, 0.025f, b => b == leg || b == shin, 0.9f);
-            var calf = s.Slice(j[shin], j[foot], 0.3f, 0.02f, Lower, 0.9f);
+            var top = s.Slice(j[leg], j[shin], 0.14f, 0.025f, Thigh, 0.93f);
+            var mid = s.Slice(j[leg], j[shin], 0.62f, 0.02f, Thigh, 0.96f);
+            var knee = s.Slice(j[leg], j[shin], 1f, 0.025f, b => b == leg || b == shin, 0.96f);
+            var calf = s.Slice(j[shin], j[foot], 0.3f, 0.02f, Lower, 0.97f);
             var ankle = s.Slice(j[shin], j[foot], 0.85f, 0.02f, Lower, 0.9f);
             s.Add(shin, knee.C, knee.R, shin, calf.C, calf.R);
             s.Add(shin, calf.C, calf.R, shin, ankle.C, ankle.R);

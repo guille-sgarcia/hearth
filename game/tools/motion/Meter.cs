@@ -141,9 +141,12 @@ public sealed class Meter
                     var area = Areas(under);
                     var deep = new float[points.Length];
                     float outward = over.Name is "skirt" or "mini" or "dress" ? 0.3f : 0.07f;
+                    var seat = _m.Puppet.Around(Vector3.Zero).Seat;
                     Parallel.For(0, points.Length, i =>
                     {
                         int v = points[i];
+                        // (What is pressed down into the seat nobody sees.)
+                        if (seat.On && under.At[v].Y < seat.Top && under.At[v].Dot(new Vector3(seat.Forward.X, 0, seat.Forward.Z)) < seat.Edge) return;
                         if (grid.Ahead(under.At[v] - under.Normal[v] * 0.0005f, under.Normal[v], outward) < outward) return;
                         float back = grid.Behind(under.At[v], under.Normal[v], 0.1f);
                         if (back < 0.1f) deep[i] = back;

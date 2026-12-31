@@ -57,7 +57,7 @@ public sealed class Leaps
         /// <summary>How far (metres) the cloth's points are from those of the same body newly dressed, on average: the frame of the jump, five frames on and at the end.</summary>
         public float First, Fifth, Last;
         /// <summary>The most any tie is stretched (a share) from the fifth frame on, and the furthest a point is from where the skin alone has it, as a share of its leash.</summary>
-        public float Stretch, Stray;
+        public float Stretch, Stray, Folded;
         /// <summary>Thigh bared at the end (cm², <see cref="Bared"/>).</summary>
         public double Bare, BareFresh;
     }
@@ -86,7 +86,7 @@ public sealed class Leaps
             if (f == At) r.First = d;
             if (f == At + 5) r.Fifth = d;
             r.Last = d;
-            if (f >= At + 5 && (c.Near?.Invoke(f) ?? 1) > 0) { r.Stretch = MathF.Max(r.Stretch, x.MostStretch()); r.Stray = MathF.Max(r.Stray, x.Stray); }
+            if (f >= At + 5 && (c.Near?.Invoke(f) ?? 1) > 0) { r.Stretch = MathF.Max(r.Stretch, x.MostStretch()); r.Stray = MathF.Max(r.Stray, x.Stray); r.Folded = MathF.Max(r.Folded, x.Folded); }
         }
         if (bare) { r.Bare = Bared.Now(a); r.BareFresh = Bared.Now(b); }
         return r;

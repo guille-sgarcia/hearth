@@ -72,7 +72,7 @@ public sealed class SkirtCloth : Swing
                 }
             }
         _shell = BodyShell.ForSkirt(person);
-        _cloth = new ClothSolver(n, _shell.Count) { Skin = 0.015f, Friction = 0.2f, Lost = 0.62f };
+        _cloth = new ClothSolver(n, _shell.Count) { Skin = give > 0.5f ? 0.024f : 0.015f, Friction = 0.2f, Lost = 0.62f };
         var between = new List<(int, int)>();
         int At(int r, int c) => r * Columns + (c + Columns) % Columns;
         // (Seated, what is over the lap is tugged down and drawn in round it: the front has ease lengthwise, the back none.)

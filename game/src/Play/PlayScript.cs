@@ -587,6 +587,10 @@ public partial class PlayScript : Node
                     var went = Actions.QueueWalk(world, who, Num(to[0]), Num(to[1]));
                     return went.Ok ? null : went.Reason;
                 }
+                // given look mira adele: made and dressed like another, to see one figure put in the place of another
+                case "look" when w.Length > 2 && Who(w[1]) is { } who && Who(w[2]) is { } like:
+                    who.Appearance = like.Appearance.Copy();
+                    return null;
                 case "still" when Who(w[1]) is { } who:
                     Actions.StopAction(world, who);
                     who.Queue = new List<QueuedUse>();

@@ -243,7 +243,7 @@ public sealed class Touch
             if (Lifted > 0.02f) _along = _along.Slerp(ahead, Mixer<int>.Smooth(Lifted)).Normalized();
             // (The follower's own filter runs seven hundredths of a second behind.)
             // (And a little to the lead's left, so that the two heads are beside each other.)
-            stand = new Vector2(lead.Motion.X, lead.Motion.Z) + new Vector2(lead.Motion.Vx, lead.Motion.Vz) * 0.07f + _along * gap + new Vector2(_along.Y, -_along.X) * (0.085f * Mixer<int>.Smooth(Lifted));
+            stand = new Vector2(lead.Motion.X, lead.Motion.Z) + new Vector2(lead.Motion.Vx, lead.Motion.Vz) * 0.07f + _along * gap + new Vector2(_along.Y, -_along.X) * (0.10f * Mixer<int>.Smooth(Lifted));
         }
         var toward = _along * sign;
         // (Turned to face past the lead's right.)
