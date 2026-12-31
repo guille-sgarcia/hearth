@@ -47,6 +47,7 @@ public partial class ModelAudit : Node
                             liners++;
                         }
                         CheckWallLayers(lane, expected.Keys);
+                        CheckTown(lane, Path.GetDirectoryName(parts[1])!);
                         CheckStairSides();
                         CheckJoinery();
                         if (liners != 35) throw new InvalidDataException($"expected 35 house liners, found {liners}");
@@ -66,6 +67,7 @@ public partial class ModelAudit : Node
                             if (m.GetNodeOrNull<Node>(m.VisibilityParent) != far || m.VisibilityRangeEnd != 0)
                                 throw new InvalidDataException("independent visibility ranges can leave a gap");
                         Compare(parts[0], model, near, far);
+                        if (parts[0] == "bedroom/bedside-lamp") CheckLamp(model);
                         if (parts[0] == "bookcase") CheckRejections(model, near, far);
                         if (parts[0] == "study/bookshelf")
                         {
@@ -81,6 +83,16 @@ public partial class ModelAudit : Node
                             if (white.R < .8f || white.G < .8f || white.B < .8f)
                                 throw new InvalidDataException("missing chalk paint");
                         }
+                        if (parts[0] is "television" or "living/television" || parts[0].StartsWith("home/tv-"))
+                        {
+                            View.TelevisionView.Attach(model, parts[0], "test-tv");
+                            static ShaderMaterial? Screen(MeshInstance3D m) =>
+                                Enumerable.Range(0, m.Mesh.GetSurfaceCount()).Select(i => m.GetActiveMaterial(i))
+                                    .OfType<ShaderMaterial>().SingleOrDefault();
+                            var picture = Screen(far);
+                            if (picture?.Shader == null || !near.Any(m => Screen(m) == picture))
+                                throw new InvalidDataException("near and far television screens must share their shader");
+                        }
                         copies++;
                     }
                     else if (near.Any(m => m.VisibilityRangeEnd > 0))
@@ -94,6 +106,63 @@ public partial class ModelAudit : Node
         foreach (var error in errors) GD.PushError(error);
         GD.Print($"Checked {checkedModels} models including {copies} combined copies and {liners} house liners");
         GetTree().Quit(errors.Count == 0 && copies > 0 ? 0 : 1);
+    }
+
+    static void CheckLamp(Node3D model)
+    {
+        var other = (Node3D)model.Duplicate();
+        try
+        {
+            View.LampView.Attach(model, "bedroom/bedside-lamp", "ash-lamp");
+            View.LampView.Attach(other, "bedroom/bedside-lamp", "neighbour");
+            var ash = model.GetNode<View.LampView>("LampView");
+            var neighbour = other.GetNode<View.LampView>("LampView");
+            static BaseMaterial3D[] Shades(Node3D root) => BuildKit.Meshes(root)
+                .Where(m => m.Mesh != null && m.CastShadow != GeometryInstance3D.ShadowCastingSetting.ShadowsOnly)
+                .SelectMany(m => Enumerable.Range(0, m.Mesh.GetSurfaceCount()).Select(i => m.GetActiveMaterial(i)))
+                .OfType<BaseMaterial3D>().Where(m => m.EmissionEnabled).ToArray();
+
+            var original = Shades(other);
+            var state = new View.LaneState { LampSwitch = id => id != "ash-lamp" };
+            ash.Update(state);
+            neighbour.Update(state);
+            var off = Shades(model);
+            if (off.Length < 2 || off.Any(m => m.EmissionEnergyMultiplier != 0) ||
+                !Shades(other).SequenceEqual(original) || original.Any(m => m.EmissionEnergyMultiplier <= 0))
+                throw new InvalidDataException("Ash's switch must isolate both copies from the neighbour");
+            state.LampSwitch = _ => false;
+            neighbour.Update(state);
+            if (!Shades(other).SequenceEqual(off)) throw new InvalidDataException("off shades should share materials");
+            state.LampSwitch = _ => true;
+            neighbour.Update(state);
+            ash.Update(state);
+            if (!Shades(other).SequenceEqual(original) || Shades(model).Any(m => m.EmissionEnergyMultiplier != 1.4f))
+                throw new InvalidDataException("switching on must restore each shade's finish and brightness");
+        }
+        finally { other.Free(); }
+    }
+
+    static void CheckTown(View.LaneIndex lane, string models)
+    {
+        // The headless audit reads source GLBs without an editor import.
+        foreach (var piece in Hearth.Core.Sim.Furnish.Every)
+        {
+            var stem = View.FurnishProps.Stem(piece.Model);
+            if (!HomeCopies.Has(stem) && piece.Kind != "television") continue;
+            var path = piece.Model.StartsWith("../building/")
+                ? Path.Combine(models, "../../src/building/assets", stem + ".glb")
+                : Path.Combine(models, "props", piece.Model);
+            using var doc = new GltfDocument();
+            using var state = new GltfState();
+            if (doc.AppendFromFile(Path.GetFullPath(path), state) != Error.Ok)
+                throw new InvalidDataException($"missing town model for {piece.Id}");
+            var node = (Node3D)doc.GenerateScene(state);
+            View.FurnishProps.PlacePiece(lane, lane.City, piece, node);
+            if (node.GetNodeOrNull<MeshInstance3D>("Far") == null ||
+                node.GetNodeOrNull<MeshInstance3D>("Shade") == null ||
+                piece.Kind == "television" && node.GetNodeOrNull<View.TelevisionView>("TelevisionView") == null)
+                throw new InvalidDataException($"missing town copy or television view for {piece.Id}");
+        }
     }
 
     static void CheckJoinery()
@@ -266,6 +335,7 @@ public partial class ModelAudit : Node
         for (int s = 0; s < far.Mesh.GetSurfaceCount(); ++s)
         {
             var material = (BaseMaterial3D)far.GetActiveMaterial(s);
+            var farPaint = Diffuse(material);
             var arrays = far.Mesh.SurfaceGetArrays(s);
             var positions = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             var colors = arrays[(int)Mesh.ArrayType.Color].AsColorArray();
@@ -276,8 +346,8 @@ public partial class ModelAudit : Node
                 if (!points.TryGetValue(cell, out var list)) points[cell] = list = new();
                 var tint = material.VertexColorUseAsAlbedo
                     ? (material.VertexColorIsSrgb ? colors[i] : colors[i].LinearToSrgb())
-                    : material.AlbedoColor;
-                list.Add((p, RGB(tint)));
+                    : Colors.White;
+                list.Add((p, RGB(farPaint * tint)));
             }
         }
         if (points.Count == 0) throw new InvalidDataException("empty distant mesh");

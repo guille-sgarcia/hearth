@@ -51,7 +51,8 @@ public sealed partial class MenuLayer
 
     async void Arrive(System.Threading.Tasks.Task<Shelf> work, int mine)
     {
-        var found = await work;
+        // (Not before the menu is up, however soon they are read.)
+        var found = await Arrival.Later(work);
         // (Not between a button's going down and coming up: the click would be lost with the button.)
         while (IsInstanceValid(this) && IsInsideTree() && Input.IsMouseButtonPressed(MouseButton.Left)) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (mine != looks || !IsInstanceValid(this) || !IsInsideTree() || !Active) return;

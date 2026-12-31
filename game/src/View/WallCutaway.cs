@@ -54,7 +54,8 @@ public sealed class WallCutaway
     {
         _lane = lane;
         foreach (var wall in lane.Walls) RestOf(wall);
-        foreach (var roof in lane.Roofs) _roofs.Add((roof, HearthMeta.Structure(roof)));
+        foreach (var roof in lane.Roofs)
+            if (!lane.Canopies.Contains(roof)) _roofs.Add((roof, HearthMeta.Structure(roof)));
         foreach (var structure in lane.Structures.Values)
             foreach (var jamb in structure.Jambs) RestOf(jamb);
         // Window boxes, curtains and trims, each with the exterior walls it hangs on.
@@ -238,12 +239,7 @@ public sealed class WallCutaway
             }
         }
 
-        foreach (var (roof, structure) in _roofs)
-        {
-            var shown = !(viewed is not null && structure == viewed.Id);
-            Put(roof, shown);
-        }
-
+        var openRoof = viewed;
         // Out in a yard beside a house: any wall or roof of it between the camera and the person is put away.
         if (beside is not null && player is { } feet)
         {
@@ -255,9 +251,18 @@ public sealed class WallCutaway
                 if (viewed == beside && RestOf(wall).Cap is null) Cut(wall, FloorOf(beside));
                 else Hide(wall);
             }
-            foreach (var roof in beside.Roofs)
-                if (roof.Visible && Hides(LaneIndex.WorldBox(roof), camera, feet)) Put(roof, false);
+            // One sight line opens the entire roof, including the ceiling below it.
+            // Canopies have their own sight lines and never open the house.
+            if (openRoof == null)
+                foreach (var roof in beside.Roofs)
+                    if (!_lane.Canopies.Contains(roof) && Hides(LaneIndex.WorldBox(roof), camera, feet))
+                    {
+                        openRoof = beside;
+                        break;
+                    }
         }
+
+        foreach (var (roof, structure) in _roofs) Put(roof, structure != openRoof?.Id);
 
         foreach (var (canopy, box) in _canopies)
         {

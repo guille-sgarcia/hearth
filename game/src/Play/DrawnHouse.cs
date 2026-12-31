@@ -23,9 +23,6 @@ public sealed class DrawnHouse
     public List<Node3D> Retired { get; } = new();
     readonly List<Rid> _solids = new();
     readonly List<Door> _doors = new();
-    readonly List<(string Id, double Story, OmniLight3D Light)> _lamps = new();
-    /// <summary>The stories over the person are put away.</summary>
-    bool _overhead;
 
     sealed class Door
     {
@@ -82,7 +79,6 @@ public sealed class DrawnHouse
         Closed = false;
         _solids.Clear();
         _doors.Clear();
-        _lamps.Clear();
         Present(true);
         if (model == null)
         {
@@ -92,17 +88,6 @@ public sealed class DrawnHouse
         }
         _bounds = Bounds(model);
         _house.Sync(model, keep);
-        foreach (var piece in model.Furniture.Where(f => f.Catalog == "decor/floor-lamp" && f.Builtin != "ash-lamp"))
-        {
-            var y = Stories.FinishedFloorY(piece.Story ?? 0, Stories.GroundWallTop(model)) + 1.47;
-            var lamp = new OmniLight3D
-            {
-                Position = new((float)piece.Position.X, (float)y, (float)piece.Position.Z),
-                OmniRange = 6.4f, LightColor = Color.FromHtml("#ffd394"),
-            };
-            _house.AddChild(lamp);
-            _lamps.Add((Hearth.Core.Sim.Builtins.SimId(piece, model), piece.Story ?? 0, lamp));
-        }
         for (var story = 0; story < _rooms.Length; story++)
         {
             var rooms = Rooms.DeriveRooms(model, story);
@@ -125,12 +110,6 @@ public sealed class DrawnHouse
         if (_model == null) return;
         Cut(dt);
         Swing(dt);
-        foreach (var (id, story, lamp) in _lamps)
-        {
-            // (With its room: these cast no shadow, and one whose room is put away lit the roof over it and, through the walls, the lawn.)
-            lamp.Visible = _state.LampSwitch(id) && !Closed && !(_overhead && story > _lastStory);
-            lamp.LightEnergy = .35f + 2.4f * Mathf.Clamp((Mathf.Abs(12 - _state.Hour) - 5) / 2, 0, 1);
-        }
     }
 
     // ---- Collision and doors -----------------------------------------------------------------
@@ -277,7 +256,6 @@ public sealed class DrawnHouse
         var window = eye.Y < (Closed ? 5 : 6) &&
             Near(Geom.CityToLocal(model.CityAnchor, new Vec2(eye.X, eye.Z)), Closed ? 12 : 15);
         var closed = !inside && !beside && !window && (OverLane || model.Roofs.Count > 0);
-        _overhead = OverLane || (inside && mode != WallMode.Up);
         // When the lane is showing the roof, the hidden interior cannot be cut.
         // Doors, lights and collision continue to run independently.
         if (closed && Closed && OverLane && story == _lastStory) return;
@@ -310,7 +288,7 @@ public sealed class DrawnHouse
             }
             // Inside, the stories over the person are away (their floors, walls and pieces).
             // Over the lane's own drawing the upper story is there only for someone on it.
-            var above = level > story && _overhead;
+            var above = level > story && (OverLane || (inside && mode != WallMode.Up));
             var visible = !above && !(closed && piece.Indoors);
             // A picture or curtain goes down with the wall it hangs on, including a baked wall.
             if (visible && level == story && inside && mode != WallMode.Up && piece.Mount is { } normal)
@@ -345,7 +323,7 @@ public sealed class DrawnHouse
         foreach (var piece in _pieces)
         {
             if (piece.Kind != "opening" || !GodotObject.IsInstanceValid(piece.Node)) continue;
-            var shown = !(piece.Story > story && _overhead) && !(piece.WallId != null && lowered.Contains(piece.WallId));
+            var shown = !(piece.Story > story && (OverLane || (inside && mode != WallMode.Up))) && !(piece.WallId != null && lowered.Contains(piece.WallId));
             piece.Node.Visible = shown && !(closed && piece.Indoors);
             // A door or window put away with its wall leaves physics with it.
             piece.Node.ProcessMode = shown ? Node.ProcessModeEnum.Inherit : Node.ProcessModeEnum.Disabled;
