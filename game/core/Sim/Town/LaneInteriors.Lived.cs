@@ -150,13 +150,13 @@ internal sealed partial class LaneInteriors
     /// <summary>Each bed has the cover of whoever sleeps in it.</summary>
     void Covers(World world, List<Agent> people)
     {
-        var cloths = COVERS.Where(Swatches.Has).ToList();
-        var n = 0;
-        foreach (var bed in model.Furniture.Where((piece) => piece.Kind == "bed").Skip(1))
+        var beds = model.Furniture.Where((piece) => piece.Kind == "bed").ToList();
+        // (Each its own, as far as there are covers to go round.)
+        var cloths = COVERS.Where((cover) => Swatches.Has(cover) && cover != beds[0].Finish).OrderBy((cover) => Life.Hash(world, people[0].Id + cover, "cover")).ToList();
+        for (var i = 1; i < beds.Count; i++)
         {
-            var whose = people.ElementAtOrDefault(++n)?.Id ?? $"{n}";
-            JsJson.AddKey(bed, "finish");
-            bed.Finish = cloths[Math.Min(cloths.Count - 1, (int)(Life.Hash(world, whose, "cover") * cloths.Count))];
+            JsJson.AddKey(beds[i], "finish");
+            beds[i].Finish = cloths[(i - 1) % cloths.Count];
         }
     }
 

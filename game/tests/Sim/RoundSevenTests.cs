@@ -413,6 +413,34 @@ public class RoundSevenTests
         }
     }
 
+    [Fact]
+    public void SmallLinesSayWhatIsSo()
+    {
+        // More than one of a thing is said so.
+        var w = Card("keepsake", out var me, out var ask);
+        ask.What = "Nia's reading glasses";
+        Assert.StartsWith("Nia's reading glasses mean a lot", Director.Waiting(w)!.Cause);
+        Assert.Contains("they are not on their shelf", Director.Waiting(w)!.Text);
+        ask.What = "Nia's fountain pen";
+        Assert.StartsWith("Nia's fountain pen means a lot", Director.Waiting(w)!.Cause);
+        // One mark is one mark.
+        w = Card("rent", out me, out _);
+        w.Economy = w.Economy with { Households = w.Economy.Households.Select((h) => h.Id == P(w, me).HouseholdId ? h with { Arrears = 1 } : h).ToList() };
+        Assert.StartsWith("1 mark of rent is owing", Director.Waiting(w)!.Cause);
+        // Supper is when it is, a storm by day is no night, and a row is not said never to have been had.
+        w = Card("nobody_came", out _, out _);
+        Assert.Contains(Director.Waiting(w)!.Choices, (choice) => choice.Label == "Go and have supper with them this evening");
+        w = Card("storm", out _, out ask);
+        Assert.DoesNotContain("night", Later(w, ask, "lamp"));
+        w = Card("old_row", out me, out ask);
+        P(w, me).Memory.Single((m) => m.Id == ask.Ref).Kind = "argument";
+        foreach (var social in new[] { 0.0, 0.5, 1 })
+        {
+            P(w, me).Traits.Sociability = social;
+            Assert.DoesNotContain("never heard", Director.Waiting(w)!.Text);
+        }
+    }
+
     // ---- goals
 
     [Fact]
