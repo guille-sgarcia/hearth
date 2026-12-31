@@ -120,7 +120,7 @@ public partial class PlayScript
                     _after = null;
                     wrong = await _session.Sim.Ask<string?>((world) =>
                     {
-                        if (Named(world, later) is not { } second || Named(world, w[2])?.Action?.ObjectId is not { } id || world.Objects.FirstOrDefault((o) => o.Id == id) is not { } piece) return "nobody to come after them";
+                        if (Named(world, later) is not { } second || (world.Objects.FirstOrDefault((o) => o.Id == w[3]) ?? world.Objects.LastOrDefault((o) => o.Id.StartsWith(w[3], StringComparison.Ordinal))) is not { } piece) return "nobody to come after them";
                         Clear(world, second);
                         (second.X, second.Z, second.Story) = (piece.UseX + 1.1 * Math.Sin(way) + 0.7 * Math.Cos(way), piece.UseZ + 1.1 * Math.Cos(way) - 0.7 * Math.Sin(way), piece.Story ?? 0);
                         second.Yaw = way + Math.PI;
