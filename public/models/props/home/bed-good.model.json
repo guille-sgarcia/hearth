@@ -1,0 +1,24 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/bedroom.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "mattress": [
+      0,
+      0.545,
+      0
+    ],
+    "pillow": [
+      0.305,
+      0.675,
+      -0.78
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "home/bed-good",
+  "front": "+Z"
+}

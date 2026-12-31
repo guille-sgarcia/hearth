@@ -33,8 +33,7 @@ public static class LaneFurniture
         }
         // Keep the baked roots. BuiltinDrawing still moves, hides and restores each by id.
         Replace("fridge", 1f);
-        // The upholstered kit has a 445 mm seat. Ash's two existing contacts sit at 390 mm.
-        if (HomeCopies.Has("sofa")) Replace("sofa", .39f / .445f);
+        Replace("sofa", 1f);
 
         void Replace(string stem, float heightScale)
         {

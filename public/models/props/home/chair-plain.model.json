@@ -1,0 +1,19 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/dining.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "seat": [
+      0,
+      0.458,
+      0.0
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "home/chair-plain",
+  "front": "+Z"
+}
