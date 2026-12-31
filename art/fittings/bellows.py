@@ -70,7 +70,9 @@ DOOR = (-.75, .75, .05, 2.3)
 # ---- floors, their tops at 0.074
 put(SLAB, 'a39d92', -4.11, 4.11, 0, .06, -8.21, 8.21, .01)
 put(SLAB, '8f897e', -1.1, 1.1, 0, .045, -8.75, -8.2, .012)
+# (Under the boards and the mats it is dark: the pale slab showed through every joint as a row of white dots.)
 node('floor_lounge')
+put(OAK, '5e4129', -3.895, 3.895, .052, .066, -7.995, -1.7)
 for i in range(18):
     x, z = -3.89+i*.4322, -7.99
     while z < -1.7-.01:
@@ -79,6 +81,8 @@ for i in range(18):
         put(OAK, rng.choice(('b98654','b07b4c','a5724a','c08f5c')), x, x+.429, .055, .074, z, end-.003)
         z = end
 node('floor_gym')
+put(RUBBER, '2c3032', -3.895, 3.895, .052, .066, -1.7, 4.5)
+put(RUBBER, '2c3032', -3.895, -.1, .052, .066, 4.5, 7.995)
 def rubber(x0, x1, z0, z1):
     n, m = round((x1-x0)/.97), round((z1-z0)/.97)
     a, b = (x1-x0)/n, (z1-z0)/m
@@ -95,7 +99,7 @@ for i in range(13):
 
 # ---- outside walls
 GREENS = ('8a9d8b','849786','90a391')
-for face, ends in (('w',8.21),('e',8.21),('n',3.89),('s',3.89)):
+for face, ends in (('w',8.21),('e',8.21),('n',3.93),('s',3.93)):
     holes = WINDOWS[face]
     doors = [DOOR] if face == 's' else []
     for part, v0, v1, cut in (('base',.05,.85,doors), ('upper',.85,3.2,holes+doors)):
@@ -181,11 +185,14 @@ for x0, x1 in ((-3.89,-.6), (1.8,3.89)): put(TRIM, CREAM, x0, x1, .07, .19, -1.8
 node('p_change_feet')
 put(TRIM, CREAM, -.226, .026, .07, .19, 4.374, 7.99, .006)
 for x0, x1 in ((-.2,.32), (1.78,3.89)): put(TRIM, CREAM, x0, x1, .07, .19, 4.374, 4.626, .006)
+# (Each lintel is a part of its own: cut down to a stub with its posts it would lie across the way.)
 node('p_lounge_case')
 for x in (-.61, 1.81): put(OAK, 'a5724a', x-.04, x+.04, .07, 2.44, -1.84, -1.56, .01)
+node('p_lounge_lintel')
 put(OAK, 'a5724a', -.68, 1.88, 2.36, 2.45, -1.85, -1.55, .012)
 node('p_change_case')
 for x in (.31, 1.79): put(TRIM, CREAM, x-.04, x+.04, .07, 2.34, 4.36, 4.64, .01)
+node('p_change_lintel')
 put(TRIM, CREAM, .24, 1.86, 2.26, 2.35, 4.35, 4.65, .012)
 node('p_mats_mirror')
 for i in range(3): put(MIRROR, 'dbe3e6', -.236, -.213, .45, 2.25, 4.7+i*1.1, 4.7+i*1.1+1.08, .003)
