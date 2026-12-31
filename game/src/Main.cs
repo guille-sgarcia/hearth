@@ -147,6 +147,7 @@ public partial class Main : Node3D
                 case "--load": slot = value; break;
                 case "--title": title = true; break;
                 case "--hang-at-end": WayOut.Hang = true; break;
+                case "--full-end": WayOut.Full = int.TryParse(value, out var allowed) && allowed > 0 ? allowed : 4; break;
                 case "--autosave" when double.TryParse(value, CultureInfo.InvariantCulture, out var au): autosave = au; break;
                 case "--sync-builds": syncBuilds = true; break;
                 case "--debug": debug = true; break;
@@ -799,6 +800,7 @@ public partial class Main : Node3D
         WayOut.Settle(() => PeopleView.Idle);
         PeopleView.DropWaiting();
         WayOut.HandBack();
+        WayOut.KeepShaders();
         Faults.End();
         Strain.End();
         WayOut.Still();
