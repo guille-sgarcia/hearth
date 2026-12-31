@@ -245,7 +245,7 @@ public class GoalBalanceTests
         var goals = only ?? new[] { "cook", "home", "friend", "mend", "love", "work", "street", "listen", "write", "mind", "save" };
         foreach (var goal in goals)
             foreach (var (who, seed) in people)
-                Say(output, PlayOut(seed, who, goal, double.Parse(Environment.GetEnvironmentVariable("HEARTH_BALANCE_DAYS") ?? "14")).Line);
+                Say(output, PlayOut(seed, who, goal, double.Parse(Environment.GetEnvironmentVariable("HEARTH_BALANCE_DAYS") ?? "14", System.Globalization.CultureInfo.InvariantCulture)).Line);
     }
 
     static void Say(ITestOutputHelper output, string line)

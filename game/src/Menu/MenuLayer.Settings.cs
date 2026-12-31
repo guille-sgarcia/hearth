@@ -83,7 +83,7 @@ public sealed partial class MenuLayer
         picture = PictureSettings.Load();
         void Set(Action change) { change(); picture.Save(); host.PictureChanged(picture); }
         Options("Window", "", ("In a window", () => Full(false), () => !Prefs.Now.FullScreen), ("Full screen", () => Full(true), () => Prefs.Now.FullScreen));
-        Options("Quality", "Low leaves out bounced light and fog, for slower machines. Medium has both. High adds reflections and sharper shadows.",
+        Options("Quality", "Low leaves out bounced light and fog, for slower machines. Medium has both. High adds reflections, finer edges and softer shadows, for about twice the work.",
             ("Low", () => Set(() => picture.Quality = PictureQuality.Low), () => picture.Quality == PictureQuality.Low),
             ("Medium", () => Set(() => picture.Quality = PictureQuality.Medium), () => picture.Quality == PictureQuality.Medium),
             ("High", () => Set(() => picture.Quality = PictureQuality.High), () => picture.Quality == PictureQuality.High));
@@ -107,6 +107,19 @@ public sealed partial class MenuLayer
             ("Full", () => SetGlass(Pane.FULL), () => Pane.See == Pane.FULL),
             ("Less", () => SetGlass(Pane.LESS), () => Pane.See == Pane.LESS),
             ("Off", () => SetGlass(Pane.OFF), () => Pane.See == Pane.OFF));
+        var again = new Pill("Test my graphics again", Kit.Clear, 19, 640) { Name = "TestGraphics", Icon = "sparkle", High = 44, Pad = 14, Tip = "Time this machine on the street and choose the quality that suits it", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
+        again.Pressed += () =>
+        {
+            Say("Testing your graphics: a few seconds, with the window in sight…");
+            host.TestPicture((line) =>
+            {
+                if (!IsInstanceValid(this) || !Active || page != "settings") return;
+                if (tab == "picture") Open("settings:picture");
+                Say(line);
+            });
+        };
+        body.AddChild(GlassSheet.Divider());
+        body.AddChild(again);
     }
 
     static void Full(bool on)
@@ -243,9 +256,9 @@ public sealed partial class MenuLayer
 
     void SavingPage()
     {
-        Options("Autosave", $"After so much play, and whenever you leave. The last {SaveSlots.AUTOSAVES} are kept, apart from your own saves.",
+        Options("Autosave", $"After so much play, and whenever you leave. Each game keeps its last {SaveSlots.AUTOSAVES}, apart from your own saves.",
             GameSettings.AUTOSAVES.Select((minutes) => (minutes == 0 ? "Off" : $"{minutes:0} minutes", (Action)(() => { Prefs.Now.AutosaveMinutes = minutes; Prefs.Save(); }), (Func<bool>)(() => Prefs.Now.AutosaveMinutes == minutes))).ToArray());
-        body.AddChild(Kit.Words($"{Prefs.Keys.KeyOf("save")} makes a quick save and {Prefs.Keys.KeyOf("load")} opens it. Saves are in {ProjectSettings.GlobalizePath("user://")}", 18, 540, Kit.Soft, wrap: true, most: 760));
+        body.AddChild(Kit.Words($"{Prefs.Keys.KeyOf("save")} makes this game's quick save and {Prefs.Keys.KeyOf("load")} opens it. Saves are in {ProjectSettings.GlobalizePath("user://")}", 18, 540, Kit.Soft, wrap: true, most: 760));
     }
 
     // ---- Shared row builders

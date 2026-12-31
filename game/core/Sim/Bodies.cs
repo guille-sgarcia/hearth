@@ -62,8 +62,8 @@ public static class Bodies
     {
         var key = new StringBuilder();
         key.Append(look.Frame).Append('|').Append(look.TopStyle).Append('|').Append(look.BottomStyle).Append('|');
-        foreach (var slider in Appearances.BODY_SLIDERS) key.Append(look.Slider(slider).ToString("R")).Append(',');
-        if (Look.YoungLook.YearsOf(look) is { } years) key.Append('y').Append(years.ToString("R"));
+        foreach (var slider in Appearances.BODY_SLIDERS) key.Append(look.Slider(slider).ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(',');
+        if (Look.YoungLook.YearsOf(look) is { } years) key.Append('y').Append(years.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
         var text = key.ToString();
         if (RADIUS.TryGetValue(text, out var cached)) return cached;
         var masculine = look.Frame == "masculine";

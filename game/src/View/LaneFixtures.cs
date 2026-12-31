@@ -76,7 +76,7 @@ public static class LaneFixtures
         {
             standNode.Mesh = null;
             if (lane.City.FindChild("ash_stand_top", true, false) is MeshInstance3D standTop) standTop.Mesh = null;
-            HomeCopies.Add(standModel, "bedroom/nightstand", null);
+            PlacedModel.Attach(standModel, "bedroom/nightstand", "ash-stand");
             standModel.Position = new Vector3(0, -0.24f, 0);
             standModel.Scale = new Vector3(0.46f / 0.55f, 0.52f / 0.586f, 0.42f / 0.45f);
             standNode.AddChild(standModel);

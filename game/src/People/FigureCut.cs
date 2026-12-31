@@ -8,6 +8,9 @@ using Hearth.People.LookData;
 
 namespace Hearth.People;
 
+/// <summary>Where a figure came from: cut on this machine just now, read from the folder where cut ones are kept, or ready-cut with the game.</summary>
+public enum Origin { Cut, Kept, Shipped }
+
 /// <summary>
 /// Everything a look is cut into, before any node is made: the shaped body, its mesh and painted face, the clothes,
 /// shoes and hair with their bones and swings, and the lighter copies for far away. Made once by <see cref="Of"/>
@@ -56,8 +59,8 @@ public sealed class FigureCut
         _light = made;
         ShadeMeshes = Array.ConvertAll(Shade, s => s?.Make());
     }
-    /// <summary>Read from the cache, not cut.</summary>
-    public bool FromDisk;
+    /// <summary>Where this one came from.</summary>
+    public Origin Origin;
 
     const float FirstAtMost = 0.006f;
     /// <summary>

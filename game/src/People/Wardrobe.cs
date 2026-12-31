@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 
@@ -125,6 +126,17 @@ public sealed class Dressing
     readonly object _sync = new();
     public void Add(SkinnedPiece piece) { lock (_sync) Meshes.Add(piece); }
     public void AddSolid(Field f) { lock (_sync) Solids.Add(f); }
+    /// <summary>Put what was cut side by side in one fixed order, whoever was ready first: the same person comes out the same every time.</summary>
+    public void Settle()
+    {
+        lock (_sync)
+        {
+            var pieces = Meshes.OrderBy(m => m.Name, StringComparer.Ordinal).ToArray();
+            Meshes.Clear(); Meshes.AddRange(pieces);
+            var solids = Solids.OrderBy(f => (f.Oy, f.Ox, f.Oz, f.Nx, f.Ny, f.Nz)).ToArray();
+            Solids.Clear(); Solids.AddRange(solids);
+        }
+    }
 
     /// <summary>
     /// Lets go of what only the build needs (the body fields, the garments' fields, the weigher, the
@@ -212,6 +224,7 @@ public static class Wardrobe
     public static Dressing Dress(ShapedPerson person, Dressing d)
     {
         Parallel.Invoke(() => Outfit.Cut(person, d), () => Shoes.Make(person, d), () => Wear.Make(person, d), () => Beard.Grow(person, d), () => Hat.Make(person, d));
+        d.Settle();
         if (d.Soles.Length == 0) SkinSoles(person, d);
         return d;
     }

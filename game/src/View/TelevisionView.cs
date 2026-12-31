@@ -18,6 +18,9 @@ public partial class TelevisionView : Node3D
     OmniLight3D? _light;
     Main? _game;
 
+    /// <summary>The game closes: let go of it.</summary>
+    public static void Drop() { _picture?.Dispose(); _picture = null; }
+
     public static void Attach(Node3D model, string stem, string id)
     {
         if (stem is not ("television" or "living/television") && !stem.StartsWith("home/tv-")) return;

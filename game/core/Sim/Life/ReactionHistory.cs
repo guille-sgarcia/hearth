@@ -95,7 +95,7 @@ public sealed record ReactionThread(string ActorId, string TargetId, string Kind
             {
                 var holder = m.HolderName ?? name(m.HolderId);
                 yield return m.Day == null ? $"{holder} · Memory faded" :
-                    $"{holder} · Day {m.Day:0} · {Account(holder, m.Text ?? "Memory faded")}";
+                    FormattableString.Invariant($"{holder} · Day {m.Day:0} · {Account(holder, m.Text ?? "Memory faded")}");
             }
         if (Causes.Count > 2) yield return Causes.Count == 3 ? "And one other memory." : $"And {Causes.Count - 2} other memories.";
     }
