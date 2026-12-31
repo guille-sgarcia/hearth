@@ -47,7 +47,7 @@ public static class PlotCards
         if (plan.State == "moment") return "It is happening";
         if (plan.Errand != null && plan.State == "ready") return $"{who} is on the way to {target}, and waits for a moment alone with them. It can still be let go";
         if (plan.Errand is { } errand) return $"{Plots.StepName(errand.For)}: {(Plots.There(me, errand) ? "at it" : "on the way")}";
-        if (plan.State != "ready") return Life.Now(world) < plan.Next ? $"Nothing more today. Go on from {Time.FormatClock(plan.Next % 1440)} tomorrow" : "Choose what to do next";
+        if (plan.State != "ready") return Life.Now(world) < plan.Next ? Math.Floor(plan.Next / 1440) > world.Clock.Day ? $"Nothing more today. Go on from {Time.FormatClock(plan.Next % 1440)} tomorrow" : $"Nothing more for now. Go on from {Time.FormatClock(plan.Next % 1440)}" : "Choose what to do next";
         var tonight = Life.Now(world) >= plan.Next && world.Clock.Minute < plan.Hour + 30;
         return $"All is ready. {(tonight ? "Tonight" : "Tomorrow")} at {Time.FormatClock(plan.Hour ?? 0)} {who} goes by themselves, {(plan.Place == "out" ? "if they find them out in the dark" : $"to where {target} lives")}. Until then it can be let go";
     }

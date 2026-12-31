@@ -270,6 +270,44 @@ public class CrimePlayTests : IDisposable
         return null;
     });
 
+    /// <summary>A constable's ordinary weeks: whatever the lane brings, worked off the board, the first thing on it first.</summary>
+    [Fact]
+    public void AConstablesOrdinaryWeeks() => Story("the constable", 1, 4, (n, screen) =>
+    {
+        var world = Hearth.Core.Menu.NewGames.Begin(63000 + n, null);
+        Life.Ensure(world);
+        Crime.SetDark(world, "off");
+        var me = screen.Me(world);
+        PoliceDay.Register(world);
+        Careers.TakeOn(world, me, Careers.Police);
+        Careers.StepUp(world, me);
+        double came = -1;
+        var shown = new HashSet<string>();
+        void Shift()
+        {
+            var minute = world.Clock.Minute;
+            if (minute is >= 480 and < 510 && came != world.Clock.Day && Commute.Today(world, me) != null)
+            {
+                came = world.Clock.Day;
+                Actions.CancelAction(world, me);
+                (me.X, me.Z, me.Story) = (Station.Site.UseX, Station.Site.UseZ, 0);
+                Actions.AttendWork(world, me, Station.Id, "follow");
+            }
+            if (me.Action is not { Type: "shift", WorkplaceId: Station.Id, PoliceOrder: null, Waypoints: null } || minute > 930) return;
+            var choices = PoliceDay.View(world)!.Choices.Where((row) => row.Id.Contains('|')).ToList();
+            var pick = choices.FirstOrDefault((row) => !row.NoteOnly);
+            if (pick == null) return;
+            // (The board of each case when it is new, and when something can be done about somebody.)
+            var key = pick.Group + (choices.Any((row) => row.Group == pick.Group && row.Id.StartsWith("settle|", StringComparison.Ordinal)) ? "/settle" : "");
+            if (shown.Add(key)) screen.Say(world, $"DUTY BOARD:{screen.Board(choices.Where((row) => row.Group == pick.Group).Take(24))}");
+            screen.Say(world, $"-- the player picks: {pick.Label}");
+            PoliceDay.Order(world, pick.Id);
+        }
+        screen.Play(world, 21, () => S(world).Cases.Count((row) => row.Settled != null && row.Settled != "returned") >= 2, Shift, 0.25);
+        foreach (var row in Crime.EventsSince(world, 0)) screen.Say(world, $"case events: {row.Kind}: {row.Text}");
+        return S(world).Cases.Count((row) => row.Settled != null && row.Settled != "returned") >= 2 ? null : "too quiet";
+    });
+
     [Fact]
     public void ThePlayerWorksACaseToTheEndAndIsRight() => Police("the detective is right", true);
 
