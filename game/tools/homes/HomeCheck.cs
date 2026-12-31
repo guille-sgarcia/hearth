@@ -27,6 +27,7 @@ public partial class HomeCheck : Node
         Check("One bedside light", () => LightCount(w.Buildings["ash-house"]));
         Check("Dedicated far front", DistanceFront);
         Check("Garden wall", () => Garden(w.Buildings["moss-house"]));
+        Check("EditedFront", () => EditedFront(Worlds.CreateFurnishedLane(11)));
         GD.Print($"Home checks completed with {_failures} failures");
         GetTree().Quit(_failures == 0 ? 0 : 1);
     }
@@ -109,6 +110,66 @@ public partial class HomeCheck : Node
             Require(board.IsVisibleInTree() && lamps.All(m => m.IsVisibleInTree()), id + " lost a front fitting");
         }
         city.Free();
+    }
+
+    void EditedFront(World world)
+    {
+        var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
+        AddChild(city);
+        var camera = new OrbitCamera();
+        AddChild(camera);
+        var lane = new LaneView(new LaneState(), city, null!, camera);
+        AddChild(lane);
+        lane.SetProcess(false);
+        var build = new BuildMode();
+        AddChild(build);
+        foreach (var id in HouseNumbers.Numbers.Keys)
+        {
+            var model = world.Buildings[id];
+            var original = (MeshInstance3D)city.FindChild($"HouseNumber_{id}", true, false);
+            var point = original.GlobalPosition;
+            var wall = model.Walls.Single(w => (w.Story ?? 0) == 0 && w.Exterior != null &&
+                w.A.Z == w.B.Z && Math.Abs(w.A.Z - point.Z) < .2 && w.A.X < point.X && point.X < w.B.X);
+            var painted = Validate.TrySetExterior(model, wall.Id, "brick").Value;
+            void Verify(HouseholdModel home, bool board, int lamps)
+            {
+                build.Enter(world, camera, lane, home);
+                build.SetWalls("up");
+                var parts = build.Household;
+                var label = parts.FindChild($"HouseNumber_{id}", true, false) as MeshInstance3D;
+                Require(!original.IsVisibleInTree() && (label?.IsVisibleInTree() == true) == board,
+                    $"{id} expected board={board} after editing");
+                var bulbs = parts.FindChildren("PorchLight", "OmniLight3D", true, false).OfType<OmniLight3D>().ToArray();
+                lane.Lights.Update(lane.State, 1, null);
+                Require(bulbs.Count(b => b.IsVisibleInTree()) == lamps, id + " missing porch light");
+                lane.Lights.Update(lane.State, 0, null);
+                Require(!bulbs.Any(b => b.IsVisibleInTree()), id + " porch lit at noon");
+                if (board)
+                {
+                    Require(label!.GlobalPosition.DistanceTo(point) < .04f, id + " board moved");
+                    var support = label.GetParent().GetParent<Node3D>();
+                    HouseholdView.CutHeads(support, true);
+                    Require(!label.IsVisibleInTree(), id + " board visible on cut wall");
+                }
+                build.Exit(false);
+                Require(original.IsVisibleInTree(), id + " original lost on cancel");
+            }
+            Verify(painted, true, 2);
+            var changed = Model.CloneModel(model);
+            changed.Openings.Remove(changed.Openings.First(o => o.Kind == "window" && o.WallId != wall.Id));
+            Verify(changed, true, 2);
+            var nearest = changed.Openings.Where(o => o.WallId == wall.Id)
+                .MinBy(o => Math.Abs(wall.A.X + o.Along + o.Width / 2 - point.X))!;
+            nearest.Along = point.X > wall.A.X + 1 ? wall.B.X - wall.A.X - nearest.Width - .1 : .1;
+            Verify(changed, false, 1);
+            changed.Openings.RemoveAll(o => o.WallId == wall.Id);
+            changed.Walls.RemoveAll(w => w.Id == wall.Id);
+            Verify(changed, false, 1);
+        }
+        build.QueueFree();
+        lane.Free();
+        city.Free();
+        camera.Free();
     }
 
     void Supports(World world)

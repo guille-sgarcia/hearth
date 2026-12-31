@@ -24,6 +24,8 @@ public sealed class LaneStructure
     public List<MeshInstance3D> Roofs { get; } = new();
     public List<Node3D> Doors { get; } = new();
     public List<MeshInstance3D> Glass { get; } = new();
+    // Rest positions survive the original wall being cut to a stub or hidden during a rebuild.
+    public List<(MeshInstance3D Mesh, Vector3 At)> FrontFittings { get; } = new();
     public List<Node3D> Sockets { get; } = new();
     /// <summary>Interior door jambs (trim), which stand and fall with the partitions.</summary>
     public List<MeshInstance3D> Jambs { get; } = new();

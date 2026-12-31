@@ -342,6 +342,7 @@ public partial class BuildMode : Node3D
         if (_lane != null && _session.Model.AdoptedStructureId is { } adopted)
         {
             var keep = _originalCenter != null;
+            if (!keep) Household.MountFront(_lane, model);
             _laneHidden = HouseholdView.HideAdopted(_lane.City, adopted, covered, keep, keep);
         }
         // The lane is paused. Retire any batch containing a wall the editor just hid.

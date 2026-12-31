@@ -431,17 +431,51 @@ void fragment() {
         if (x1 > cursor) Piece(cursor, x1, 0, h, first ? !joinA : true, !joinB);
         var mesh = new MeshInstance3D { Name = "Body", Mesh = shapes.Commit() };
         holder.AddChild(mesh);
-        if (headed) holder.AddChild(new MeshInstance3D { Name = DoorHeads, Mesh = heads.Commit() });
+        if (headed) holder.AddChild(new MeshInstance3D { Name = WallDetails, Mesh = heads.Commit() });
         return holder;
     }
 
-    /// <summary>The part of a drawn wall over its doorways.</summary>
-    const string DoorHeads = "DoorHeads";
+    // The lane wall and its children retire together. Only mount fittings where the
+    // original run still has enough solid wall, independently on each side of the door.
+    public void MountFront(LaneView view, HouseholdModel model)
+    {
+        if (model.AdoptedStructureId is not { } lot || !view.Lane.Structures.TryGetValue(lot, out var source) ||
+            source.FrontFittings.Count == 0 || Hearth.Core.Sim.Layout.StructureById(lot) is not { } plan) return;
+        var outward = plan.MinZ >= 0 ? -1 : 1;
+        var front = outward < 0 ? plan.MinZ : plan.MaxZ;
+        foreach (var (mesh, at) in source.FrontFittings)
+        {
+            var half = mesh.GetAabb().Size / 2;
+            var wall = model.Walls.FirstOrDefault(w => (w.Story ?? 0) == 0 && w.Id.StartsWith("kept-") &&
+                w.A.Z == front && w.B.Z == front && w.A.X <= at.X - half.X && w.B.X >= at.X + half.X);
+            if (wall == null || wall.Height < at.Y + half.Y ||
+                GetNodeOrNull<Node3D>($"Wall_{wall.Id}") is not { } holder) continue;
+            var along = at.X - wall.A.X;
+            if (model.Openings.Any(o => o.WallId == wall.Id &&
+                o.Along < along + half.X && o.Along + o.Width > along - half.X &&
+                o.Sill < at.Y + half.Y && o.Sill + o.Height > at.Y - half.Y)) continue;
 
-    /// <summary>A wall cut down to a stub leaves its doorways open: what is over them goes, and comes back with the wall.</summary>
+            var details = holder.GetNodeOrNull<Node3D>(WallDetails);
+            if (details == null)
+            {
+                details = new Node3D { Name = WallDetails };
+                holder.AddChild(details);
+            }
+            var copy = (MeshInstance3D)mesh.Duplicate(0);
+            details.AddChild(copy);
+            copy.Position = new Vector3((float)along, at.Y, outward * ((float)wall.Thickness / 2 + half.Z));
+            copy.Visible = true;
+            if (copy.GetNodeOrNull<OmniLight3D>("Sconce/PorchLight") is { } light)
+                view.Lights.RegisterPorch(light, lot);
+        }
+    }
+
+    const string WallDetails = "WallDetails";
+
+    /// <summary>Hide the door heads and porch fittings when their wall becomes a stub.</summary>
     public static void CutHeads(Node3D wall, bool cut)
     {
-        if (wall.GetNodeOrNull<MeshInstance3D>(DoorHeads) is not { } heads || heads.Visible == !cut) return;
+        if (wall.GetNodeOrNull<Node3D>(WallDetails) is not { } heads || heads.Visible == !cut) return;
         heads.Visible = !cut;
         heads.ProcessMode = cut ? Node.ProcessModeEnum.Disabled : Node.ProcessModeEnum.Inherit;
     }

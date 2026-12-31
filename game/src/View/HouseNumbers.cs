@@ -57,6 +57,7 @@ public static class HouseNumbers
             wall.AddChild(plaque);
             plaque.GlobalPosition = at;
             lane.Dressings.Add(plaque);
+            s.FrontFittings.Add((plaque, at));
             // Local -Z is the street face.
             if (!south) plaque.RotationDegrees = new Vector3(0, 180, 0);
             plaque.AddChild(new MeshInstance3D { Name = "Face", Mesh = faceMesh, Position = new Vector3(0, 0, -0.016f) });
