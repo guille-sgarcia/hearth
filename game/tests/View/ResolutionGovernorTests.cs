@@ -58,4 +58,65 @@ public class ResolutionGovernorTests
         for (var i = 0; i < 100; i++) Assert.False(h.Frame(900, 0.9));
         Assert.Equal(1, h.Scale);
     }
+
+    static int Feed(ResolutionGovernor g, double seconds, Func<double, (double gpu, double wall)> sample)
+    {
+        int moves = 0;
+        for (double t = 0; t < seconds;)
+        {
+            var (gpu, wall) = sample(g.Scale);
+            if (g.Frame(gpu, wall / 1000)) moves++;
+            t += wall / 1000;
+        }
+        return moves;
+    }
+
+    [Fact]
+    public void AshNightCountsTimeOutsideTheCard()
+    {
+        var g = new ResolutionGovernor(60, .67);
+        Assert.Equal(1, Feed(g, 60, s => s > .6 ? (15.29, 19.42) : (13.27, 17.53)));
+        Assert.Equal(.6, g.Scale);
+    }
+
+    [Theory]
+    [InlineData(30)]
+    [InlineData(60)]
+    [InlineData(120)]
+    public void WaitingForRefreshIsFreeButMissingRefreshIsNot(int rate)
+    {
+        var g = new ResolutionGovernor(rate, .67);
+        double slot = 1000.0 / rate;
+        Feed(g, 60, s => (slot * .25 * s * s, slot));
+        Assert.Equal(1, g.Scale);
+        Assert.Equal(1, Feed(g, 60, s => (slot * .9 * s * s, s == 1 ? slot * 2 : slot)));
+        Assert.True(g.Scale < 1);
+    }
+
+    [Fact]
+    public void AProcessorLimitRestoresTheExactPresetAndStaysThere()
+    {
+        var g = new ResolutionGovernor(60, .67);
+        Assert.Equal(2, Feed(g, 300, s => (15 * s * s, 22)));
+        Assert.Equal(.67, g.Scale);
+    }
+
+    [Fact]
+    public void NoiseAtTheDeadlineDoesNotCauseHunting()
+    {
+        var g = new ResolutionGovernor(60, .67);
+        var random = new Random(42);
+        int changes = Feed(g, 300, s => (11.8 + random.NextDouble() - .5, 17 + random.NextDouble() - .5));
+        Assert.InRange(changes, 0, 2);
+    }
+
+    [Fact]
+    public void ALongFrameAloneDoesNotLowerThePicture()
+    {
+        var g = new ResolutionGovernor(60);
+        Feed(g, .65, _ => (12, 1000.0 / 60));
+        Assert.False(g.Frame(99, .1));
+        Assert.Equal(0, Feed(g, 5, _ => (12, 1000.0 / 60)));
+        Assert.Equal(1, g.Scale);
+    }
 }

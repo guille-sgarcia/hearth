@@ -6,8 +6,8 @@ namespace Hearth.View;
 
 /// <summary>
 /// Keeps the game at its frame rate by the render scale (<see cref="ResolutionGovernor"/>) while the Picture panel's
-/// Resolution is on Auto: the screen's refresh rate, up to 60 a second. It goes by the graphics card's own time for the
-/// frame (fewer pixels help nothing else); a machine that cannot time its card is left at
+/// Resolution is on Auto: the screen's refresh rate, up to 60 a second. It checks sustained misses against GPU cost and rolls back a scale cut
+/// that fails to help. A machine that cannot time its card is left at
 /// the preset's scale.
 /// </summary>
 public partial class FrameKeeper : Node
