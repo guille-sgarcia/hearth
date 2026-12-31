@@ -65,7 +65,7 @@ public sealed partial class AsideColumn : VBoxContainer
     // Invites have their own lifetime. A camera move or a new alert must not replace a focused answer.
     QuestionView? pending;
     MeetingReminder? reminder;
-    string? work;
+    (string Title, string Words)? work;
     double? answered;
     readonly GlassSheet question = new(16) { Name = "ResidentQuestion", Visible = false };
     readonly VBoxContainer asked = Kit.Column(0), notes = Kit.Column(10);
@@ -79,9 +79,10 @@ public sealed partial class AsideColumn : VBoxContainer
         var now = s.Day * 1440 + s.Minute;
         var keys = s.Question == null ? default : (Hearth.Menu.Prefs.Keys.ActionOf("Y") == null, Hearth.Menu.Prefs.Keys.ActionOf("X") == null);
         // (What they are to be reminded of stands on the same card, under the question; it changes without touching the answers.)
-        if (s.Question != pending || s.Reminder != reminder || s.WorkReminder != work)
+        (string, string)? duty = s.WorkReminder is { } told ? KitRules.Work(told, s.Minute) : null;
+        if (s.Question != pending || s.Reminder != reminder || duty != work)
         {
-            (reminder, work) = (s.Reminder, s.WorkReminder);
+            (reminder, work) = (s.Reminder, duty);
             Remind(s.Question != null);
         }
         if (s.Question != pending || keys != bindings)
@@ -125,11 +126,7 @@ public sealed partial class AsideColumn : VBoxContainer
         Clear(notes);
         notes.Visible = Reminds;
         var lines = new List<(string Icon, string Title, string Words, Pill? Go)>();
-        if (work != null)
-        {
-            var parts = work.Split(", ", 2);
-            lines.Add(("briefcase", parts[0], parts.Length > 1 ? char.ToUpperInvariant(parts[1][0]) + parts[1][1..] : "", null));
-        }
+        if (work is { } duty) lines.Add(("briefcase", duty.Title, duty.Words, null));
         if (reminder is { } meeting)
         {
             var parts = meeting.Line.Split(" · ", 2);
@@ -226,6 +223,8 @@ public sealed partial class AsideColumn : VBoxContainer
         MoveChild(rest, -1);
     }
 
+    static List<Control> Presses(Control card) => card.FindChildren("*", recursive: true, owned: false).OfType<BaseButton>().Where(b => b.FocusMode == FocusModeEnum.All).Cast<Control>().ToList();
+
     public void Paint(HudState s)
     {
         Ask(s);
@@ -244,6 +243,10 @@ public sealed partial class AsideColumn : VBoxContainer
         }
         stamp = next;
         lastLayout = null;
+        // (The keyboard or the pad may be on one of them: it goes on from the same place on the new ones.)
+        var held = GetViewport()?.GuiGetFocusOwner();
+        var (which, place) = (held == null ? -1 : cards.FindIndex(c => c.IsAncestorOf(held)), 0);
+        if (which >= 0) place = Presses(cards[which]).IndexOf(held!);
         foreach (var card in cards) { RemoveChild(card); card.QueueFree(); }
         cards.Clear();
         Clear(World);
@@ -301,6 +304,10 @@ public sealed partial class AsideColumn : VBoxContainer
             needs.Add((h, b));
         }
         hud.LayoutFixed();
+        if (which < 0) return;
+        var same = cards.Where(c => c.Visible).ElementAtOrDefault(System.Math.Min(which, System.Math.Max(0, cards.Count(c => c.Visible) - 1)));
+        if (same != null && Presses(same) is { Count: > 0 } there) there[System.Math.Clamp(place, 0, there.Count - 1)].GrabFocus();
+        else hud.NeedsButton.GrabFocus();
     }
 
     /// <summary>Its upper right corner goes there, and it reaches no lower than <paramref name="bottom"/>: what has no room is counted on a pill.</summary>

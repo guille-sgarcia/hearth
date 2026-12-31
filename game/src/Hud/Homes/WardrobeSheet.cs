@@ -173,7 +173,7 @@ public sealed class WardrobeSheet
     public void Place(Vector2 frame, float bottom)
     {
         var width = Mathf.Min(Width, frame.X - 68);
-        var maxH = Mathf.Max(220, bottom - 24);
+        var maxH = Mathf.Max(220, hud.PanelRoom);
         stageScroll.CustomMinimumSize = Vector2.Zero;
         Root.Size = new Vector2(width, 0);
         var chromeH = Root.GetCombinedMinimumSize().Y;

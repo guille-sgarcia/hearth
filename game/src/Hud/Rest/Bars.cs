@@ -33,6 +33,7 @@ public sealed partial class DayClock : Control, Pane.IGround
             AddChild(paces[i] = new RoundButton(Icons[i], 58, "") { Name = $"Pace{i}", ActionMode = BaseButton.ActionModeEnum.Press });
             paces[i].Pressed += () => hud.SetPace(SimTime.PACE_SCALE[index]);
         }
+        Nav.Along(paces);
         AddChild(clock);
         clock.Pressed += () => hud.Week.Toggle(!hud.Week.Open);
         clock.MinimumSizeChanged += Lay;

@@ -40,11 +40,14 @@ public sealed class PopLines
         _ => pop.Good ? "caret-up" : "caret-down",
     };
 
+    /// <summary>What weighs on somebody and is said already: on the played person's tile and orange pill, or on an alert's card.</summary>
+    bool Told(Pop pop) => pop.Kind == "mood" && !pop.Good && hud.State is { } s && (pop.AgentId == s.AgentId ||
+        s.Alerts.Exists((a) => a.AgentId == pop.AgentId && (a.Id.StartsWith("hunger:") || a.Id.StartsWith("energy:"))));
+
     public void Add(Pop pop)
     {
         if (!Menu.Prefs.Now.Shows(pop.Kind, pop.Good)) return;
-        // (What weighs on the played person is on their tile and the orange pill.)
-        if (pop.Kind == "mood" && !pop.Good && pop.AgentId == hud.State?.AgentId) return;
+        if (Told(pop)) return;
         // One line a person: a new one takes the old one's place.
         foreach (var old in lines.Where((line) => line.Pop.AgentId == pop.AgentId).ToList()) Drop(old);
         var wool = hud.State?.People.GetValueOrDefault(pop.AgentId)?.Wool;
@@ -118,7 +121,7 @@ public sealed class PopLines
         {
             var line = lines[i];
             line.Age += delta;
-            if (line.Age >= line.Life) { Drop(line); continue; }
+            if (line.Age >= line.Life || Told(line.Pop)) { Drop(line); continue; }
             // A guest's reaction can otherwise land directly over the couple's vows.
             if (hud.HeadOf(line.Pop.AgentId) is { } head && hud.State?.Talks.Any(t =>
                 t.Label is "Wedding vows" or "Wedding party" && hud.HeadOf(t.AgentId) is { } speaker &&

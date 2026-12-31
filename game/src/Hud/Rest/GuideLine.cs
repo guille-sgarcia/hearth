@@ -145,6 +145,7 @@ public sealed partial class GuideLine : Control
         {
             skip.Pressed += () => Skipped?.Invoke();
             AddChild(skip);
+            Nav.Along(this, skip);
             Face.AddChild(title);
             Face.AddChild(count);
             Face.AddChild(caret);

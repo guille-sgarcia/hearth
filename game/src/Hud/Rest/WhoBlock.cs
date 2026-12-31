@@ -115,8 +115,10 @@ public sealed partial class WhoBlock : Control, Pane.IGround
             word.RotationDegrees = -90;
             Kit.Lit(word, true);
             // (Its dark edge goes with the ground: green, blue, red.)
-            word.AddThemeColorOverride("font_outline_color", new Color(Kit.Ink, 0.3f));
-            word.AddThemeColorOverride("font_shadow_color", new Color(Kit.Ink, 0.42f));
+            word.AddThemeColorOverride("font_outline_color", new Color(Kit.Ink, 0.16f));
+            word.AddThemeConstantOverride("outline_size", 2);
+            word.AddThemeColorOverride("font_shadow_color", new Color(Kit.Ink, 0.2f));
+            word.AddThemeConstantOverride("shadow_outline_size", 8);
             Face.AddChild(word);
             Face.AddChild(bust);
         }

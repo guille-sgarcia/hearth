@@ -89,4 +89,15 @@ public static class KitRules
     }
 
     static int Place(string id) => Array.IndexOf(ORDER, id) is >= 0 and var at ? at : ORDER.Length;
+
+    /// <summary>"Work at 08:00, leave by 07:08" as a title and a line under it; once that minute is past, that they are late.</summary>
+    public static (string Title, string Words) Work(string line, double minute)
+    {
+        var parts = line.Split(", leave by ", 2);
+        if (parts.Length < 2) return (line, "");
+        var by = parts[1].Split(':');
+        return by.Length == 2 && int.TryParse(by[0], out var hour) && int.TryParse(by[1], out var past) && minute >= hour * 60 + past + 1
+            ? ("Late for work: leave now", parts[0].Replace("Work at", "It starts at"))
+            : (parts[0], $"Leave by {parts[1]}");
+    }
 }
