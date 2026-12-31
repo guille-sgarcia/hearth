@@ -311,13 +311,13 @@ void fragment() {
         if (model.AdoptedStructureId == "ash-house" && model.Stairs.Any((stair) => stair.Id == AshLoft.ASH_STAIR.Id)) PlaceLoftDen(model);
         AddChild(PlaceYard(model));
 
-        // Edited shells and upper floors can move or be cut away without
+        // Edited roofs and upper floors can move or be cut away without
         // moving the camera far enough to rebuild the static lighting cache.
         foreach (var part in GetChildren())
         {
             if (!part.HasMeta("hearth_build")) continue;
             var kind = part.GetMeta("hearth_build").AsString();
-            if (kind == "roof" || OS.HasEnvironment("ALL_SHELL") && kind is "wall" or "opening" ||
+            if (kind == "roof" ||
                 kind == "floor" && part.GetMeta("hearth_story").AsDouble() > 0)
                 foreach (var mesh in BuildKit.Meshes(part)) mesh.GIMode = GeometryInstance3D.GIModeEnum.Dynamic;
         }

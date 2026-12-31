@@ -30,7 +30,10 @@ public static class Commute
         return meters > WALK_WHEN_FAIR ? "ride" : "walk";
     }
 
-    public static bool LaneIsWet(double seed, double day, double minute) => Weathers.WeatherAt(seed, day, minute).Wet;
+    public static bool LaneIsWet(World world) => Weathers.WeatherOf(world).Wet;
+
+    public static bool LaneIsWet(double seed, double day, double minute, bool fairStart = false) =>
+        Weathers.WeatherAt(seed, day, minute, Seasons.DEFAULT_SEASON_DAYS, fairStart).Wet;
 
     public static CommuteJob? LaneJob(World world, Agent agent) =>
         agent.Role == "player" ? null : Schedule(world, agent);

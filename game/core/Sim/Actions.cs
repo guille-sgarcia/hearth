@@ -964,6 +964,11 @@ public static partial class Actions
                     continue;
                 }
                 Go(world, agent, spot.X, spot.Z, Followup.Idle(string.IsNullOrEmpty(next.Label) ? "Go here" : next.Label), null, spot.Story);
+                // A click inside one's own ceremony is the same timed trip as
+                // “Go to it”, even when reaching the lawn takes a detour.
+                if (agent.Action is { Type: "go", Next.Label: "Go here" } walk &&
+                    WeddingReception.WeddingAt(world, agent, spot.X, spot.Z, spot.Story) is { } wedding)
+                    walk.EventId = wedding.Id;
                 if (agent.Action != null) return;
                 Tell("Can't find a way there");
                 continue;
