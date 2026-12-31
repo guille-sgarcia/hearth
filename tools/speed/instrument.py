@@ -268,3 +268,29 @@ if 'Yaw = solo ?' in s:
             _cast.Agents.Add(original with''')
     s = s.replace('Yaw = solo ?', 'Yaw = crossing ? turn + Math.Atan2(.84 * Math.Cos(phase), -.23 * Math.Sin(phase)) : solo ?').replace('Action = null, ObjectId', 'Action = crossing ? "go" : null, ObjectId').replace('Clip = null, Posture = null', 'Clip = null, Posture = crossing ? "go" : null')
     p.write_text(s)
+
+# Compare the same first visits against a short pre-roll, including settle frames.
+code = path.read_text()
+inject('    void Tick(double wall)', '''    readonly int _previewFrames = int.Parse(System.Environment.GetEnvironmentVariable("SPEED_PREROLL") ?? "0");
+    bool _previewing;
+    ulong _previewStart;
+    readonly double[] _openingWall = new double[180];''')
+inject('            Go(0);', '''            _previewStart = Godot.Time.GetTicksMsec();
+            _previewing = _previewFrames > 0;''')
+inject('        TrialFrame();', '''        if (_previewing)
+        {
+            if (_frame == _previewFrames)
+            {
+                int next = (_at + 1) % _stops.Length;
+                _previewing = next != 0;
+                Go(next);
+            }
+            return;
+        }
+        if (_firstLook && _frame <= _openingWall.Length)
+        {
+            _openingWall[_frame - 1] = wall;
+            if (_at == 0 && _frame == 1) GD.Print($"READY {Godot.Time.GetTicksMsec()} {Godot.Time.GetTicksMsec() - _previewStart}");
+            if (_frame == _openingWall.Length) GD.Print($"OPENING {_stops[_at].Name} " + string.Join(" ", _openingWall.Select(t => t.ToString("F2", System.Globalization.CultureInfo.InvariantCulture))));
+        }''')
+path.write_text(code)
