@@ -30,7 +30,7 @@ public partial class TelevisionView : Node3D
                 if (!mat.EmissionEnabled && mat.ResourceName is not ("WarmPicture" or "tv_screen" or "dark_glass")) continue;
                 var points = mesh.Mesh.SurfaceGetArrays(i)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
                 if (points.Length == 0) continue;
-                var box = new Aabb(points[0], Vector3.Zero);
+                var box = new Godot.Aabb(points[0], Vector3.Zero);
                 foreach (var p in points) box = box.Expand(p);
                 var c = box.GetCenter();
                 mesh.SetSurfaceOverrideMaterial(i, _picture ??= new ShaderMaterial

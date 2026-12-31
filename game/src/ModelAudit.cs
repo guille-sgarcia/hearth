@@ -81,6 +81,16 @@ public partial class ModelAudit : Node
                             if (white.R < .8f || white.G < .8f || white.B < .8f)
                                 throw new InvalidDataException("missing chalk paint");
                         }
+                        if (parts[0] is "television" or "living/television" || parts[0].StartsWith("home/tv-"))
+                        {
+                            View.TelevisionView.Attach(model, parts[0], "test-tv");
+                            static ShaderMaterial? Screen(MeshInstance3D m) =>
+                                Enumerable.Range(0, m.Mesh.GetSurfaceCount()).Select(i => m.GetActiveMaterial(i))
+                                    .OfType<ShaderMaterial>().SingleOrDefault();
+                            var picture = Screen(far);
+                            if (picture?.Shader == null || !near.Any(m => Screen(m) == picture))
+                                throw new InvalidDataException("near and far television screens must share their shader");
+                        }
                         copies++;
                     }
                     else if (near.Any(m => m.VisibilityRangeEnd > 0))
