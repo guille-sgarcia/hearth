@@ -1,0 +1,92 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Hearth.Core.Building;
+using Hearth.Core.Menu;
+using Hearth.Core.Sim;
+using Hearth.MotionTool;
+using Xunit;
+
+namespace Hearth.Core.Tests.Sim;
+
+[Collection("Walk field")]
+public class LaneOpeningTests : IDisposable
+{
+    public void Dispose()
+    {
+        BuildLife.ResetPublished();
+        Occupy.SetWalkField(null);
+    }
+
+    static string Source(string file, [CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, file));
+
+    [Fact]
+    public void EachHouseKeepsItsActualWindowsDoorAndWallHeights()
+    {
+        var meshes = Glb.Meshes(Source("../../../public/models/cinder-lane.glb"), name =>
+            name.Contains("-house_wall_") || name.EndsWith("_door_head") || name.EndsWith("_frame_head"));
+        var world = Worlds.CreateFurnishedLane(77);
+        var houses = world.Buildings.Values.Where(m => Hearth.Core.Sim.Layout.StructureById(m.ResidencePlaceId)?.Kind == "house").ToList();
+        Assert.Equal(7, houses.Count);
+        foreach (var model in houses)
+        {
+            var lot = model.ResidencePlaceId;
+            var sections = meshes.Keys.Where(n => n.StartsWith(lot + "_wall_") && n.EndsWith("_inside")).ToList();
+            Assert.Equal(5, sections.Count);
+            Assert.Equal(16, model.Openings.Count(o => o.Kind == "window"));
+            foreach (var name in sections)
+            {
+                var section = name[..^"_inside".Length];
+                var wall = model.Walls.Single(w => w.Id == $"kept-{lot}-{section.Split('_')[^1]}");
+                var horizontal = wall.A.Z == wall.B.Z;
+                double Along(Godot.Vector3 v) => Math.Round(horizontal ? v.X : v.Z, 4);
+                var start = horizontal ? wall.A.X : wall.A.Z;
+                var ends = meshes[name].Select(Along).Distinct().Order().ToArray();
+                var glass = meshes[section + "_glass"].Select(Along).Distinct().Order().ToArray();
+                var heights = meshes[name].Select(v => Math.Round(v.Y, 4)).Distinct().Order().ToArray();
+                var panes = model.Openings.Where(o => o.WallId == wall.Id).OrderBy(o => o.Along).ToArray();
+                Assert.Equal(panes.Length * 2 + 2, ends.Length);
+                Assert.Equal(panes.Length * 2, glass.Length);
+                Assert.Equal(wall.Height, meshes[section + "_solid"].Max(v => v.Y), 4);
+                Assert.Equal(horizontal ? wall.A.Z : wall.A.X, meshes[section + "_glass"].Average(v => horizontal ? v.Z : v.X), 4);
+                for (var i = 0; i < panes.Length; i++)
+                {
+                    var pane = panes[i];
+                    Assert.Equal(ends[2 * i + 1], start + pane.Along, 4);
+                    Assert.Equal(ends[2 * i + 2], start + pane.Along + pane.Width, 4);
+                    Assert.Equal((glass[2 * i] + glass[2 * i + 1]) / 2, start + pane.Along + pane.Width / 2, 4);
+                    Assert.Equal(heights[1], pane.Sill, 4);
+                    Assert.Equal(heights[2], pane.Sill + pane.Height, 4);
+                }
+            }
+            var head = meshes[lot + (lot == AshBath.HOUSE ? "_door_head" : "_frame_head")];
+            var door = model.Openings.Single(o => o.Id == $"front-{lot}");
+            var entry = model.Walls.Single(w => w.Id == door.WallId);
+            Assert.Equal(head.Min(v => v.X), entry.A.X + door.Along, 4);
+            Assert.Equal(head.Max(v => v.X), entry.A.X + door.Along + door.Width, 4);
+            Assert.Equal(head.Min(v => v.Y), door.Height, 4);
+            Assert.Equal((head.Min(v => v.Z) + head.Max(v => v.Z)) / 2, entry.A.Z, 4);
+            Assert.Equal(0, door.Sill);
+            Assert.True(BuildLife.OriginalShell(model, BuildLife.AshBathOn(world)).Walls, lot);
+        }
+    }
+
+    [Fact]
+    public void OldAshHouseKeepsItsFourteenEditableWindowsAndOriginalFacade()
+    {
+        // An adopted, furnished house saved by b43df346.
+        var old = BuildingIndex.DeserializeBuilding(File.ReadAllText(Source("Fixtures/ash-before-measured-openings.json")));
+        var w = NewGames.Begin(77, "ash");
+        w.Buildings[AshBath.HOUSE] = old;
+        var saved = SaveFormat.SaveWorld(w);
+        var loaded = SaveFormat.LoadWorld(saved);
+        var opened = BuildLife.OpenHome(loaded).Value;
+        Assert.Equal(14, opened.Openings.Count(o => o.Kind == "window"));
+        Assert.Equal(BuildingIndex.SerializeBuilding(old), BuildingIndex.SerializeBuilding(opened));
+        Assert.True(BuildLife.OriginalShell(opened, BuildLife.AshBathOn(loaded)).Walls);
+        opened.Openings.RemoveAt(0);
+        Assert.False(BuildLife.OriginalShell(opened, BuildLife.AshBathOn(loaded)).Walls);
+    }
+}

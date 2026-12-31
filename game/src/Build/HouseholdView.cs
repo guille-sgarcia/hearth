@@ -28,6 +28,70 @@ public partial class HouseholdView : Node3D
     /// <summary>Only these walls, openings, pieces, stairs and roofs are drawn, by id (null: all of them).</summary>
     public Func<string, bool>? Draws { get; set; }
 
+    /// <summary>Share the lane's unedited walls, joinery, finishes and roof between play and Build.</summary>
+    public void UseOriginal(LaneView view, HouseholdModel model, bool walls, bool roof, Action<MeshInstance3D> add)
+    {
+        var original = new HashSet<string>();
+        if (walls)
+        {
+            foreach (var wall in model.Walls)
+                if ((wall.Story ?? 0) == 0 && wall.Id != AshBath.WALL_ID && !Hearth.Core.Sim.BuildLife.InteriorPartition(wall.Id)) original.Add(wall.Id);
+            PaintOriginal(view, model, original, add);
+            foreach (var opening in model.Openings)
+                if (original.Contains(opening.WallId)) original.Add(opening.Id);
+        }
+        if (roof) foreach (var span in model.Roofs) original.Add(span.Id);
+        Draws = id => !original.Contains(id);
+    }
+
+    // The lane's windows and door surrounds are cut into its own meshes. Reuse their
+    // exact triangles, including window holes, and inherit the parent's cutaway.
+    static void PaintOriginal(LaneView view, HouseholdModel model, HashSet<string> original, Action<MeshInstance3D> add)
+    {
+        var painted = model.Walls.Where(w => original.Contains(w.Id) && w.Interior is not (null or "plaster")).ToArray();
+        if (painted.Length == 0 || !view.Lane.Structures.TryGetValue(model.ResidencePlaceId, out var lane) ||
+            Hearth.Core.Sim.Layout.StructureById(model.ResidencePlaceId) is not { } lot) return;
+        var center = new Vector3((float)(lot.MinX + lot.MaxX) / 2, 0, (float)(lot.MinZ + lot.MaxZ) / 2);
+        foreach (var mesh in lane.Walls)
+        {
+            // The lane indexes glass, sash, crown mouldings and siding as walls too.
+            // Exterior walls have a separate lining. Partitions are single numbered meshes.
+            var name = mesh.Name.ToString();
+            if (!name.EndsWith("_inside") && !(name.Contains("_wall_") && char.IsDigit(name[^1]))) continue;
+            var shapes = new Shapes();
+            var transform = mesh.GlobalTransform;
+            var local = transform.AffineInverse();
+            var faces = mesh.Mesh.GetFaces();
+            for (int i = 0; i < faces.Length; i += 3)
+            {
+                var a = transform * faces[i];
+                var b = transform * faces[i + 1];
+                var c = transform * faces[i + 2];
+                var normal = (c - a).Cross(b - a).Normalized();
+                if (Mathf.Abs(normal.Y) > .01f) continue;
+                var mid = (a + b + c) / 3;
+                foreach (var wall in painted)
+                {
+                    var alongX = wall.A.Z == wall.B.Z;
+                    if (Mathf.Abs(alongX ? normal.Z : normal.X) < .99f ||
+                        Geom.DistToSegment(wall.A, wall.B, new(mid.X, mid.Z)) > wall.Thickness / 2 + .04 ||
+                        wall.Exterior != null && normal.Dot(center - mid) < 0) continue;
+                    var lift = normal * .003f;
+                    Vector2 Uv(Vector3 p) => new(alongX ? p.X : p.Z, p.Y);
+                    Shapes.Tri(shapes.On(HouseholdView.Inside(wall.Interior)),
+                        local * (a + lift), local * (b + lift), local * (c + lift),
+                        (transform.Basis.Transposed() * normal).Normalized(), Uv(a), Uv(b), Uv(c));
+                    break;
+                }
+            }
+            if (shapes.Empty) continue;
+            var paint = new MeshInstance3D { Mesh = shapes.Commit(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            mesh.AddChild(paint);
+            add(paint);
+        }
+    }
+
+
     /// <summary>The placed pieces by furniture id, after the last <see cref="Sync"/>.</summary>
     public Dictionary<string, Node3D> Pieces { get; } = new();
     /// <summary>The settled rest height of each piece (in the view's own frame).</summary>
@@ -154,14 +218,19 @@ void fragment() {
 
     // ---- Sync --------------------------------------------------------------------------------
 
+    HouseholdModel? _drawn;
+
     /// <summary>Rebuild the household from the model. The node moves to the model's city anchor.</summary>
-    public void Sync(HouseholdModel model)
+    public void Sync(HouseholdModel model, HashSet<Node>? keep = null)
     {
+        _drawn = model;
         foreach (var child in GetChildren())
         {
+            if (keep?.Contains(child) == true) continue;
             RemoveChild(child);
             child.QueueFree();
         }
+        var saved = keep == null ? null : Pieces.Where(p => keep.Contains(p.Value)).ToDictionary();
         Pieces.Clear();
         Rest.Clear();
         Position = new Vector3((float)model.CityAnchor.X, (float)(model.Foundation?.Height ?? 0), (float)model.CityAnchor.Z);
@@ -196,6 +265,12 @@ void fragment() {
         foreach (var piece in model.Furniture)
         {
             if (Draws?.Invoke(piece.Id) == false) continue;
+            if (saved != null && saved.TryGetValue(piece.Id, out var previous))
+            {
+                Pieces[piece.Id] = previous;
+                Rest[piece.Id] = previous.Position.Y;
+                continue;
+            }
             if (PlaceFurniture(model, piece, groundTop) is { } node)
             {
                 AddChild(node);
@@ -234,6 +309,44 @@ void fragment() {
         foreach (var span in model.Floors ?? new List<FloorSpan>()) if (PlaceFloorSpan(model, span) is { } node) AddChild(node);
         if (model.AdoptedStructureId == "ash-house" && model.Stairs.Any((stair) => stair.Id == AshLoft.ASH_STAIR.Id)) PlaceLoftDen(model);
         AddChild(PlaceYard(model));
+    }
+
+    /// <summary>Refresh the dragged piece and any small objects it carries, picks up or drops.</summary>
+    public void RefreshPiece(HouseholdModel model, string id)
+    {
+        if (_drawn is { } before)
+        {
+            foreach (var prop in model.Furniture)
+            {
+                if (prop.Id == id || Catalog.MountOf(prop) != "top" || !Pieces.TryGetValue(prop.Id, out var mounted)) continue;
+                var level = Stories.StoryOf(prop.Story);
+                var previous = before.Furniture.FirstOrDefault(p => p.Id == prop.Id);
+                if (previous?.Position != prop.Position || previous.Rotation != prop.Rotation)
+                {
+                    mounted.Rotation = new Vector3(0, (float)prop.Rotation, 0);
+                    mounted.Position = RestOf(mounted, prop.Kind, prop.Catalog, prop.Footprint.Depth, prop.Rotation,
+                        prop.Position.X, prop.Position.Z, (int)level, model);
+                    Rest[prop.Id] = mounted.Position.Y;
+                    continue;
+                }
+                var delta = Catalog.TopUnder(model, prop.Position, level) - Catalog.TopUnder(before, prop.Position, level);
+                if (delta == 0) continue;
+                Rest[prop.Id] += (float)delta;
+                mounted.Position = mounted.Position with { Y = Rest[prop.Id] };
+            }
+        }
+        _drawn = model;
+        if (Pieces.Remove(id, out var old))
+        {
+            Rest.Remove(id);
+            RemoveChild(old);
+            old.QueueFree();
+        }
+        var piece = model.Furniture.FirstOrDefault(p => p.Id == id);
+        if (piece == null || PlaceFurniture(model, piece, (float)Stories.GroundWallTop(model)) is not { } node) return;
+        AddChild(node);
+        Pieces[id] = node;
+        Rest[id] = node.Position.Y;
     }
 
     static long Key(double v) => (long)Math.Round(v * 100);
@@ -512,6 +625,8 @@ void fragment() {
             var stored = model.Storage.TryGetValue(piece.Id, out var bin) ? bin.Items.Sum((item) => item.Portions) : 0;
             foreach (var food in BuildKit.Walk(node).OfType<Node3D>().Where((n) => n.Name.ToString().StartsWith("Food_")).ToList()) food.Visible = stored > 0;
         }
+        if (draw == null && !HomeCopies.Has(stem) && piece.Kind != "food_storage")
+            HomeCopies.AddIfComplex(node, stem, piece.Finish);
         if (piece.Join != null)
         {
             var plank = new MeshInstance3D

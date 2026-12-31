@@ -108,7 +108,7 @@ public sealed class PlaySession : IHudSession, IDisposable
             }
         }
         // A new game, and only that, begins with the guide.
-        var world = Worlds.CreateLane(seed);
+        var world = Worlds.CreateFurnishedLane(seed);
         Guide.Begin(world);
         return world;
     }

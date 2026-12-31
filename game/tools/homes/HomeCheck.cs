@@ -1,0 +1,309 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Hearth.Build;
+using Hearth.Core.Building;
+using Hearth.Core.Sim;
+using Hearth.Play;
+using Hearth.View;
+
+namespace Hearth;
+
+// Copy this scene and script to the game root before building the test project.
+// Run Godot --headless --path game res://HomeCheck.tscn after importing the art.
+public partial class HomeCheck : Node
+{
+    int _failures;
+
+    public override void _Ready()
+    {
+        var w = Worlds.CreateFurnishedLane(11);
+        Check("Front door numbers", NumberBoards);
+        Check("Every support surface", () => Supports(w));
+        Check("Tabletop heights", () => Table(w.Buildings["willow-house"]));
+        Check("Book spines", () => Books(w.Buildings["orchard-house"]));
+        Check("Lamp socket", () => Lamp(w.Buildings["ash-house"]));
+        Check("One bedside light", () => LightCount(w.Buildings["ash-house"]));
+        Check("Dedicated far front", DistanceFront);
+        Check("Garden wall", () => Garden(w.Buildings["moss-house"]));
+        GD.Print($"Home checks completed with {_failures} failures");
+        GetTree().Quit(_failures == 0 ? 0 : 1);
+    }
+
+    void Check(string name, System.Action test)
+    {
+        try { test(); GD.Print($"PASS {name}"); }
+        catch (Exception e) { _failures++; GD.Print($"FAIL {name} {e}"); }
+    }
+
+    static void Require(bool ok, string message)
+    {
+        if (!ok) throw new InvalidOperationException(message);
+    }
+
+    HouseholdView Draw(HouseholdModel home)
+    {
+        var view = new HouseholdView();
+        AddChild(view);
+        view.Sync(home);
+        return view;
+    }
+
+    static void CheckFrontMount(LaneStructure house, MeshInstance3D wall, MeshInstance3D item)
+    {
+        var face = LaneIndex.WorldBox(wall);
+        var box = LaneIndex.WorldBox(item);
+        var south = face.GetCenter().Z < house.Plan.GetCenter().Y;
+        var gap = south ? face.Position.Z - box.End.Z : box.Position.Z - face.End.Z;
+        Require(Math.Abs(gap) < .001f, $"{house.Id} {item.Name} is {gap} m off the wall");
+        // Each front section starts at the door frame and contains two windows.
+        // Stay entirely in the strip between that frame and the nearest trim.
+        var trimName = wall.Name.ToString().Replace("_solid", "_trim");
+        var trim = LaneIndex.WorldBox(house.Walls.Single(w => w.Name.ToString() == trimName));
+        var right = face.GetCenter().X > house.Plan.GetCenter().X;
+        var leftEdge = right ? face.Position.X : trim.End.X;
+        var rightEdge = right ? trim.Position.X : face.End.X;
+        Require(box.Position.X > leftEdge && box.End.X < rightEdge,
+            $"{house.Id} {item.Name} overlaps the doorway or a window");
+    }
+
+    void NumberBoards()
+    {
+        var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
+        AddChild(city);
+        var lane = LaneIndex.Build(city);
+        HouseNumbers.Mount(lane, city);
+        var lights = new LaneLights(lane, city);
+        lights.Update(new LaneState(), 1, null);
+        var cut = new WallCutaway(lane);
+        foreach (var id in HouseNumbers.Numbers.Keys)
+        {
+            var board = (MeshInstance3D)city.FindChild($"HouseNumber_{id}", true, false);
+            var center = lane.Structures[id].Plan.GetCenter();
+            var feet = new Vector3(center.X, .34f, center.Y);
+            var eye = feet + new Vector3(0, 3, 3);
+            Require(board.GetParent().Name.ToString().EndsWith("_solid"), id + " has no backing wall");
+            CheckFrontMount(lane.Structures[id], (MeshInstance3D)board.GetParent(), board);
+            var lamps = lane.Structures[id].Walls.SelectMany(w => w.GetChildren())
+                .OfType<MeshInstance3D>().Where(m => m.HasNode("Sconce")).OrderBy(m => m.GlobalPosition.X).ToArray();
+            Require(lamps.Length == 2 && lamps[0].GlobalPosition.X < center.X && lamps[1].GlobalPosition.X > center.X,
+                id + " needs one porch lamp on each side");
+            foreach (var lamp in lamps)
+            {
+                CheckFrontMount(lane.Structures[id], (MeshInstance3D)lamp.GetParent(), lamp);
+                Require(Math.Abs(lamp.GlobalPosition.Y - 1.9f) < .001f &&
+                    LaneIndex.WorldBox(lamp).Position.Y > LaneIndex.WorldBox(board).End.Y, id + " lamp height");
+                var fixture = lamp.GetNode<Node3D>("Sconce");
+                var glass = fixture.GetChildren().OfType<MeshInstance3D>().Single();
+                var light = fixture.GetChildren().OfType<OmniLight3D>().Single();
+                var outward = lamp.GlobalPosition.Z < center.Y ? -1 : 1;
+                Require(glass.GlobalPosition.IsEqualApprox(lamp.GlobalPosition + new Vector3(0, -.01f, outward * .05f)) &&
+                    light.GlobalPosition.IsEqualApprox(lamp.GlobalPosition + new Vector3(0, .02f, outward * .2f)) &&
+                    light.IsVisibleInTree(), id + " detached porch glow");
+            }
+            cut.Update(feet, eye, WallMode.Down, 10);
+            Require(!board.IsVisibleInTree(), id + " board floated over the cut wall");
+            Require(lamps.All(m => !m.IsVisibleInTree()), id + " lamp floated over the cut wall");
+            cut.Update(null, eye, WallMode.Up, 10);
+            Require(board.IsVisibleInTree() && lamps.All(m => m.IsVisibleInTree()), id + " lost a front fitting");
+        }
+        city.Free();
+    }
+
+    void Supports(World world)
+    {
+        var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
+        AddChild(city);
+        LaneFurniture.Sort(city);
+        var lane = LaneIndex.Build(city);
+        LaneFurniture.Rest(lane);
+        FurnishProps.Place(lane, city, world.Objects.Select(o => o.Id).ToList());
+        var errors = new System.Collections.Generic.HashSet<string>();
+        int checkedItems = 0;
+        foreach (var home in world.Buildings.Values)
+        {
+            var view = Draw(home);
+            void Verify(HouseholdModel model)
+            {
+                BuiltinDrawing.Apply(lane, model);
+                foreach (var surface in model.Furniture.Where(p => Catalog.TopOf(p) > 0))
+                {
+                    var node = view.Pieces.GetValueOrDefault(surface.Id) ?? lane.Pieces[surface.Builtin!];
+                    var floor = HouseholdView.FloorAt(model, (int)(surface.Story ?? 0), surface.Position);
+                    var expected = floor + Catalog.TopOf(surface);
+                    // Test a broad horizontal plane at the simulated height. A single high
+                    // triangle on a rail, book or raised splashback is not a work surface.
+                    double area = 0;
+                    foreach (var mesh in BuildKit.Meshes(node))
+                    {
+                        var faces = mesh.Mesh.GetFaces();
+                        var t = mesh.GlobalTransform;
+                        for (int i = 0; i < faces.Length; i += 3)
+                        {
+                            var a = t * faces[i];
+                            var b = t * faces[i + 1];
+                            var c = t * faces[i + 2];
+                            if (Math.Abs(a.Y - expected) > .01 || Math.Abs(b.Y - expected) > .01 || Math.Abs(c.Y - expected) > .01) continue;
+                            area += Math.Abs((b - a).Cross(c - a).Y) / 2;
+                        }
+                    }
+                    if (area < .07) errors.Add($"{surface.Id} lacks a top at {expected:F4} m, area {area:F3}");
+                }
+                foreach (var item in model.Furniture.Where(p => Catalog.MountOf(p) == "top"))
+                {
+                    checkedItems++;
+                    var node = view.Pieces[item.Id];
+                    var story = (int)(item.Story ?? 0);
+                    double top = Catalog.TopUnder(model, item.Position, story);
+                    var actual = node.GlobalPosition.Y + HouseholdView.LocalBox(node).Position.Y;
+                    var expected = HouseholdView.FloorAt(model, story, item.Position) + top;
+                    if (top == 0 || Math.Abs(expected - actual) > .01)
+                        errors.Add($"{model.ResidencePlaceId} {item.Id} support {top:F4}, expected {expected:F4}, drawn {actual:F4}");
+                }
+            }
+            Verify(home);
+            foreach (var item in home.Furniture.Where(p => Catalog.MountOf(p) == "top"))
+            {
+                var result = Revise.TryMoveFurniture(home, item.Id, item.Position with { X = item.Position.X + .01 });
+                Require(result.Ok, $"Could not slide {item.Id}");
+                view.RefreshPiece(result.Value, item.Id);
+                Verify(result.Value);
+                view.RefreshPiece(home, item.Id);
+            }
+            var loaded = BuildingIndex.DeserializeBuilding(BuildingIndex.SerializeBuilding(home));
+            view.Sync(loaded);
+            Verify(loaded);
+            view.Free();
+        }
+        GD.Print($"Checked {checkedItems} tabletop placements");
+        Require(checkedItems > 0 && errors.Count == 0, string.Join(" | ", errors));
+    }
+
+    void Table(HouseholdModel home)
+    {
+        var view = Draw(home);
+        var cabinet = home.Furniture.Single(p => p.Catalog == "dining/sideboard");
+        var vase = home.Furniture.Single(p => p.Catalog == "decor/vase");
+        var other = home.Furniture.Single(p => p.Catalog == "dining/small-table");
+        var untouched = view.Pieces[other.Id];
+        var start = view.Rest[vase.Id];
+        var moved = Revise.TryMoveFurniture(home, cabinet.Id, cabinet.Position with { Z = cabinet.Position.Z + 1 });
+        Require(moved.Ok, "Sideboard move refused");
+        view.RefreshPiece(moved.Value, cabinet.Id);
+        Require(Mathf.IsEqualApprox(start, view.Rest[vase.Id]) &&
+            Mathf.IsEqualApprox(view.Pieces[vase.Id].Position.Z, (float)vase.Position.Z + 1), "Vase did not follow its sideboard");
+        var deleted = Validate.TryRemoveFurniture(moved.Value, cabinet.Id);
+        view.RefreshPiece(deleted.Value, cabinet.Id);
+        Require(Mathf.IsEqualApprox(start - view.Rest[vase.Id], .832f), "Vase did not drop to the floor");
+        Require(Mathf.IsEqualApprox(view.Pieces[vase.Id].Position.Y, view.Rest[vase.Id]), "Wrong resting height");
+        view.RefreshPiece(home, cabinet.Id);
+        Require(Mathf.IsEqualApprox(start, view.Rest[vase.Id]), "Vase remained inside the sideboard");
+        Require(view.Pieces[other.Id] == untouched, "Unrelated table was rebuilt");
+    }
+
+    void Books(HouseholdModel home)
+    {
+        var view = Draw(home);
+        var shelves = home.Furniture.Where(p => p.Catalog == "study/bookshelf").ToList();
+        Require(shelves.Count == 2, "Missing Orchard bookcases");
+        foreach (var shelf in shelves)
+        {
+            var meshes = BuildKit.Meshes(view.Pieces[shelf.Id]).ToList();
+            Require(meshes.Any(m => m.VisibilityRangeEnd == 0 && Enumerable.Range(0, m.Mesh.GetSurfaceCount())
+                .Any(i => m.GetActiveMaterial(i) is BaseMaterial3D { AlbedoTexture: not null })), "No textured spines at distance");
+        }
+    }
+
+    void Lamp(HouseholdModel home)
+    {
+        var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
+        AddChild(city);
+        LaneFurniture.Sort(city);
+        var lane = LaneIndex.Build(city);
+        LaneFurniture.Rest(lane);
+        var lights = new LaneLights(lane, city);
+        var socket = lane.Sockets.Single(s => s.Lamp == "bed").Socket;
+        var light = socket.GetChildren().OfType<OmniLight3D>().Single();
+        var state = new LaneState();
+        lights.Update(state, 1, "ash-house");
+        var at = socket.GlobalPosition;
+        var def = Builtins.ById("ash-lamp")!;
+        void Verify(HouseholdModel model)
+        {
+            BuiltinDrawing.Apply(lane, model);
+            var lamp = model.Furniture.Single(p => p.Builtin == def.Id);
+            var (turn, x, z) = Builtins.Pose(model, lamp);
+            var (sx, sz) = Builtins.Carry(def, turn, x, z, at.X, at.Z);
+            Require(light.GlobalPosition.IsEqualApprox(new Vector3((float)sx, at.Y, (float)sz)), "Socket stayed behind");
+        }
+        Verify(home);
+        var item = home.Furniture.Single(p => p.Builtin == def.Id);
+        var moved = Revise.TryMoveFurniture(home, item.Id, new Vec2(10, 8.5), Math.PI / 2);
+        Require(moved.Ok, "Lamp move refused");
+        Verify(moved.Value);
+        state.LampSwitch = id => id != "ash-lamp";
+        lights.Update(state, 1, "ash-house");
+        Require(!light.IsVisibleInTree(), "Moved lamp ignored the switch");
+        state.LampSwitch = _ => true;
+        lights.Update(state, 1, "ash-house");
+        Require(light.IsVisibleInTree(), "Moved lamp stayed off");
+        Verify(home);
+        BuiltinDrawing.Apply(lane, Hearth.Core.Building.Validate.TryRemoveFurniture(home, item.Id).Value);
+        Require(!light.IsVisibleInTree(), "Sold lamp still shines");
+        BuiltinDrawing.Apply(lane, null);
+        Require(light.GlobalPosition.IsEqualApprox(at) && light.IsVisibleInTree(), "Old game did not restore socket");
+    }
+
+    void DistanceFront()
+    {
+        var root = new Node3D();
+        AddChild(root);
+        foreach (var name in new[] { "Handle", "Cabinet", "Far" })
+            root.AddChild(new MeshInstance3D
+            {
+                Name = name, Mesh = new BoxMesh { Material = new StandardMaterial3D() },
+                VisibilityRangeBegin = name == "Far" ? 12 : 0
+            });
+        HomeCopies.AddIfComplex(root, "fridge", null);
+        HomeCopies.Add(root, "fridge", null);
+        Require(root.GetChildCount() == 3 && root.GetChild<MeshInstance3D>(0).VisibilityRangeEnd == 0,
+            "Generic distance copy replaced the dedicated front");
+    }
+
+    void LightCount(HouseholdModel home)
+    {
+        var house = new HouseholdView();
+        AddChild(house);
+        var state = new LaneState();
+        var view = new LaneView(state, house, null!, null!);
+        var play = new DrawnHouse(view, state, house) { OverLane = true };
+        play.Show(home);
+        int loose = home.Furniture.Count(p => p.Catalog == "decor/floor-lamp" && p.Builtin == null);
+        Require(house.GetChildren().OfType<OmniLight3D>().Count() == loose, "Extra bulb for the baked bedside lamp");
+        view.Free();
+    }
+
+    void Garden(HouseholdModel home)
+    {
+        var wall = home.Walls.First(w => BuildLife.InteriorPartition(w.Id));
+        var outside = Model.CloneModel(home);
+        int i = home.Walls.IndexOf(wall);
+        outside.Walls[i] = wall with { A = new Vec2(-35, -20), B = new Vec2(-35, -17) };
+        var house = new HouseholdView { Draws = id => id == wall.Id };
+        AddChild(house);
+        var camera = new OrbitCamera { Position = new Vector3(20, 14, 20) };
+        AddChild(camera);
+        var state = new LaneState();
+        var view = new LaneView(state, house, null!, camera);
+        var play = new DrawnHouse(view, state, house) { OverLane = true };
+        foreach (var model in new[] { home, outside })
+        {
+            play.Show(model);
+            play.Step(.1f);
+            var node = house.GetChildren().OfType<Node3D>().Single(n => n.HasMeta("hearth_wall_id") && n.GetMeta("hearth_wall_id").AsString() == wall.Id);
+            Require(play.Closed && node.Visible == (model == outside), "Closed roof hid the wrong wall");
+        }
+        view.Free();
+    }
+}
