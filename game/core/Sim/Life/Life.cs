@@ -222,7 +222,8 @@ public static partial class Life
             Fade = fade ?? (heard != null ? HEARD_FADE : NOTABLE_FADE),
         };
         // A reply and its evidence must coexist at least through this exchange.
-        var reaction = kind is "warn" or "apology_for" ? world.Life?.RecentReactions?.LastOrDefault() : null;
+        // (So must a decision between two and what it was made on: getting back together pushed out the memory of the evening that brought it about.)
+        var reaction = kind is "warn" or "apology_for" or "reconcile" or "breakup" ? world.Life?.RecentReactions?.LastOrDefault() : null;
         Memories.Keep(agent, memory, reaction?.Kind == kind && reaction.At == now ? reaction.Causes : null);
         Journal.FromMemory(world, agent, memory);
         return memory;

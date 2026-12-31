@@ -241,4 +241,24 @@ public class RoundSixTests(ITestOutputHelper output)
         SimLoop.Simulate(w, 2);
         Assert.Equal(firstToo ? had - paid : had, Marks());
     }
+
+    // ---- and what the suite turned up
+
+    [Theory]
+    [InlineData("reconcile")]
+    [InlineData("breakup")]
+    public void WhatADecisionWasMadeOnIsNotPushedOutByTheMemoryOfIt(string kind)
+    {
+        // (Seed 7, day 16: Adele had fourteen things on her mind, and the faintest of them was the reason.)
+        var w = Worlds.CreateLane(7);
+        Life.Ensure(w);
+        var (adele, maren) = (P(w, "adele"), P(w, "maren"));
+        adele.Memory.Clear();
+        var reason = Life.Remember(w, adele, "plan_date", "Maren and Adele's date was set for day 13", "maren", 0.4, 12);
+        for (var i = 1; i < Memories.NOTABLE_CAP; i++) Life.Remember(w, adele, "good_talk", $"Something else {i}", "ren", 0.4, 60 + i);
+        Assert.Equal(Memories.NOTABLE_CAP, adele.Memory.Count((m) => m.Notable));
+        ReactionHistory.Record(w, adele, maren, kind, kind == "breakup" ? -1 : 1, trigger: reason);
+        Life.Remember(w, adele, kind, "What they decided", "maren", 0.7, 72);
+        Assert.Contains(adele.Memory, (m) => m.Id == reason.Id);
+    }
 }
