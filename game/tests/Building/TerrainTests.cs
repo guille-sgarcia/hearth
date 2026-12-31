@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;
+using Layout = Hearth.Core.Sim.Layout;
 using Xunit;
 
 namespace Hearth.Core.Tests.Building;
