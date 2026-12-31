@@ -294,7 +294,10 @@ void fragment() {
                         .ToList();
                     var top = (float)Stories.FinishedFloorY(story, groundTop);
                     var finish = Rooms.RoomFinish(model, room) ?? "oak";
-                    var slab = Slab($"Slab_{room.Id}", room.Polygon, holes, top - (float)Stories.SLAB_THICKNESS, top, SlabColor.GetValueOrDefault(finish, "#c4a574"));
+                    // Enclosed ground rooms add a finish at FINISHED_FLOOR, even in
+        // older saves with explicit spans. Recess the substrate, never the finish.
+        if (story == 0 && !SkipGroundFloors) top -= .003f;
+        var slab = Slab($"Slab_{room.Id}", room.Polygon, holes, top - (float)Stories.SLAB_THICKNESS, top, SlabColor.GetValueOrDefault(finish, "#c4a574"));
                     if (slab != null)
                     {
                         if (Pattern(finish) is { } surface) slab.MaterialOverride = surface;
@@ -519,7 +522,7 @@ void fragment() {
     Node3D? PlaceOpening(Opening opening, WallSegment wall, float groundTop)
     {
         var door = opening.Kind == "door";
-        var piece = JoineryMesh(Kit, opening.Kind, opening.Style);
+        var piece = JoineryMesh(Kit, opening.Kind, opening.Style, _recut.ContainsKey(wall.Id));
         if (piece == null) return null;
         var dx = wall.B.X - wall.A.X;
         var dz = wall.B.Z - wall.A.Z;
@@ -1111,6 +1114,9 @@ void fragment() {
                 .Select((stair) => (IReadOnlyList<Vec2>)Stories.StairOpening(stair))
                 .Where((hole) => Geom.PointInPolygon(Geom.Centroid(hole), polygon))
                 .ToList();
+        // Enclosed ground rooms add a finish at FINISHED_FLOOR, even in
+        // older saves with explicit spans. Recess the substrate, never the finish.
+        if (story == 0 && !SkipGroundFloors) top -= .003f;
         var slab = Slab($"Slab_{span.Id}", polygon, holes, bottom, top, SlabColor.GetValueOrDefault(span.Finish ?? "oak", "#c4a574"));
         if (slab == null) return null;
         Tag(slab, "floor", story, span.Id);
