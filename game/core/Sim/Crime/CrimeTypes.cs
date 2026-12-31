@@ -364,6 +364,8 @@ public sealed class Plan : JsObject
     public string State { get; set; } = "planning";
     /// <summary>How it ended: "passed" (it wore off), "talked" (talked out of it), "failed" (gave up), "heart" (a change of heart at the last), "warned" (the police had a word), "attempt", "killing".</summary>
     public string? End { get; set; }
+    /// <summary>Why it came to nothing, in a plain sentence.</summary>
+    public string? Because { get; set; }
     /// <summary>The way (<see cref="Way.Id"/>), where ("home" or "out") and at what minute of the day; null until chosen.</summary>
     public string? Way { get; set; }
     public string? Place { get; set; }
@@ -373,6 +375,8 @@ public sealed class Plan : JsObject
     public List<PlanStep> Steps { get; set; } = new();
     /// <summary>0..100: how near they are to letting it go.</summary>
     public double Doubt { get; set; }
+    /// <summary>What has worked on them most lately.</summary>
+    public string? Swayed { get; set; }
     /// <summary>The earliest minute the next thing is tried, how often something has gone wrong, how often the hour had to be put off.</summary>
     public double Next { get; set; }
     public double Tries { get; set; }

@@ -85,7 +85,7 @@ public static class Plots
     internal static void End(World world, Plan plan, string how, string? because = null)
     {
         var state = Crime.StateOf(world);
-        (plan.State, plan.End, plan.Errand, plan.MomentUntil) = ("over", how, null, null);
+        (plan.State, plan.End, plan.Errand, plan.MomentUntil, plan.Because) = ("over", how, null, null, because);
         var deed = how is "attempt" or "killing";
         if (Crime.Find(world, plan.Who) is not { } who) return;
         if (who.Role != "player" || deed) state.Calm = Math.Max(state.Calm, Life.Now(world) + (deed ? CALM_AFTER_DEED : CALM_AFTER) * 1440);
@@ -419,19 +419,21 @@ public static class Plots
             if (plan.State is not ("planning" or "ready") || Crime.Find(world, plan.Who) is not { } who) continue;
             var heat = Brooding.GrudgeOf(world, plan.Who, plan.Target)?.Heat ?? 0;
             var kind = 1 - Brooding.Temper(who, plan.Kind);
+            var before = plan.Doubt;
             plan.Doubt = Math.Clamp(plan.Doubt + kind * 2 + (who.Life!.Mood > 18 ? 1 : 0) + (heat < Brooding.DARK ? 3 : heat > 60 ? -2 : 0), 0, 100);
             // The very one it is meant for has said sorry since the last look.
-            if (Brooding.Sorry(who, plan.Target, now - Brooding.EVERY)) plan.Doubt = Math.Min(100, plan.Doubt + 45);
+            if (Brooding.Sorry(who, plan.Target, now - Brooding.EVERY)) (plan.Doubt, plan.Swayed) = (Math.Min(100, plan.Doubt + 45), "they said sorry");
             Friends(world, plan, who, now);
+            if (plan.Doubt - before > 1) plan.Swayed ??= plan.Doubt - before >= 5 ? "somebody dear was there to talk to" : "it is not in them";
             if (who.Role == "player")
             {
                 // (The player's own to decide. Only when nothing at all is left of it does it go by itself.)
                 if (heat < 6) End(world, plan, "passed", $"There is nothing left of it: {Life.First(who)} cannot find the anger any more");
                 continue;
             }
-            if (plan.Doubt >= 100) End(world, plan, plan.Notices.Exists((row) => row.Talked != null) ? "talked" : "passed");
-            else if (heat < 22) End(world, plan, "passed");
-            else if (plan.Postponed >= POSTPONED || now - plan.Since > 21 * 1440) End(world, plan, "failed");
+            if (plan.Doubt >= 100) End(world, plan, plan.Notices.Exists((row) => row.Talked != null) ? "talked" : "passed", plan.Notices.Exists((row) => row.Talked != null) ? "Friends would not leave them alone with it" : $"The doubt was too much: {plan.Swayed}");
+            else if (heat < 22) End(world, plan, "passed", "There was not enough anger left");
+            else if (plan.Postponed >= POSTPONED || now - plan.Since > 21 * 1440) End(world, plan, "failed", plan.Postponed >= POSTPONED ? "There was never a moment" : "It took too long");
         }
     }
 

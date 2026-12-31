@@ -93,7 +93,7 @@ public class CrimeCauses
                     var line = $"{plan.State} {plan.End}";
                     if (plans.TryGetValue(plan.Id, out var was) && was == line) continue;
                     plans[plan.Id] = line;
-                    if (plan.State is "over" or "away" || was == null) Out($"plan {parts[0]} {plan.Id} day {now / 1440:0} {plan.Who}>{plan.Target} {plan.Kind} {line} | {plan.Text}");
+                    if (plan.State is "over" or "away" || was == null) Out($"plan {parts[0]} {plan.Id} day {now / 1440:0} {plan.Who}>{plan.Target} {plan.Kind} {line} | {plan.Because} doubt {plan.Doubt:0} mood {Crime.Find(world, plan.Who)?.Life?.Mood:0} heat {Brooding.GrudgeOf(world, plan.Who, plan.Target)?.Heat:0} notices {plan.Notices.Count} steps {plan.Steps.Count((step) => step.State == "done")} | {plan.Text}");
                 }
             }
             foreach (var track in tracks.Values.Where((row) => row.Heat >= 20)) Out($"wrong {parts[0]} {track.Kind} level {track.Level:0} heat {track.Heat:0} force {track.Force:0.00} temper {track.Temper:0.00} sore {track.Sore:0} days {(track.Until - track.From) / 1440:0.0} {track.Gone.Replace(' ', '-')} | {track.Text}");
