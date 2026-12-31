@@ -190,12 +190,12 @@ assert needle in s
 s = s.replace(needle, '''
             if (Trial.Length > 0)
             {
-                if (lamp.Kind == "street" && lamp.Light.ShadowEnabled == (Trial == "street")) lamp.Light.ShadowEnabled = Trial != "street";
+                if (lamp.Kind == "street" && lamp.Light.ShadowEnabled == (Trial.EndsWith("-street") || Trial.StartsWith("still-guard-") || Trial == "street")) lamp.Light.ShadowEnabled = !lamp.Light.ShadowEnabled;
                 if (lamp.Kind is "" or "bed")
                 {
                     var at = lamp.Light.GlobalPosition;
                     float d = new Vector2(at.X - 7, at.Z - 5.8f).Length();
-                    if (Trial == "room" || (Trial == "remote" && d > 5f)) lamp.Light.ShadowEnabled = false;
+                    if (Trial.EndsWith("-room") || Trial == "room" || (Trial == "remote" && d > 5f)) lamp.Light.ShadowEnabled = false;
                 }
                 if (ListLamps && lamp.Light.ShadowEnabled && lamp.Light.IsVisibleInTree())
                     GD.Print($"LAMP {Trial} {lamp.Kind} {lamp.Structure} {lamp.Light.GlobalPosition}");

@@ -19,13 +19,20 @@ public partial class Bench
 
     static int Compiled(Performance.Monitor m) => (int)Performance.GetMonitor(m);
     readonly bool _firstLook = System.Environment.GetEnvironmentVariable("SPEED_FIRST") == "1";
+    readonly System.Collections.Generic.Dictionary<GeometryInstance3D, GeometryInstance3D.ShadowCastingSetting> _changed = new();
     void TrialFrame()
     {
         if (_firstLook && _at >= 0 && _frame <= _settle + _sample)
             GD.Print($"FIRST {_stops[_at].Name} {_frame} {Compiled(Performance.Monitor.PipelineCompilationsDraw)} {Compiled(Performance.Monitor.PipelineCompilationsMesh)} {Compiled(Performance.Monitor.PipelineCompilationsSurface)} {Compiled(Performance.Monitor.PipelineCompilationsSpecialization)}");
         if (_cuts.Length == 0) return;
         LaneLights.ListLamps = _frame == _settle;
-        if ((_proof || Variant.StartsWith("lamp-still", StringComparison.Ordinal)) && _frame == _settle - 5)
+        if (Variant.StartsWith("lamp-still-guard") && _frame > _settle)
+        {
+            var rid = GetViewport().GetViewportRid();
+            var type = RenderingServer.ViewportRenderInfoType.Shadow;
+            GD.Print($"MAP {_at} {Variant} {_frame} {RenderingServer.ViewportGetRenderInfo(rid, type, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)} {RenderingServer.ViewportGetRenderInfo(rid, type, RenderingServer.ViewportRenderInfo.PrimitivesInFrame)}");
+        }
+        if ((_proof || Variant.StartsWith("lamp-still", StringComparison.Ordinal)) && _frame == _settle - 28)
             foreach (var person in GetTree().Root.FindChildren("*", "Node3D", true, false).OfType<Hearth.People.Person>())
                 person.SetProcess(false);
         if (Variant == "shadows" && _shadowLights != null)
@@ -124,7 +131,43 @@ public partial class Bench
             RenderingServer.EnvironmentSetSdfgiFramesToUpdateLight(mode.Contains("slow")
                 ? RenderingServer.EnvironmentSdfgiFramesToUpdateLight.In16Frames
                 : RenderingServer.EnvironmentSdfgiFramesToUpdateLight.In4Frames);
-            _game.Air.Moon.ShadowEnabled = LaneLights.Trial != "moon";
+            bool isolated = mode.StartsWith("still-guard-");
+            string group = mode.Split('-').Last();
+            _game.Air.Moon.ShadowEnabled = !isolated && group != "moon";
+            _game.People.Visible = group != "people" && group != "empty";
+            if (group == "gi") env.SdfgiEnabled = false;
+            if (group == "fog") env.VolumetricFogEnabled = false;
+            if (group == "glow") env.GlowEnabled = false;
+            if (group == "ssao") env.SsaoEnabled = false;
+            foreach (var hud in GetTree().Root.FindChildren("*","CanvasLayer",true,false).OfType<Hearth.Hud.GameHud>())
+                hud.Visible = group == "hud";
+            if (lane.Materials.Flora is { } plants) plants.Visible = group != "plants" && group != "empty";
+            foreach (var probe in lane.GetChildren().OfType<ReflectionProbe>()) probe.Visible = group != "probes";
+            foreach (var mesh in lane.Batches.GetChildren().OfType<MeshInstance3D>())
+                if (mesh.Name.ToString().EndsWith("_glass")) mesh.Layers = group == "glass" ? 0u : 1u;
+            foreach (var (node, state) in _changed)
+                if (GodotObject.IsInstanceValid(node)) node.CastShadow = state;
+            _changed.Clear();
+            if (isolated)
+                foreach (var node in GetTree().Root.FindChildren("*","GeometryInstance3D",true,false).OfType<GeometryInstance3D>())
+                {
+                    if (node.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off) continue;
+                    string path = node.GetPath().ToString().ToLowerInvariant();
+                    bool mute = group switch
+                    {
+                        "decor" => path.Contains("curtain") || path.Contains("clock") || path.Contains("television") || path.Contains("_tv"),
+                        "door" => path.Contains("door"),
+                        "batch" => lane.Batches.IsAncestorOf(node),
+                        "skin" => node is MeshInstance3D mesh && mesh.Skin != null,
+                        "cast" => _game.People.IsAncestorOf(node),
+                        "all" => true,
+                        _ => false
+                    };
+                    if (!mute) continue;
+                    _changed[node] = node.CastShadow;
+                    node.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                }
+            GD.Print($"MUTE {mode} {_changed.Count}");
             _game.Air.Moon.DirectionalShadowMaxDistance = LaneLights.Trial.Contains("single") ? 24f : 40f;
         }
         if (_proof || LaneLights.Trial != "")
