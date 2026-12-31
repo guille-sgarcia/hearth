@@ -87,8 +87,8 @@ internal static class StageTrace
     internal readonly struct Scope : IDisposable
     {
         readonly string _previous;
-        public Scope(string name) { _previous = _stage; Mark(name); }
-        public void Dispose() => Mark(_previous);
+        public Scope(string name) { _previous = _stage; Mark(name, name is "sound" or "audio_load" or "arrive" or "replace"); }
+        public void Dispose() => Mark(_previous, _stage is "sound" or "audio_load" or "arrive" or "replace");
     }
 
     internal static void Boundary(string? name, int frame)

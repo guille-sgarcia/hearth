@@ -393,3 +393,30 @@ p = Path('src/Play/Bench.Looks.cs')
 p.write_text(p.read_text().replace('        new("kitchen",', '''        new("sill", new(6.8f, 1.28f, 3.6f), .12f, .25f, 4, 12, WeatherKind.Clear, Cast.Sim, "North window"),
         new("rail", new(15.22f, 1.45f, 6.15f), -1.32f, .5f, 5.2f, 12, WeatherKind.Clear, Cast.Sim, "Ash stair"),
         new("kitchen",'''))
+
+p = Path('src/Play/Bench.Looks.cs')
+p.write_text(p.read_text().replace('        new("kitchen",', '''        new("loft-rail", new(14.7f, 4.1f, 6.15f), -1.2f, .40f, 4.4f, 12, WeatherKind.Clear, Cast.Sim, "Ash landing"),
+        new("kitchen",'''))
+
+if Path('src/StageTrace.cs').exists():
+    p = Path('src/Main.cs')
+    s = p.read_text().replace('        BootPoint("main");', '''        if (LiveFile != null) StageTrace.Begin();
+        BootPoint("main");''')
+    s = s.replace('    int _bootFrames;', '''    static readonly string? LiveFile = System.Environment.GetEnvironmentVariable("SPEED_LIVE");
+    int _liveFrame;
+    int _bootFrames;''')
+    s = s.replace('        using var stageTimer = new global::Hearth.StageTrace.Scope("main");', '''        if (LiveFile != null)
+        {
+            StageTrace.Boundary("play", _liveFrame++);
+            if (_liveFrame == 390 && System.Environment.GetEnvironmentVariable("SPEED_SAVE") == "1") _session.QuickSave();
+        }
+        using var stageTimer = new global::Hearth.StageTrace.Scope("main");''')
+    s = s.replace('        LaneDoors.Moved -= OnDoor;', '''        if (LiveFile != null) StageTrace.Finish(LiveFile);
+        LaneDoors.Moved -= OnDoor;''')
+    p.write_text(s)
+    p = Path('src/Play/PeopleView.cs')
+    s = p.read_text().replace('            using (Prof.Lap("arrive")) AddChild(person);', '''            using (new global::Hearth.StageTrace.Scope(old == null ? "arrive" : "replace"))
+            using (Prof.Lap("arrive")) AddChild(person);''')
+    s = s.replace('        rig.Queued = true;', '''        using var timer = new global::Hearth.StageTrace.Scope("queue_figure");
+        rig.Queued = true;''')
+    p.write_text(s)

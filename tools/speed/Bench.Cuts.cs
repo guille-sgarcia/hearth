@@ -173,7 +173,7 @@ public partial class Bench
                 new PictureSettings { Quality = PictureQuality.Medium }.Apply(view, env, _game.Air.Sun);
                 if (!_autoAdded) { AddChild(new FrameKeeper()); _autoAdded = true; }
             }
-            else PictureSettings.SetScale(view, .60f);
+            else PictureSettings.SetScale(view, System.Environment.GetEnvironmentVariable("SPEED_67") == "1" ? .67f : .60f);
             _scale = view.Scaling3DScale;
             return;
         }
