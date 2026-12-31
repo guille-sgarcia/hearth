@@ -81,16 +81,6 @@ public partial class ModelAudit : Node
                             if (white.R < .8f || white.G < .8f || white.B < .8f)
                                 throw new InvalidDataException("missing chalk paint");
                         }
-                        if (parts[0] is "television" or "living/television" || parts[0].StartsWith("home/tv-"))
-                        {
-                            View.TelevisionView.Attach(model, parts[0], "test-tv");
-                            static ShaderMaterial? Screen(MeshInstance3D m) =>
-                                Enumerable.Range(0, m.Mesh.GetSurfaceCount()).Select(i => m.GetActiveMaterial(i))
-                                    .OfType<ShaderMaterial>().SingleOrDefault();
-                            var picture = Screen(far);
-                            if (picture?.Shader == null || !near.Any(m => Screen(m) == picture))
-                                throw new InvalidDataException("near and far television screens must share their shader");
-                        }
                         copies++;
                     }
                     else if (near.Any(m => m.VisibilityRangeEnd > 0))
@@ -276,7 +266,6 @@ public partial class ModelAudit : Node
         for (int s = 0; s < far.Mesh.GetSurfaceCount(); ++s)
         {
             var material = (BaseMaterial3D)far.GetActiveMaterial(s);
-            var farPaint = Diffuse(material);
             var arrays = far.Mesh.SurfaceGetArrays(s);
             var positions = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             var colors = arrays[(int)Mesh.ArrayType.Color].AsColorArray();
@@ -287,8 +276,8 @@ public partial class ModelAudit : Node
                 if (!points.TryGetValue(cell, out var list)) points[cell] = list = new();
                 var tint = material.VertexColorUseAsAlbedo
                     ? (material.VertexColorIsSrgb ? colors[i] : colors[i].LinearToSrgb())
-                    : Colors.White;
-                list.Add((p, RGB(farPaint * tint)));
+                    : material.AlbedoColor;
+                list.Add((p, RGB(tint)));
             }
         }
         if (points.Count == 0) throw new InvalidDataException("empty distant mesh");

@@ -284,6 +284,32 @@ public partial class Bench : Node
                 image?.SavePng(Path.Combine(_shots, $"{name}.png"));
             }
             CheckWallShade(name, image);
+            if(name=="group-0-far")
+            {
+                var camera = GetViewport().GetCamera3D();
+                foreach(var (mesh,kind) in _game.View.Lane.Meshes)
+                {
+                    if(!mesh.IsVisibleInTree() || mesh.Mesh==null) continue;
+                    var inv=mesh.GlobalTransform.AffineInverse();
+                    var verts=mesh.Mesh.GetFaces();
+                    var bounds=mesh.Mesh.GetAabb();
+                    for(int y=580;y<=670;y+=5)
+                    for(int x=1350;x<=1450;x+=5)
+                    {
+                        var px=new Vector2(x,y);
+                        var start=inv*camera.ProjectRayOrigin(px);
+                        var ray=inv.Basis*camera.ProjectRayNormal(px);
+                        if(!bounds.IntersectsSegment(start,start+ray*45)) continue;
+                        var min=45f;
+                        for(int i=0;i<verts.Length;i+=3)
+                        {
+                            var hit=Geometry3D.RayIntersectsTriangle(start,ray,verts[i],verts[i+1],verts[i+2]);
+                            if(hit.VariantType==Variant.Type.Vector3)min=Math.Min(min,(hit.AsVector3()-start).Length()/ray.Length());
+                        }
+                        if(min<45)GD.Print("RAY ",x," ",y," ",min," ",kind," ",mesh.Name);
+                    }
+                }
+            }
         }
         Next();
     }
@@ -366,25 +392,6 @@ public partial class Bench : Node
     void ShowGroup(string name)
     {
         stage?.Free();stage=null;
-        if (name.StartsWith("lamp-"))
-        {
-            stage = new Node3D();
-            _game.View.AddChild(stage);
-            stage.Position=Vector3.Up*.52f;
-            stage.AddChild(new MeshInstance3D{Position=new(0,-.08f,0),Mesh=new BoxMesh{Size=new(5,.16f,4),Material=new StandardMaterial3D{AlbedoColor=new Color("#c2b59c")}}});
-            var stem="home/bed-"+name.Split('-')[1];
-            var bed=Hearth.Build.BuildKit.Shared.Make(stem)!;
-            Hearth.Build.HomeCopies.Add(bed,stem,null);
-            stage.AddChild(bed);
-            var box=Hearth.Build.HouseholdView.LocalBox(bed);
-            float lampX=box.End.X+.29f;
-            var stand=Hearth.Build.BuildKit.Shared.Make("bedroom/nightstand")!;
-            stage.AddChild(stand);stand.Position=new(lampX,0,-.4f);
-            var lamp=Hearth.Build.BuildKit.Shared.Make("bedroom/bedside-lamp")!;
-            stage.AddChild(lamp);lamp.Position=new(lampX,.586f,-.4f);
-            stage.AddChild(new OmniLight3D {Position=new(lampX,.72f,-.4f),LightColor=new Color("#ffd394"),LightEnergy=2.7f,OmniRange=4.2f,ShadowEnabled=false});
-            return;
-        }
         if(!name.StartsWith("group-") && !name.StartsWith("sets-")) return;
         stage = new Node3D();
         _game.View.AddChild(stage);
@@ -398,8 +405,8 @@ public partial class Bench : Node
         for(int i=0;i<models.Count;i++)
         {
             var m=models[i];var box=boxes[i];
-            Hearth.Build.HomeCopies.Add(m,stems[i],null);
-            TelevisionView.Attach(m,stems[i],"ash-television");
+            if (Hearth.Build.HomeCopies.Has(stems[i])) Hearth.Build.HomeCopies.Add(m,stems[i],null);
+            
             stage.AddChild(m);
             m.Position=new(x-box.Position.X,-box.Position.Y,-box.GetCenter().Z);
             x+=box.Size.X+.28f;

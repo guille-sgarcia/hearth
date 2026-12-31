@@ -8,8 +8,7 @@ describe('Blender household assets', () => {
   it('exports walls, doors, windows, rooms, and furniture from Blender', () => {
     for (const file of Object.values(BUILDING_ASSET_FILES)) {
       const document = gltfDocument(file);
-      if (file === 'table.glb') assert.equal(document.asset?.generator, 'Hearth fittings');
-      else assert.match(document.asset?.generator ?? '', /Blender/, file);
+      assert.match(document.asset?.generator ?? '', /Blender/, file);
     }
     const house = gltfDocument(BUILDING_ASSET_FILES.house);
     const names = new Set((house.nodes ?? []).map((node) => node.name));
