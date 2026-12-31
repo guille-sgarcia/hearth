@@ -16,7 +16,7 @@ public sealed partial class StartCover : CanvasLayer
 
     readonly Func<bool> ready = null!;
     readonly ulong since = Godot.Time.GetTicksMsec();
-    Control cloth = null!;
+    Control cover = null!;
     bool lifting;
 
     public StartCover() { }
@@ -30,13 +30,10 @@ public sealed partial class StartCover : CanvasLayer
 
     public override void _Ready()
     {
-        cloth = new ColorRect { Color = Color.FromHtml("#dcebf8"), MouseFilter = Control.MouseFilterEnum.Stop, Theme = Kit.Theme() };
-        cloth.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        AddChild(cloth);
-        var middle = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        middle.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        middle.AddChild(new Pill("Hearth", Kit.Clear, 24, 750) { Note = "A life on Cinder Lane" }.Plain());
-        cloth.AddChild(middle);
+        cover = LoadingLook.Ground(out var column);
+        column.AddChild(LoadingLook.Name());
+        column.AddChild(LoadingLook.Line("A life on Cinder Lane", 22, 600, Kit.Soft));
+        AddChild(cover);
     }
 
     public override void _Process(double delta)
@@ -45,7 +42,7 @@ public sealed partial class StartCover : CanvasLayer
         lifting = true;
         GD.Print($"Start: the cover was up {(Godot.Time.GetTicksMsec() - since) / 1000.0:0.0} s");
         var motion = CreateTween();
-        motion.TweenProperty(cloth, "modulate:a", 0f, Kit.Still ? 0.1 : 0.3);
+        motion.TweenProperty(cover, "modulate:a", 0f, Kit.Still ? 0.1 : 0.3);
         motion.TweenCallback(Callable.From(QueueFree));
     }
 }
