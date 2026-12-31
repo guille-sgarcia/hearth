@@ -410,8 +410,8 @@ public partial class Bench : Node
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
         if(cars==null){cars=new StreetRides();AddChild(cars);stalls=new HappeningProps();AddChild(stalls);}
-        bool festival=s.Name is "market" or "bonfire" or "picnic" or "planting" or "lanterns";
-        stalls!.Sync(festival?new HappeningSpot[]{new("test"+s.Name,s.Name,s.At.X,s.At.Z,3,false)}:Array.Empty<HappeningSpot>());
+        bool market=s.Name.StartsWith("market");bool festival=market||s.Name is "bonfire" or "picnic" or "planting" or "lanterns";
+        stalls!.Sync(festival?new HappeningSpot[]{new(market?"testmarket":"test"+s.Name,market?"market":s.Name,s.At.X,s.At.Z,3,false)}:Array.Empty<HappeningSpot>());
         cars.SetPolice("b",s.Name is "police" or "patrol",s.Name=="police");
         for(int k=0;k<12;k++)cars.Sync(new Rider[]{new("a",10,-5.2f,1.57f),new("b",16,-5.2f,1.57f),new("c",5,-8.3f,-1.57f)},.125f,LampClock.Darkness(s.Hour)>.4f);
         // Swap stops: one unmoved camera, the three cabs shown in turn and hidden in turn.

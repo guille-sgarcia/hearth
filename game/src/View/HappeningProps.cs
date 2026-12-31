@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Hearth.Build;
 
 namespace Hearth.View;
 
@@ -7,9 +8,8 @@ namespace Hearth.View;
 public readonly record struct HappeningSpot(string Id, string Kind, float X, float Z, float Radius, bool Covered);
 
 /// <summary>
-/// What a happening puts on the Green while it is on, from simple in-code geometry: market stalls with
-/// striped awnings and crates, a ringed fire with logs, flames and a flickering light, lantern posts,
-/// picnic blankets, planting beds. Built when a happening starts and taken down when it ends.
+/// What a happening puts on the Green while it is on: market stalls from the building kit and, from simple in-code
+/// geometry, a ringed fire with logs, flames and a flickering light, lantern posts, picnic blankets, planting beds. Built when a happening starts and taken down when it ends.
 /// </summary>
 public partial class HappeningProps : Node3D
 {
@@ -99,38 +99,34 @@ public partial class HappeningProps : Node3D
         _ => null,
     };
 
-    /// <summary>Stalls round the spot, each facing its middle: posts, a counter, crates and a striped awning.</summary>
-    Node3D Market(HappeningSpot spot, int stalls)
+    /// <summary>The Green's stalls (art/fittings/green.py): each has its own stripe and its own goods.</summary>
+    static readonly string[] Stalls = { "market-stall", "market-stall-orchard", "market-stall-garden" };
+
+    /// <summary>Read the stalls and make their far copies while the lane loads, not on a Saturday morning in play.</summary>
+    public override void _Ready()
+    {
+        foreach (var stem in Stalls) Stall(stem).Free();
+    }
+
+    static Node3D Stall(string stem)
+    {
+        var stall = BuildKit.Shared.Make(stem) ?? throw new System.InvalidOperationException($"Missing {stem}");
+        HomeCopies.Add(stall, stem, null);
+        return stall;
+    }
+
+    /// <summary>Stalls round the spot, each facing its middle. A single one (the cider) sells from the orchard.</summary>
+    static Node3D Market(HappeningSpot spot, int stalls)
     {
         var root = new Node3D { Name = $"Market_{spot.Id}" };
-        string[] stripes = { "#b8442e", "#2f6b52", "#c9973a" };
-        var wood = Mat("#8a6646");
-        var canvas = Mat("#efe6d2", 0.9f);
-        string[] produce = { "#c84a2c", "#e2a33a", "#6f9a3c", "#8c3b5a", "#d9c25a" };
         var ring = stalls == 1 ? 0f : Mathf.Min(2.6f, spot.Radius * 0.62f);
         for (var i = 0; i < stalls; i++)
         {
             var angle = stalls == 1 ? Mathf.Pi : i * Mathf.Tau / stalls + 0.4f;
-            var stall = new Node3D { Position = new Vector3(Mathf.Sin(angle) * ring, 0, Mathf.Cos(angle) * ring), Rotation = new Vector3(0, angle + Mathf.Pi, 0) };
+            var stall = Stall(Stalls[stalls == 1 ? 1 : i % Stalls.Length]);
+            stall.Position = new Vector3(Mathf.Sin(angle) * ring, 0, Mathf.Cos(angle) * ring);
+            stall.Rotation = new Vector3(0, angle + Mathf.Pi, 0);
             root.AddChild(stall);
-            // Front faces +z (toward the middle). Counter 1.8 x 0.7, posts at the corners.
-            Box(stall, new Vector3(1.8f, 0.08f, 0.7f), new Vector3(0, 0.86f, 0.15f), wood);
-            Box(stall, new Vector3(1.7f, 0.8f, 0.05f), new Vector3(0, 0.44f, 0.48f), canvas);
-            foreach (var (x, z) in new[] { (-0.86f, 0.46f), (0.86f, 0.46f), (-0.86f, -0.3f), (0.86f, -0.3f) })
-                Box(stall, new Vector3(0.06f, z > 0 ? 2.05f : 2.3f, 0.06f), new Vector3(x, z > 0 ? 1.02f : 1.15f, z), wood);
-            // The awning: alternating stripes, pitched toward the front.
-            var awning = new Node3D { Position = new Vector3(0, 2.2f, 0.1f), Rotation = new Vector3(0.22f, 0, 0) };
-            stall.AddChild(awning);
-            for (var s = 0; s < 6; s++)
-                Box(awning, new Vector3(0.33f, 0.03f, 1.05f), new Vector3(-0.83f + s * 0.332f + 0.166f, 0, 0), s % 2 == 0 ? Mat(stripes[i % stripes.Length], 0.85f) : canvas);
-            // Crates of produce on the counter.
-            for (var c = 0; c < 3; c++)
-            {
-                var x = -0.55f + c * 0.55f;
-                Box(stall, new Vector3(0.42f, 0.16f, 0.32f), new Vector3(x, 0.98f, 0.12f), Mat("#a07a52"));
-                Box(stall, new Vector3(0.38f, 0.06f, 0.28f), new Vector3(x, 1.08f, 0.12f), Mat(produce[(i * 3 + c) % produce.Length], 0.6f));
-            }
-            Box(stall, new Vector3(0.5f, 0.3f, 0.4f), new Vector3(0.55f, 0.15f, -0.15f), Mat("#9a7550"), 0.3f);
         }
         return root;
     }
