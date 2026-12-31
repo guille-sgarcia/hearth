@@ -7,17 +7,15 @@ using Control = Godot.Control;
 namespace Hearth.Hud;
 
 /// <summary>
-/// Make-over and dress sheet (<see cref="GlassSheet"/>): explicit person tabs at the top (so you never
+/// Make-over and dress panel (<see cref="GlassPanel"/>): explicit person tabs at the top (so you never
 /// dress the wrong household member), a large rendered portrait hoop showing the chosen person and what
 /// they are wearing, one-click outfit buttons that dress them live on screen, and "Make over".
 /// </summary>
 public sealed class WardrobeSheet
 {
-    const float Width = 500;
     readonly GameHud hud;
-    public GlassSheet Root { get; }
+    public GlassPanel Root { get; }
     readonly HFlowContainer tabs;
-    readonly ScrollContainer stageScroll;
     readonly VBoxContainer stage;
     string? pickedId;
     string key = "";
@@ -25,30 +23,17 @@ public sealed class WardrobeSheet
     public WardrobeSheet(GameHud hud)
     {
         this.hud = hud;
-        Root = new GlassSheet(26) { Name = "Wardrobe", Visible = false };
-        var column = Kit.Column(10);
-        Root.AddChild(column);
-
-        var head = Kit.Row(10);
-        head.AddChild(Kit.Icon("t-shirt", 24, Kit.Ink));
-        var title = Kit.Words("Dress and make over", 27, 760, Kit.Ink);
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        head.AddChild(title);
-        var close = new MiniButton("x", Kit.Ink) { Name = "Close", Tip = "Close" };
-        close.Pressed += () => Toggle(false);
-        head.AddChild(close);
-        column.AddChild(head);
-        column.AddChild(GlassSheet.Divider());
+        Root = new GlassPanel("Dress and make over") { Name = "Wardrobe" };
+        Kit.Show(Root, false);
+        Root.Closed += () => Toggle(false);
 
         tabs = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         tabs.AddThemeConstantOverride("h_separation", 8);
         tabs.AddThemeConstantOverride("v_separation", 8);
-        column.AddChild(tabs);
+        Root.Top.AddChild(tabs);
 
-        stage = Kit.Column(12);
-        stageScroll = Fields.Scroll(stage, 160);
-        stageScroll.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
-        column.AddChild(stageScroll);
+        stage = Root.Body;
+        Root.Body.MinimumSizeChanged += Fit;
     }
 
     public bool Open => Kit.Shown(Root);
@@ -84,7 +69,7 @@ public sealed class WardrobeSheet
         key = next;
 
         HudParts.Clear(tabs);
-        tabs.Visible = s.Members.Count > 1;
+        Root.Top.Visible = s.Members.Count > 1;
         if (s.Members.Count > 1)
         {
             foreach (var member in s.Members)
@@ -108,17 +93,7 @@ public sealed class WardrobeSheet
         var chosenWool = s.People.TryGetValue(id, out var cp) ? cp.Wool : "";
 
         // Hero preview card: large rendered portrait + current outfit + live dressing note
-        var hero = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        var box = new StyleBoxFlat
-        {
-            BgColor = Kit.Paper, BorderColor = new Color(Kit.Line, 0.85f),
-            ContentMarginLeft = 16, ContentMarginRight = 16, ContentMarginTop = 14, ContentMarginBottom = 14,
-            AntiAliasingSize = 0.7f,
-        };
-        box.SetBorderWidthAll(2);
-        box.SetCornerRadiusAll(5);
-        hero.AddThemeStyleboxOverride("panel", box);
-
+        var hero = new GlassSheet(14) { Glaze = Glaze.Card, MouseFilter = Control.MouseFilterEnum.Ignore };
         var heroRow = Kit.Row(16);
         heroRow.AddChild(new HeadRound(104).Of(id, chosen.Name, chosenWool).Plain());
         var info = Kit.Column(4);
@@ -152,17 +127,17 @@ public sealed class WardrobeSheet
         }
         stage.AddChild(outfits);
 
-        stage.AddChild(GlassSheet.Divider());
+        HudParts.Clear(Root.Foot);
         var makeOver = new Pill($"Make over {chosen.Name}", Kit.Green, 20, 700)
         {
             Icon = "palette",
-            High = 46,
+            High = 48,
+            SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
             Tip = $"Change {chosen.Name}'s face, hair and clothes in the creator",
         };
         makeOver.Pressed += () => { Toggle(false); hud.Post(new HudCommand.MakeOver(id)); };
-        stage.AddChild(makeOver);
-
-        Callable.From(hud.LayoutFixed).CallDeferred();
+        Root.Foot.AddChild(makeOver);
+        Fit();
     }
 
     public void ClickedAt(Vector2 at)
@@ -170,17 +145,7 @@ public sealed class WardrobeSheet
         if (Open && !Root.GetGlobalRect().HasPoint(at)) Toggle(false);
     }
 
-    public void Place(Vector2 frame, float bottom)
-    {
-        var width = Mathf.Min(Width, frame.X - 68);
-        var maxH = Mathf.Max(220, hud.PanelRoom);
-        stageScroll.CustomMinimumSize = Vector2.Zero;
-        Root.Size = new Vector2(width, 0);
-        var chromeH = Root.GetCombinedMinimumSize().Y;
-        var contentH = stage.GetCombinedMinimumSize().Y + 8;
-        var scrollH = Mathf.Clamp(contentH, 100, Mathf.Max(100, maxH - chromeH));
-        stageScroll.CustomMinimumSize = new Vector2(width - 52, scrollH);
-        Root.Size = new Vector2(width, Mathf.Min(maxH, Root.GetCombinedMinimumSize().Y));
-        Root.Position = new Vector2(frame.X - 22 - Root.Size.X, Mathf.Max(24, bottom - Root.Size.Y)).Round();
-    }
+    void Fit() { if (Root.IsInsideTree()) Root.Fit(hud.PanelCorner, hud.PanelRoom); }
+
+    public void Place(Vector2 frame, float bottom) => Fit();
 }
