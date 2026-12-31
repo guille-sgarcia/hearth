@@ -46,3 +46,6 @@ if sys.argv[1]=='plain':
     sub(S+'Layout.cs','            .Concat(Station.Pieces.Select(p => p.Bounds))\n','')
     sub(S+'Layout.cs','            .Concat(Station.Pieces.Select(_ => (string?)null))\n','')
     sub(S+'Layout.cs','if (DistanceToAabb(x, z, Station.Chunk.Bounds) == 0) return Station.Chunk;','')
+    sub(S+'Workplaces.cs','WORK_SITES.Append(Station.Site).ToArray()','WORK_SITES')
+    sub(S+'StreetMap.cs','if (to.X > 68 &&','if (to.X > 1e9 &&')
+    sub(S+'Actions.Progress.cs','if (x is > 76 and < 84 &&','if (x is > 1e9 and < 2e9 &&')
