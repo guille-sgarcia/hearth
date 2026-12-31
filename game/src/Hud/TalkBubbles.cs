@@ -30,6 +30,8 @@ public sealed class TalkBubbles
         this.hud = hud;
         Root = new Control { Name = "TalkBubbles", MouseFilter = Control.MouseFilterEnum.Ignore };
         Root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        // One made now and thrown away: the first line anybody says would otherwise hold up its frame (20 ms).
+        Build(new HudTalk("", 0, 0, 0, "", "A", "a", "", true, 0), null).Free();
     }
 
     public void Paint(HudState s)
