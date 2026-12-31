@@ -28,6 +28,17 @@ for run in "$@"; do
   size=1920x1080
   args=("--bench=$stem.json" "--picture=$quality")
   case "$index" in
+    sum-*)
+      export SPEED_TINY=1 SPEED_STAGES=1
+      size=160x90
+      # Warm both paths before ABBA. Keep all people in place when changing presets.
+      export SPEED_PRESETS=medium,medium,medium,medium,medium,medium,low,low,low,low,low,low
+      export SPEED_CUTS=pair-base,pair-all,pair-base,pair-all,pair-all,pair-base,pair-base,pair-all,pair-base,pair-all,pair-all,pair-base
+      if [[ $index == sum-ash-night ]]; then
+        SPEED_PRESETS+=,medium,medium,medium,medium
+        SPEED_CUTS+=,pair-base,pair-lamps,pair-lamps,pair-base
+      fi
+      args+=("--bench-stops=${index#*-}" --bench-frames=72,90 --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
     tile-*)
       export SPEED_TINY=1 SPEED_STAGES=1 SPEED_PROOF=1 SPEED_CUTS=lamp-guard-tile-0,lamp-guard-tile-1,lamp-guard-tile-2,lamp-guard-tile-3 SPEED_PRESETS=medium,medium,medium,medium
       size=160x90
