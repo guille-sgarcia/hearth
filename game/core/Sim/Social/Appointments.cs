@@ -14,6 +14,8 @@ public static partial class SocialStories
         if (item.Covered && item.Place == "the pavilion") return;
         item.Covered = true;
         item.Place = "the pavilion";
+        // A half-spoken ceremony resumes once everyone reaches shelter.
+        w.Life?.Moments?.RemoveAll(m => m.EventId == item.Id && m.Kind == "vows");
         (item.X, item.Z, item.Radius) = (Happenings.PAVILION.X, Happenings.PAVILION.Z, 3.6);
         w.Town!.Revision++;
         if (w.Agents.Any(a => a.Role == "player" && (a.Id == item.HostId || item.Invited?.Contains(a.Id) == true)))
@@ -54,37 +56,43 @@ public static partial class SocialStories
         for (int n = 0; n < (wedding && !chosen ? 3 : 1); n++)
         {
             var day = w.Clock.Day + (wedding ? 3 + (first - 3 + n) % 3 : 1);
-            if (w.Town?.Events.Any(e => (e.HostId == a.Id || e.HostId == b.Id) &&
+            if (w.Town?.Events.Any(e => (e.HostId == a.Id || e.HostId == b.Id || wedding && e.Kind == "wedding") &&
                 e.Day == day && e.State is "on" or "planned") != true) return day;
         }
         return null;
     }
 
-    internal static bool ReservedHour(World w, Agent a) => Appointment(w, a) != null;
+    internal static bool ReservedHour(World w, Agent a) => WeddingReception.WithPartner(w, a) || Appointment(w, a) != null;
 
     internal static TownEvent? Appointment(World w, Agent a)
     {
         if (w.LifeOff || w.Life == null || !Autonomy.Full(a) || w.Clock.Minute is < 960 or >= 1260) return null;
+        if (WeddingReception.WithPartner(w, a)) return null;
         var now = Life.Now(w);
+        TownEvent? invitation = null;
         foreach (var pair in w.Life.Bonds)
         {
             if (pair.MeetingId == null || Happenings.EventById(w, pair.MeetingId) is not { State: "planned" or "on" } item) continue;
             var couple = pair.A == a.Id || pair.B == a.Id;
+            if (item.Kind == "wedding" && (WeddingReception.Urgent(a) || a.Action?.Type == "shift" ||
+                Commute.WorkTrip(a.Action))) continue;
             if (!couple && (item.Kind != "wedding" || item.Invited?.Contains(a.Id) != true)) continue;
             if (!couple && (a.Needs.Hunger < 18 || a.Needs.Energy < 15)) continue;
             var distance = Math.Abs(a.X - item.X) + Math.Abs(a.Z - item.Z);
             var lead = Math.Clamp(distance * 1.3 + 20, couple ? 70 : 40, 120);
-            if (item.StartsAt - now <= lead && now < item.EndsAt) return item;
+            if (item.StartsAt - now > lead || now >= item.EndsAt) continue;
+            if (couple) return item;
+            invitation ??= item;
         }
-        return null;
+        return invitation;
     }
 
     static void Prepare(World w, TownEvent item, Agent first, Agent second)
     {
         if (item.StartsAt - Life.Now(w) > 120) return;
         var season = Seasons.SeasonDaysOf(w);
-        if (item.State == "planned" && !item.Covered &&
-            (Weathers.WeatherAt(w.Seed, item.Day, item.Start, season) is { Wet: true } or { Kind: "snow" } ||
+        if (!item.Covered && (item.State == "planned" || item.Kind == "wedding") &&
+            (Weathers.WeatherAt(w.Seed, item.Day, item.State == "planned" ? item.Start : w.Clock.Minute, season) is { Wet: true } or { Kind: "snow" } ||
              Seasons.TemperatureAt(w.Seed, item.Day, item.Start, season) < -4))
         {
             Cover(w, item);

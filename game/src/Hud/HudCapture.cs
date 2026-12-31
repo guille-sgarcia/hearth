@@ -48,6 +48,7 @@ public static class HudCapture
             hash.Add(a); hash.Add(a.Id); hash.Add(a.Name); hash.Add(a.Role); hash.Add(a.HouseholdId);
             hash.Add(a.X); hash.Add(a.Z); hash.Add(a.Story); hash.Add(a.Action); hash.Add(a.Queue?.Count);
             hash.Add(a.Needs.Energy); hash.Add(a.Needs.Social); hash.Add(a.Needs.Hunger); hash.Add(a.Needs.Purpose);
+            hash.Add(a.Life?.Autonomy); hash.Add(a.Life?.OffDay);
             hash.Add(a.Life?.Feeling?.Name); hash.Add(a.Life?.Feeling?.Strength); hash.Add(a.Money);
             foreach (var m in a.Memory)
             {
@@ -211,6 +212,7 @@ public static class HudCapture
             Question = SocialStories.Pending(world),
             Aims = AimsOf(world, player, memberIds, cardTarget == null),
             Reminder = SocialStories.Reminder(world),
+            WorkReminder = Commute.WorkReminder(world, player),
             Hosting = LifeGoals.Hosting(world, player) is { } party ? $"{party.Title} · {(party.State == "on" ? "on now" : Happenings.When(world, party))}" : "",
             HostCost = LifeGoals.HostCost(world),
             Alerts = Attention.For(world),

@@ -23,6 +23,12 @@ public static partial class SocialStories
         };
     }
 
+    // A scene is noticed on a later reaction tick. Direct accounts are
+    // simultaneous. Never wrap minutes into another day's disclosures.
+    static bool MatchesDisclosure(Memory report, Memory disclosure, bool delayed) =>
+        report.Day == disclosure.Day && report.Minute >= disclosure.Minute &&
+        report.Minute - disclosure.Minute <= (delayed ? 3 : 0);
+
     internal static void RestoreRoles(World world)
     {
         // Keep the original evidence independent of the order agents are loaded.
@@ -56,7 +62,7 @@ public static partial class SocialStories
             if (m.Kind == "betrayed_secret" && ids is { Length: 3 } && ids[0] == holder && ids[1] == m.About)
             {
                 // [W,A,L] on next, [A,L,O] on later unversioned saves.
-                var matches = listeners.Where(x => x.Fact.Day == m.Day && x.Fact.Minute == m.Minute);
+                var matches = listeners.Where(x => MatchesDisclosure(m, x.Fact, true));
                 var owners = matches.Where(x => x.Ids![0] == ids[1] && x.Holder == ids[2])
                     .Select(x => x.Ids![2]).Distinct().ToArray();
                 // A lost listener can still be matched through the two accounts
@@ -64,11 +70,11 @@ public static partial class SocialStories
                 if (owners.Length == 0)
                 {
                     var paired = accounts.Where(x => x.Holder == ids[1] && x.Fact.Kind == m.Kind &&
-                        x.Fact.Day == m.Day && x.Fact.Minute == m.Minute && x.Ids is { Length: 2 } pair &&
+                        MatchesDisclosure(m, x.Fact, true) && x.Ids is { Length: 2 } pair &&
                         pair[0] == ids[1] && x.Fact.About == pair[1]).Select(x => x.Ids![1]).Distinct().ToArray();
                     if (paired.Contains(ids[2])) owners = paired.Where(id => id != ids[2]).ToArray();
                 }
-                var actorCopy = matches.Any(x => x.Ids!.SequenceEqual(ids));
+                var actorCopy = matches.Any(x => x.Fact.Minute == m.Minute && x.Ids!.SequenceEqual(ids));
                 if (actorCopy && owners.Length == 0) continue;
                 var owner = owners.Length == 1 ? owners[0] : owners.Length == 0 ? Owner(m.Text) : null;
                 if (actorCopy || owner == null || owner == ids[1] || owner == ids[2])
@@ -112,7 +118,8 @@ public static partial class SocialStories
         foreach (var (holder, m, _) in accounts)
         {
             if (m.Kind != "betrayed_secret" || m.Participants is not { } people) continue;
-            var candidates = listeners.Where(x => x.Fact.Day == m.Day && x.Fact.Minute == m.Minute &&
+            var delayed = people.Count == 4 || m.Heard != null;
+            var candidates = listeners.Where(x => MatchesDisclosure(m, x.Fact, delayed) &&
                 (people.Count switch
                 {
                     4 => x.Ids![0] == people[2] && x.Holder == people[1] && x.Ids[2] == people[3],
@@ -120,7 +127,12 @@ public static partial class SocialStories
                     2 => x.Ids![0] == people[0] && (x.Ids[2] == people[1] || x.Holder == people[1]),
                     _ => false
                 })).Take(2).ToArray();
-            if (candidates.Length != 1) continue;
+            if (candidates.Length != 1)
+            {
+                // An ambiguous witness cannot safely report either event.
+                if (candidates.Length > 1 && people.Count == 4) m.Participants = null;
+                continue;
+            }
             var listener = candidates[0];
             m.StoryId = listener.Fact.Id;
             if (people.Count == 2 && holder == people[0] && people[1] == listener.Holder)
@@ -131,8 +143,22 @@ public static partial class SocialStories
                 (m.Kind, m.About) = ("admitted_lie", null);
         foreach (var holder in world.Agents)
         foreach (var m in holder.Memory)
-            if (m.Kind == "heard" && m.Told == "betrayed_secret" && m.From != null &&
-                holder.Memory.Any(other => other.Kind == "betrayed_secret" && other.From == m.From))
+        {
+            if (m.Kind != "heard" || m.Told != "betrayed_secret") continue;
+            // Older gossip copied the teller's About, even for their own act.
+            // Follow the original memory IDs, never the names in the retelling.
+            Memory? source = m;
+            for (var depth = 0; depth < 8 && source?.Kind == "heard"; depth++)
+            {
+                if (source.From == null) break;
+                source = world.Agents.Find(a => a.Id == source.Heard)?.Memory.Find(f => f.Id == source.From);
+            }
+            var actor = source?.Kind == "betrayed_secret" ? Parties(source)?.Actor : null;
+            m.About = actor;
+            m.Participants = actor == null ? null : new() { holder.Id, actor };
+            if (actor == null || actor == holder.Id || (m.From != null &&
+                holder.Memory.Any(other => other.Kind == "betrayed_secret" && other.From == m.From)))
                 m.Repaired = true;
+        }
     }
 }

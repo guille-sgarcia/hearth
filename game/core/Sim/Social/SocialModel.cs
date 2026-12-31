@@ -451,7 +451,13 @@ public static class SocialModel
         return slots;
     }
 
-    public static Conversation? GroupOf(World world, string id) => world.Society?.Groups.FirstOrDefault((group) => group.MemberIds.Contains(id));
+    public static Conversation? GroupOf(World world, string id)
+    {
+        if (world.Society == null) return null;
+        foreach (var group in world.Society.Groups)
+            if (group.MemberIds.Contains(id)) return group;
+        return null;
+    }
 
     public static Conversation? SharedGroup(World world, string a, string b) =>
         world.Society?.Groups.FirstOrDefault((group) => group.MemberIds.Contains(a) && group.MemberIds.Contains(b));
@@ -470,6 +476,9 @@ public static class SocialModel
     /// <summary>Lay the ring out again from where people are. Seated people anchor it.</summary>
     public static void PlaceGroup(World world, Conversation group, Point2? center = null)
     {
+        // If the subject walks up mid-sentence, the gossip stops there.
+        if (Rhythm.On(world) && group.Chat is { Topic: "gossip", About: { } about } &&
+            group.MemberIds.Contains(about)) group.Chat = null;
         var people = Members(world, group);
         // A newcomer can arrive between beats, while the last line is still on screen.
         if (group.Chat?.Topic == "flirt" && people.Any(p => !Grown.Is(p))) group.Chat = null;

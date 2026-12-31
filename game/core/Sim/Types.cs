@@ -314,6 +314,7 @@ public sealed class Carried : JsObject
 
 public sealed class Agent : JsObject
 {
+    internal (Commute.DepartureKey Key, double LeaveBy)? EarlyDeparture;
     // Optional keys note themselves when first set, so a save lists them in the order the
     // TypeScript object gained them (see JsJson.NoteKey).
     public string Id { get; set; } = "";
@@ -481,6 +482,7 @@ public sealed class Watch : JsObject
 
 public sealed class World : JsObject
 {
+    internal readonly Dictionary<(double From, double To), double> RideDistances = new();
     public double SchemaVersion { get; set; } = SimSchema.SCHEMA_VERSION;
     public double Seed { get; set; }
     public double Rng { get; set; }

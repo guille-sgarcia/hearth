@@ -88,4 +88,49 @@ public class LegacyStoryTests
         var fact = loaded.Agents.Single(a => a.Id == "nia").Memory.Single(m => m.Id == seen.Id);
         Assert.Equal(("jonah", "tess"), SocialStories.Parties(fact)!.Value);
     }
+
+    // CriticGap5Write crowd runs, saved after ordinary reaction ticks.
+    [Theory]
+    [InlineData("crowd-33c468a2-5009-d7", "m381", "m382")]
+    [InlineData("crowd-aa7b775c-5009-d5", "m186", "m189")]
+    public void LateWitnessCannotReopenTheOwnersHurt(string file, string original, string report)
+    {
+        var w = Fixture(file);
+        var owner = w.Agents.Single(a => a.Id == "jonah");
+        var witness = w.Agents.Single(a => a.Id == "mira");
+        var hurt = owner.Memory.Single(m => m.Id == original);
+        var seen = witness.Memory.Single(m => m.Id == report);
+        Assert.InRange(seen.Minute - hurt.Minute, 0.44, 0.46);
+        Assert.NotNull(hurt.StoryId);
+        Assert.Equal(hurt.StoryId, seen.StoryId);
+        var before = owner.Memory.Count;
+        Assert.True(SocialStories.PersonalReport(w, owner, witness, seen));
+        Assert.Equal(before, owner.Memory.Count);
+    }
+
+    [Fact]
+    public void AConfessionDoesNotBlameTheListener()
+    {
+        var w = Fixture("crowd-aa7b775c-5021-d5");
+        var report = w.Agents.Single(a => a.Id == "mira").Memory.Single(m => m.Id == "m239");
+        Assert.Equal("jonah", report.About);
+        Assert.True(Life.Settles(report));
+    }
+
+    [Fact]
+    public void NearbyDisclosuresKeepSeparateIdsAndAnAmbiguousWitnessCannotChoose()
+    {
+        var w = ReactionTests.Calm(317);
+        void Add(string holder, string id, double minute, params string[] people) =>
+            w.Agents.Single(a => a.Id == holder).Memory.Add(new Memory { Id = id, Kind = "betrayed_secret",
+                Day = 1, Minute = minute, About = "jonah", Participants = new(people) });
+        Add("ren", "one", 600, "jonah", "ren", "tess");
+        Add("ren", "two", 601, "jonah", "ren", "tess");
+        Add("nia", "seen", 602, "nia", "ren", "jonah", "tess");
+        var loaded = LoadUnversioned(w);
+        Memory Find(string id) => loaded.Agents.SelectMany(a => a.Memory).Single(m => m.Id == id);
+        Assert.Equal("one", Find("one").StoryId);
+        Assert.Equal("two", Find("two").StoryId);
+        Assert.Null(SocialStories.Parties(Find("seen")));
+    }
 }

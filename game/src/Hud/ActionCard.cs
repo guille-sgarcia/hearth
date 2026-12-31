@@ -55,6 +55,15 @@ public sealed class ActionCard
         if (hud.Session != null) hud.Session.CardTarget = null;
     }
 
+    /// <summary>Turns to the first ring that holds something refused; false when nothing is (scripts).</summary>
+    internal bool ShowRefusals()
+    {
+        if (offers.Refused() is not { } at) return false;
+        (ring, page) = at;
+        Draw();
+        return true;
+    }
+
     /// <summary>One ring back; false on the first.</summary>
     public bool Back()
     {
@@ -72,27 +81,6 @@ public sealed class ActionCard
         if (shown == null || !offers.Has(to)) return;
         (ring, page) = (to, 0);
         Draw();
-    }
-
-    // The glass ring keeps a refusal beside each offer, including on later pages.
-    internal bool ShowRefusals(bool last)
-    {
-        if (shown == null) return false;
-        (string Group, int Page)? found = null;
-        foreach (var group in RingOffers.Groups)
-        {
-            for (int i = 0; ; i++)
-            {
-                var entries = offers.Ring(group, i);
-                if (entries.Any(e => !string.IsNullOrEmpty(e.Item?.Refusal))) found = (group, i);
-                if (!entries.Any(e => e.Page > i)) break;
-            }
-            if (!last && found != null) break;
-        }
-        if (found == null) return false;
-        (ring, page) = found.Value;
-        Draw();
-        return true;
     }
 
     static void Clear(Control part, Node? but = null)
@@ -344,7 +332,7 @@ public sealed class ActionCard
         return pill;
     }
 
-    static List<string> Broken(string text, float most)
+    internal static List<string> Broken(string text, float most)
     {
         var lines = new List<string>();
         var probe = Kit.Words("", 18, 560);
@@ -377,7 +365,7 @@ public sealed class ActionCard
             var actor = state.DecisionName(reaction.ActorId);
             var target = state.DecisionName(reaction.TargetId);
             var facts = reaction.Reasons(state.DecisionName);
-            var detail = Kit.Words(string.Join("\n", facts), 18, 560, Kit.Ink, most: 320, wrap: true);
+            var detail = Kit.Words(string.Join("\n", facts), 18, 560, Kit.Ink, most: wide, wrap: true);
             detail.Visible = false;
             var why = LifePanel.Button(reaction.Title(actor, target), "chats", () => detail.Visible = !detail.Visible);
             rows.AddChild(why);

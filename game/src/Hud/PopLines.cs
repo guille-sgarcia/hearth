@@ -17,7 +17,7 @@ public sealed class PopLines
 {
     readonly GameHud hud;
     public Control Root { get; }
-    sealed record Line(Pill Panel, Pop Pop, double Life) { public double Age; }
+    sealed record Line(Pill Panel, Pop Pop, double Life) { public double Age; public float Aside; }
     readonly List<Line> lines = new();
 
     /// <summary>A line to show, for the sounds (<c>Main</c> plays them).</summary>
@@ -55,7 +55,12 @@ public sealed class PopLines
             if (cut > 0 && pop.Note.Contains(title[(cut + 4)..], StringComparison.Ordinal)) title = title[..cut];
         }
         var panel = new Pill(title, Kit.Wool(wool), 18, 660) { Icon = Mark(pop), Most = 335 }.Plain();
-        if (pop.Note.Length > 0) panel.Add(Kit.Words("· " + pop.Note, 18, 540, panel.Words, most: 305, wrap: true));
+        if (pop.Note.Length > 0)
+        {
+            var note = Kit.Words(string.Join("\n", ActionCard.Broken(pop.Note, 305)), 18, 540, panel.Words);
+            panel.High = Math.Max(panel.High, note.GetCombinedMinimumSize().Y + 14);
+            panel.Add(note);
+        }
         panel.Modulate = new Color(1, 1, 1, 0);
         Root.AddChild(panel);
         lines.Add(new Line(panel, pop, pop.Kind is "goal" ? 4.2 : 2.8));
@@ -68,7 +73,7 @@ public sealed class PopLines
         var line = lines.FirstOrDefault((l) => l.Pop.AgentId == agentId && l.Panel.Visible && l.Panel.Modulate.A > 0.3f);
         if (line == null || hud.HeadOf(agentId) * (hud.OldScale / hud.AppliedScale) is not { } head) return null;
         var box = new Rect2(line.Panel.Position, line.Panel.Size);
-        return Math.Abs(box.GetCenter().X - head.X) < 20 && box.End.Y <= head.Y + 4 && Root.GetRect().Encloses(box) ? line.Pop.Text : null;
+        return box.Position.X <= head.X && head.X <= box.End.X && box.End.Y <= head.Y + 4 && Root.GetRect().Encloses(box) ? line.Pop.Text : null;
     }
 
     void Drop(Line line)
@@ -80,6 +85,19 @@ public sealed class PopLines
     public void Wipe()
     {
         foreach (var line in lines.ToList()) Drop(line);
+    }
+
+    bool Fits(Vector2 at, Vector2 size, Line line)
+    {
+        bool Free(float by)
+        {
+            var box = new Rect2(at + new Vector2(by, 0), size);
+            return Root.GetRect().Encloses(box) && !hud.Covered(box);
+        }
+        if (Free(line.Aside)) return true;
+        foreach (var share in new[] { 0, .15f, -.15f, .3f, -.3f, .42f, -.42f })
+            if (Free(size.X * share)) { line.Aside = size.X * share; return true; }
+        return false;
     }
 
     /// <summary>Every frame: keep each over its person, rising a little, then let it fade.</summary>
@@ -106,8 +124,11 @@ public sealed class PopLines
             line.Panel.Size = size;
             var rise = Kit.Still ? 10 : 10 * (float)(1 - Math.Pow(1 - Math.Clamp(line.Age / 0.35, 0, 1), 3)) + (float)line.Age * 3;
             var bubble = hud.talk.HeightOver(line.Pop.AgentId);
-            line.Panel.Position = new Vector2(p.X - size.X / 2, p.Y - size.Y - rise - bubble);
-            line.Panel.Visible = !hud.CardOpen && Root.GetRect().Encloses(line.Panel.GetRect()) && !hud.Covered(line.Panel.GetRect());
+            // (Beside a panel or the window's edge it moves over a little, still above them; it stays there while it can.)
+            var at = new Vector2(p.X - size.X / 2, p.Y - size.Y - rise - bubble);
+            var fits = !hud.CardOpen && Fits(at, size, line);
+            line.Panel.Position = at + new Vector2(line.Aside, 0);
+            line.Panel.Visible = fits;
             var alpha = Math.Clamp(line.Age / 0.14, 0, 1) * Math.Clamp((line.Life - line.Age) / 0.5, 0, 1);
             line.Panel.Modulate = new Color(1, 1, 1, (float)alpha);
         }

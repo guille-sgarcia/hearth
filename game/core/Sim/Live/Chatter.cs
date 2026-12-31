@@ -24,7 +24,12 @@ public static class Chatter
 
     public static bool IsTopic(string offerId) => offerId.StartsWith(TOPIC_PREFIX, StringComparison.Ordinal);
 
-    static Agent? Find(World world, string? id) => id == null ? null : world.Agents.FirstOrDefault((a) => a.Id == id);
+    static Agent? Find(World world, string? id)
+    {
+        if (id == null) return null;
+        foreach (var a in world.Agents) if (a.Id == id) return a;
+        return null;
+    }
 
     /// <summary>The members who are actually in it: talking, or seated or eating together.</summary>
     static List<Agent> Present(World world, Conversation group)
@@ -41,6 +46,14 @@ public static class Chatter
         return list;
     }
 
+    static bool Paired(World w, Conversation group, bool joining = false)
+    {
+        foreach (var id in group.MemberIds)
+            if (Find(w, id) is { } p && Channels.LiveTalk(p)?.Stage is { } stage &&
+                (stage == "touch" || joining && stage == "greeting")) return true;
+        return false;
+    }
+
     // ---- the minute
 
     /// <summary>Once a sim minute: beats in every conversation, people joining and leaving.</summary>
@@ -52,6 +65,7 @@ public static class Chatter
         {
             if (!world.Society.Groups.Contains(group)) continue;
             if (group.Tone is "fight" or "breakup") continue;
+            if (Paired(world, group)) continue;
             var chat = group.Chat;
             if (chat == null)
             {
@@ -367,7 +381,7 @@ public static class Chatter
         {
             var person = Find(world, id);
             var talk = person != null ? Channels.LiveTalk(person) : null;
-            if (talk != null) talk.Remaining = Math.Max(0.5, (talk.Remaining ?? 0) + minutes);
+            if (talk != null && talk.Stage != "greeting") talk.Remaining = Math.Max(0.5, (talk.Remaining ?? 0) + minutes);
         }
     }
 
@@ -417,6 +431,7 @@ public static class Chatter
                 if (group.Chat == null || group.Chat.Beats < 1) continue;
                 if (Math.Abs(group.Story - (person.Story ?? 0)) > 0.1) continue;
                 if (Math.Sqrt(Sq(group.Center.X - person.X) + Sq(group.Center.Z - person.Z)) > 6) continue;
+                if (Paired(world, group, joining: true)) continue;
                 var liked = group.MemberIds.Select((id) => SocialModel.Feelings(world, person.Id, id).Friendship).DefaultIfEmpty(0).Max();
                 var pull = (liked - 25) / 60 + Needs.TraitAxis(person.Traits.Sociability, 0.5) * 0.4;
                 if (Life.Hash(world, person.Id, group.Id + "join", Math.Floor(now)) > pull * 0.35) continue;

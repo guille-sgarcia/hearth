@@ -15,9 +15,10 @@ public sealed partial class Housemates : Control
 {
     /// <summary>The height of the row.</summary>
     public const float High = 64;
-    // (Three at their full size; four, and a word for the rest, when there are more.)
-    float Across => order.Count <= 3 ? 64 : 48;
-    float Apart => order.Count <= 3 ? 10 : 6;
+    // (Three things at their full size; smaller with four or five, the telephone and the word for the rest among them, so that all stay on the card.)
+    int Things => Math.Min(order.Count, Most) + (order.Count > Most ? 1 : 0) + (hud.State?.Phone != null ? 1 : 0);
+    float Across => Things <= 3 ? 64 : Things == 4 ? 50 : 40;
+    float Apart => Things <= 3 ? 10 : Things == 4 ? 6 : 4;
     int Most => order.Count <= 4 ? 4 : 3;
     readonly GameHud hud;
     readonly Dictionary<string, HeadRound> hoops = new();
@@ -88,17 +89,18 @@ public sealed partial class Housemates : Control
         if (rest > 0)
         {
             more.Text = $"+{rest}";
-            more.Position = new Vector2(wide + Apart, 10);
             more.Size = more.GetCombinedMinimumSize();
+            more.Position = new Vector2(wide + Apart, ((High - more.Size.Y) / 2));
             wide = more.Position.X + more.Size.X;
         }
         // The telephone of the house ends the row.
         if (phone.Visible != (s.Phone != null)) phone.Visible = s.Phone != null;
         if (s.Phone is { } line)
         {
-            var at = new Vector2(wide > 0 ? wide + Apart : 0, 3);
-            if (phone.Position != at) phone.Position = at;
-            wide = at.X + 58;
+            var by = Math.Min(58, Across);
+            var at = new Vector2(wide > 0 ? wide + Apart : 0, (High - by) / 2);
+            (phone.Position, phone.Scale) = (at, Vector2.One * (by / 58));
+            wide = at.X + by;
             if (line.Refusal != refused) phone.Refuse((refused = line.Refusal).Length > 0 ? refused : null);
             if (refused.Length == 0 && phone.Tip != "Telephone · press for a chat") phone.Tip = "Telephone · press for a chat";
         }

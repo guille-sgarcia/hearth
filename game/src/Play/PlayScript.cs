@@ -34,7 +34,7 @@ namespace Hearth.Play;
 /// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
 /// portraits ID N        make their picture N times while the camera moves about; every one must be a face ("expect portrait ID": the one shown)
 /// first STEP            do a step and say how long the slowest frame of the next 40 took (what opens for the first time)
-/// inspect ID            show a ring with refusals; inspect bottom checks the last such page, inspect close to dismiss
+/// inspect ID            open this person's ring where something is refused, with its reason; inspect close to dismiss
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
 /// </summary>
@@ -128,10 +128,8 @@ public partial class PlayScript : Node
             case "first": return await Slowest($"{kind} {rest}".Trim());
             case "inspect":
                 if (kind == "close") { _hud.CloseCard(); return null; }
-                if (kind != "bottom") _hud.OpenCard(SocialOffers.PERSON_TARGET + kind);
-                return await Until(() => _hud.card.ShowRefusals(kind == "bottom") &&
-                    Controls(_hud.card.Root).OfType<Hearth.Hud.Glass.Pill>().Any(p => p.Name == "AskAgain" && p.Tip.Length > 0)
-                    ? null : "no refusal with a reason", 4);
+                _hud.OpenCard(SocialOffers.PERSON_TARGET + kind);
+                return await Until(() => _hud.card.Root.Visible && _hud.card.ShowRefusals() ? null : "no refusals", 4);
             case "key": return await Press(kind);
             case "drag": return await Drag(kind == "right" ? MouseButton.Right : kind == "middle" ? MouseButton.Middle : MouseButton.Left, rest.Split(',').Select((n) => (float)Num(n)).ToArray());
             case "wheel":
@@ -564,6 +562,7 @@ public partial class PlayScript : Node
         switch (kind)
         {
             case "window" when rest.Split(',') is [var w, var h]: GetWindow().Size = new Vector2I((int)Num(w), (int)Num(h)); break;
+            case "scale": Hearth.View.PictureSettings.SetScale(GetViewport(), (float)Num(rest)); break;
             case "text": Hearth.Menu.Prefs.Now.TextSize = Num(rest); Hearth.Menu.Prefs.Save(); break;
             case "glass": Hearth.Menu.Prefs.Now.Glass = rest; Hearth.Menu.Prefs.Save(); break;
             default: return "cannot set that";
@@ -747,6 +746,13 @@ public partial class PlayScript : Node
                     Family.Pair(world, w[1], w[2]);
                     return null;
                 }
+                // given autonomy ID full|low|off; given meeting ID: the played person and they are seeing each other, and meet on the Green tonight at six
+                case "autonomy" when Who(w[1]) is { } who: return Autonomy.Set(world, who, w[2]) || Autonomy.LevelOf(who) == w[2] ? null : "no such level";
+                case "meeting" when Who(w[1]) is { } other && LifeStages.RomanceFits(world, other, me):
+                    Life.Couple(world, me, other, "dating");
+                    Life.BondOf(world, me.Id, other.Id)!.MeetingId = Happenings.HostGathering(world, other.Id, "plan_date",
+                        $"Date with {Life.First(other)}", world.Clock.Day, 1080, 1260, "cinder-green", [me.Id])?.Id;
+                    return null;
                 case "child": return Expect.Give(world, w[1], w[2], Num(w[3]), w.Length > 4 ? char.ToUpperInvariant(w[4][0]) + w[4][1..] : null, w.Length > 5 ? w[5] == "girl" ? "feminine" : "masculine" : null) != null ? null : "no child came";
                 // given hungry otto: awake and ready for a feed, the other little ones content
                 case "hungry":

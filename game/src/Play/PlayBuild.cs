@@ -55,6 +55,7 @@ public partial class PlayBuild : Node
         GetParent().CallDeferred(Node.MethodName.AddChild, Build);
         Build.Closed += Close;
         _session.ViewCommand += HomesCommand;
+        AddChild(new MovingScreen(_session));
     }
 
     public override void _ExitTree() => _session.ViewCommand -= HomesCommand;
@@ -321,7 +322,7 @@ public partial class PlayBuild : Node
                 }
                 if (p.Owned)
                 {
-                    actions.Add(($"Sell plot · +{p.SellFor:0}", Kit.Clear, () => ConfirmSell(p.Lot, p.Name, p.SellFor)));
+                    actions.Add(($"Sell plot & contents · +{p.SellFor:0}", Kit.Clear, () => ConfirmSell(p.Lot, p.Name, p.SellFor)));
                 }
                 Listing(p.Name, lines, readyOffer == null ? p.Reason : null, actions.ToArray());
             }

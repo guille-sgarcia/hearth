@@ -86,6 +86,8 @@ public class RingOffersTests
         card.Items.Add(new("propose", "Propose", false, "") { Refusal = "Too soon" });
         var romance = Check(card).Ring(RingOffers.ROMANCE);
         Assert.Equal(["Too soon", "Too soon"], romance.Where((p) => p.Item != null).Select((p) => p.Item!.Refusal));
+        Assert.Equal((RingOffers.ROMANCE, 0), Check(card).Refused());
+        Assert.Null(Check(Person("chat", "kind", "gift", "present")).Refused());
     }
 
     [Theory]

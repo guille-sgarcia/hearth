@@ -13,7 +13,7 @@ namespace Hearth.Core.Sim;
 /// <summary>The ground-story cells a walk from the house's door reaches, round one house.</summary>
 public interface IReach
 {
-    bool Has(double x, double z);
+    bool Has(double x, double z, double story = 0);
 }
 
 /// <summary>build-life.ts: the edited house becomes the walls, walk field and pieces the sim uses.</summary>
@@ -125,6 +125,7 @@ public static class BuildLife
         var halfD = piece.Footprint.Depth / 2;
         var halfW = piece.Footprint.Width / 2;
         var open = OpenSide(piece);
+        var sink = FixtureOfPiece(piece) == "sink";
         var sides = new[]
         {
             (sin * open, cos * open, halfD),
@@ -142,7 +143,11 @@ public static class BuildLife
                     var local = new Vec2(piece.Position.X + dx * reach - dz * slide, piece.Position.Z + dz * reach + dx * slide);
                     var city = Geom.LocalToCity(model.CityAnchor, local);
                     if (Grid.BodyBlocked(city.X, city.Z, Grid.BODY_RADIUS, story)) continue;
-                    if (walkable != null && story == 0 && !walkable.Has(city.X, city.Z)) continue;
+                    if (walkable != null && !walkable.Has(city.X, city.Z, story)) continue;
+                    // The yard may be reachable through the door. That
+                    // doesn't make it possible to wash through a wall.
+                    if (sink && model.Walls.Any(w => (w.Story ?? 0) == story &&
+                        Geom.SegmentsCross(w.A, w.B, piece.Position, local))) continue;
                     return local;
                 }
             }
@@ -155,60 +160,83 @@ public static class BuildLife
     sealed class FloodReach : IReach
     {
         public int LoIx, LoIz, HiIx, HiIz, Cols;
-        public byte[] Seen = Array.Empty<byte>();
+        readonly Dictionary<double, bool[]> seen = new();
 
-        public int Key(int ix, int iz) => ix < LoIx || ix > HiIx || iz < LoIz || iz > HiIz ? -1 : (iz - LoIz) * Cols + (ix - LoIx);
+        int Key(int ix, int iz) => ix < LoIx || ix > HiIx || iz < LoIz || iz > HiIz ? -1 : (iz - LoIz) * Cols + (ix - LoIx);
 
-        public bool Has(double x, double z)
+        public bool Has(double x, double z, double story = 0)
         {
             var cell = Grid.CellOf(x, z);
             var at = Key(cell.Ix, cell.Iz);
-            return at < 0 || Seen[at] == 1;
+            return at < 0 ? story == 0 : seen.TryGetValue(story, out var floor) && floor[at];
+        }
+
+        public bool Fill(Spot start, double story)
+        {
+            if (!seen.TryGetValue(story, out var floor))
+                seen[story] = floor = new bool[Cols * (HiIz - LoIz + 1)];
+            bool Visited(int x, int z)
+            {
+                var key = Key(x, z);
+                return key < 0 || floor[key];
+            }
+            var grew = false;
+            Grid.Flood(start, story, Visited, (x, z) => floor[Key(x, z)] = grew = true);
+            return grew;
         }
     }
 
-    /// <summary>Flood the walk grid from just inside the adopted house's front door, over the house and its yard.</summary>
+    /// <summary>Walk from the street through the actual door and up each connected flight.</summary>
     public static IReach? HouseReach(HouseholdModel model)
     {
         var structure = Layout.StructureById(model.ResidencePlaceId);
-        if (structure == null || structure.DoorX == null) return null;
-        var north = Steps.DoorFacesNorth(structure);
-        var start = Occupy.WalkField().Entries.TryGetValue(structure.Id, out var entrance)
-            ? Grid.CellOf(entrance.Inside.X, entrance.Inside.Z)
-            : Grid.CellOf(structure.DoorX.Value, north ? structure.MaxZ - 0.8 : structure.MinZ + 0.8);
+        if (structure == null || Households.DoorStep(structure.Id) is not { } start) return null;
         var lo = Grid.CellOf(structure.MinX - REACH_YARD, structure.MinZ - REACH_YARD);
         var hi = Grid.CellOf(structure.MaxX + REACH_YARD, structure.MaxZ + REACH_YARD);
         var reach = new FloodReach { LoIx = lo.Ix, LoIz = lo.Iz, HiIx = hi.Ix, HiIz = hi.Iz, Cols = hi.Ix - lo.Ix + 1 };
-        var rows = hi.Iz - lo.Iz + 1;
-        reach.Seen = new byte[Math.Max(0, reach.Cols * rows)];
-        var stack = new Stack<(int, int)>();
-        bool Shut(int ix, int iz)
+        reach.Fill(start, 0);
+        if (model.Stairs.Count == 0) return reach;
+        bool Climb(StairPortal stair, Vec2 from, double story, Vec2 to, double next)
         {
-            if (Grid.CellBlocked(ix, iz)) return true;
-            var center = Grid.CellCenter(ix, iz);
-            return Grid.BodyBlocked(center.X, center.Z, Layout.CELL / 2, 0);
+            var foot = Actions.StairEnd(stair, from, story);
+            var land = Actions.StairEnd(stair, to, next);
+            return reach.Has(foot.X, foot.Z, story) && !Grid.BodyBlocked(land.X, land.Z, Grid.PINCH_RADIUS, next)
+                && reach.Fill(land, next);
         }
-        if (!Shut(start.Ix, start.Iz))
+        for (var grew = true; grew;)
         {
-            reach.Seen[reach.Key(start.Ix, start.Iz)] = 1;
-            stack.Push((start.Ix, start.Iz));
-        }
-        var dirs = new[] { (1, 0), (-1, 0), (0, 1), (0, -1) };
-        while (stack.Count > 0)
-        {
-            var (cx, cz) = stack.Pop();
-            foreach (var (dx, dz) in dirs)
+            grew = false;
+            foreach (var stair in Occupy.WalkField().Stairs)
             {
-                var nx = cx + dx;
-                var nz = cz + dz;
-                var at = reach.Key(nx, nz);
-                if (at < 0 || reach.Seen[at] != 0 || Shut(nx, nz)) continue;
-                if (Occupy.HeightStepBlocked(Grid.CellCenter(cx, cz), Grid.CellCenter(nx, nz))) continue;
-                reach.Seen[at] = 1;
-                stack.Push((nx, nz));
+                if (!model.Stairs.Any(s => s.Id == stair.Id)) continue;
+                grew |= Climb(stair, stair.Foot, stair.FromStory, stair.Land, stair.ToStory)
+                    | Climb(stair, stair.Land, stair.ToStory, stair.Foot, stair.FromStory);
             }
         }
         return reach;
+    }
+
+    internal static bool Usable(HouseholdModel model, FurniturePiece piece, IReach? reach, HashSet<Vec2>? keepClear)
+    {
+        bool Reached(double x, double z)
+        {
+            if (reach?.Has(x, z, piece.Story ?? 0) == false) return false;
+            if ((piece.Story ?? 0) != 0 || Households.DoorStep(model.ResidencePlaceId) is not { } step) return true;
+            var walk = Grid.FindPath(step.X, step.Z, x, z, lived: true);
+            if (walk == null) return false;
+            if (keepClear != null)
+                foreach (var point in walk) keepClear.Add(Geom.CityToLocal(model.CityAnchor, new(point.X, point.Z)));
+            return true;
+        }
+        if (Builtins.ById(piece.Builtin) is { ObjectId: { } id } def && Baked(id, model.Walls.Any(w => w.Id == AshBath.WALL_ID)) is { } baked)
+        {
+            var (turn, x, z) = Builtins.Pose(model, piece);
+            var at = Builtins.Carry(def, turn, x, z, baked.UseX, baked.UseZ);
+            return !Grid.BodyBlocked(at.X, at.Z, .02, piece.Story ?? 0) && Reached(at.X, at.Z);
+        }
+        if (UseSpot(model, piece, reach) is not { } local) return false;
+        var city = Geom.LocalToCity(model.CityAnchor, local);
+        return Reached(city.X, city.Z);
     }
 
     /// <summary>The carriageway. Yard paths and rails stay off it. The verge can still be claimed.</summary>
