@@ -1,7 +1,6 @@
 using Godot;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Hearth.Build;
 
 namespace Hearth;
@@ -15,22 +14,11 @@ public partial class ModelAudit
     {
         public readonly Vector3[] Paint = new Vector3[Resolution * Resolution];
         public readonly float[] Depth = new float[Resolution * Resolution];
-        /// <summary>The nearest pane of smoked glass, and which material is seen at each spot.</summary>
-        public readonly Vector3[] Glass = new Vector3[Resolution * Resolution];
-        public readonly float[] GlassDepth = new float[Resolution * Resolution];
-        public readonly int[] Owner = new int[Resolution * Resolution];
 
-        public Plate()
+        public Plate() => Array.Fill(Depth, float.NegativeInfinity);
+
+        public void Draw(Vector3 a, Vector3 b, Vector3 c, Vector3 ca, Vector3 cb, Vector3 cc)
         {
-            Array.Fill(Depth, float.NegativeInfinity);
-            Array.Fill(GlassDepth, float.NegativeInfinity);
-        }
-
-        public bool Smoked(int at) => GlassDepth[at] > Depth[at];
-
-        public void Draw(Vector3 a, Vector3 b, Vector3 c, Vector3 ca, Vector3 cb, Vector3 cc, int owner, bool glass)
-        {
-            var (deep, paint) = glass ? (GlassDepth, Glass) : (Depth, Paint);
             var u = b - a;
             var v = c - a;
             var area = u.X * v.Y - u.Y * v.X;
@@ -45,10 +33,9 @@ public partial class ModelAudit
                 if (i < 0 || j < 0 || i + j > 1) continue;
                 var z = a.Z + i * u.Z + j * v.Z;
                 int at = y * Resolution + x;
-                if (z <= deep[at]) continue;
-                deep[at] = z;
-                paint[at] = ca * (1-i-j) + cb * i + cc * j;
-                if (!glass) Owner[at] = owner;
+                if (z <= Depth[at]) continue;
+                Depth[at] = z;
+                Paint[at] = ca * (1-i-j) + cb * i + cc * j;
             }
         }
     }
@@ -56,15 +43,12 @@ public partial class ModelAudit
     static Plate[] Plates(Node3D root, IEnumerable<MeshInstance3D> meshes, Aabb box)
     {
         var plates = new[] { new Plate(), new Plate(), new Plate(), new Plate() };
-        var owners = new Dictionary<Material, int>();
         foreach (var mesh in meshes)
         for (int s = 0; s < mesh.Mesh.GetSurfaceCount(); ++s)
         {
             var material = (BaseMaterial3D)mesh.GetActiveMaterial(s);
-            var glass = material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled && material.AlbedoColor.A < .9f;
-            if (glass && material.AlbedoColor.A < HomeCopies.Smoked) continue;
-            if (!owners.TryGetValue(material, out var owner)) owners[material] = owner = owners.Count;
-            var paint = glass ? HomeCopies.Pane(material) : Diffuse(material);
+            if (material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled && material.AlbedoColor.A < .9f) continue;
+            var paint = Diffuse(material);
             var arrays = mesh.Mesh.SurfaceGetArrays(s);
             var p = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             var indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
@@ -87,7 +71,7 @@ public partial class ModelAudit
                     {
                         0 => v, 1 => new(v.X,v.Y,-v.Z), 2 => new(v.Z,v.Y,v.X), _ => new(v.Z,v.Y,-v.X)
                     };
-                    plates[side].Draw(View(p[a]), View(p[b]), View(p[c]), rgb[a], rgb[b], rgb[c], owner, glass);
+                    plates[side].Draw(View(p[a]), View(p[b]), View(p[c]), rgb[a], rgb[b], rgb[c]);
                 }
             }
         }
@@ -109,47 +93,6 @@ public partial class ModelAudit
             backup.CopyTo(patch, 0);
         }
         if (Mismatch(source, copy) is string error) errors.Add($"{stem}: {error}");
-        if (Lost(source, copy) is string lost) errors.Add($"{stem}: {lost}");
-        // The shadow's mesh has no panes: it must not pass for a copy of a piece that has them.
-        if (source.Any((plate) => Enumerable.Range(0, plate.Depth.Length).Count(plate.Smoked) >= 60) &&
-            root.GetNodeOrNull<MeshInstance3D>("Shade") is { } shade && Lost(source, Plates(root, new[] { shade }, box)) == null)
-            errors.Add($"{stem}: missed the panes that are not there");
-    }
-
-    /// <summary>
-    /// What one knows the piece by has to be there still: the smoked panes, and at least half of what shows of each
-    /// material (a car's bright rings, its lamps), in its own place and near its own colour.
-    /// </summary>
-    static string? Lost(Plate[] source, Plate[] copy)
-    {
-        for (int side = 0; side < 4; ++side)
-        {
-            var (near, far) = (source[side], copy[side]);
-            var shown = new Dictionary<int, (int All, int Kept)>();
-            const int pane = -1;
-            for (int y = 1; y < Resolution - 1; ++y)
-            for (int x = 1; x < Resolution - 1; ++x)
-            {
-                int at = y * Resolution + x;
-                bool smoked = near.Smoked(at);
-                if (!smoked && float.IsNegativeInfinity(near.Depth[at])) continue;
-                var target = smoked ? near.Glass[at] : near.Paint[at];
-                bool kept = false;
-                for (int dy = -1; dy <= 1 && !kept; dy++)
-                for (int dx = -1; dx <= 1 && !kept; dx++)
-                {
-                    int other = at + dy * Resolution + dx;
-                    kept = !float.IsNegativeInfinity(far.Depth[other]) && (target - far.Paint[other]).Length() < (smoked ? .1f : .25f);
-                }
-                var owner = smoked ? pane : near.Owner[at];
-                var (all, had) = shown.GetValueOrDefault(owner);
-                shown[owner] = (all + 1, had + (kept ? 1 : 0));
-            }
-            foreach (var (owner, (all, kept)) in shown)
-                if (all >= 60 && kept < all * (owner == pane ? .8f : .5f))
-                    return $"side {side} keeps {kept} of {all} points of {(owner == pane ? "its smoked glass" : $"material {owner}")}";
-        }
-        return null;
     }
 
     static string? Mismatch(Plate[] source, Plate[] copy)

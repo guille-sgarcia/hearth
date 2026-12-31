@@ -606,7 +606,7 @@ public partial class PeopleView : Node3D
             if (at.Story == story && at.Standing == standing && MathF.Abs(at.X - place.X) + MathF.Abs(at.Z - place.Z) < 0.01f && _clock - rig.FloorTime < 0.5) floor = rig.Floor;
             else
             {
-                floor = FloorUnder(place.X, place.Z, story, rig.Floor, standing, agent.Climbing);
+                floor = FloorUnder(place.X, place.Z, story, rig.Floor, standing);
                 rig.FloorAt = (place.X, place.Z, story, standing);
                 rig.FloorTime = _clock;
             }
@@ -934,12 +934,10 @@ public partial class PeopleView : Node3D
     readonly PhysicsRayQueryParameters3D _ray = new() { CollisionMask = LaneCollision.WorldLayer };
     static readonly Variant HitAt = "position";
 
-    float FloorUnder(float x, float z, float story, float last, bool standing, bool climbing)
+    float FloorUnder(float x, float z, float story, float last, bool standing)
     {
         var guess = FloorEstimate(x, z, story);
         if (!standing) return guess;
-        // (On the stairs the tread is known, and is more than a sill above the floor from the fourth one on.)
-        if (Hearth.Core.Building.Occupy.TreadUnder(x, z, story, last, climbing) is { } tread) return (float)tread;
         var space = GetWorld3D()?.DirectSpaceState;
         if (space == null) return guess;
         var top = MathF.Max(guess, last) + 0.75f;
