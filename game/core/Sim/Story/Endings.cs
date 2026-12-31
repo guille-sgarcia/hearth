@@ -37,7 +37,7 @@ public static class Endings
         var pick = due[(int)(Life.Hash(world, "ending", "which", today) * due.Count)];
         var about = Director.Find(world, pick.Who);
         // Whoever knew them well enough to have a view.
-        var teller = world.Agents.Where((agent) => agent.Id != pick.Who && agent.Life != null && Grown.Is(agent) && (about == null || SocialModel.Feelings(world, agent.Id, pick.Who).Familiarity >= 22))
+        var teller = world.Agents.Where((agent) => agent.Id != pick.Who && agent.Life != null && Grown.Is(agent) && !Law.Kept(world, agent.Id) && (about == null || SocialModel.Feelings(world, agent.Id, pick.Who).Familiarity >= 22))
             .OrderBy((agent) => Life.Hash(world, agent.Id, "teller", today)).FirstOrDefault();
         if (teller == null) return;
         pick.Told = today;

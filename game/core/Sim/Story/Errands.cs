@@ -113,6 +113,8 @@ public static class Errands
     static bool Kept(World world, Agent agent)
     {
         // (The played one walks slowly for how fast the day goes, and eats before setting out.)
+        // (A cell, a hearing, or what a dark plan has them do: two things never pull at the same person.)
+        if (Plots.Holds(world, agent)) return true;
         if (Sleeping(agent) || agent.Needs.Hunger < Meal(agent) || agent.Needs.Energy < 7 || Hunger.Eating(world, agent) || Hunger.Calls(world, agent)) return true;
         if (Channels.RunningActivities(agent).Any((action) => action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board" or "arrive" || action.Clip is "toilet" or "bathe" or "wash" || Care.LABELS.Contains(action.Label ?? action.Next?.Label ?? ""))) return true;
         return Upbringing.InClass(world, agent) != null || SocialStories.Appointment(world, agent) != null || Director.Engaged(world, agent);
@@ -175,6 +177,8 @@ public static class Errands
         var taken = new HashSet<string>();
         foreach (var errand in state.Errands.Count == 1 ? new List<StoryErrand>(state.Errands) : state.Errands.OrderBy((item) => item.Met == null).ToList())
         {
+            // (Nobody knows yet why one of them is not to be had: the others get on with their day.)
+            if (Director.Unfound(world, errand.Me, errand.Other, errand.Third)) { errand.Later = true; continue; }
             if (Director.See(world, errand) is not { } view || view.Def.Doing(errand.Key) is not { } doing)
             {
                 Settle(world, errand);
@@ -259,23 +263,30 @@ public static class Errands
 
     static void End(StoryState state, StoryErrand errand, StoryView view, Told told)
     {
-        state.Errands.Remove(errand);
         // (Given is given; anything else is paid back.)
         if (told.Done) (errand.Paid, errand.PaidBy) = (null, null);
-        else if (Settle(view.World, errand) is { Length: > 0 } back) told = told with { Line = told.Line + back };
+        if (Drop(view.World, state, errand) is { Length: > 0 } back) told = told with { Line = told.Line + back };
+        Director.Done(view, errand.Key, told);
+    }
+
+    /// <summary>It is off: what was bought goes back, and whoever is on their way about it turns round. What to say of the marks, or nothing.</summary>
+    internal static string Drop(World world, StoryState state, StoryErrand errand)
+    {
+        state.Errands.Remove(errand);
+        var back = Settle(world, errand);
         foreach (var id in errand.Who)
-            if (Director.Find(view.World, id) is { Life: { } life } agent)
+            if (Director.Find(world, id) is { Life: { } life } agent)
             {
                 if (errand.Carry == true && life.Carry == "groceries") (life.Carry, life.CarryUntil) = (null, null);
                 foreach (var action in Channels.RunningActivities(agent).ToList()) if (action.Label == errand.Label)
                     {
                         // (What the player has told them to do next is still to be done.)
                         var next = agent.Queue;
-                        Actions.StopAction(view.World, agent);
+                        Actions.StopAction(world, agent);
                         if (agent.Role == "player" && next is { Count: > 0 }) agent.Queue = next;
                     }
             }
-        Director.Done(view, errand.Key, told);
+        return back;
     }
 
     static Agent? Host(World world, StoryErrand errand) => errand.At.StartsWith("person:", StringComparison.Ordinal) ? Director.Find(world, errand.At[7..]) : null;
