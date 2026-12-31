@@ -338,6 +338,17 @@ public static class Reach
         return built;
     }
 
+    static bool InPiece(Vec2 p, FurniturePiece piece, double grow)
+    {
+        var dx = p.X - piece.Position.X;
+        var dz = p.Z - piece.Position.Z;
+        var c = Math.Cos(-piece.Rotation);
+        var s = Math.Sin(-piece.Rotation);
+        var lx = dx * c + dz * s;
+        var lz = -dx * s + dz * c;
+        return Math.Abs(lx) <= piece.Footprint.Width / 2 + grow && Math.Abs(lz) <= piece.Footprint.Depth / 2 + grow;
+    }
+
     /// <summary>Incremental single-piece update on top of <paramref name="was"/>: stamps only the new piece's cells and re-floods.</summary>
     static Dictionary<double, Map> WithAddedPiece(HouseholdModel after, Dictionary<double, Map> was, FurniturePiece piece)
     {
