@@ -119,7 +119,12 @@ public partial class ModelAudit : Node
                         var b = Corner(k+1);
                         var c = Corner(k+2);
                         if (Mathf.Abs((b-a).Cross(c-a)) < 1e-8f) continue;
-                        covered = Geometry2D.IsPointInTriangle(at, a, b, c);
+                        var ab = (b-a).Cross(at-a);
+                        var bc = (c-b).Cross(at-b);
+                        var ca = (a-c).Cross(at-c);
+                        const float tolerance = 1e-7f;
+                        covered = (ab >= -tolerance && bc >= -tolerance && ca >= -tolerance) ||
+                                  (ab <= tolerance && bc <= tolerance && ca <= tolerance);
                     }
                     if (!covered) throw new InvalidDataException($"{design.Id} has a gap at {at}");
                 }
