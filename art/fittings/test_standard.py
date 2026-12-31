@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from engine import check_log
-from standard import check_all, inspect, legacy_names, mesh_budget
+from standard import check_all, check_colours, inspect, legacy_names, lost_colours, mesh_budget
 
 
 class Standard(unittest.TestCase):
@@ -78,6 +78,47 @@ class Standard(unittest.TestCase):
                                  +meta+struct.pack('<I4s',len(data),b'BIN\0')+data)
                 with self.assertRaisesRegex(ValueError,expected):
                     inspect(file,{'class':'furniture'})
+
+    @staticmethod
+    def painted(file, meshes):
+        """A GLB whose meshes are lists of (material, corner colour or None)."""
+        data, accessors, made = b'', [], []
+        for mesh in meshes:
+            prims = []
+            for material, color in mesh:
+                attributes = {}
+                if color:
+                    attributes['COLOR_0'] = len(accessors)
+                    accessors.append(dict(bufferView=0,byteOffset=len(data),componentType=5126,type='VEC3',count=3))
+                    data += struct.pack('<9f',*color*3)
+                prims.append(dict(attributes=attributes,material=material))
+            made.append(dict(name=f'm{len(made)}',primitives=prims))
+        meta = json.dumps(dict(meshes=made,materials=[dict(name=n) for n in 'abc'],accessors=accessors,
+                               bufferViews=[dict(buffer=0,byteLength=len(data))])).encode()
+        meta += b' '*(-len(meta)%4)
+        file.write_bytes(struct.pack('<4s4I',b'glTF',2,28+len(meta)+len(data),len(meta),0x4e4f534a)
+                         +meta+struct.pack('<I4s',len(data),b'BIN\0')+data)
+
+    def test_colours_the_importer_drops(self):
+        red, white = (1,.2,.1), (1,1,1)
+        cases = [([[(0,red),(1,red)]],['m0/a']), ([[(0,white),(1,red)]],[]), ([[(0,None),(1,red),(2,red)]],['m0/b']),
+                 ([[(0,red),(1,red)],[(2,white),(0,red)]],[]), ([[(0,None),(1,None)]],[])]
+        with tempfile.TemporaryDirectory() as d:
+            for meshes,lost in cases:
+                self.painted(Path(d)/'a.glb',meshes)
+                self.assertEqual(lost_colours(Path(d)/'a.glb'),lost)
+
+    def test_the_list_of_lost_colours_only_shrinks(self):
+        with tempfile.TemporaryDirectory() as d, patch('standard.ROOT',Path(d)):
+            for name in ('new','old','mended'):
+                self.painted(Path(d)/(name+'.glb'),[[(0,(1,1,1) if name == 'mended' else (.2,.2,.2))]])
+            with patch('standard.legacy_names',return_value={'old.glb','mended.glb','gone.glb'}):
+                errors = check_colours({'new.glb','old.glb','mended.glb'})
+        self.assertEqual(len(errors),3)
+        for part in ('retire deleted gone.glb','new.glb: the game will not show the corner colours of m0/a','mended.glb keeps its colours now'):
+            self.assertTrue(any(part in line for line in errors),part)
+        with patch('standard.git',return_value='[]'), self.assertRaisesRegex(ValueError,'lost colours list grew'):
+            legacy_names('parent','art/fittings/colours-lost.json')
 
     def test_reports_every_path_and_multiple_faults(self):
         with patch('standard.models',return_value={'first.glb','second.glb'}), patch('standard.legacy_names',return_value=set()):
