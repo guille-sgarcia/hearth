@@ -10,6 +10,17 @@ from standard import check_all, inspect, legacy_names, mesh_budget
 
 
 class Standard(unittest.TestCase):
+    def test_shell_outside_props_is_audited(self):
+        from audit import manifest_rows
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = 'public/models/shells/home/foo.glb'
+            model = root / path
+            model.parent.mkdir(parents=True)
+            model.touch()
+            model.with_suffix('.model.json').write_text('{"far":"HomeCopies","stem":"home/foo"}')
+            self.assertEqual(list(manifest_rows(root, {path}, set())), [f'home/foo\t{model}\t1\n'])
+
     def test_engine_errors_override_success(self):
         check_log('WARNING: software renderer')
         for line in ('ERROR: Condition "!begun" is true.', 'SCRIPT ERROR: missing surface'):
