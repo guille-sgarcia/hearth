@@ -39,6 +39,7 @@ public sealed class LawnHeights
         Width = Mathf.CeilToInt((box.End.X - _start.X) / Step) + 1;
         Depth = Mathf.CeilToInt((box.End.Y - _start.Y) / Step) + 1;
         Samples = new float[Width * Depth];
+        var sampled = new bool[Samples.Length];
         // Widely separated gardens leave the intervening texels untouched.
         foreach (var p in patches)
         {
@@ -48,7 +49,12 @@ public sealed class LawnHeights
             int bottom = Math.Min(Depth - 1, (int)((p.Z + p.Radius - _start.Y) / Step));
             for (int j = top; j <= bottom; j++)
                 for (int i = left; i <= right; i++)
-                    Samples[j * Width + i] += (float)Occupy.TerrainLift(p, _start.X + i * Step, _start.Y + j * Step);
+                {
+                    int at = j * Width + i;
+                    if (sampled[at]) continue;
+                    sampled[at] = true;
+                    Samples[at] = (float)Occupy.TerrainHeight(patches, _start.X + i * Step, _start.Y + j * Step);
+                }
         }
         var data = System.Runtime.InteropServices.MemoryMarshal.AsBytes(Samples.AsSpan()).ToArray();
         using var image = Image.CreateFromData(Width, Depth, false, Image.Format.Rf, data);

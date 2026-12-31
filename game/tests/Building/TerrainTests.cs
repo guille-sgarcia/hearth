@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;
 using Xunit;
@@ -108,5 +109,75 @@ public class TerrainTests
             }
         }
         finally { Occupy.SetWalkField(null); }
+    }
+
+    [Theory]
+    [InlineData(1.1, 1)]
+    [InlineData(2.2, 1)]
+    [InlineData(1.1, 3)]
+    [InlineData(-2.2, 1)]
+    public void OldSaveKeepsItsOnlyWayOut(double height, int count)
+    {
+        var home = Sample.CreateHousehold("front", "ash-house");
+        home.Terrain = Enumerable.Range(0, count).Select(i => new TerrainPatch
+        {
+            Id = $"saved-{i}", Kind = height < 0 ? "dip" : "rise", X = 10, Z = 2, Radius = 3.2, Height = height
+        }).ToList();
+        var loaded = BuildingIndex.DeserializeBuilding(BuildingIndex.SerializeBuilding(home));
+        // Bare field patches reproduce the original cosine, without a foundation.
+        var old = loaded.Terrain!.Select(p => new FieldTerrain(p.Id, p.Kind, p.X, p.Z, p.Radius, p.Height)).ToList();
+        var current = FieldTerrain.Of(loaded);
+        try
+        {
+            var door = Households.DoorStep("ash-house")!.Value;
+            bool Street(List<FieldTerrain> patches, double x, double z)
+            {
+                Occupy.SetWalkField(new WalkField { Terrain = patches });
+                return Grid.FindPath(x, z, 10, -3) != null;
+            }
+            var wasOpen = Street(old, door.X, door.Z);
+            var open = Street(current, door.X, door.Z);
+            Assert.True(!wasOpen || open);
+            Assert.True(open);
+            Assert.True(Street(current, 10, 2));
+            Assert.True(Street(current, 10, 3.5));
+            // Every previously walkable edge at a saved position stays open.
+            for (double z = -1.75; z < 5.75; z += Layout.CELL)
+                for (double x = 6.25; x < 13.75; x += Layout.CELL)
+                    foreach (var step in new[] { new Vec2(Layout.CELL, 0), new Vec2(0, Layout.CELL) })
+                    {
+                        double Delta(List<FieldTerrain> field) => Math.Abs(Occupy.TerrainHeight(field, x, z) -
+                            Occupy.TerrainHeight(field, x + step.X, z + step.Z));
+                        if (Delta(old) <= Occupy.STEP_HEIGHT) Assert.True(Delta(current) <= Occupy.STEP_HEIGHT);
+                    }
+        }
+        finally { Occupy.SetWalkField(null); }
+    }
+
+    [Fact]
+    public void EveryGroundWallMeetsTheLawn()
+    {
+        var model = Sample.CreateHousehold("lawn", "green");
+        void Check(double x, double z)
+        {
+            foreach (double height in new[] { 1.1, -.7 })
+            {
+                model.Terrain = [new TerrainPatch { Id = "edge", Kind = height > 0 ? "rise" : "dip", X = x, Z = z, Radius = 3.2, Height = height }];
+                Assert.Equal(0, Occupy.TerrainHeight(FieldTerrain.Of(model), x, z), 8);
+            }
+        }
+        foreach (var wall in Layout.WALLS.Where(w => w.Surface != "hedge"))
+        {
+            Check(wall.X, wall.Z);
+            Check(wall.X + wall.Sx / 2, wall.Z + wall.Sz / 2);
+        }
+        var built = Sample.SampleHousehold();
+        built.CityAnchor = new CityAnchor(90, -20, .55);
+        foreach (var wall in built.Walls.Where(w => Stories.StoryOf(w.Story) == 0))
+        {
+            var at = Geom.LocalToCity(built.CityAnchor, wall.A);
+            model.Terrain = [new TerrainPatch { Id = "edge", Kind = "rise", X = at.X, Z = at.Z, Radius = 3.2, Height = 1.1 }];
+            Assert.Equal(0, Occupy.TerrainHeight(FieldTerrain.All([built, model]), at.X, at.Z), 8);
+        }
     }
 }

@@ -319,7 +319,7 @@ public partial class BuildMode : Node3D
     {
         if (_lane != null)
         {
-            _patches = _world.Buildings.Values.SelectMany(m => FieldTerrain.Of(m)).ToList();
+            _patches = FieldTerrain.All(_world.Buildings.Values);
             _lane.Materials.Land?.Shape(_patches, _lane.Materials.Tufts, _lane.Materials.Flora);
         }
         ReleaseLane();
