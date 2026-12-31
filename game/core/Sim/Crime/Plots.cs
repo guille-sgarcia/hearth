@@ -457,7 +457,8 @@ public static class Plots
             // (Once is seldom enough: a friend who keeps at it is.)
             var since = notice.Talked ?? notice.At;
             var talked = who.Memory.Exists((memory) => memory.About == other.Id && memory.Heard == null && memory.Kind is "good_talk" or "confided" or "comforted" or "kind" && memory.Day * 1440 + memory.Minute > since);
-            if (!talked) continue;
+            // (One such talk a day from the same friend: it is what they carry home from it that works, not how often it is said.)
+            if (!talked || notice.Talked is double before && now - before < 1440) continue;
             notice.Talked = now;
             plan.Doubt = Math.Min(100, plan.Doubt + 18 + forMe * 0.2);
             if (Brooding.GrudgeOf(world, plan.Who, plan.Target) is { } grudge) grudge.Heat = Math.Max(0, grudge.Heat - 5);
@@ -465,7 +466,7 @@ public static class Plots
             if (who.Role == "player") Actions.Notify(world, $"{Life.First(other)} has noticed something, and talks to {Life.First(who)} about it");
         }
         // (An open talk with anybody dear does a little, notice or no.)
-        if (who.Memory.Exists((memory) => memory.Kind is "confided" or "comforted" && memory.Heard == null && memory.About != plan.Target && now - (memory.Day * 1440 + memory.Minute) < Brooding.EVERY)) plan.Doubt = Math.Min(100, plan.Doubt + 6);
+        if (who.Memory.Exists((memory) => memory.Kind is "confided" or "comforted" && memory.Heard == null && memory.About != plan.Target && now - (memory.Day * 1440 + memory.Minute) < Brooding.EVERY)) plan.Doubt = Math.Min(100, plan.Doubt + 3);
     }
 
     /// <summary>Once a day, early in the evening: does a resident's grudge turn into a plan? One at a time on the whole lane, with long quiet between.</summary>

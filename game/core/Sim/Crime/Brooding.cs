@@ -60,7 +60,7 @@ public static class Brooding
     static void Hurt(World world, Agent me, Grudge grudge, List<Wrong> wrongs, double days)
     {
         // Said sorry to, or somebody new to love: it closes much faster.
-        var sorry = Sorry(me, grudge.Target, Life.Now(world) - EVERY - 1);
+        var sorry = Sorry(me, grudge.Target, grudge.Eased);
         var loved = Life.PartnerOf(world, me.Id) is { } partner && partner != grudge.Target;
         foreach (var wound in grudge.Wounds)
         {
@@ -160,7 +160,7 @@ public static class Brooding
     }
 
     /// <summary>
-    /// A talk with somebody who cares, since the last look, takes the edge off: a share of it (0..0.16), not a piece. Small talk with half the
+    /// A talk with somebody who cares, since the last look, takes the edge off: a share of it (0..0.09), not a piece. Small talk with half the
     /// lane does nothing, and talking to the very one it is about is what an apology is for.
     /// </summary>
     static double Relief(World world, Agent me, string other, Grudge grudge, double now)
@@ -169,10 +169,10 @@ public static class Brooding
         foreach (var memory in me.Memory)
         {
             if (memory.Heard != null || memory.Day * 1440 + memory.Minute <= grudge.Eased || memory.About == null || memory.About == other) continue;
-            relief += memory.Kind switch { "comforted" => 0.1, "confided" => 0.08, "good_talk" or "kind" when SocialModel.Feelings(world, me.Id, memory.About).Friendship >= 55 => 0.012, _ => 0 };
+            relief += memory.Kind switch { "comforted" => 0.06, "confided" => 0.045, "good_talk" or "kind" when SocialModel.Feelings(world, me.Id, memory.About).Friendship >= 55 => 0.012, _ => 0 };
         }
         grudge.Eased = now;
-        return Math.Min(0.16, relief);
+        return Math.Min(0.09, relief);
     }
 
     static void Show(World world, Agent me, Grudge grudge)
