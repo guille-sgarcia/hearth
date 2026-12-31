@@ -123,6 +123,15 @@ jobs:
         env:
           SHA: ${{ github.sha }}
         run: HEARTH_BUILD="${SHA:0:8}" game/tools/export.sh "$RUNNER_TEMP/out" windows macos
+      - name: Compare furniture edits with a full redraw
+        run: |
+          set -euo pipefail
+          echo "wait 60" > "$RUNNER_TEMP/furniture.txt"
+          XDG_DATA_HOME="$RUNNER_TEMP/furniture-world" timeout 150 "$GODOT" --headless --path game -- \
+            --new --day=7 --hour=11 --picture=low --max-people=10 --faces=adele,soren \
+            --passers=off --hud=off --weather=clear --check-furniture --script="$RUNNER_TEMP/furniture.txt" \
+            | tee "$RUNNER_TEMP/furniture.log"
+          grep -F 'PASS furniture suite' "$RUNNER_TEMP/furniture.log"
       - name: The binding tool takes only what it knows
         run: |
           game/tools/keep-alive/check.sh "$(dotnet nuget locals global-packages --list | sed 's/^[^:]*: *//')/godotsharp/4.7.2/lib/net8.0/GodotSharp.dll"

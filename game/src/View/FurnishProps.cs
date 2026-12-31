@@ -20,6 +20,7 @@ public static class FurnishProps
     /// </summary>
     public static void Place(LaneIndex lane, Node3D parent, ICollection<string> inWorld, bool replaced = false)
     {
+        var changed = replaced;
         foreach (var piece in Furnish.Every)
         {
             if (replaced && !inWorld.Contains(piece.Id) && lane.Pieces.TryGetValue(piece.Id, out var gone))
@@ -33,9 +34,10 @@ public static class FurnishProps
             if (!ResourceLoader.Exists(path)) continue;
             var node = GD.Load<PackedScene>(path).Instantiate<Node3D>();
             PlacePiece(lane, parent, piece, node);
+            changed = true;
         }
         // A loaded house that had moved or cleared one was drawn before these stood here.
-        BuiltinDrawing.Reapply(lane);
+        if (changed) BuiltinDrawing.Reapply(lane);
     }
 
     internal static void PlacePiece(LaneIndex lane, Node3D parent, Furnish.Piece piece, Node3D node)
