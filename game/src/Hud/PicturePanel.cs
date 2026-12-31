@@ -10,21 +10,19 @@ using Control = Godot.Control;
 namespace Hearth.Hud;
 
 /// <summary>
-/// Quick picture and sound sheet (opened from More -> Picture), built from The Thread's kit (<see cref="GlassSheet"/>).
+/// Quick picture and sound sheet (opened from More -> Picture), a <see cref="GlassPanel"/> like the others.
 /// Every change saves immediately and updates <see cref="GameHud.PictureChanged"/> or <see cref="Hearth.Audio.Soundscape"/>.
 /// </summary>
 public sealed class PicturePanel
 {
-    const float Width = 440;
     const string PeopleLookPath = "user://people-style.txt";
 
     readonly GameHud hud;
-    public GlassSheet Root { get; }
+    public GlassPanel Root { get; }
     PictureSettings settings = PictureSettings.Load();
     readonly List<(Pill Button, Func<bool> On)> marks = new();
     readonly List<(HSlider Slider, Func<float> Get, Label Value)> sliders = new();
     readonly Label qualityNote;
-    readonly ScrollContainer scroll;
     readonly VBoxContainer body;
 
     static readonly (PictureQuality Quality, string Label, string Note)[] Qualities =
@@ -41,26 +39,13 @@ public sealed class PicturePanel
     public PicturePanel(GameHud hud)
     {
         this.hud = hud;
-        Root = new GlassSheet(26) { Name = "Picture", Visible = false };
-        var column = Kit.Column(10);
-        Root.AddChild(column);
+        Root = new GlassPanel("Picture and sound") { Name = "Picture" };
+        Kit.Show(Root, false);
+        Root.Closed += () => Toggle(false);
+        body = Root.Body;
+        body.MinimumSizeChanged += Fit;
 
-        var head = Kit.Row(10);
-        head.AddChild(Kit.Icon("palette", 24, Kit.Ink));
-        var title = Kit.Words("Picture and sound", 27, 760, Kit.Ink);
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        head.AddChild(title);
-        var close = new MiniButton("x", Kit.Ink) { Name = "Close", Tip = "Close" };
-        close.Pressed += () => Toggle(false);
-        head.AddChild(close);
-        column.AddChild(head);
-        column.AddChild(GlassSheet.Divider());
-
-        body = Kit.Column(10);
-        scroll = Fields.Scroll(body, 320);
-        column.AddChild(scroll);
-
-        var innerW = Width - 68;
+        var innerW = Root.Inner;
         qualityNote = Kit.Words("", 18, 540, Kit.Soft, wrap: true, most: innerW);
         Section("Quality", Qualities.Select((q) => (q.Label, (Action)(() => Commit(() => settings.Quality = q.Quality)), (Func<bool>)(() => settings.Quality == q.Quality))), qualityNote);
         Section("Resolution", Resolutions.Select((r) => (r.Label, (Action)(() => Commit(() => { settings.Scale = r.Scale; settings.Auto = r.Auto; })), (Func<bool>)(() => settings.Scale == r.Scale && (r.Scale != null || settings.Auto == r.Auto)))),
@@ -179,16 +164,7 @@ public sealed class PicturePanel
         if (open) Nav.Into(Root);
     }
 
-    public void Place(Vector2 frame, float bottom)
-    {
-        var w = Mathf.Min(Width, frame.X - 68);
-        var most = hud.PanelRoom;
-        scroll.CustomMinimumSize = Vector2.Zero;
-        Root.Size = new Vector2(w, 0);
-        var around = Root.GetCombinedMinimumSize().Y;
-        var scrollH = Mathf.Min(body.GetCombinedMinimumSize().Y + 8, Mathf.Max(140, most - around));
-        scroll.CustomMinimumSize = new Vector2(w - 52, scrollH);
-        Root.Size = new Vector2(w, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(frame.X - 22 - Root.Size.X, bottom - Root.Size.Y).Round();
-    }
+    void Fit() { if (Root.IsInsideTree()) Root.Fit(hud.PanelCorner, hud.PanelRoom); }
+
+    public void Place(Vector2 frame, float bottom) => Fit();
 }

@@ -27,6 +27,7 @@ public sealed class ActionCard
     bool about;
     Vector2 origin, player, last, frame;
     readonly List<Rect2> keeps = new();
+    double letters;
     readonly GlassPanel paper = new("") { Name = "AboutPanel", Visible = false };
 
     public ActionCard(GameHud hud)
@@ -122,6 +123,7 @@ public sealed class ActionCard
     void Freeze()
     {
         frame = hud.FrameSize;
+        letters = Menu.Prefs.Now.TextSize;
         origin = Spot(shown!) ?? frame / 2;
         player = Head(hud.State!.AgentId) ?? origin;
     }
@@ -255,7 +257,8 @@ public sealed class ActionCard
         // Off both people if there is room near by: their bodies as well as their faces, and nothing under the middle.
         List<ChoiceRing.Box> people = [.. boxes, Body(keeps[^2]), Body(keeps[^1])];
         return ChoiceRing.Place(sizes, middle.X, middle.Y, clear, false, people, Of(room), (over.X, over.Y), (mine.X, mine.Y), noneUnder: true, furthest: 200)
-            ?? ChoiceRing.Place(sizes, middle.X, middle.Y, clear, last, boxes, Of(room), (over.X, over.Y), (mine.X, mine.Y));
+            // (Further off than this it hangs over nobody: then the same choices stand in a list beside them.)
+            ?? ChoiceRing.Place(sizes, middle.X, middle.Y, clear, last, boxes, Of(room), (over.X, over.Y), (mine.X, mine.Y), furthest: 264);
     }
 
     static Control Hidden(Control part) { part.Visible = false; return part; }
@@ -334,7 +337,9 @@ public sealed class ActionCard
     /// <summary>A pill of the ring. The likeliest is green; one that is refused or cannot be is pale and says why under its words.</summary>
     Pill Make(HudCard c, RingEntry entry, bool first)
     {
-        const float high = 56, most = 260;
+        const float high = 56;
+        // (Larger letters, wider pills: a choice is read whole.)
+        var most = 260 * Mathf.Max(1, (float)Menu.Prefs.Now.TextSize);
         if (entry.Item is not { } item)
         {
             var way = new Pill(entry.Label, Kit.Clear, 23, 660) { High = high, Pad = 26, Icon = entry.Back ? "caret-left" : entry.Opens switch { _ when entry.Label.StartsWith("More") => "dots-three-outline", RingOffers.FRIENDLY => "hand-heart", RingOffers.TALK => "chats", RingOffers.ROMANCE => "heart", RingOffers.MEAN => "smiley-angry", _ => "" } };
@@ -426,7 +431,7 @@ public sealed class ActionCard
     public void Place()
     {
         if (!Root.Visible || shown == null) return;
-        if (frame != hud.FrameSize) { Freeze(); Draw(); return; }
+        if (frame != hud.FrameSize || letters != Menu.Prefs.Now.TextSize) { Freeze(); Draw(); return; }
         if (person.Length > 0 && (anchor.DistanceSquaredTo(new((float)shown.X, (float)shown.Y, (float)shown.Z)) > 36 || anchor.Y != (float)shown.Y)) { Close(); return; }
         if (Spot(shown) is not { } p)
         {
