@@ -146,7 +146,16 @@ public sealed class PictureSettings
             // Low's small atlas undivided: halved between near and far it was so coarse that shadows had teeth, and the sun got
             // in under worktops and along the foot of the walls as rows of dashes. The finer texels bear a closer bias too.
             var low = q == PictureQuality.Low;
-            sun.DirectionalShadowMode = low ? DirectionalLight3D.ShadowMode.Orthogonal : DirectionalLight3D.ShadowMode.Parallel4Splits;
+            var shadows = q.SunShadows();
+            var mode = shadows.Maps switch
+            {
+                1 => DirectionalLight3D.ShadowMode.Orthogonal,
+                2 => DirectionalLight3D.ShadowMode.Parallel2Splits,
+                _ => DirectionalLight3D.ShadowMode.Parallel4Splits,
+            };
+            if (sun.DirectionalShadowMode != mode) sun.DirectionalShadowMode = mode;
+            if (sun.DirectionalShadowSplit1 != shadows.First) sun.DirectionalShadowSplit1 = shadows.First;
+            if (sun.DirectionalShadowBlendSplits != shadows.Blend) sun.DirectionalShadowBlendSplits = shadows.Blend;
             sun.ShadowBias = low ? 0.05f : 0.1f;
             sun.ShadowNormalBias = low ? 0.5f : 2f;
             sun.DirectionalShadowMaxDistance = q == PictureQuality.High ? 70f : 50f;

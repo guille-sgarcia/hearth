@@ -7,4 +7,12 @@ public static class PictureFiltering
 {
     /// <summary>High uses 4× MSAA. The other presets smooth the final picture in a single pass.</summary>
     public static bool UsesFxaa(this PictureQuality quality) => quality is PictureQuality.Low or PictureQuality.Medium;
+
+    /// <summary>Number of sun shadow maps, first boundary as a share of reach, and whether to blend.</summary>
+    public static (int Maps, float First, bool Blend) SunShadows(this PictureQuality quality) => quality switch
+    {
+        PictureQuality.Low => (1, 0.1f, true),
+        PictureQuality.Medium => (2, 0.3f, false), // 15 m of 50 m keeps nearby feet in the first map.
+        _ => (4, 0.1f, true),
+    };
 }
