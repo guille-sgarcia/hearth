@@ -33,6 +33,8 @@ public sealed class ActionCard
     {
         this.hud = hud;
         paper.Closed += () => { about = false; Draw(); };
+        // (It hangs in the ring only while it is open.)
+        Root.TreeExiting += () => { if (!paper.IsInsideTree()) paper.Free(); };
     }
 
     public void Open(string id, Vector3? point, int story)
@@ -167,29 +169,20 @@ public sealed class ActionCard
             paper.Body.AddChild(About(c));
             var corner = hud.PanelCorner;
             paper.Fit(corner, corner.Y - 24);
-            keeps.Add(paper.GetRect().Grow(10));
+            // (First, as the two faces stand last: Seat.)
+            keeps.Insert(0, paper.GetRect().Grow(10));
         }
 
         var entries = offers.Ring(ring, page);
         var pills = entries.Select((e, i) => Make(c, e, i == 0)).ToList();
         var crown = c.Kind == "ground" ? null : Crown(c);
         var room = new Rect2(16, 16, frame.X - 32, frame.Y - 32);
-        ChoiceRing.Box Of(Rect2 r) => new(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y);
         foreach (var part in pills) Root.AddChild(part);
         if (crown != null) Root.AddChild(crown);
         var over = crown?.GetCombinedMinimumSize() ?? Vector2.Zero;
-        var sizes = pills.Select((p) => (p.GetCombinedMinimumSize().X, p.GetCombinedMinimumSize().Y)).ToList();
-        (float, float)? other = person.Length > 0 ? (mine.GetCenter().X, mine.GetCenter().Y) : null;
-        (List<ChoiceRing.Box> Pills, float X, float Y, ChoiceRing.Box Crown)? placed = null;
-        if (person.Length > 0)
-        {
-            // Off both people if there is room near by: their bodies as well as their faces, and nothing under the middle.
-            static Rect2 Body(Rect2 face) => new(face.Position.X, face.Position.Y, face.Size.X, face.Size.Y * 3.1f);
-            var people = keeps.Append(Body(keeps[^2])).Append(Body(mine)).ToList();
-            placed = ChoiceRing.Place(sizes, middle.X, middle.Y, clear, false, people.ConvertAll(Of), Of(room), (over.X, over.Y), other, noneUnder: true);
-            if (placed is { } far && new Vector2(far.X, far.Y).DistanceTo(middle) > 200) placed = null;
-        }
-        placed ??= ChoiceRing.Place(sizes, middle.X, middle.Y, clear, entries[^1].Item == null || entries[^1].Item?.Id == RingOffers.LEAVE, keeps.ConvertAll(Of), Of(room), (over.X, over.Y), other);
+        var sizes = new List<(float, float)>();
+        foreach (var p in pills) sizes.Add((p.GetCombinedMinimumSize().X, p.GetCombinedMinimumSize().Y));
+        var placed = Seat(sizes, middle, clear, entries[^1].Item == null || entries[^1].Item?.Id == RingOffers.LEAVE, keeps, person.Length > 0, room, over);
         // (Again as it was, after something small changed: nothing comes in anew.)
         var turned = $"{c.Target}|{ring}|{page}";
         var fresh = drawn != turned;
@@ -236,7 +229,7 @@ public sealed class ActionCard
                 Warm.Compile(typeof(ActionCard), typeof(RingOffers), typeof(ChoiceRing), typeof(KitRules), typeof(Dimmer), typeof(Nav));
                 new RingOffers(c).Ring("", 0);
                 break;
-            case 1: ChoiceRing.Place([(120, 56), (120, 56), (120, 56)], 400, 400, 60, false, [new(300, 200, 260, 160)], new(16, 16, 1400, 900), (200, 80), (500, 400), noneUnder: true); break;
+            case 1: Seat([(120, 56), (120, 56), (120, 56)], new(400, 400), 60, true, [new(300, 200, 260, 160), new(340, 340, 120, 120), new(500, 340, 120, 120)], true, new(16, 16, 1400, 900), new(200, 80)); break;
             case 2: made = Make(c, new RingEntry(items[0].Label, items[0]), true); break;
             case 3: made = Make(c, new RingEntry(items[3].Label, items[3]), false); break;
             case 4: made = Crown(c); break;
@@ -248,6 +241,21 @@ public sealed class ActionCard
         Root.RemoveChild(made);
         made.QueueFree();
         return true;
+    }
+
+    /// <summary>Where the ring goes. With two people the last of <paramref name="keeps"/> are their faces, the played one's at the end.</summary>
+    static (List<ChoiceRing.Box> Pills, float X, float Y, ChoiceRing.Box Crown)? Seat(List<(float, float)> sizes, Vector2 middle, float clear, bool last, List<Rect2> keeps, bool two, Rect2 room, Vector2 over)
+    {
+        static ChoiceRing.Box Of(Rect2 r) => new(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y);
+        static ChoiceRing.Box Body(Rect2 face) => new(face.Position.X, face.Position.Y, face.Size.X, face.Size.Y * 3.1f);
+        var boxes = new List<ChoiceRing.Box>();
+        foreach (var keep in keeps) boxes.Add(Of(keep));
+        if (!two) return ChoiceRing.Place(sizes, middle.X, middle.Y, clear, last, boxes, Of(room), (over.X, over.Y));
+        var mine = keeps[^1].GetCenter();
+        // Off both people if there is room near by: their bodies as well as their faces, and nothing under the middle.
+        List<ChoiceRing.Box> people = [.. boxes, Body(keeps[^2]), Body(keeps[^1])];
+        return ChoiceRing.Place(sizes, middle.X, middle.Y, clear, false, people, Of(room), (over.X, over.Y), (mine.X, mine.Y), noneUnder: true, furthest: 200)
+            ?? ChoiceRing.Place(sizes, middle.X, middle.Y, clear, last, boxes, Of(room), (over.X, over.Y), (mine.X, mine.Y));
     }
 
     static Control Hidden(Control part) { part.Visible = false; return part; }

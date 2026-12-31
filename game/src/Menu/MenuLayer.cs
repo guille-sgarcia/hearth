@@ -162,7 +162,8 @@ public sealed partial class MenuLayer : CanvasLayer
         shade.Dim(title ? 0f : 0.42f);
         SnapHide(column);
         Kit.Show(column, true, new Vector2(-18, 0));
-        FocusFirst(choices);
+        // (While the saves are being read Continue is not there yet, and the next one must not take its place under the player's thumb: Shelved.)
+        if (!title || shelf != null) FocusFirst(choices);
     }
 
     public void Shut()

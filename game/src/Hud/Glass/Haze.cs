@@ -69,6 +69,8 @@ public partial class Haze : CompositorEffect
         if (one == this) one = null;
         if (Now == this) { Now = null; Pane.Follow(); }
         Near.TextureRdRid = Far.TextureRdRid = default;
+        Near.Dispose();
+        Far.Dispose();
         RenderingServer.CallOnRenderThread(Callable.From(() =>
         {
             Drop();
