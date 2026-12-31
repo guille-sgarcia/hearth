@@ -241,7 +241,7 @@ public partial class Bench : Node
             using var image = GetViewport().GetTexture()?.GetImage();
             var name = _stops[_at].Name;
             image?.SavePng(Path.Combine(_shots, $"{name}.png"));
-            if (name == "maple-play") CheckMapleShade(image);
+            CheckWallShade(name, image);
         }
         Next();
     }

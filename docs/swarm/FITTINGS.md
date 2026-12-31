@@ -73,3 +73,19 @@ The one-time static merge in art/fittings/join.py consumes the original room set
 ## Built-in trim
 
 HouseholdView.Joinery creates the rails, reveals and catches in the existing sash frame and adds hardware to the swinging leaf. The fixed casing belongs to the head above it. Curtain panels share a single fabric mesh on each window. Their closed edges are 8 mm thick, increasing to 14 mm at the hem. The four rings per panel, brackets and turned finials share the original rod mesh. Keep both originals in the wall cutaway group. Stair treads retain the walking height and round down from that height into the nosing. These additions are generated on the existing scene nodes and have no separate GLB.
+
+## Noon daylight check
+
+Run a fresh game for each house so that a previous camera cannot warm the indirect lighting cache. With a Linux export, set HEARTH to its executable and OUT to the output directory.
+
+```sh
+set -e
+for house in ash birch cedar maple willow moss orchard; do
+  mkdir -p "$OUT/$house"
+  "$HEARTH" --render-thread safe --resolution 1920x1080 --audio-driver Dummy --disable-vsync -- \
+    --walls=cut --hud=off --picture=medium --bench="$OUT/$house/report.json" \
+    --bench-shots="$OUT/$house" --bench-stops="$house-play" --bench-frames=42,4
+done
+```
+
+The report records `wall_luma` on the stop, with a nonzero exit if the shaded patch falls below 45 out of 255. These are Rec. 709 weights on the displayed RGB values. The old black Maple wall measured 8–15. The seven repaired first views measured 81–149. If a window or a tall piece moves, inspect the new frame and keep the sampling rectangle on bare plaster or wallpaper. Repeat on High when changing indirect lighting.
