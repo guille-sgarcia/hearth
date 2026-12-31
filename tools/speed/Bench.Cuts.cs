@@ -99,6 +99,12 @@ public partial class Bench
         if (_firstLook && _at >= 0 && _frame <= _settle + _sample)
             GD.Print($"FIRST {_stops[_at].Name} {_frame} {Compiled(Performance.Monitor.PipelineCompilationsDraw)} {Compiled(Performance.Monitor.PipelineCompilationsMesh)} {Compiled(Performance.Monitor.PipelineCompilationsSurface)} {Compiled(Performance.Monitor.PipelineCompilationsSpecialization)}");
         if (_cuts.Length == 0) return;
+        if (Variant == "steps" && _at >= 0 && _frame > _settle)
+        {
+            var n = _frame - _settle;
+            if (n % 90 == 45)
+                PictureSettings.SetScale(GetViewport(), n / 90 % 2 == 0 ? .60f : .67f);
+        }
         if (Variant == "player" && _at >= 0)
         {
             var viewport = GetViewport();
@@ -186,7 +192,7 @@ public partial class Bench
         var lane = _game.View;
         var env = _game.Air.Env;
         var view = GetViewport();
-        if (cut is "half" or "edge" or "fullgi" or "player")
+        if (cut is "half" or "edge" or "fullgi" or "player" or "steps")
         {
             RenderingServer.GISetUseHalfResolution(cut is "half" or "edge");
             if (cut == "edge")
@@ -199,7 +205,7 @@ public partial class Bench
                 new PictureSettings { Quality = PictureQuality.Medium }.Apply(view, env, _game.Air.Sun);
                 if (!_autoAdded) { AddChild(new FrameKeeper()); _autoAdded = true; }
             }
-            else PictureSettings.SetScale(view, System.Environment.GetEnvironmentVariable("SPEED_67") == "1" ? .67f : .60f);
+            else PictureSettings.SetScale(view, cut == "steps" || System.Environment.GetEnvironmentVariable("SPEED_67") == "1" ? .67f : .60f);
             _scale = view.Scaling3DScale;
             return;
         }
