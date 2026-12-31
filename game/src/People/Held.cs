@@ -153,10 +153,11 @@ public partial class Person
 
     static PackedScene? HeldScene(string model)
     {
-        lock (_heldScenes) if (_heldScenes.TryGetValue(model, out var known)) return known;
+        MainThread.Only(model);
+        if (_heldScenes.TryGetValue(model, out var known)) return known;
         var path = "res://models/" + model;
         var scene = ResourceLoader.Exists(path) ? GD.Load<PackedScene>(path) : null;
         if (scene == null) GD.PushWarning($"held: no {path} (run tools/sync-models.sh)");
-        lock (_heldScenes) return _heldScenes.TryGetValue(model, out var first) ? first : _heldScenes[model] = scene;
+        return _heldScenes[model] = scene;
     }
 }

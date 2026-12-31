@@ -38,6 +38,7 @@ public sealed class BuildKit
 
     PackedScene? Scene(string stem)
     {
+        People.MainThread.Only(stem);
         if (_scenes.TryGetValue(stem, out var found)) return found;
         var path = Folder + stem + ".glb";
         if (!ResourceLoader.Exists(path)) path = PropFolder + stem + ".glb";

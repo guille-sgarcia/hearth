@@ -32,6 +32,7 @@ The web build draws through WebGL2 inside a webview and steps the sim in a JavaS
 
 - **Same saves.** `System.Text.Json` with camelCase names reads and writes the `hearth-save` JSON schema (version 2) the TypeScript build wrote. The TypeScript saves in `tests/fixtures/save-seed*.json` stay as they were written and must keep loading: a save from before the nine residents loads with the five people it had.
 - **The view never decides for the sim**, as in `docs/architecture.md`.
+- **Never load a resource from a thread of our own** (`GD.Load`, `ResourceLoader.Load`): two threads taking the same resource can bring the engine down. Load on the main thread, or let Godot's own threaded loader do it and take the result on the main thread. `MainThread.Only` checks this in debug builds where the figures' thread could come to it.
 
 ## Run
 
