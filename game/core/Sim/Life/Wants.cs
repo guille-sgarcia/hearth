@@ -201,7 +201,7 @@ public static class Wants
                 found = true;
             }
         }
-        if (found) Offer(world, agent, best.Kind, best.Target, best.Label);
+        if (found) Offer(world, agent, best.Kind!, best.Target, best.Label!);
         life.WantAt = now + 60 + Life.Hash(world, agent.Id, "next", now) * 120;
     }
 

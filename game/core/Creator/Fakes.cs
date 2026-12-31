@@ -69,7 +69,7 @@ public static class Fakes
         output.Set("skinShade", p.Skin.Shade);
         output.Eye = p.Eyes.Iris;
         output.HairColor = p.HairColor.Base;
-        var style = p.Hair.Id.StartsWith("hair.") ? p.Hair.Id[5..] : p.Hair.Id;
+        var style = p.Hair.Id.StartsWith("hair.", System.StringComparison.Ordinal) ? p.Hair.Id[5..] : p.Hair.Id;
         if (Appearances.HAIR_STYLES.Contains(style)) output.Hair = style;
         return output;
     }

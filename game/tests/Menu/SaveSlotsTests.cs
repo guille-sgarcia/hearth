@@ -64,7 +64,7 @@ public sealed class SaveSlotsTests : IDisposable
         var slot = Assert.Single(slots.List());
         Assert.Equal((SaveSlots.QUICK, SaveKind.Quick, "Quick save"), (slot.Id, slot.Kind, slot.Label));
         // Read out of its text, the card is what the world would have said of itself.
-        Assert.Equal(SaveSlots.Describe(world, Start) with { Bytes = slot.Card.Bytes, SavedAt = slot.Card.SavedAt }, slot.Card);
+        Assert.Equal(SaveSlots.Describe(world, Start) with { Bytes = slot.Card.Bytes, SavedAt = slot.Card.SavedAt, Game = slot.Card.Game }, slot.Card);
         Assert.Equal(Start, slot.SavedAt);
         Assert.Equal(3, slots.Open(SaveSlots.QUICK)!.Clock.Day);
     }
@@ -140,14 +140,15 @@ public sealed class SaveSlotsTests : IDisposable
     }
 
     [Fact]
-    public void AWriteThatFailsLeavesTheOldSave()
+    public void ABackupThatCannotBeReplacedDoesNotUndoTheSave()
     {
         Put("save-1", Lane(1));
-        // A folder in the way of the one before: the move fails before the save is touched.
+        // A folder in the way of the one before, which changes last: by then the new day stands.
         Directory.CreateDirectory(PathOf("save-1").Replace(".json", ".previous.json"));
         File.WriteAllText(Path.Combine(PathOf("save-1").Replace(".json", ".previous.json"), "x"), "");
-        Assert.ThrowsAny<Exception>(() => Put("save-1", Lane(2)));
-        Assert.Equal(1, slots.Open("save-1")!.Clock.Day);
+        Put("save-1", Lane(2));
+        Assert.Equal(2, slots.Open("save-1")!.Clock.Day);
+        Assert.Empty(Directory.GetFiles(Path.Combine(dir, "saves"), "*.tmp"));
     }
 
     [Fact]
@@ -168,13 +169,43 @@ public sealed class SaveSlotsTests : IDisposable
     public void AutosavesGoRoundAndNeverTouchTheNamedOnes()
     {
         Put("save-1", Lane(1), 0);
-        for (var n = 1; n <= 5; n++) Put(slots.NextAuto(), Lane(n + 1), n * 10);
+        for (var n = 1; n <= 5; n++) Put(slots.NextAuto("ash1"), Lane(n + 1), n * 10);
         var autos = slots.List().Where((s) => s.Kind == SaveKind.Auto).ToList();
         Assert.Equal(new double[] { 6, 5, 4 }, autos.Select((s) => s.Card.Day));
         Assert.Equal(1, slots.Find("save-1")!.Card.Day);
         File.WriteAllText(PathOf(autos[0].Id), "");
         File.Delete(PathOf(autos[0].Id).Replace(".json", ".previous.json"));
-        Assert.Equal(autos[0].Id, slots.NextAuto());
+        Assert.Equal(autos[0].Id, slots.NextAuto("ash1"));
+    }
+
+    [Fact]
+    public void EachGameKeepsAutosavesOfItsOwn()
+    {
+        // (One from before games had names, too.)
+        Put("auto-1", Lane(9), 0);
+        var (first, second) = (Lane(), Lane());
+        Assert.NotEqual(SaveSlots.GameOf(first), SaveSlots.GameOf(second));
+        void Auto(World world, double day, int at) { world.Clock.Day = day; Put(slots.NextAuto(SaveSlots.GameOf(world)), world, at); }
+        for (var n = 1; n <= 2; n++) Auto(first, n, n);
+        for (var n = 1; n <= 6; n++) Auto(second, 20 + n, 10 + n);
+        Assert.Equal(new double[] { 26, 25, 24, 2, 1, 9 }, slots.List().Select((s) => s.Card.Day));
+        Assert.All(slots.List(), (s) => Assert.Equal(SaveKind.Auto, s.Kind));
+        // Taken up again from its save, it is the same game still.
+        var again = slots.Open(slots.List().First((s) => s.Card.Day == 2).Id)!;
+        Assert.Equal(first.Game, again.Game);
+        Auto(again, 3, 30);
+        Assert.Equal(new double[] { 3, 26, 25, 24, 2, 1, 9 }, slots.List().Select((s) => s.Card.Day));
+    }
+
+    [Theory]
+    [InlineData("../../save"), InlineData("A B"), InlineData(""), InlineData("x")]
+    public void AGameNamedOddlyIsNamedAgain(string name)
+    {
+        var world = Lane();
+        world.Game = name;
+        world = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world));
+        Assert.NotEqual(name, SaveSlots.GameOf(world));
+        Assert.StartsWith("auto-", slots.NextAuto(SaveSlots.GameOf(world)));
     }
 
     [Fact]
@@ -182,9 +213,9 @@ public sealed class SaveSlotsTests : IDisposable
     {
         Put("save-1", Lane(1), thumb: new byte[] { 1 });
         Put("save-1", Lane(2), thumb: new byte[] { 1 });
-        slots.Rename("save-1", "  The \n new\tname ");
+        slots.Rename(slots.Find("save-1")!, "  The \n new\tname ");
         Assert.Equal(("The new name", 2), (slots.Find("save-1")!.Label, slots.Find("save-1")!.Card.Day));
-        slots.Delete("save-1");
+        slots.Delete(slots.Find("save-1")!);
         Assert.Empty(slots.List());
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(dir, "saves")));
     }
@@ -197,7 +228,7 @@ public sealed class SaveSlotsTests : IDisposable
     public void AnIdIsOnlyEverAFileOfOurs(string id)
     {
         Assert.Throws<ArgumentException>(() => slots.Write(id, "{}", new SaveCard()));
-        Assert.Throws<ArgumentException>(() => slots.Delete(id));
+        Assert.Throws<ArgumentException>(() => slots.Delete(new SaveSlot(id, SaveKind.Named, new SaveCard(), false, false, null, default)));
     }
 
     [Theory]
@@ -214,6 +245,6 @@ public sealed class SaveSlotsTests : IDisposable
     {
         var world = Lane(2);
         Put("save-1", world, 0);
-        Assert.Equal(SaveFormat.SaveWorld(world, Start.ToString("o")), File.ReadAllText(PathOf("save-1"), Encoding.UTF8));
+        Assert.Equal(SaveCheck.Seal(SaveFormat.SaveWorld(world, Start.ToString("o"))), File.ReadAllText(PathOf("save-1"), Encoding.UTF8));
     }
 }

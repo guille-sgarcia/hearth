@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Godot;
 using Hearth.Core.Building;
@@ -302,7 +303,8 @@ public partial class BuildHud : CanvasLayer
             TooltipText = "Enter any angle in degrees for the selected piece or the next placement" };
         void Turn()
         {
-            if (double.TryParse(angle.Text, out var degrees) && double.IsFinite(degrees)) _mode.Aim(degrees);
+            // (22,5 as well as 22.5.)
+            if (double.TryParse(angle.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var degrees) && double.IsFinite(degrees)) _mode.Aim(degrees);
             else Toast("Enter an angle in degrees");
             angle.ReleaseFocus();
         }

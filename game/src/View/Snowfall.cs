@@ -79,14 +79,7 @@ void fragment() {
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(_flakes);
-        AddChild(new GpuParticlesCollisionHeightField3D
-        {
-            Name = "Ground",
-            Size = new Vector3(Half * 2 + 4, 30f, Half * 2 + 4),
-            Resolution = GpuParticlesCollisionHeightField3D.ResolutionEnum.Resolution256,
-            UpdateMode = GpuParticlesCollisionHeightField3D.UpdateModeEnum.WhenMoved,
-            FollowCameraEnabled = true,
-        });
+        AddChild(_ground);
         Visible = false;
         _flakes.Emitting = false;
     }
@@ -116,6 +109,7 @@ void fragment() {
         _flake.SetShaderParameter("tops", tops);
     }
 
+    readonly GroundUnder _ground = new(Half, 30f, GpuParticlesCollisionHeightField3D.ResolutionEnum.Resolution256);
     LaneIndex? _lane;
     string? _open;
 
@@ -124,6 +118,7 @@ void fragment() {
     {
         if (structureId == _open || _lane is null) return;
         _open = structureId;
+        _ground.Look();
         RainShelter.Open(_flake, structureId != null && _lane.Structures.TryGetValue(structureId, out var house) ? house : null, 2.7f);
     }
 
@@ -135,6 +130,7 @@ void fragment() {
         _flakes.Emitting = on;
         if (!on) return;
         GlobalPosition = new Vector3(camera.X, Mathf.Max(0, camera.Y - 4f), camera.Z);
+        _ground.Follow(GlobalPosition);
         _fall.Direction = new Vector3(wind.X * 0.5f, -1f, wind.Z * 0.5f).Normalized();
         _flakes.AmountRatio = Mathf.Clamp(amount, 0.1f, 1f);
     }

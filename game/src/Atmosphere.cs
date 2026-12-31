@@ -84,7 +84,7 @@ public partial class Atmosphere : Node3D
             GlowBloom = 0.02f,
             GlowHdrThreshold = 1.1f,
             GlowBlendMode = Environment.GlowBlendModeEnum.Softlight,
-            VolumetricFogEnabled = true,
+            VolumetricFogEnabled = View.Mist.Can,
             VolumetricFogDensity = 0.004f,
             VolumetricFogAnisotropy = 0.55f,
             VolumetricFogLength = 90f,
@@ -209,7 +209,7 @@ public partial class Atmosphere : Node3D
         // Under heavy cloud the sun's shadows go soft.
         // (Any wider and the few samples the filter takes show as speckle on every pale board.)
         Sun.ShadowBlur = 1.1f + grey * 1.2f;
-        Sun.LightAngularDistance = 0.5f * (1f - grey);
+        Sun.LightAngularDistance = PictureSettings.Recipe.WideShadows ? 0.5f * (1f - grey) : 0f;
         Sun.ShadowOpacity = 1f - grey * 0.45f;
         Sun.LightVolumetricFogEnergy = 1f + low * 1.5f;
 

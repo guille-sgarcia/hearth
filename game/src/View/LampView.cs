@@ -12,6 +12,13 @@ public partial class LampView : Node3D
     static readonly Dictionary<(BaseMaterial3D Source, float Energy), BaseMaterial3D> Variants = new();
     readonly List<(MeshInstance3D Mesh, int Surface, BaseMaterial3D Source, Material? Original)> _shades = new();
 
+    /// <summary>The game closes: let go of the shared shades.</summary>
+    public static void Drop()
+    {
+        foreach (var shade in Variants.Values) shade.Dispose();
+        Variants.Clear();
+    }
+
     static BaseMaterial3D WithEnergy(BaseMaterial3D source, float energy)
     {
         if (source.EmissionEnergyMultiplier == energy) return source;

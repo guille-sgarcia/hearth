@@ -521,7 +521,7 @@ public sealed class Field
     public static Shape Loft((float y, float rx, float rz, float cx, float cz)[] st)
     {
         float y0 = st[0].y, y1 = st[^1].y;
-        float mx = 0, mz = 0, cxm = 0, czm = 0;
+        float mx = 0, mz = 0;
         foreach (var s in st) { mx = MathF.Max(mx, s.rx + MathF.Abs(s.cx)); mz = MathF.Max(mz, s.rz + MathF.Abs(s.cz)); }
         var At = LoftAt(st);
         return new Shape
