@@ -1,6 +1,6 @@
 # Hearth furniture trials
 
-These thirteen models are original work in art/fittings. The reference screenshot guided the size and variety of details. No parts or textures were taken from it. Run from the repository root with Python 3, then sync and import as usual.
+These fourteen models are original work in art/fittings. The reference screenshot guided the size and variety of details. No parts or textures were taken from it. Run from the repository root with Python 3, then sync and import as usual.
 
 ```sh
 python3 -B art/fittings/build.py
@@ -12,7 +12,7 @@ node scripts/home-inventory.mjs > docs/swarm/HOME-INVENTORY.md
 bash game/tools/sync-models.sh
 ```
 
-The Python sources supersede the original Blender exports for these thirteen paths only. Run this generator last if rebuilding the older library. The catalog double bed is separate from the single beds baked into cinder-lane.glb. The three Ash bookcases share a model. The bedroom instance is scaled to 70 percent.
+The Python sources supersede the original Blender exports for these fourteen paths only. Run this generator last if rebuilding the older library. The catalog double bed is separate from the single beds baked into cinder-lane.glb. The three Ash bookcases share a model. The bedroom instance is scaled to 70 percent.
 
 ## Work from the silhouette inward
 
@@ -53,9 +53,12 @@ Fridge | 3,464 | 3
 Range | 6,584 | 4
 Counter | 4,204 | 4
 Kitchen sink | 6,220 | 4
+Compact kitchen sink | 4,268 | 4
 Bathroom sink | 3,344 | 3
 Toilet | 3,348 | 3
 Tub | 4,052 | 3
+
+The narrow kitchen/sink prop used in all seven furnished homes fits 0.78 × 0.52 m. Its countertop is 0.90 m above the floor, with a closed bowl at 0.745 m and a strainer at 0.752 m. Its two oak tiles add at most 171 KiB including mipmaps before deduplication.
 
 Use bath.py for the tub after any legacy Blender export. Of 81 vertical probes inside the central 80% of the footprint, the old tub missed 28 and the old shower missed 49. Both now cover all 81. Inspect the inside corners and the join under the taps by eye too.
 

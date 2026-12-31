@@ -13,6 +13,12 @@ public partial class Bench
     const float PlayPitch = 50 * MathF.PI / 180;
     static readonly Stop[] LooksStops =
     [
+        new("sinkplay", new(7.49f,1.14f,7.52f), 2.94f, 0.55f, 5.2f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
+        new("sinkdetail", new(7.98f,1.14f,7.55f), 2.82f, 0.58f, 2.6f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
+        new("bedwall", new(13.18f,1.15f,4.11f), 0.23f, 0.52f, 4.5f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
+        new("drapes", new(13.85f,1.26f,4.74f), -0.74f, 0.62f, 5.3f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
+        new("darkjamb", new(9.86f,1.37f,3.05f), 0.45f, 0.25f, 2.16f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
+        new("litjamb", new(9.86f,1.37f,3.05f), 0.45f, 0.25f, 2.16f, 12, WeatherKind.Clear, Cast.Sim, "Furnished"),
         new("twelve", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "twelve standing, 50 degrees down"),
         new("day-talk", new(22, 1.15f, -6), 0.32f, 0.16f, 2.9f, 12, WeatherKind.Clear, Cast.Wardrobe, "noon"),
         new("dusk", new(22, 1, -6), 0.32f, PlayPitch, 6.2f, 18.75f, WeatherKind.Clear, Cast.Wardrobe, "evening"),
