@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Hearth.Anim;
 using Hearth.MotionTool;
 using Hearth.People;
 using Xunit;
@@ -48,6 +49,29 @@ public class PairHeightTests
         Assert.Equal(one is "tall" or "short", run.Touch.Brow);
         foreach (var (a, b) in new[] { (run.A, run.B), (run.B, run.A) })
             Assert.True(run.Inside(a, b).GetValueOrDefault("body").Deep < 24, $"{one}/{two}: {run.Measure()}");
+    }
+
+    /// <summary>
+    /// No hand and no foot is somewhere else in the next frame: not as a touch begins, not as it ends, and not when it is asked to end or is dropped, whenever
+    /// that is. (At the end of a hug one hand went 240 mm in a frame, a hug broken off 600, a cuddle over a metre.) A palm that is
+    /// clapped or shoves is on its way at six metres a second; nothing else is.
+    /// </summary>
+    [Theory]
+    [InlineData("hug")] [InlineData("long hug")] [InlineData("kiss")] [InlineData("comfort")] [InlineData("hold hands")] [InlineData("dance")] [InlineData("cuddle")] [InlineData("high five")] [InlineData("pick up")] [InlineData("shove")]
+    public void NoHandAndNoFootLeaps(string kind)
+    {
+        BodiesInMotionTests.Person("jeans"); var act = PairActs.For(kind)!; bool sharp = act.Lead.Hands.Concat(act.Other.Hands).Any(h => h.Sharp);
+        float most = sharp ? 0.140f : 0.110f, jolt = sharp ? 0.120f : 0.100f, whole = act.In + MathF.Min(act.Seconds, 2.2f) + act.Out; var bad = new List<string>();
+        (string, string)[] pairs = kind == "pick up" ? [("soren", "pia"), ("tall", "boy")] : [("soren", "mira"), ("short", "tall"), ("tallw", "shortm")];
+        for (int i = 0; i < pairs.Length; i++)
+        {
+            var (one, two) = pairs[i];
+            void Try(Pairs.Ending how, float at) { var q = Pairs.Quickest(kind, one, two, how, at); if (q.Far > most || q.Jolt > jolt) bad.Add($"{kind} {one}/{two} {how} {at:0.0} s: {q.Far * 1000:0} mm in a frame ({q.What}), {q.Jolt * 1000:0} mm off the way it went ({q.Where})"); }
+            Try(Pairs.Ending.Own, 0);
+            // (Each pair at moments of its own: together every fifteenth of a second.)
+            for (float at = 0.07f * (i + 1); at < whole; at += 0.2f) { Try(Pairs.Ending.Asked, at); Try(Pairs.Ending.Dropped, at); }
+        }
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
     }
 
     /// <summary>A hug is not a deep squat: it was 70 degrees at the knee.</summary>

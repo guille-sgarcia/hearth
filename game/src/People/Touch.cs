@@ -54,7 +54,7 @@ public sealed class Touch
     public Touch(PairAct act, Puppet lead, Puppet other, Touch from) : this(act, lead, other)
     {
         for (int i = 0; i < 2; i++) _from[i] = from._drawn[from.RoleOf(_who[i])];
-        from._was = null; _was = from; _near = MathF.Max(Off, -0.22f); // (they stand near already)
+        from._was = null; _first = _was = from; _near = MathF.Max(Off, -0.22f); // (they stand near already)
     }
 
     /// <summary>One of the two has another body from now on: it goes on with that one, from where it is.</summary>
@@ -67,6 +67,18 @@ public sealed class Touch
         // (Somebody who may not be at it is not put there by a change of clothes either.)
         if (!May(Act, _who[0], _who[1])) Alive = false;
     }
+
+    /// <summary>One of their hands is on its way to a clap or a shove, or just back from it.</summary>
+    public bool Strikes(Puppet p)
+    {
+        if (_ended) return false;
+        foreach (var hand in HandsOf(RoleOf(p))) if (hand.Sharp && Here > hand.From - hand.Lead && Here < hand.To + 0.1f) return true;
+        return false;
+    }
+
+    /// <summary>This came straight out of that one.</summary>
+    public bool Follows(Touch other) => _was == other || _first == other;
+    Touch? _first;
 
     public int RoleOf(Puppet p) => p == _who[0] ? 0 : 1;
     public Puppet Partner(Puppet p) => _who[1 - RoleOf(p)];
@@ -82,10 +94,13 @@ public sealed class Touch
         if (_ended || Here >= _seconds) return;
         _ended = true;
         // (Still stepping in: back out from as near as they got.)
-        if (Here < 0) { Time = Act.In + Act.Out * (1 - Time / Act.In); _seconds = 0; return; }
-        _seconds = Here;
+        if (Here < 0) { Time = Act.In + Act.Out * (1 - Time / Act.In); _seconds = 0; _never = true; return; }
+        // (A child in the arms is set down first: the setting down begins half a second before the end.)
+        _seconds = Act.Lifts ? MathF.Min(_seconds, Here + 0.5f) : Here;
     }
     bool _ended;
+    // (Ended on the way in: a child who was not lifted yet is not lifted at all.)
+    bool _never;
     /// <summary>The hands are going down: something else may begin.</summary>
     public bool Leaving => Here > _seconds + 0.12f;
 
@@ -286,10 +301,10 @@ public sealed class Touch
     // ------------------------------------------------------------ carrying
 
     /// <summary>How far off the ground the child is (0..1).</summary>
-    public float Lifted => !Act.Lifts ? 0 : Mixer<int>.Smooth((Here - 0.35f) / 0.9f) * Mixer<int>.Smooth(1 - (Here - _seconds + 0.5f) / 0.8f);
+    public float Lifted => !Act.Lifts || _never ? 0 : Mixer<int>.Smooth((Here - 0.35f) / 0.9f) * Mixer<int>.Smooth(1 - (Here - _seconds + 0.5f) / 0.8f);
 
     /// <summary>How far the child is turned to sit across the arms (0..1): done before the feet leave the ground, and undone when they are back on it.</summary>
-    float Across => !Act.Lifts ? 0 : Mixer<int>.Smooth((Here - 0.05f) / 0.55f) * Mixer<int>.Smooth(1 - (Here - _seconds - 0.15f) / 0.5f);
+    float Across => !Act.Lifts || _never ? 0 : Mixer<int>.Smooth((Here - 0.05f) / 0.55f) * Mixer<int>.Smooth(1 - (Here - _seconds - 0.15f) / 0.5f);
 
     /// <summary>
     /// For the one who is lifted: the floor to stand them on over <paramref name="floor"/>, and whether to be sat in the
@@ -400,13 +415,17 @@ public sealed class Touch
             float w = hand.Weight(t < hand.To && t < _seconds ? t : at);
             // (Cut short, a hand still on its way goes back from where it was.)
             ref float was = ref _hands[role * 2 + i];
-            w = was = was + Math.Clamp(w - was, -_dt / 0.16f, _dt / 0.12f);
-            if (w <= 1e-3f) continue;
+            w = was = was + Math.Clamp(w - was, -_dt / 0.26f, _dt / 0.12f);
+            if (w <= 1e-3f) { _round[role * 2 + (hand.Side > 0 ? 0 : 1)]?.Forget(); _aims[role * 2 + (hand.Side > 0 ? 0 : 1)].On = false; continue; }
             Aim(p, role, hand, w, t);
         }
     }
 
     readonly float[] _hands = new float[4];
+    // Where each hand was last sent, as its owner's chest has it.
+    readonly (bool On, float W, Vector3 Wrist, Vector3 Fingers, Vector3 Palm)[] _aims = new (bool, float, Vector3, Vector3, Vector3)[4];
+    static Vector3 Near(Vector3 from, Vector3 to, float most) { float a = from.AngleTo(to); return a <= most || a < 1e-4f ? to : from.Slerp(to, most / a).Normalized(); }
+    readonly Posing.WayRound?[] _round = new Posing.WayRound?[4];
 
     void Aim(Puppet p, int role, PairHand hand, float w, float t)
     {
@@ -507,14 +526,23 @@ case On.Seat: bone = Bone.Hips; outward = new Vector3(0.1f, -0.55f, -0.83f); { f
     }
 
     /// <summary>Bring the palm of a hand to a point of the world.</summary>
-    static void Put(Puppet p, PairHand hand, Vector3 at, Vector3 fingers, Vector3 palm, float w, Num? elbow = null)
+    void Put(Puppet p, PairHand hand, Vector3 at, Vector3 fingers, Vector3 palm, float w, Num? elbow = null)
     {
         var inv = p.Skeleton.AffineInverse(); var turn = inv.Basis.Orthonormalized();
         fingers = (turn * fingers).Normalized(); palm = (turn * palm).Normalized();
         palm = (palm - fingers * palm.Dot(fingers)).Normalized();
         // The wrist is a palm's length behind the point, and as far off it as a hand is thick.
         var wrist = inv * at - fingers * 0.075f - palm * 0.022f;
-        p.Posing.ReachTo(hand.Side, wrist, fingers, palm, elbow ?? hand.Elbow, w, hand.Shape);
+        // (Letting go, a hand does not run after a back that is on its way: what it leaves goes no faster than an arm that is let sink, as its owner has it.)
+        ref var aim = ref _aims[RoleOf(p) * 2 + (hand.Side > 0 ? 0 : 1)]; var chest = p.Posing.Frames()[Bone.Chest]; var own = chest.AffineInverse(); var ownTurn = own.Basis.Orthonormalized(); float scale = Size(p);
+        Vector3 w0 = own * wrist, f0 = (ownTurn * fingers).Normalized(), p0 = (ownTurn * palm).Normalized();
+        if (aim.On && w < aim.W - 1e-4f)
+        {
+            w0 = aim.Wrist.MoveToward(w0, 1.1f * _dt / scale); f0 = Near(aim.Fingers, f0, 5 * _dt); p0 = Near(aim.Palm, p0, 5 * _dt);
+            wrist = chest * w0; var turned = chest.Basis.Orthonormalized(); fingers = turned * f0; palm = turned * p0; palm = (palm - fingers * palm.Dot(fingers)).Normalized();
+        }
+        aim = (true, w, w0, f0, p0);
+        p.Posing.ReachTo(hand.Side, wrist, fingers, palm, elbow ?? hand.Elbow, w, hand.Shape, _round[RoleOf(p) * 2 + (hand.Side > 0 ? 0 : 1)] ??= new());
     }
 
     // ------------------------------------------------------------ the face

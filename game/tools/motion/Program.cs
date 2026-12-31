@@ -505,18 +505,18 @@ switch (args.FirstOrDefault())
         }
         break;
     case "quick":
-        // The furthest a hand, a foot, the head or the hips go in one frame of a touch, and when.
+        // The furthest a hand or a foot goes in one frame of a touch, and the sharpest change of its way: left to end of itself, asked to end, and dropped, at several moments.
         foreach (var kind in Get("kinds", string.Join(",", PairActs.All.Keys)).Split(','))
         {
-            bool child = kind == "pick up"; var run = new Pairs(kind, "soren", child ? "pia" : "mira"); (float Far, float At, string What) most = default; Vector3[]? last = null;
-            int[] bones = [Bone.Hips, Bone.Head, Bone.HandL, Bone.HandR, Bone.FootL, Bone.FootR];
-            while (run.Time < run.Act.In + run.Act.Seconds + run.Act.Out)
+            var act = PairActs.For(kind)!; float whole = act.In + MathF.Min(act.Seconds, 3) + act.Out;
+            foreach (var pair in Get("pairs", kind == "pick up" ? "soren/pia" : "soren/mira,mira/soren,tall/short,short/tall,shortm/tallw").Split(','))
             {
-                run.Step(); var now = new[] { run.A.Puppet, run.B.Puppet }.SelectMany(p => { var g = p.Posing.Frames(); return bones.Select(b => p.Skeleton * g[b].Origin); }).ToArray();
-                if (last is not null && run.Time > 0.1f) for (int i = 0; i < now.Length; i++) if ((now[i] - last[i]).Length() is var d && d > most.Far) most = (d, run.Time, (i < bones.Length ? "first's " : "second's ") + Bone.Names[bones[i % bones.Length]]);
-                last = now;
+                var who = pair.Split('/'); var line = new System.Text.StringBuilder($"{kind,-11}{pair,-13}");
+                void Say(string how, Pairs.Ending end, float at) { var q = Pairs.Quickest(kind, who[0], who[1], end, at); line.Append($" {how} {q.Far * 1000:0}/{q.Jolt * 1000:0}"); if (q.Far > 0.07f || q.Jolt > 0.03f) line.Append($" ({q.What}; {q.Where})"); }
+                Say("own", Pairs.Ending.Own, 0);
+                foreach (var share in new[] { 0.1f, 0.2f, 0.4f, 0.6f, 0.85f }) { Say($"| end {share * whole:0.0}", Pairs.Ending.Asked, share * whole); Say($"drop", Pairs.Ending.Dropped, share * whole); }
+                Console.WriteLine(line);
             }
-            Console.WriteLine($"{kind,-11} {most.Far * 1000,4:0} mm at {most.At:0.00} s ({run.Time:0.0} long): {most.What}");
         }
         break;
     case "leaps":

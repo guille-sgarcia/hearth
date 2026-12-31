@@ -135,14 +135,27 @@ public sealed class Puppet
         Array.Copy(old._feet, _feet, _feet.Length);
         Posing.TakeFrom(old.Posing);
         Anim.TakeFrom(old.Anim);
+        _unbroken.TakeFrom(old._unbroken); (_was, _shift, _shiftYaw, _shiftAt, _shiftLong) = (old._was, old._shift, old._shiftYaw, old._shiftAt, old._shiftLong);
         old.Touch?.TakeOver(old, this);
     }
+
+    readonly Unbroken _unbroken = new();
+    Touch? _was;
+    Vector2 _shift; float _shiftYaw, _shiftAt = 1, _shiftLong = 1;
 
     /// <summary>The next <see cref="MoveTo"/> is not a way they go: they are there, turned so.</summary>
     public void Put() => _placed = false;
 
     public void MoveTo(float x, float z, float heading)
     {
+        // (Let go of in the middle of a touch, they do not stand where they would be of themselves in the next frame: they come back to it.)
+        if (_placed && Touch != _was && _was is not null && Touch?.Follows(_was) != true)
+        {
+            var from = _target - new Vector2(x, z); float round = _wantYaw - heading; round -= MathF.Floor((round + MathF.PI) / MathF.Tau) * MathF.Tau;
+            if (from.Length() < 1.2f && (from.Length() > 0.02f || MathF.Abs(round) > 0.1f)) (_shift, _shiftYaw, _shiftAt, _shiftLong) = (from, round, 0, 0.35f + 0.6f * from.Length() + 0.12f * MathF.Abs(round));
+        }
+        _was = Touch;
+        if (_shiftAt < _shiftLong) { float left = 1 - Mixer<int>.Smooth(_shiftAt / _shiftLong); (x, z, heading) = (x + _shift.X * left, z + _shift.Y * left, heading + _shiftYaw * left); }
         _target = new Vector2(x, z);
         _wantYaw = heading;
         if (_placed) return;
@@ -157,6 +170,7 @@ public sealed class Puppet
     /// <summary>One frame of a living figure.</summary>
     public void Step(float dt)
     {
+        _shiftAt += dt;
         var from = new Vector2(Motion.X, Motion.Z);
         Motion.Track(_target.X, _target.Y, dt);
         // (Put somewhere else, not walked there: everything that eases starts again where it is now.)
@@ -190,6 +204,7 @@ public sealed class Puppet
         Little?.Shape(this, dt);
         Touch?.Reach(this);
         Posing.Room?.Clear(Posing, dt);
+        _unbroken.Step(Posing, Touch is not null, Kind is PoseKind.Idle or PoseKind.Talk or PoseKind.Walk, Kind == PoseKind.Walk, Touch?.Strikes(this) == true, dt);
         Stand(dt);
         OverTheBed();
     }
@@ -391,13 +406,16 @@ public sealed class Puppet
             if (first) { foot.Set = at + foot.Held; foot.Yaw = posed[f]; foot.Stride = 1; }
             if (foot.Stride < 1)
             {
-                foot.Stride = MathF.Min(1, foot.Stride + dt / foot.Long);
+                bool fresh = foot.Stride <= 0; foot.Stride = MathF.Min(1, foot.Stride + dt / foot.Long);
                 float u = Mixer<int>.Smooth((foot.Stride - 0.14f) / 0.72f); // (up before it goes, there before it is down)
                 // (Where it comes down is settled while it is still up: a little ahead, if the body is on its way.)
                 if (foot.Stride < 0.6f)
                 {
-                    foot.Goal = want[f]; foot.YawGoal = way[f];
-                    if (Touch?.FootSpot(this, f == 0 ? 1 : -1) is null) foot.Goal += (new Vector2(Motion.Vx, Motion.Vz) * ((1 - foot.Stride) * foot.Long * 0.7f)).LimitLength(0.12f);
+                    var goal = want[f];
+                    if (Touch?.FootSpot(this, f == 0 ? 1 : -1) is null) goal += (new Vector2(Motion.Vx, Motion.Vz) * ((1 - foot.Stride) * foot.Long * 0.7f)).LimitLength(0.12f);
+                    // (Half way through a step the place it goes to moves no faster than a foot: a touch let go of there had it elsewhere in the next frame.)
+                    if (fresh) (foot.Goal, foot.YawGoal) = (goal, way[f]);
+                    else { foot.Goal = foot.Goal.MoveToward(goal, 1.8f * dt); foot.YawGoal += Math.Clamp(Round(way[f] - foot.YawGoal), -7 * dt, 7 * dt); }
                 }
                 foot.Set = foot.From.Lerp(foot.Goal, u); foot.Yaw = foot.YawFrom + Round(foot.YawGoal - foot.YawFrom) * u;
             }

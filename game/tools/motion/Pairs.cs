@@ -24,34 +24,79 @@ public sealed class Pairs
         ["pia"] = Look("feminine", "mira", 0.5, 0.4, Childs, 7), ["boy"] = Look("masculine", "jonah", 0.5, 0.4, Striped, 5), ["tot"] = Look("masculine", "jonah", 0.5, 0.4, Striped, 2.4), ["teen"] = Look("masculine", "jonah", 0.6, 0.4, Striped, 14),
     };
 
-    public readonly Mannequin A, B;
+    /// <summary>(Bare, there are only the two puppets.)</summary>
+    public readonly Mannequin A = null!, B = null!;
+    readonly Puppet _pa, _pb;
     public readonly Touch Touch;
     public readonly PairAct Act;
     public float Time { get; private set; }
-    readonly Vector2 _a = new(-0.55f, 0), _b = new(0.55f, 0);
+    readonly Vector2 _a = new(-0.55f, 0), _b = new(0.55f, 0); readonly float _ya = MathF.PI / 2, _yb = -MathF.PI / 2;
     const float Dt = 1 / 60f;
+    // (The sim still has them at it.)
+    bool _keep = true;
 
-    public Pairs(string kind, string one, string two)
+    static readonly Dictionary<string, FigureParts> _bare = new();
+    static Puppet Bare(string name)
+    {
+        FigureParts parts; lock (_bare) if (!_bare.TryGetValue(name, out parts!)) _bare[name] = parts = FigureParts.Of(Appearance.FromJson(Bodies[name]));
+        var plan = parts.Person.Plan; var posing = new Posing(plan) { Skirted = parts.Posing.Skirted, Short = parts.Posing.Short, Mouth = parts.Posing.Mouth, Room = new ArmRoom(parts.Person) };
+        var p = new Puppet { Grown = Growth.Grown(parts.Person.Look), Ground = (_, _) => 0 }; p.Wear(posing, plan, new Animator(posing, plan, 7)); return p;
+    }
+
+    public Pairs(string kind, string one, string two, bool bare = false)
     {
         Act = PairActs.For(kind)!;
         Mannequin Of(string name) { var look = Appearance.FromJson(Bodies[name]); var m = new Mannequin(FigureParts.Of(look).Dress()); m.Puppet.Grown = Growth.Grown(look); m.Puppet.Ground = (_, _) => 0; return m; }
-        A = Of(one); B = Of(two);
-        Touch = new Touch(Act, A.Puppet, B.Puppet);
+        if (bare) (_pa, _pb) = (Bare(one), Bare(two)); else { A = Of(one); B = Of(two); (_pa, _pb) = (A.Puppet, B.Puppet); }
+        // (Side by side on a sofa, the other on the lead's left.)
+        if (Act.Beside) { (_a, _b, _ya, _yb) = (Vector2.Zero, new Vector2(0.62f, 0), 0, 0); foreach (var p in new[] { _pa, _pb }) { p.SeatHeight = 0.44f; p.SetPose(PoseKind.Sit, 0); } }
+        Touch = new Touch(Act, _pa, _pb);
     }
 
     public void Step()
     {
         Time += Dt;
-        Touch.Step(Dt, true);
-        foreach (var (m, home, yaw, other) in new[] { (A, _a, MathF.PI / 2, _b), (B, _b, -MathF.PI / 2, _a) })
+        Touch.Step(Dt, _keep);
+        foreach (var (p, m, home, yaw, other) in new[] { (_pa, A, _a, _ya, _b), (_pb, B, _b, _yb, _a) })
         {
-            var p = m.Puppet; var (at, turn) = Touch.Place(p, home, yaw, other);
-            var (_, sat, seat) = Touch.Carried(p);
-            if (sat) { p.SeatHeight = seat; p.SetPose(PoseKind.Sit, 0.5f); } else if (p.Kind == PoseKind.Sit) p.SetPose(PoseKind.Idle, 0.35f);
-            p.MoveTo(at.X, at.Y, turn); p.Step(Dt); m.Sway(Dt, new Vector3(0.3f, 0, 0.2f));
+            // (Let go of, each is where they would be of themselves, as the view has it.)
+            var (at, turn) = p.Touch == Touch ? Touch.Place(p, home, yaw, other) : (home, yaw);
+            var (_, sat, seat) = p.Touch == Touch ? Touch.Carried(p) : (0, false, 0);
+            if (sat) { p.SeatHeight = seat; p.SetPose(PoseKind.Sit, 0.5f); } else if (p.Kind == PoseKind.Sit && !Act.Beside) p.SetPose(PoseKind.Idle, 0.35f);
+            p.MoveTo(at.X, at.Y, turn); p.Step(Dt); m?.Sway(Dt, new Vector3(0.3f, 0, 0.2f));
         }
     }
     public void Skin() { A.Skin(); B.Skin(); }
+
+    /// <summary>How a touch comes to its end: of itself, asked to (<see cref="Touch.End"/>), or dropped between two frames.</summary>
+    public enum Ending { Own, Asked, Dropped }
+    static readonly int[] Ends = [Bone.HandL, Bone.HandR, Bone.FootL, Bone.FootR];
+    /// <summary>
+    /// The furthest a hand or a foot goes in one frame, and the most that way changes from one frame to the next (metres): from before the touch begins until
+    /// both have stood for a while after it, ended as told, <paramref name="at"/> seconds in.
+    /// </summary>
+    public static (float Far, string What, float Jolt, string Where) Quickest(string kind, string one, string two, Ending how = Ending.Own, float at = 0)
+    {
+        var run = new Pairs(kind, one, two, true) { _keep = false }; var who = new[] { run._pa, run._pb }; Vector3[] last = new Vector3[8], went = new Vector3[8]; float far = 0, jolt = 0; string what = "", where = "";
+        float whole = run.Act.In + run.Act.Seconds + run.Act.Out + 1, until = how == Ending.Own ? whole : at + 1.1f; bool ended = false;
+        // (They have stood there before it.)
+        foreach (var (p, home, yaw) in new[] { (who[0], run._a, run._ya), (who[1], run._b, run._yb) }) { var had = p.Touch; p.Touch = null; for (int i = 0; i < 24; i++) { p.MoveTo(home.X, home.Y, yaw); p.Step(Dt); } p.Touch = had; }
+        for (int f = 0; run.Time < until; f++)
+        {
+            if (!ended && how != Ending.Own && run.Time >= at) { ended = true; if (how == Ending.Asked) run.Touch.End(); else { run.Touch.Alive = false; run.Touch.Release(); } }
+            if (run.Touch.Done) run.Touch.Release();
+            run.Step();
+            for (int k = 0; k < 8; k++)
+            {
+                var p = who[k / 4]; var now = p.Skeleton * p.Posing.Frames()[Ends[k % 4]].Origin; var by = now - last[k];
+                string When() => FormattableString.Invariant($"{(k < 4 ? one : two)}'s {Bone.Names[Ends[k % 4]]} at {run.Time:0.00} s");
+                if (f > 0 && by.Length() > far) (far, what) = (by.Length(), When());
+                if (f > 1 && (by - went[k]).Length() > jolt) (jolt, where) = ((by - went[k]).Length(), When());
+                last[k] = now; went[k] = by;
+            }
+        }
+        return (far, what, jolt, where);
+    }
 
     public static Vector3 Palm(Puppet p, int side)
     {
