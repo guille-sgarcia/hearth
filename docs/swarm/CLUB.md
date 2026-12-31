@@ -89,27 +89,29 @@ Treadmill, weights (the `press` above) and mat on the build shelf, each plain, g
 
 ## Measured
 
-Thirty-six lanes of 28 days, seeds 801 to 836, swarm/next (732fe854) alone and with the club, everybody living their own day.
+Twenty-four lanes of 28 days, seeds 801 to 824, swarm/next (5bf968e0) alone and with the club, everybody living their own day.
 The last column is the standard error of the difference between pairs.
 
 | | Without | With | Error |
 | --- | --- | --- | --- |
-| Visits per person and day | 0 | 0.09 | 0.004 |
-| Minutes there per person and day | 0 | 7.3 | 0.4 |
-| Minutes a day with two or more inside | 0 | 15 | 1.2 |
-| Minutes on the Green per person and day | 22.3 | 22.4 | 0.6 |
-| Visits to homes per day | 1.94 | 1.92 | 0.06 |
-| Conversations per day | 16.0 | 16.0 | 0.3 |
-| Pairs who are friends at the end | 14.2 | 15.6 | 0.5 |
-| Dates | 4.9 | 5.0 | 0.35 |
-| Sleep, hours | 8.87 | 8.89 | 0.02 |
-| Late for work, of 194 shifts | 9.7 | 9.9 | 0.3 |
-| Hours below 20 hunger, all residents together | 10.3 | 13.5 | 1.8 |
-| Hours below 20 cleanliness, all residents together | 81 | 90 | 7 |
-| Fitness points | 21.5 | 23.7 | 0.4 |
-| Two people on one piece | 0 | 0 | |
+| Minutes there per person and day | 0 | 10.1 | 0.6 |
+| Minutes a day with two or more inside | 0 | 21 | 1.8 |
+| Minutes on the Green per person and day | 23.3 | 21.5 | 0.7 |
+| Visits to homes per day | 2.01 | 1.94 | 0.10 |
+| Conversations per day | 16.5 | 16.1 | 0.6 |
+| Pairs who are friends at the end | 14.5 | 16.2 | 0.8 |
+| Dates | 4.9 | 4.6 | 0.5 |
+| Sleep, hours | 8.92 | 8.88 | 0.02 |
+| Late for work, of 195 shifts | 9.6 | 9.7 | 0.2 |
+| Hours below 20 hunger, all residents together | 11.0 | 14.4 | 3.0 |
+| Hours below 20 cleanliness, all residents together | 76 | 90 | 8 |
+| Hours below 20 fun, all residents together | 55 | 73 | 9 |
+| Fitness points | 21.0 | 25.3 | 0.7 |
+| Two people on one piece | 0 | 0 |  |
 
-A visit to train takes about two hours: two or three sets, a drink and a shower. In 36 lanes nobody was in the building long after closing.
+Step time, 36 runs each, turn about: 0.173 ms without, 0.177 ms with the club.
+
+A visit to train takes about two hours: two or three sets, a drink and a shower. In one of 24 lanes at a slightly lower rate somebody was inside two hours after closing (seed 821); not looked into yet.
 
 Known and older than the club: a resident can get into the gap between the yard bench and the hedge at Ash House (6.3, 2.1), and
 no route leads out of it (seed 702, day 10).

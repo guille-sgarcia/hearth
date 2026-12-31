@@ -54,6 +54,9 @@ public static class Workouts
     /// <summary>The act drawn for it now.</summary>
     public static string ActOf(Workout row) => Acts.Has(row.ActId) ? row.ActId : "exercise";
 
+    /// <summary>What a set does for low spirits.</summary>
+    const double FUN = 10;
+
     /// <summary>A set is done. The day's limit on practice (<see cref="Skills.HomePractice"/>) is one, wherever they train.</summary>
     internal static void Done(World world, Agent agent, SimObject? obj, Workout row)
     {
@@ -63,6 +66,7 @@ public static class Workouts
         agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy - row.Tires);
         var side = agent.Motives ??= Needs.StartingMotives(agent.Needs);
         side.Hygiene = Needs.ClampNeed(side.Hygiene - row.Sweat);
+        side.Fun = Needs.ClampNeed(side.Fun + FUN);
         Life.AddMoodlet(world, agent, "exercised", "Good and stretched", 2 + Skills.Level(agent, "fitness"), "happy", 360);
     }
 }
