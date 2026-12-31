@@ -90,12 +90,14 @@ public sealed class ProblemReportsTests : IDisposable
         File.WriteAllText(mark, ProblemReports.Mark(living));
         var here = Make();
         Assert.False(here.Began());
+        Assert.True(here.AnotherOpen());
         here.Ended();
         Assert.True(File.Exists(mark));
         // The same number used again by a program started since is not that copy.
         File.WriteAllText(mark, $"{living.Id}\n{living.StartTime.ToUniversalTime().AddHours(-5):o}");
         Assert.True(Make().Began());
         Assert.False(File.Exists(mark));
+        Assert.False(here.AnotherOpen());
     }
 
     [Theory]
