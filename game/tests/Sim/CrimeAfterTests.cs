@@ -277,6 +277,8 @@ public class CrimeAfterTests
         CrimePathTests.Play(world, 2, () => custody.State == "over");
         Assert.Equal("acquitted", custody.Ended);
         Assert.False(Law.Kept(world, DOER));
+        // (Left alone from here: a constable who finds more may charge her on that, and that is another matter.)
+        Assert.True(Crime.Close(world, item.Id, TOWN));
         Assert.Null(Law.CustodyOf(world, DOER));
         Assert.NotNull(Jail.Do(world, P(world, DOER), "quiet"));
         var (atHome, slept, ate, worked, back) = (false, false, false, 0, 0);
