@@ -87,11 +87,26 @@ public sealed class Soak
     }
 
     int _netted;
+    readonly List<(string Who, string Key, double At)> _gaveUp = new();
+
+    /// <summary>How often somebody gave up the same thing again within two hours.</summary>
+    public int Repeats { get; private set; }
 
     void Net()
     {
         var uses = Headway.UsesOf(World);
-        foreach (var use in uses.Skip(_netted)) Nets.Add($"seed {_seed} net {use}");
+        foreach (var use in uses.Skip(_netted))
+        {
+            Nets.Add($"seed {_seed} net {use}");
+            // (Once is the net doing its work. The same two, or the same thing, again within two hours is somebody sent back to it.)
+            var now = use.Day * 1440 + use.Minute;
+            var again = _gaveUp.Count((row) => row.Who == use.Who && row.Key == use.Key && now - row.At is > 0 and < Headway.AVOID);
+            var person = World.Agents.Any((agent) => agent.Id == use.Key);
+            _gaveUp.Add((use.Who, use.Key, now));
+            if (again == 0) continue;
+            Repeats++;
+            if (person || again >= 2) Fault("again", use.Who, $"gave up {use.Key} {again + 1} times in two hours, last at {use.X:0.0},{use.Z:0.0}");
+        }
         _netted = uses.Count;
     }
 

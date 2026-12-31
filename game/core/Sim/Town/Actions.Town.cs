@@ -191,7 +191,7 @@ public static partial class Actions
         foreach (var other in world.Agents)
         {
             if (other.Id == agent.Id || other.Role == "player" || Channels.LiveTalk(other) != null) continue;
-            if (SocialStories.NeedsSpace(world, agent, other) || SocialStories.ReservedHour(world, other)) continue;
+            if (SocialStories.NeedsSpace(world, agent, other) || Headway.Avoids(world, agent, other.Id) || Headway.Avoids(world, other, agent.Id) || SocialStories.ReservedHour(world, other)) continue;
             if (other.Channels?.Posture is not { Type: "linger" } there || there.EventId != item.Id) continue;
             var distance = JsMath.Hypot(other.X - agent.X, other.Z - agent.Z);
             if (distance > 3.2) continue;

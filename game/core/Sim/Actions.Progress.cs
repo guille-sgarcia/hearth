@@ -691,6 +691,9 @@ public static partial class Actions
                 continue;
             }
             if (ShiftedAt(agent, move.Revision) && HeadingTo(agent, move.X, move.Z)) continue;
+            // (In somebody's arms nobody walks: told to at every step, the walks were put by one behind the other, and he went to the same
+            // spot and back thirty-seven times when it was over.)
+            if (TouchPause.Active(agent) && Rhythm.On(world)) continue;
             var crowded = world.Agents.Any(other => other.Id != agent.Id && StoryOf(other) == move.Story && JsMath.Hypot(other.X - move.X, other.Z - move.Z) < 0.9);
             if (crowded) continue;
             SHIFTED.AddOrUpdate(agent, new StrongBox<double>(move.Revision));
@@ -708,6 +711,14 @@ public static partial class Actions
     {
         var target = FindAgent(world, targetId);
         if (target == null || target.Id == actor.Id) return "They aren't here";
+        // (They have just given each other up, for want of a way to stand together: not again for a while, whoever thinks of it. An order is an order.)
+        if (!ordered && Rhythm.On(world) && (Headway.Avoids(world, actor, target.Id) || Headway.Avoids(world, target, actor.Id)))
+        {
+            actor.SocialCooldown = Math.Max(actor.SocialCooldown, 30);
+            foreach (var action in Channels.RunningActivities(actor).Where((one) => one is { Type: "go", Next.Type: "talk" }).ToList()) Commit(world, actor, action, null);
+            PromoteQueue(world, actor);
+            return $"{FirstName(target)} is not to be had just now";
+        }
         var result = SocialOffers.PerformSocial(world, actor, target, offerId, ordered);
         if (ordered && result.Refused && Autonomy.PlayingSelf(actor)) return result.Line;
         if (result.Refused)
@@ -764,6 +775,8 @@ public static partial class Actions
         {
             var person = FindAgent(world, id);
             if (person == null) continue;
+            // (A walk to this talk that was put by for the talk itself: it would only begin it again.)
+            if (Rhythm.On(world)) person.Channels?.Paused.RemoveAll((paused) => paused.Action is { Type: "go", Next: { Type: "talk" } next } && closed.MemberIds.Contains(next.PartnerId ?? ""));
             var others = closed.MemberIds.Where(item => item != id).Select(item => names.TryGetValue(item, out var name) ? name : "them");
             var withWhom = string.Join(" and ", others);
             var talk = Channels.LiveTalk(person);

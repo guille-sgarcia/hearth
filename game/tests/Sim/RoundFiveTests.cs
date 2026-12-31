@@ -256,4 +256,65 @@ public class RoundFiveTests(ITestOutputHelper output)
         Assert.True(Director.Answer(w, card.Id, "b").Ok);
         Assert.Equal("b", P(w, me).Life!.Goals!.Held.Single((held) => held.Key == P(w, me).Life!.Goals!.Now).Path);
     }
+
+    // ---- 4: a talk that does not come about
+
+    static World Three(out Agent a, out Agent b, out Agent c)
+    {
+        var w = Worlds.CreateLane(3);
+        Life.Ensure(w);
+        foreach (var agent in w.Agents) (agent.Role, agent.Action, agent.Channels, agent.Needs.Hunger, agent.Needs.Energy) = (agent.Id == "mira" ? "player" : "resident", null, null, 80, 80);
+        (a, b, c) = (P(w, "nia"), P(w, "adele"), P(w, "ren"));
+        foreach (var (one, x, z) in new[] { (a, 22.0, 9.0), (b, 25.5, 9.0), (c, 24.0, 11.5) }) (one.X, one.Z, one.Story) = (x, z, 0);
+        return w;
+    }
+
+    [Fact]
+    public void NobodyIsSentWalkingInTheMiddleOfATalk()
+    {
+        // (In each other's arms, and a third has joined. House lane 2102: thirty-seven walks to one spot, put by while he talked and walked one after the other when he had done.)
+        var w = Three(out var a, out var b, out var c);
+        SocialModel.FormGroup(w, new List<string> { a.Id, b.Id, c.Id }, "stand", "chat", a.Id, b.Id, 30);
+        foreach (var (one, two) in new[] { (a, b), (b, c), (c, a) })
+        {
+            one.Action = new Hearth.Core.Sim.Action { Type = "talk", PartnerId = two.Id, Remaining = 30, Stage = "touch", StageTime = Life.Now(w), Label = "hug" };
+            Channels.EnsureChannels(one);
+        }
+        for (var i = 0; i < 30; i++) Actions.ApplyGroupShift(w);
+        foreach (var one in new[] { a, b, c }) Assert.Empty(one.Channels!.Paused);
+    }
+
+    [Fact]
+    public void TwoWhoGaveUpOnATalkDoNotBeginItAgainForTwoHours()
+    {
+        var w = Three(out var a, out var b, out var c);
+        w.Economy = w.Economy with { Households = w.Economy.Households.Select((one) => one with { Employments = new() }).ToList() };
+        w.Clock.Minute = 14 * 60;
+        w.Life!.Minute = Math.Floor(Life.Now(w));
+        var item = Happenings.HostGathering(w, "mira", "gathering", "An afternoon out", w.Clock.Day, 13 * 60, 19 * 60, "cinder-green", new[] { a.Id, b.Id })!;
+        (item.State, item.X, item.Z) = ("on", 24, 9);
+        SocialModel.Nudge(w, a.Id, b.Id, ("friendship", 60), ("familiarity", 60));
+        SocialModel.Nudge(w, b.Id, a.Id, ("friendship", 60), ("familiarity", 60));
+        // Walking to each other, and getting nowhere.
+        foreach (var (one, two) in new[] { (a, b), (b, a) })
+            one.Action = new Hearth.Core.Sim.Action { Type = "go", Next = new Followup { Type = "talk", PartnerId = two.Id }, Waypoints = new() { new Waypoint { X = 23.7, Z = 9 } } };
+        a.Life!.Walk = new WalkWatch { Key = b.Id, X = a.X, Z = a.Z, Left = 2, Round = 2, Pressed = Headway.PATIENCE, Slipped = true };
+        Headway.Tick(w);
+        var gave = Life.Now(w);
+        var together = 0.0;
+        w.Clock.TimeScale = Time.PACE_SCALE[2];
+        while (Life.Now(w) < gave + 115)
+        {
+            // (Side by side at the same thing all the while, with nobody else to turn to.)
+            foreach (var (one, x) in new[] { (a, 23.0), (b, 24.6) })
+            {
+                if (one.Action?.Type != "linger") (one.X, one.Z, one.Story, one.Channels, one.Action) = (x, 9, 0, null, new Hearth.Core.Sim.Action { Type = "linger", EventId = item.Id, Remaining = 60, Clip = "idle", Label = item.Title });
+                (one.SocialCooldown, one.ThinkAt, one.Needs.Hunger, one.Needs.Energy) = (0, Life.Now(w) + 60, 80, 80);
+            }
+            foreach (var other in w.Agents.Where((one) => one != a && one != b)) (other.X, other.Z, other.Action, other.Channels, other.ThinkAt) = (-20, -14, null, null, Life.Now(w) + 60);
+            SimLoop.Simulate(w, 0.5);
+            if (SocialModel.GroupOf(w, a.Id) is { } group && group.MemberIds.Contains(b.Id)) together++;
+        }
+        Assert.Equal(0, together);
+    }
 }

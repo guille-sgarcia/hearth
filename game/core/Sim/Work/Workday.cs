@@ -112,7 +112,7 @@ internal static class Workday
         foreach (var b in w.Agents)
         {
             if (a == b || !OnFoot(b) || !Sight.Between(a, b, indoors ? 4 : 5) ||
-                Works.Did(w, greeting + b.Id) || SocialStories.NeedsSpace(w, a, b) ||
+                Works.Did(w, greeting + b.Id) || SocialStories.NeedsSpace(w, a, b) || Headway.Avoids(w, a, b.Id) || Headway.Avoids(w, b, a.Id) ||
                 SocialModel.GroupOf(w, b.Id) != null || SocialStories.ReservedHour(w, a) || SocialStories.ReservedHour(w, b) ||
                 SocialModel.Feelings(w, a.Id, b.Id).Resentment >= 30) continue;
             if (a.HouseholdId != b.HouseholdId && indoors &&
