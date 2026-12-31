@@ -1,0 +1,44 @@
+name: mac-crash
+# For a day: the Mac build that fell at a quit (run 53013545213), closed over and over on the same kind of machine, to have its crash report.
+on: push
+permissions:
+  contents: read
+  actions: read
+jobs:
+  crash:
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: untried-macos
+          path: untried
+          run-id: "53013545213"
+          github-token: ${{ github.token }}
+      - name: Sign it under a name of its own
+        run: |
+          set -euo pipefail
+          mkdir signed; ditto -x -k untried/Hearth.zip signed
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.hearth.early" signed/Hearth.app/Contents/Info.plist
+          game/tools/sign-macos.sh signed/Hearth.app > sign.txt 2>&1 || { tail -20 sign.txt; exit 1; }
+      - name: Close it
+        run: |
+          EARLY_LOGS=$PWD/logs EARLY_SEED=${{ matrix.seed }} EARLY_BY=quit EARLY_FROM=20 EARLY_TO=200 python3 game/tools/early.py 8 signed/Hearth.app/Contents/MacOS/Hearth
+      - name: What it said
+        if: always()
+        run: |
+          mkdir -p out
+          for n in logs/*/; do n=$(basename "$n"); for f in log sample.txt; do [ ! -f "logs/$n/$f" ] || cp "logs/$n/$f" "out/$n-$f"; done; done
+          cp ~/Library/Logs/DiagnosticReports/*.ips out/ 2> /dev/null || echo "No crash report"
+          grep -hoE 'Invalid Task ID|error creating pipeline[^"]{0,80}|Attempted to free invalid ID: 0' out/*log | sort | uniq -c
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crash-${{ matrix.seed }}
+          path: out
+          retention-days: 14
