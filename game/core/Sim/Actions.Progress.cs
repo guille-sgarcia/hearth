@@ -120,8 +120,12 @@ public static partial class Actions
                 moved = true;
                 continue;
             }
-            var alongX = Math.Abs(sx) > 0.0001 && TryAt(agent.X + sx, agent.Z);
-            var alongZ = !alongX && Math.Abs(sz) > 0.0001 && TryAt(agent.X, agent.Z + sz);
+            // Against a person, a tiny sideways slide can pre-empt every
+            // passing step. Use ProgressGo's 10% minimum forward progress:
+            // an axis-only slide advances by that direction cosine squared.
+            var passing = pass && Rhythm.On(world) && Bodies.BlockedByBody(world, agent, agent.X + sx, agent.Z + sz);
+            var alongX = (!passing || dirX * dirX >= 0.1) && Math.Abs(sx) > 0.0001 && TryAt(agent.X + sx, agent.Z);
+            var alongZ = !alongX && (!passing || dirZ * dirZ >= 0.1) && Math.Abs(sz) > 0.0001 && TryAt(agent.X, agent.Z + sz);
             if (alongX || alongZ)
             {
                 moved = true;
@@ -589,7 +593,7 @@ public static partial class Actions
         else if (verb == "sit" && obj != null && ObjectActions.FixtureOf(obj) == "television") Remember(world, agent, "Watched the television", place: at, weight: 18, slant: 0.2);
         else if (verb == "sit") Remember(world, agent, $"Sat at {obj?.Label ?? "a seat"}", place: at, weight: 14, slant: 0.05);
         Life.OnUseFinished(world, agent, verb, clip, obj);
-        LiveOffers.OnFinished(world, agent, verb, clip, obj, label);
+        LiveOffers.OnFinished(world, agent, verb, clip, obj, label, finished?.PantryId);
         Commit(world, agent, finished, null);
         PromoteQueue(world, agent);
     }

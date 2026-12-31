@@ -144,10 +144,11 @@ public static class SimLoop
             var seen = Away.InCameraRange(world, agent);
             if (agent.Role == "player") Actions.NoteLateOrder(world, agent, simMinutes);
             MaybeDecide(world, agent);
-            // A booked commute follows the timetable, including a manual
-            // Follow order. Direct steering still runs in real time.
+            // Booked trips follow the timetable even at fast speed.
+            // Direct steering and ordinary clicks still run in real time.
             var step = agent.Role == "player" && !Autonomy.PlayingSelf(agent) &&
-                !(Rhythm.On(world) && Commute.WorkTrip(agent.Action)) ? realSeconds : residentMotion;
+                !(Rhythm.On(world) && (Commute.WorkTrip(agent.Action) ||
+                    agent.Action is { Type: "go", EventId: not null })) ? realSeconds : residentMotion;
             if (seen)
             {
                 // (With nothing in hand, what is listed still has to be looked at: a bed that was taken when they came to it,

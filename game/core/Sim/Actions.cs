@@ -997,6 +997,11 @@ public static partial class Actions
                     continue;
                 }
                 Go(world, agent, spot.X, spot.Z, Followup.Idle(string.IsNullOrEmpty(next.Label) ? "Go here" : next.Label), null, spot.Story);
+                // A click inside one's own ceremony is the same timed trip as
+                // “Go to it”, even when reaching the lawn takes a detour.
+                if (agent.Action is { Type: "go", Next.Label: "Go here" } walk &&
+                    WeddingReception.WeddingAt(world, agent, spot.X, spot.Z, spot.Story) is { } wedding)
+                    walk.EventId = wedding.Id;
                 if (agent.Action != null) return;
                 Tell("Can't find a way there");
                 continue;
@@ -1019,6 +1024,7 @@ public static partial class Actions
                 Verb = next!.Verb,
                 Clip = next.Clip,
                 Hold = next.Hold,
+                PantryId = next.PantryId,
                 UntilRested = next.UntilRested,
                 Label = next.Label,
             };
@@ -1101,6 +1107,10 @@ public static partial class Actions
         if (obj == null) return Outcome.Fail("That is not here");
         var offer = ObjectActions.OffersFor(obj).FirstOrDefault(item => item.Id == actionId) ?? LiveOffers.Find(world, agent, obj, actionId);
         if (offer == null) return Outcome.Fail("Nothing to do there");
+        // Cooking needs stock in the selected pantry even when food is already in hand.
+        if (offer.Clip == "cook" && obj.Servings <= 0) return Outcome.Fail($"{obj.Label} is empty");
+        var source = obj;
+        obj = Kitchen.Station(world, agent, obj, offer);
         if (ObjectActions.ApplyOffer(obj, offer)) return Outcome.Done;
         if (obj.Unreachable == true) return Outcome.Fail($"Nowhere to stand at the {obj.Label.ToLowerInvariant()}");
         if (offer.Verb == "eat" && OutOfFood(obj, agent)) return Outcome.Fail($"{obj.Label} is empty");
@@ -1125,7 +1135,9 @@ public static partial class Actions
                 return Outcome.Fail($"Can't find a way to the {obj.Label.ToLowerInvariant()}");
         }
         Autonomy.Ordered(world, agent);
-        agent.Queue = new List<QueuedUse>(agent.Queue ?? new List<QueuedUse>()) { ObjectActions.ToQueued(obj, offer) };
+        var order = ObjectActions.ToQueued(obj, offer);
+        if (source != obj && source.Servings != null) order.PantryId = source.Id;
+        agent.Queue = new List<QueuedUse>(agent.Queue ?? new List<QueuedUse>()) { order };
         if (agent.Role == "player" && Channels.LiveTalk(agent) != null) LeaveTalk(world, agent);
         PromoteQueue(world, agent, true);
         var started = Channels.ActivitiesOf(agent).Any(action =>

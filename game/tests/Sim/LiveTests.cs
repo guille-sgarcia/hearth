@@ -70,6 +70,40 @@ public class LiveTests
     }
 
     [Fact]
+    public void JoiningBetweenBeatsRetiresGossipOnlyWhenItsSubjectArrives()
+    {
+        var w = Calm();
+        var tess = P(w, "tess");
+        var group = SocialModel.FormGroup(w, new() { "tess", "jonah" }, "stand", "chat", "tess", "jonah", 10);
+        group.Chat = new ChatState { Topic = "gossip", About = "mira", Line = "Mira has been so kind lately.", Beats = 3 };
+        SocialOffers.PerformSocial(w, P(w, "ren"), tess, "join");
+        Assert.Equal("gossip", group.Chat.Topic);
+        SocialOffers.PerformSocial(w, P(w, "mira"), tess, "join");
+        Assert.Contains("mira", group.MemberIds);
+        Assert.Empty(group.Chat.Topic);
+        Assert.Empty(group.Chat.Line);
+        Assert.Equal(3, group.Chat.Beats);
+    }
+
+    [Fact]
+    public void AResidentTooHungryToChatHeadsForFoodEvenNearAFriend()
+    {
+        var w = Worlds.CreateLane(42);
+        w.Clock.Minute = 18 * 60 + 24;
+        var ren = P(w, "ren");
+        var tess = P(w, "tess");
+        (ren.X, ren.Z, tess.X, tess.Z) = (25, 6, 26, 6);
+        ren.Needs.Social = 0;
+        ren.Traits.Sociability = 1;
+        ren.SocialCooldown = 0;
+        Hearth.Core.Sim.Relationships.ShiftAffinity(w, ren.Id, tess.Id, 95);
+        ren.Needs.Hunger = 80;
+        Assert.Equal("seek", Decisions.ChooseIntent(w, ren).Type);
+        ren.Needs.Hunger = 12;
+        Assert.Equal("eat", Decisions.ChooseIntent(w, ren).Type);
+    }
+
+    [Fact]
     public void AnUmbrellaIsUpOnFootInTheRainAndNowhereElse()
     {
         var w = Calm();

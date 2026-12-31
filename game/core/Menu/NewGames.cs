@@ -42,7 +42,7 @@ public static class NewGames
     public const double CLASSIC_SEED = 7;
 
     /// <summary>The lane as it stands before anybody is chosen.</summary>
-    public static World Lane(string lane, double seed) => lane == FRESH ? Casts.CreateLane(seed) : Worlds.CreateLane(seed);
+    public static World Lane(string lane, double seed) => lane == FRESH ? Casts.CreateLane(seed) : Worlds.CreateFurnishedLane(seed);
 
     /// <summary>The houses a household of one's own could have, empty ones first, then by how few would be displaced.</summary>
     public static List<StartHouse> Houses(World world) => Lodging.HOUSES
@@ -178,6 +178,6 @@ public static class NewGames
     /// </summary>
     public static World Begin(double seed, string? householdId, string? agentId = null, double? chance = null)
     {
-        return Start(Worlds.CreateLane(seed), householdId, agentId, chance);
+        return Start(Worlds.CreateFurnishedLane(seed), householdId, agentId, chance);
     }
 }

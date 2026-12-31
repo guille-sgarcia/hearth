@@ -233,7 +233,7 @@ public static class Occupy
         {
             var doors = model.Openings
                 .Where((opening) => opening.WallId == wall.Id && opening.Kind == "door")
-                .Select((opening) => (opening.Along, opening.Width))
+                .Select(LaneOpenings.Passage)
                 .ToList();
             foreach (var span in SolidSpans(wall, doors))
             {

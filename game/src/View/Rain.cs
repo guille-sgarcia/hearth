@@ -34,14 +34,19 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform sampler2D streak : source_color, filter_linear, repeat_disable;
 uniform vec4 tint : source_color;
 uniform sampler2D depth_texture : hint_depth_texture, filter_linear;
-varying float sheltered;
+varying flat float opacity;
 " + RainShelter.Code + @"
 void vertex() {
-	vec3 at = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	sheltered = under_cover(at, CAMERA_POSITION_WORLD, 0.0);
+	// Limit apparent size on approach, then fade the whole streak by its
+	// centre. Otherwise even a half-faded drop can span a window.
+	vec3 at = MODEL_MATRIX[3].xyz;
+	float metres = distance(at, CAMERA_POSITION_WORLD);
+	VERTEX.xy *= min(1.0, metres / 4.5);
+	opacity = tint.a * smoothstep(1.5, 2.5, metres);
+	if (under_cover(at, CAMERA_POSITION_WORLD, 0.0) > 0.5) opacity = 0.0;
 }
 void fragment() {
-	if (sheltered > 0.5) discard;
+	if (opacity <= 0.0) discard;
 	vec4 t = texture(streak, UV);
 	// Proximity fade where a streak meets the ground (as the standard material's).
 	float depth = texture(depth_texture, SCREEN_UV).r;
@@ -49,7 +54,7 @@ void fragment() {
 	world.xyz /= world.w;
 	float fade = clamp((VERTEX.z - world.z) / 0.3, 0.0, 1.0);
 	ALBEDO = tint.rgb;
-	ALPHA = tint.a * t.a * fade;
+	ALPHA = opacity * t.a * fade;
 }
 ";
 

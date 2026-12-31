@@ -40,7 +40,7 @@ public class RomanceFeudTests
     /// <summary>Run the lane for <paramref name="days"/> days and count every romance and feud step pairs take.</summary>
     public static Tally Measure(double seed, int days)
     {
-        var world = Worlds.CreateLane(seed);
+        var world = Worlds.CreateFurnishedLane(seed);
         // Headless, the played person would stand starving all run and sour their household; here
         // everyone lives by themselves, as in LifeTests' week.
         foreach (var agent in world.Agents) agent.Role = "resident";
@@ -87,42 +87,74 @@ public class RomanceFeudTests
         return tally;
     }
 
-    /// <summary>
-    /// Three weeks on twelve seeds, everyone living by themselves. Before the tuning these two runs gave one
-    /// crush and one date between them and 14 rivalries, 9 of them turned enemies (housemates included); on
-    /// 20 Dec 2026 they gave 3 crushes, 3 dates, 3 couples, one move-in and 2 rivalries, one turned enemies.
-    /// Two seeds were too few to say anything about feuds: over 16 seeds 7 had a rivalry, and over 17 with Ash House's
-    /// bathroom walled in 4 did (none between people who live there), so two runs often have none. On 22 Dec 2026
-    /// it went to four seeds, and every limit doubled with them except the one rivalry asked for. Once people reacted to
-    /// what they see (looking away, being looked through), 12 of 16 seeds had a rivalry, 18 in all, against 6 seeds and 9
-    /// for the same seeds without it, so two are asked for too.
-    /// On 24 Dec 2026 it went to twelve seeds with every limit three times what it was: the four alone gave 2 flirtations after
-    /// a round of sim fixes, while eight fresh seeds gave 12 before the fixes and 11 after, so four could not tell a change
-    /// from chance. The twelve gave 15 crushes, 13 flirting, 12 dating (right at the least asked for) and 14 rivalries. If it
-    /// falls just short after a change, compare before and after on fresh seeds (HEARTH_SEEDS) before touching a limit.
-    /// </summary>
+    [Fact]
+    public void AnArgumentMakesRivalsAndMutualApologiesMendTheFeud()
+    {
+        var w = Worlds.CreateFurnishedLane(7);
+        var a = w.Agents.Single(p => p.Id == "jonah");
+        var b = w.Agents.Single(p => p.Id == "adele");
+        Actions.CancelAction(w, a);
+        Actions.CancelAction(w, b);
+        (a.X, a.Z, b.X, b.Z) = (28, 8, 29, 8);
+        Life.Ensure(w);
+        // Start with a strained relationship. Only the encounters change it from here.
+        foreach (var row in new[] { SocialModel.Feelings(w, a.Id, b.Id), SocialModel.Feelings(w, b.Id, a.Id) })
+        {
+            row.Friendship = 30;
+            row.Resentment = 38;
+        }
+        void ReviewBonds()
+        {
+            w.Clock.Minute += 30;
+            Life.Tick(w, 30);
+        }
+        void Encounter(Agent from, Agent to, string offer)
+        {
+            var result = SocialOffers.PerformSocial(w, from, to, offer);
+            Assert.False(result.Refused, result.Line);
+            Actions.FinishSocial(w, SocialModel.GroupOf(w, from.Id)!.Id);
+            ReviewBonds();
+        }
+
+        Life.Tick(w, 0);
+        ReviewBonds();
+        Assert.Empty(Life.BondOf(w, a.Id, b.Id)!.Feud);
+        Encounter(a, b, "argue");
+        Assert.Equal("rivals", Life.FeudOf(w, a.Id, b.Id));
+        Encounter(a, b, "apology");
+        Encounter(b, a, "apology");
+        Assert.Empty(Life.BondOf(w, a.Id, b.Id)!.Feud);
+    }
+
+    // Seeds 601–620 on next (c8448b4f) gave 0.30 new rivalries per furnished lane
+    // in three weeks, 0.35 on the original layout. With looks: 0.30 and 0.40.
+    // The old 6/12 was a regression check, not a design target. At 0.30, a Poisson
+    // count over 24 lanes has mean 7.2: P(N < 3) ≈ 2.55%, versus 7.19% for N < 4.
+    // Requiring three keeps the estimated false alarm rate below 5% (1.00% at 0.35).
     [Fact]
     public void ThreeWeeksHaveSomeRomanceAndAFeudButNoSoapOpera()
     {
-        var runs = new[] { 7.0, 1234.0, 101.0, 102.0, 301.0, 302.0, 303.0, 304.0, 305.0, 306.0, 307.0, 308.0 }.Select((seed) => Measure(seed, 21)).ToList();
-        foreach (var run in runs)
+        const int lanes = 24;
+        var runs = new List<Tally>();
+        foreach (var seed in Enumerable.Range(601, lanes))
         {
-            output.WriteLine(run.ToString());
+            var run = Measure(seed, 21);
+            runs.Add(run);
+            output.WriteLine($"seed {seed}: {run}");
             foreach (var line in run.Log) output.WriteLine("  " + line);
         }
         var all = Tally.Sum(runs);
         output.WriteLine("all: " + all);
         // Something happens: crushes, someone flirts and goes on a date, someone falls out.
-        Assert.InRange(all.Crushes, 12, 72);
-        Assert.InRange(all.Flirting, 12, 60);
-        Assert.InRange(all.Dating, 12, 48);
-        // (Over 36 other lanes there were 18 before the story cards and 13 with them: about five in twelve, and six was as many as the old lane had.)
-        Assert.InRange(all.Rivals, 3, 48);
+        Assert.InRange(all.Crushes, lanes, 6 * lanes);
+        Assert.InRange(all.Flirting, lanes, 5 * lanes);
+        Assert.InRange(all.Dating, lanes, 4 * lanes);
+        Assert.InRange(all.Rivals, 3, 4 * lanes);
         // But not a soap opera: few couples, few move-ins, hardly any enemies or breakups.
-        Assert.InRange(all.Partners, 0, 30);
-        Assert.InRange(all.Living, 0, 18);
-        Assert.InRange(all.Enemies, 0, 18);
-        Assert.InRange(all.Breakups, 0, 12);
+        Assert.InRange(all.Partners, 0, 5 * lanes / 2);
+        Assert.InRange(all.Living, 0, 3 * lanes / 2);
+        Assert.InRange(all.Enemies, 0, 3 * lanes / 2);
+        Assert.InRange(all.Breakups, 0, lanes);
     }
 
     [Fact]

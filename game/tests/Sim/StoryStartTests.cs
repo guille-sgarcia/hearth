@@ -111,6 +111,24 @@ public class StoryStartTests
         return plan;
     }
 
+    [Fact]
+    public void AFittedHouseSleepsAsManyAsTheMenuSays()
+    {
+        var world = NewGames.Lane(NewGames.CLASSIC, 7);
+        var bare = NewGames.Houses(Worlds.CreateLane(7)).ToDictionary((house) => house.Id, (house) => house.Sleeps);
+        foreach (var house in NewGames.Houses(world))
+        {
+            Assert.Equal(bare[house.Id], house.Sleeps);
+            var model = world.Buildings[house.Id];
+            for (var beds = world.Objects.Count((obj) => obj.ChunkId == house.Id && ObjectActions.FixtureOf(obj) == "bed"); beds < house.Sleeps; beds++)
+            {
+                var next = Furnish.FreePlace(model, house.Id, "bed");
+                Assert.True(next != null, $"{house.Name}: room for {beds}, not {house.Sleeps}");
+                model = next!;
+            }
+        }
+    }
+
     /// <summary>A household of eight on a new lane (the soak's "own").</summary>
     public static World OwnLane(double seed) => NewGames.Begin(new NewGame(NewGames.FRESH, seed) { Own = Eight() });
 

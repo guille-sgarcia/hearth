@@ -256,6 +256,9 @@ public static class Headway
         var now = Life.Now(world);
         var avoid = agent.Life!.Avoid ??= new Dictionary<string, double>();
         foreach (var old in avoid.Where((row) => row.Value <= now).Select((row) => row.Key).ToList()) avoid.Remove(old);
+        // Failing to get out of another house says nothing about access to
+        // our bed. Allow the short retry once we've had time to walk home.
+        if (next.Verb == "sleep" && !Commute.AtHome(agent)) minutes ??= AVOID_SHORT;
         avoid[key] = now + (minutes ?? (next.ObjectId != null || next.HostHouseholdId != null || next.Type == "idle" ? AVOID : AVOID_SHORT));
         agent.Life.Walk = null;
         // (What is listed there would only send them off again.)
