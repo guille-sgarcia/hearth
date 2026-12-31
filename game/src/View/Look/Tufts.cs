@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Hearth.Core.Building;
 using Godot;
 
 namespace Hearth.View;
@@ -29,6 +30,8 @@ uniform float snow = 0.0;
 uniform float reach = 15.0;
 uniform vec2 wind = vec2(0.0);
 uniform vec3 middle;
+uniform sampler2D elevation : filter_linear, repeat_disable;
+uniform vec4 bounds = vec4(0.0);
 varying vec3 root;
 varying float up;
 varying float own;
@@ -53,8 +56,10 @@ void vertex() {
 	float gust = textureLod(grain, at * 0.02 - wind * TIME * 0.02, 0.0).b - 0.3;
 	v.xz += (wind * 0.05 * gust + vec2(sin(TIME * 2.3 + own * 9.0 + at.x), cos(TIME * 1.9 + at.y)) * 0.02) * up * up * 6.0 * (0.3 + length(wind) * 0.12);
 	v *= vec3(1.0, 1.0, 1.0) * vec3(0.5 + 5.0 * tall, tall, 0.5 + 5.0 * tall) * step(0.004, tall);
-	root = vec3(at.x, 0.0, at.y);
-	VERTEX = v + vec3(at.x - stand.x, 0.0, at.y - stand.z);
+	float ground = 0.0;
+	if (bounds.z > 0.0) ground = textureLod(elevation, (at - bounds.xy) * bounds.zw, 0.0).r;
+	root = vec3(at.x, ground, at.y);
+	VERTEX = v + vec3(at.x - stand.x, ground, at.y - stand.z);
 	far = length((VIEW_MATRIX * vec4(root, 1.0)).xyz);
 }
 void fragment() {
@@ -84,6 +89,39 @@ void fragment() {
         _material.SetShaderParameter("plan", new Vector4(Plan.Position.X, Plan.Position.Y, Plan.Size.X, Plan.Size.Y));
         MaterialOverride = _material;
         Reach(0);
+    }
+
+    // One texel per grid point, padded with a level border so the moving tuft
+    // patch can sample beyond the edit. Rebuild only when the lawn changes.
+    public void Shape(IReadOnlyList<FieldTerrain> patches)
+    {
+        if (patches.Count == 0)
+        {
+            _material.SetShaderParameter("bounds", Vector4.Zero);
+            ExtraCullMargin = 0;
+            return;
+        }
+        var box = new Rect2((float)patches[0].X, (float)patches[0].Z, 0, 0);
+        float margin = 0;
+        foreach (var p in patches)
+        {
+            box = box.Merge(new Rect2((float)(p.X - p.Radius), (float)(p.Z - p.Radius), (float)p.Radius * 2, (float)p.Radius * 2));
+            margin += (float)Math.Abs(p.Height);
+        }
+        ExtraCullMargin = margin;
+        const float step = (float)TerrainGrid.Step;
+        box = box.Grow(step).Intersection(Plan.Grow(step));
+        if (!box.HasArea()) { _material.SetShaderParameter("bounds", Vector4.Zero); return; }
+        var start = (box.Position / step).Floor() * step;
+        int w = Mathf.CeilToInt((box.End.X - start.X) / step) + 1, h = Mathf.CeilToInt((box.End.Y - start.Y) / step) + 1;
+        var heights = new float[w * h];
+        for (int j = 0; j < h; j++)
+            for (int i = 0; i < w; i++)
+                heights[j * w + i] = (float)Occupy.TerrainHeight(patches, start.X + i * step, start.Y + j * step);
+        var data = System.Runtime.InteropServices.MemoryMarshal.AsBytes(heights.AsSpan()).ToArray();
+        using var image = Image.CreateFromData(w, h, false, Image.Format.Rf, data);
+        _material.SetShaderParameter("elevation", ImageTexture.CreateFromImage(image));
+        _material.SetShaderParameter("bounds", new Vector4(start.X - step / 2, start.Y - step / 2, 1 / (w * step), 1 / (h * step)));
     }
 
     public void SetWetness(float wet) => _material.SetShaderParameter("wet", wet);

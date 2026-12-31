@@ -25,7 +25,10 @@ public sealed record StairPortal
     public Vec2 Land { get; init; }
 }
 
-public sealed record FieldTerrain(string Id, string Kind, double X, double Z, double Radius, double Height);
+public sealed record FieldTerrain(string Id, string Kind, double X, double Z, double Radius, double Height)
+{
+    public static FieldTerrain From(TerrainPatch p) => new(p.Id, p.Kind, p.X, p.Z, p.Radius, p.Height);
+}
 
 public sealed record FieldAddress(string Id, string Name, double X, double Z);
 
@@ -290,7 +293,7 @@ public static class Occupy
             Walls = walls,
             Floors = floors,
             Stairs = model.Stairs.Select((stair) => PortalFor(model, stair)).ToList(),
-            Terrain = (model.Terrain ?? new List<TerrainPatch>()).Select((patch) => new FieldTerrain(patch.Id, patch.Kind, patch.X, patch.Z, patch.Radius, patch.Height)).ToList(),
+            Terrain = (model.Terrain ?? new List<TerrainPatch>()).Select(FieldTerrain.From).ToList(),
             Addresses = (model.Addresses ?? new List<AddressClaim>()).Select((claim) => new FieldAddress(claim.Id, claim.Name, claim.X, claim.Z)).ToList(),
             Foundation = model.Foundation?.Height ?? 0,
         };
@@ -367,11 +370,15 @@ public static class Occupy
         return false;
     }
 
-    public static double TerrainHeight(double x, double z)
+    public static double TerrainHeight(double x, double z) => TerrainHeight(field.Terrain, x, z);
+
+    public static double TerrainHeight(IReadOnlyList<FieldTerrain> terrain, double x, double z)
     {
         double height = 0;
-        foreach (var patch in field.Terrain)
+        for (int i = 0; i < terrain.Count; i++)
         {
+            var patch = terrain[i];
+            if (Math.Abs(x - patch.X) >= patch.Radius || Math.Abs(z - patch.Z) >= patch.Radius) continue;
             var distance = JsMath.Hypot(x - patch.X, z - patch.Z);
             if (distance > patch.Radius) continue;
             var edge = distance / patch.Radius;

@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Building;
 using Godot;
 
 namespace Hearth.View;
@@ -341,38 +344,61 @@ void fragment() {
         return lines.ToArray();
     }
 
-    static ArrayMesh Build(Material material)
+    IReadOnlyList<FieldTerrain> _terrain = System.Array.Empty<FieldTerrain>();
+
+    public void Shape(IReadOnlyList<FieldTerrain> patches, Tufts? tufts)
+    {
+        if (ReferenceEquals(patches, _terrain)) return;
+        var changed = !_terrain.SequenceEqual(patches);
+        _terrain = patches;
+        if (!changed) return;
+        Mesh = Build(_material, patches);
+        tufts?.Shape(patches);
+    }
+
+    static ArrayMesh Build(Material material, IReadOnlyList<FieldTerrain>? patches = null)
     {
         var xs = Lines(-520, MinX, MaxX, 700);
         var zs = Lines(-520, MinZ, MaxZ, 520);
-        var (w, h) = (xs.Length, zs.Length);
-        var at = new Vector3[w * h];
-        var normal = new Vector3[w * h];
-        var uv = new Vector2[w * h];
-        for (var j = 0; j < h; j++)
-            for (var i = 0; i < w; i++)
-            {
-                var (x, z) = (xs[i], zs[j]);
-                var height = HeightAt(x, z);
-                const float e = 1.5f;
-                at[j * w + i] = new Vector3(x, Mathf.Max(height, Sea), z);
-                uv[j * w + i] = new Vector2(height, 0);
-                normal[j * w + i] = new Vector3(HeightAt(x - e, z) - HeightAt(x + e, z), 2 * e, HeightAt(x, z - e) - HeightAt(x, z + e)).Normalized();
-            }
-        var index = new int[(w - 1) * (h - 1) * 6];
-        var n = 0;
-        for (var j = 0; j + 1 < h; j++)
-            for (var i = 0; i + 1 < w; i++)
-            {
-                var a = j * w + i;
-                foreach (var k in new[] { a, a + 1, a + w + 1, a, a + w + 1, a + w }) index[n++] = k;
-            }
+        var at = new List<Vector3>();
+        var normal = new List<Vector3>();
+        var uv = new List<Vector2>();
+        var index = new List<int>();
+        var vertices = new Dictionary<(float, float), int>();
+        float Lift(float x, float z) => patches == null ? 0 : (float)Occupy.TerrainHeight(patches, x, z);
+        int Vertex(float x, float z)
+        {
+            if (vertices.TryGetValue((x, z), out int id)) return id;
+            vertices[(x, z)] = id = at.Count;
+            var height = HeightAt(x, z);
+            at.Add(new Vector3(x, Mathf.Max(height, Sea) + Lift(x, z), z));
+            // UV carries the coastline. A hollow in the lawn is still grass.
+            uv.Add(new Vector2(height, 0));
+            const float e = 1.5f, step = (float)TerrainGrid.Step;
+            var n = new Vector3(HeightAt(x - e, z) - HeightAt(x + e, z), 2 * e, HeightAt(x, z - e) - HeightAt(x, z + e));
+            n.X += (Lift(x - step, z) - Lift(x + step, z)) * e / step;
+            n.Z += (Lift(x, z - step) - Lift(x, z + step)) * e / step;
+            normal.Add(n.Normalized());
+            return id;
+        }
+        void Quad(double left, double top, double right, double bottom)
+        {
+            int a = Vertex((float)left, (float)top), b = Vertex((float)right, (float)top);
+            int c = Vertex((float)right, (float)bottom), d = Vertex((float)left, (float)bottom);
+            index.Add(a); index.Add(b); index.Add(c);
+            index.Add(a); index.Add(c); index.Add(d);
+        }
+        for (int j = 1; j < zs.Length; j++)
+            for (int i = 1; i < xs.Length; i++)
+                if (patches is { Count: > 0 } && xs[i - 1] >= MinX && xs[i] <= MaxX && zs[j - 1] >= MinZ && zs[j] <= MaxZ)
+                    TerrainGrid.Visit(patches, xs[i - 1], zs[j - 1], xs[i], zs[j], Quad);
+                else Quad(xs[i - 1], zs[j - 1], xs[i], zs[j]);
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = at;
-        arrays[(int)Mesh.ArrayType.Normal] = normal;
-        arrays[(int)Mesh.ArrayType.TexUV] = uv;
-        arrays[(int)Mesh.ArrayType.Index] = index;
+        arrays[(int)Mesh.ArrayType.Vertex] = at.ToArray();
+        arrays[(int)Mesh.ArrayType.Normal] = normal.ToArray();
+        arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray();
+        arrays[(int)Mesh.ArrayType.Index] = index.ToArray();
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);

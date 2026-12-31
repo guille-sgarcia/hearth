@@ -197,7 +197,11 @@ public partial class BuildMode : Node3D
         }
         var changed = keep && _world.BuildRevision != _entryRevision && !SameModel(_entryModel, _world.Building);
         ReleaseLane();
-        if (_lane != null) _lane.ProcessMode = _laneProcess;
+        if (_lane != null)
+        {
+            _lane.Materials.Land?.Shape(Occupy.WalkField().Terrain, _lane.Materials.Tufts);
+            _lane.ProcessMode = _laneProcess;
+        }
         ClearTags();
         ClearMark();
         // A settle stopped part way leaves nothing hanging over its floor.
@@ -313,6 +317,11 @@ public partial class BuildMode : Node3D
 
     void DrawHouse()
     {
+        if (_lane != null)
+        {
+            _patches = _world.Buildings.Values.SelectMany(m => m.Terrain ?? new()).Select(FieldTerrain.From).ToList();
+            _lane.Materials.Land?.Shape(_patches, _lane.Materials.Tufts);
+        }
         ReleaseLane();
         Household.ClearLane();
         var keepRoof = false;
@@ -694,14 +703,23 @@ public partial class BuildMode : Node3D
             new Vec3(d.X * c + d.Z * s, d.Y, -d.X * s + d.Z * c));
     }
 
+    List<FieldTerrain> _patches = new();
+
     /// <summary>Where the ray meets the floor being edited, unsnapped.</summary>
-    static Vec2? RawFloor(BuildRay? ray, int level)
+    Vec2? RawFloor(BuildRay? ray, int level)
     {
         if (ray is not { } r || Math.Abs(r.Direction.Y) < 1e-8) return null;
         var plane = level > 0 ? Stories.CanonicalFloorY(level) : 0;
         var t = (plane - r.Origin.Y) / r.Direction.Y;
         if (t < 0) return null;
-        return new Vec2(r.Origin.X + r.Direction.X * t, r.Origin.Z + r.Direction.Z * t);
+        var flat = new Vec2(r.Origin.X + r.Direction.X * t, r.Origin.Z + r.Direction.Z * t);
+        if (t <= 0 || level != 0 || _patches.Count == 0 || r.Direction.Y >= -0.001 || Stories.OnWalkableFloor(_session.Model, 0, flat)) return flat;
+        var anchor = _session.Model.CityAnchor;
+        var origin = Geom.LocalToCity(anchor, new Vec2(r.Origin.X, r.Origin.Z));
+        var city = Geom.LocalToCity(anchor, flat);
+        var point = TerrainGrid.Pick(_patches, new(origin.X, r.Origin.Y, origin.Z),
+            new((city.X - origin.X) / t, r.Direction.Y, (city.Z - origin.Z) / t));
+        return Geom.CityToLocal(anchor, new Vec2(point.X, point.Z));
     }
 
     Vec2? FloorPoint(BuildRay? ray) => RawFloor(ray, _level) is { } p ? Edit.Snap(p) : null;

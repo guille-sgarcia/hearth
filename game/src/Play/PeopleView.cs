@@ -458,7 +458,7 @@ public partial class PeopleView : Node3D
             var person = done.Person;
             person.Name = done.Id;
             person.Manner = (int)((uint)done.Id.GetHashCode() % 4);
-            person.Ground = (_, _) => rig.Floor;
+            person.Ground = (x, z) => SoleHeight(rig, x, z);
             var id = done.Id;
             person.Footfall += (_, at) => Footfall?.Invoke(id, at);
             rig.Person = person;
@@ -814,11 +814,20 @@ public partial class PeopleView : Node3D
         return rig.Glance is { } id2 && _rigs.TryGetValue(id2, out var r2) && r2.Person is { } p2 ? p2.HeadWorld : null;
     }
 
+    static float SoleHeight(Rig rig, float x, float z)
+    {
+        var at = rig.FloorAt;
+        if (at.Story != 0 || Occupy.WalkField().Terrain.Count == 0) return rig.Floor;
+        var height = Occupy.TerrainHeight(x, z);
+        if (height == 0 && Occupy.TerrainHeight(at.X, at.Z) == 0) return rig.Floor;
+        return Hearth.Core.Sim.Layout.InsideClosedHouse(x, z) == null ? (float)height : rig.Floor;
+    }
+
     /// <summary>The finished floor a story stands on here, before looking.</summary>
     static float FloorEstimate(float x, float z, float story)
     {
         if (story > 0) return (float)Stories.FinishedFloorY(story, AshLoft.ASH_WALL_TOP);
-        return Hearth.Core.Sim.Layout.InsideClosedHouse(x, z) != null ? (float)Stories.FINISHED_FLOOR : 0;
+        return Hearth.Core.Sim.Layout.InsideClosedHouse(x, z) != null ? (float)Stories.FINISHED_FLOOR : (float)Occupy.TerrainHeight(x, z);
     }
 
     /// <summary>
@@ -831,7 +840,8 @@ public partial class PeopleView : Node3D
     float FloorUnder(float x, float z, float story, float last, bool standing)
     {
         var guess = FloorEstimate(x, z, story);
-        if (!standing) return guess;
+        // The lane collision below the lawn is still the original level sheet.
+        if (!standing || story == 0 && guess != 0 && Hearth.Core.Sim.Layout.InsideClosedHouse(x, z) == null) return guess;
         var space = GetWorld3D()?.DirectSpaceState;
         if (space == null) return guess;
         var top = MathF.Max(guess, last) + 0.75f;

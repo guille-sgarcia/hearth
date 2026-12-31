@@ -659,8 +659,16 @@ void fragment() {
     /// </summary>
     public static float FloorAt(HouseholdModel model, int story, Vec2 at) =>
         story == 0 && !Stories.OnWalkableFloor(model, 0, at)
-            ? (float)(Stories.EXTERIOR_GROUND - (model.Foundation?.Height ?? 0))
+            ? YardHeight(model, at)
             : (float)Stories.StorySurfaceY(model, story);
+
+    static float YardHeight(HouseholdModel model, Vec2 at)
+    {
+        var ground = Stories.EXTERIOR_GROUND - (model.Foundation?.Height ?? 0);
+        if (model.Terrain is not { Count: > 0 } patches) return (float)ground;
+        var city = Geom.LocalToCity(model.CityAnchor, at);
+        return (float)(ground + Occupy.TerrainHeight(patches.ConvertAll(FieldTerrain.From), city.X, city.Z));
+    }
 
     /// <summary>The box of every mesh under <paramref name="root"/>, in root's own frame (root's transform left out).</summary>
     public static Aabb LocalBox(Node3D root)
@@ -1183,20 +1191,6 @@ void fragment() {
         {
             var center = Revise.PlantCenter(model);
             var node = new MeshInstance3D { Name = $"Plant_{plant}", Mesh = new BoxMesh { Size = new Vector3(6, 0.05f, 6) }, MaterialOverride = Plain("plant:" + plant, Color.FromHtml(plant == "herb" ? "#3f6b45" : "#6f8f4e"), 0.95f), Position = new Vector3((float)center.X, 0.02f, (float)center.Z) };
-            yard.AddChild(node);
-        }
-        foreach (var patch in model.Terrain ?? new List<TerrainPatch>())
-        {
-            // Terrain is in city metres: undo the anchor so it lands where it was claimed.
-            var local = Geom.CityToLocal(model.CityAnchor, new Vec2(patch.X, patch.Z));
-            var node = new MeshInstance3D
-            {
-                Name = $"Ground_{patch.Id}",
-                Mesh = new SphereMesh { Radius = (float)patch.Radius, Height = (float)patch.Radius, IsHemisphere = true, RadialSegments = 18, Rings = 6 },
-                MaterialOverride = Plain("ground:" + patch.Kind, Color.FromHtml(patch.Kind == "dip" ? "#6d7c58" : patch.Kind == "terrace" ? "#c2b5a4" : "#7f9a62"), 0.95f),
-                Position = new Vector3((float)local.X, 0, (float)local.Z),
-                Scale = new Vector3(1, Mathf.Max(0.08f, Mathf.Abs((float)patch.Height) / (float)patch.Radius) * 2, 1) * new Vector3(1, patch.Kind == "dip" ? -1 : 1, 1),
-            };
             yard.AddChild(node);
         }
         return yard;
