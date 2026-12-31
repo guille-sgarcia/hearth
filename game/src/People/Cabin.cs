@@ -21,7 +21,8 @@ public readonly record struct Cabin(Vector2 At, Vector2 Way, float Half, bool Sh
 public sealed partial class Posing
 {
     readonly float[] _drawnIn = new float[2];
-    readonly (Quaternion Arm, Quaternion Fore)?[] _tucked = new (Quaternion, Quaternion)?[2];
+    /// <summary>The left arm drawn in and the right one, once somebody needed them. (No <c>?</c> on what an array holds: a figure is written to disk with its Posing, and <see cref="Freezer"/> cannot write that.)</summary>
+    (Quaternion Arm, Quaternion Fore)[]? _tucked;
 
     /// <summary>The arm as small as it goes: the elbow at the ribs, the hand up before the breastbone.</summary>
     (Quaternion, Quaternion) Tucked(int side)
@@ -46,7 +47,7 @@ public sealed partial class Posing
             if (cabin is null && was <= 0) { _drawnIn[i] = 0; continue; }
             int s = i == 0 ? 1 : -1, arm = s > 0 ? Bone.ArmL : Bone.ArmR;
             Quaternion a = R[arm].Q, f = R[arm + 1].Q;
-            var (ribs, before) = _tucked[i] ??= Tucked(s);
+            var (ribs, before) = (_tucked ??= [Tucked(1), Tucked(-1)])[i];
             float w = was;
             if (cabin is { } walls && !Inside(walls, world, w))
             {
