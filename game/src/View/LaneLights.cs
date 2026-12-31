@@ -218,8 +218,6 @@ public sealed class LaneLights
                 "" => 0.05f + dark * 0.95f,
                 _ => Mathf.Clamp((dark - 0.15f) / 0.6f, 0f, 1f),
             };
-            if (state.Hour > 22 && lamp.Structure == "ash-house" && lamp.Kind != "porch")
-                on = lamp.Kind == "bed" || (lamp.Kind == "" && lamp.Light.GlobalPosition.X > 10.5f && lamp.Light.GlobalPosition.Z < 8f);
             var energy = on ? lamp.Full * level : 0f;
             lamp.Light.LightEnergy = energy;
             lamp.Light.Visible = energy > 0.01f;
