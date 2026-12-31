@@ -97,6 +97,8 @@ public sealed class PictureSettings
 
     /// <summary>The applied preset's own render scale.</summary>
     public static float PresetScale { get; private set; } = 1;
+    /// <summary>The share of the window's lines the scene is drawn on now.</summary>
+    public static float Share { get; private set; } = 1;
     /// <summary>How often settings were applied: each time the scale starts again from the preset's.</summary>
     public static int Times { get; private set; }
     /// <summary>The applied settings let the scale follow the frame rate.</summary>
@@ -108,6 +110,7 @@ public sealed class PictureSettings
         viewport.Scaling3DMode = scale < 0.99f ? Viewport.Scaling3DModeEnum.Fsr : Viewport.Scaling3DModeEnum.Bilinear;
         viewport.FsrSharpness = 0.3f;
         viewport.Scaling3DScale = scale;
+        Share = scale;
     }
 
     /// <summary>Reads "low", "medium" or "high".</summary>
