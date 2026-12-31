@@ -451,7 +451,7 @@ public sealed class HairStrings : Swing
         _links = chains[0].Length;
         int per = _links + 1;
         _shell = BodyShell.ForHair(person);
-        _hair = new ClothSolver(points.Length, _shell.Count) { Skin = 0.022f, Gravity = 6, Carry = 0.75f, Drag = 1.2f, Damping = 4, Friction = 0.05f, Passes = 4 };
+        _hair = new ClothSolver(points.Length, _shell.Count) { Skin = 0.022f, Gravity = 6, Carry = 0.75f, Drag = 1.2f, Damping = 4, Friction = 0.05f, Passes = 4, Lost = 0.42f };
         for (int c = 0; c < chains.Length; c++)
         {
             float hang = 0;

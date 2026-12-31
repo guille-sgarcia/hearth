@@ -466,6 +466,76 @@ switch (args.FirstOrDefault())
         Raster.Png(Get("out", "bed.png"), sheet, cols * w, looks.Count * beds.Count * h);
         break;
     }
+    case "leaps":
+    {
+        // Put into another pose, another place or another direction between two frames: what the cloth, the hair and the cords make of it.
+        foreach (var (name, of) in new (string, Func<Mannequin, ClothSolver>)[] { ("skirt", Leaps.Skirt), ("skirt-heavy", Leaps.Skirt), ("mini", Leaps.Skirt), ("dress", Leaps.Skirt), ("dress-slim", Leaps.Skirt), ("cardigan", Leaps.Hair), ("dress", Leaps.Hair), ("hoodie", Leaps.Cords) })
+        {
+            if (Get("out", "") != "" || (Get("looks", "") is { Length: > 0 } only && !only.Split(',').Contains(name))) continue;
+            var parts = FigureParts.Of(Wardrobes.All().First(l => l.Name == name).Look);
+            foreach (var c in Leaps.All)
+            {
+                var r = Leaps.Run(() => new Mannequin(FigureParts.Of(parts.Person.Look).Dress()), c, of, of == Leaps.Skirt);
+                Console.WriteLine($"{name,-12}{(of == Leaps.Skirt ? "cloth" : of == Leaps.Hair ? "hair" : "cords"),-6}{c.Name,-22} off {r.First * 1000,5:0} {r.Fifth * 1000,5:0} {r.Last * 1000,5:0} mm  stretch {r.Stretch,5:0.00}  stray {r.Stray,5:0.00}  bare {r.Bare,5:0} cm2 (fresh {r.BareFresh:0})");
+            }
+        }
+        if (Get("out", "") is { Length: > 0 } file)
+        {
+            // Before the jump, the frame of it, five frames on and a second and a half on: a row for each look and jump.
+            var rows = Get("rows", "skirt/table-to-sofa,dress/stand-to-sit,mini/half-turn,dress-slim/fastest,cardigan/half-turn").Split(',');
+            int[] frames = [Leaps.At - 1, Leaps.At, Leaps.At + 5, Leaps.At + Leaps.After]; int side = (int)Val("size", 300);
+            var sheet = new byte[frames.Length * side * rows.Length * side * 3];
+            for (int row = 0; row < rows.Length; row++)
+            {
+                var two = rows[row].Split('/'); var look = Wardrobes.All().First(l => l.Name == two[0]).Look;
+                Leaps.Run(() => new Mannequin(FigureParts.Of(look).Dress()), Leaps.All.First(c => c.Name == two[1]), two[0] is "cardigan" ? Leaps.Hair : Leaps.Skirt, false, (f, m) =>
+                {
+                    int col = Array.IndexOf(frames, f); if (col < 0) return;
+                    m.Skin();
+                    var raster = new Raster(side, side); var g = m.Puppet.Posing.Frames(); var stands = m.Puppet.Space * m.Puppet.Root;
+                    var focus = m.Puppet.Skeleton * g[two[0] is "cardigan" ? Bone.Neck : Bone.Hips].Origin; var way = stands.Basis * new Vector3(MathF.Sin(0.7f), 0.35f, MathF.Cos(0.7f));
+                    raster.Look(focus + way * 2.6f, focus, two[0] is "cardigan" ? 20 : 30);
+                    foreach (var k in m.Meshes) raster.Draw(k.At, k.Normal, k.Index, v => k.Colour[v], k.TwoSided);
+                    raster.Into(sheet, frames.Length * side, col * side, row * side);
+                });
+            }
+            Raster.Png(file, sheet, frames.Length * side, rows.Length * side);
+            break;
+        }
+        // And how far it strays in everything a body does by itself.
+        foreach (var (name, of) in new (string, Func<Mannequin, ClothSolver>)[] { ("skirt", Leaps.Skirt), ("mini", Leaps.Skirt), ("dress", Leaps.Skirt), ("cardigan", Leaps.Hair), ("hoodie", Leaps.Cords) })
+        {
+            if (Get("looks", "") is { Length: > 0 }) break;
+            var most = new List<(float Stray, float Bend, string Where)>();
+            foreach (var script in Scripts())
+            {
+                var m = new Mannequin(FigureParts.Of(Wardrobes.All().First(l => l.Name == name).Look).Dress()); float stray = 0, bend = 0;
+                for (int f = 0; f < script.Seconds * 60; f++) { m.Step(script, f / 60f, 1 / 60f); if (f == 0) continue; stray = MathF.Max(stray, of(m).Stray); bend = MathF.Max(bend, of(m).Bend); }
+                most.Add((stray, bend, script.Name));
+            }
+            Console.WriteLine($"{name}: strays " + string.Join(", ", most.OrderByDescending(x => x.Stray).Take(4).Select(x => $"{x.Stray:0.00} {x.Where}")) + "; bends (mm a frame) " + string.Join(", ", most.OrderByDescending(x => x.Bend).Take(6).Select(x => $"{x.Bend * 1000:0} {x.Where}")));
+        }
+        break;
+    }
+    case "layers":
+    {
+        // Every top over every bottom, on a slight, a middling and a heavy body: how much of the lower garment comes out through the upper one.
+        foreach (var script in Scripts())
+            foreach (var top in Get("tops", "tee,tank,sweater,croptop,cardigan,collar,hoodie").Split(','))
+                foreach (var bottom in Get("bottoms", "skirt,mini,trousers,jeans,shorts,leggings").Split(','))
+                {
+                    double worst = 0, mean = 0; string where = "";
+                    foreach (var (who, weight) in new[] { (0, 0.15), (0, 0.4), (0, 0.9), (1, 0.4), (1, 0.9) })
+                    {
+                        if (who == 1 && bottom is "skirt" or "mini") continue;
+                        var look = Hearth.People.Studio.Row()[who].Clone(); look.TopStyle = top; look.BottomStyle = bottom; look.Weight = weight; look.Hair = "buzz";
+                        var r = new Meter(new Mannequin(FigureParts.Of(look).Dress())).Measure(script, (int)Val("every", 6));
+                        if (r.LayerMean > mean) mean = r.LayerMean; if (r.LayerMost > worst) (worst, where) = (r.LayerMost, $"{(who == 0 ? "her" : "him")} {weight}: {r.LayerDeep:0} mm {r.LayerAt}");
+                    }
+                    Console.WriteLine($"{script.Name,-8} {top,-9} {bottom,-9} mean {mean,6:0.0} worst {worst,6:0.0} cm2  {where}");
+                }
+        break;
+    }
     case "build":
     {
         // A whole figure without the engine: the time to shape, dress and prepare it (the best of a few), and what is drawn of it near to.

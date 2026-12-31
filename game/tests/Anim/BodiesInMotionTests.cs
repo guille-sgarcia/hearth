@@ -53,6 +53,24 @@ public class BodiesInMotionTests
         Assert.True(r.LayerMean < 12, $"{look} {motion}: {r.LayerMean:0.0} cm² of the lower garment outside the upper ({r.LayerAt})");
     }
 
+    /// <summary>Sitting down, what is worn below stays under the top: a wedge of a skirt or of trousers came out through it at the hip.</summary>
+    [Theory]
+    [InlineData(0, "collar", "skirt")]
+    [InlineData(0, "sweater", "skirt")]
+    [InlineData(0, "hoodie", "mini")]
+    [InlineData(0, "tee", "trousers")]
+    [InlineData(0, "tank", "trousers")]
+    [InlineData(1, "collar", "trousers")]
+    [InlineData(1, "sweater", "jeans")]
+    [InlineData(0, "cardigan", "skirt")]
+    [InlineData(1, "cardigan", "trousers")]
+    public void SeatedTheBottomsStayUnderTheTop(int who, string top, string bottom)
+    {
+        Person("jeans"); var look = Studio.Row()[who].Clone(); (look.TopStyle, look.BottomStyle, look.Hair) = (top, bottom, "buzz");
+        var r = new Meter(new Mannequin(FigureParts.Of(look).Dress())).Measure(Motion("sit"), 12);
+        Assert.True(r.LayerMean < (bottom is "skirt" or "mini" ? 1.5 : 4), $"{r.LayerMean:0.0} cm² of the {bottom} come through the {top} ({r.LayerAt})");
+    }
+
     /// <summary>No leg shows in a hole in a skirt or a dress (seen from eight sides; the start of this work had 13 to 30 cm² in these).</summary>
     [Theory]
     [InlineData("dress", "walk", 4)]
