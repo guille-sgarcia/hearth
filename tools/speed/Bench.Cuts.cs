@@ -165,9 +165,14 @@ public partial class Bench
         var lane = _game.View;
         var env = _game.Air.Env;
         var view = GetViewport();
-        if (cut is "half" or "fullgi" or "player")
+        if (cut is "half" or "edge" or "fullgi" or "player")
         {
-            RenderingServer.GISetUseHalfResolution(cut == "half");
+            RenderingServer.GISetUseHalfResolution(cut is "half" or "edge");
+            if (cut == "edge")
+            {
+                view.Msaa3D = Viewport.Msaa.Msaa2X;
+                view.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled;
+            }
             if (cut == "player")
             {
                 new PictureSettings { Quality = PictureQuality.Medium }.Apply(view, env, _game.Air.Sun);
