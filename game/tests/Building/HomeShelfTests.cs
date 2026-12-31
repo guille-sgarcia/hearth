@@ -31,13 +31,17 @@ public class HomeShelfTests
         var max = new[] { -99.0, -99, -99 };
         var triangles = 0;
         var materials = new List<string>();
-        foreach (var part in root.GetProperty("meshes").EnumerateArray().SelectMany((m) => m.GetProperty("primitives").EnumerateArray()))
+        // (A part that moves is a node of its own, measured from its pivot: a bar, a belt.)
+        var pivots = new Dictionary<int, double[]>();
+        foreach (var node in root.GetProperty("nodes").EnumerateArray())
+            if (node.TryGetProperty("mesh", out var held) && node.TryGetProperty("translation", out var off)) pivots[held.GetInt32()] = off.EnumerateArray().Select((v) => v.GetDouble()).ToArray();
+        foreach (var (part, pivot) in root.GetProperty("meshes").EnumerateArray().SelectMany((m, i) => m.GetProperty("primitives").EnumerateArray().Select((p) => (p, pivots.GetValueOrDefault(i) ?? new double[3]))))
         {
             var at = accessors[part.GetProperty("attributes").GetProperty("POSITION").GetInt32()];
             for (var i = 0; i < 3; i++)
             {
-                min[i] = Math.Min(min[i], at.GetProperty("min")[i].GetDouble());
-                max[i] = Math.Max(max[i], at.GetProperty("max")[i].GetDouble());
+                min[i] = Math.Min(min[i], at.GetProperty("min")[i].GetDouble() + pivot[i]);
+                max[i] = Math.Max(max[i], at.GetProperty("max")[i].GetDouble() + pivot[i]);
             }
             triangles += accessors[part.GetProperty("indices").GetInt32()].GetProperty("count").GetInt32() / 3;
             materials.Add(root.GetProperty("materials")[part.GetProperty("material").GetInt32()].GetProperty("name").GetString()!);

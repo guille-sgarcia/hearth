@@ -1,5 +1,0 @@
-# Punch bag hung from the beam, 0.36 across, from 0.55 to 1.65; the chain runs to 2.95.
-_b = paint(add([cyl(0.18, 1.10, segs=32, z0=0.55) | bevel(sharp, 0.03)]), "red_pad", (0.62, 0.24, 0.20), 0.6)
-_r = black(add([cyl(0.184, 0.06, segs=32, z0=z) for z in [0.72, 1.42]]))
-_c = steel(add([tube([(0.13 * cos(a), 0.13 * sin(a), 1.64), (0, 0, 2.05)], r=0.008) for a in [0.785, 2.356, 3.927, 5.498]] + [tube([(0, 0, 2.04), (0, 0, 2.95)], r=0.011), cyl(0.08, 0.02, segs=20, z0=2.95)]))
-bag = add([_b, _r, _c])

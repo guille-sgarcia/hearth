@@ -6,7 +6,7 @@ using Hearth.Core.Sim;
 namespace Hearth.View;
 
 /// <summary>
-/// The Bellows (docs/swarm/CLUB.md): its building from <c>art/sculta/bellows-club.sculta</c>, stood in the city before
+/// The Bellows (docs/swarm/CLUB.md): its building from <c>art/fittings/bellows.py</c>, stood in the city before
 /// that is indexed (<see cref="LaneIndex"/>), each part marked as the baked lane's are. So the cutaway, the reflections,
 /// the lamps, the collision, the grass and the batches take it for one more building. What stands in it are ordinary
 /// pieces from <see cref="ClubPlan"/>, placed with the houses' own (<see cref="FurnishProps"/>).
