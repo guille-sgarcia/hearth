@@ -28,6 +28,10 @@ for run in "$@"; do
   size=1920x1080
   args=("--bench=$stem.json" "--picture=$quality")
   case "$index" in
+    title-*)
+      export SPEED_BOOT=1
+      flags+=(--quit-after 90)
+      args=(--title "--picture=$quality");;
     sum-*)
       export SPEED_TINY=1 SPEED_STAGES=1
       size=160x90
