@@ -9,8 +9,8 @@ jobs:
     strategy:
       matrix:
         include:
-          - { name: before, ref: 7687d99c }
-          - { name: after, ref: f89bba665690397b805fbd65071695eccaff666b }
+          - { name: before, ref: 479777d7 }
+          - { name: after, ref: 35d5f8a082d833e0cd59fde1731858c92e8196d1 }
     env: { V: 4.7.2-stable }
     steps:
       - uses: actions/checkout@v4

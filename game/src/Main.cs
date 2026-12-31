@@ -330,13 +330,10 @@ public partial class Main : Node3D
             AddChild(_bench);
         }
         ApplyPicture(picture);
+        bool Loading() => !_view.Batches.Done || _view.Materials.Flora is { Done: false } || PeopleView.Pending > 0 || _people.BuildQueue > 0;
+        _hud.Loading = Loading;
         // (A still and the bench want the same picture every time.)
-        if (_shot == null && bench == null)
-            AddChild(new FrameKeeper
-            {
-                Loading = () => !_view.Batches.Done || _view.Materials.Flora is { Done: false }
-                    || PeopleView.Pending > 0 || _people.BuildQueue > 0,
-            });
+        if (_shot == null && bench == null) AddChild(new FrameKeeper { Loading = Loading });
         // (Nothing kept and nothing asked for: the card itself is asked.)
         if (_shot == null && bench == null && _script == null && !pictureChanged && picture.WantsTest(GetViewport())) AddChild(new FirstPicture(picture, () => _view.Batches.Done && _view.Materials.Flora is not { Done: false }, ApplyPicture));
         // A still's --picture is for that still: it does not change the player's saved choice.
