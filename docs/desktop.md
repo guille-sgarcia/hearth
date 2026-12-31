@@ -44,8 +44,9 @@ starts as on a new machine, and the flag `--strain` collects garbage all the tim
 (`QUITS_DRAW="--resolution 640x360"`) to learn anything about a player's game: the renderer of `--headless` is another one and has faults of its own
 (`NoScreen.cs`). Every script that starts the game gives it a data folder of its own (`apart.sh`) and does not start it without one.
 
-Closing waits for the save, then for work of our own (eight seconds at most), then gives the engine four seconds and ends the process (`WayOut.cs`): a
-driver still making a shader held a first start's window for twenty. Such an end has exit code 86, says "Way out: cut short" and leaves a line in
+Closing waits for the save, then for work of our own (eight seconds at most), then for the shaders still being made (four), then gives the engine four seconds and ends the process (`WayOut.cs`).
+Godot 4.7.2 cannot end while its workers still have something queued: it waits for ever for one that went to sleep too early (`WorkerThreadPool::exit_languages_threads`). A
+build's first start, closed soon after, always has shaders queued; it held the window for twenty seconds, then for four. Such an end has exit code 86, says "Way out: cut short" and leaves a line in
 `way-out.txt` in the game's folder; `quits.sh`, `loads.sh` and the bench count it as a failure (`--hang-at-end` makes one).
 
 The Mac app is signed on a Mac (`game/tools/sign-macos.sh`, with Apple's `codesign` and `game/tools/macos.entitlements`). The signature
