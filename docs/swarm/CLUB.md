@@ -130,11 +130,24 @@ Nobody stays after closing; on two evenings of 2,688 somebody came to the door l
 Low fun was 55 hours without the club in an earlier set of 24 lanes; that set was a lucky one. In the first week (seeds 31 to 36)
 there are 3, 6, 8, 4, 6 and 5 visits.
 
-Drawing, 1920x1080 on a GTX 1650 Ti (laptop), Medium, milliseconds of GPU without and with the club: before it by day 5.3 and 5.7,
-in the evening 5.8 and 6.5; looking into it by day 4.6 and 5.3, in the evening 4.9 and 6.6 (Ash House in the evening: 7.2). One run
-each. It has three room lamps for that reason. Step time before the last changes: 0.173 ms without, 0.177 ms with the club.
+Drawing, 1920x1080 on a GTX 1650 Ti (laptop), milliseconds of GPU on the empty lot (swarm/next 6fd30b9e) and with the club, taken in
+turn; the median of four runs each on Medium, two on Low.
+
+| | Medium | Low |
+| --- | --- | --- |
+| The street, noon | 5.33, 5.37 (+0.8 %) | 4.29, 4.29 |
+| The lane at night | 5.91, 5.99 (+1.4 %) | 5.28, 5.26 |
+| In front of it, noon | 5.39, 5.80 | 3.76, 4.06 |
+| In front of it, evening | 5.87, 6.56 | 4.80, 5.45 |
+| Looking into it, noon | 4.70, 5.31 | 3.60, 4.19 |
+| Looking into it, evening | 4.91, 6.06 | 4.28, 5.44 |
+
+Ash House in the evening takes 7.2 on Medium. What keeps it there: two room lamps that end at the walls, one with a shadow (the lounge)
+and one wide one without (the gym). Closed up and further than 38 m off, only its shell is drawn: no pieces, no floors, nobody at
+the desk. Nearer by the rooms are drawn, since they show through the panes, but their pieces throw no shadow until it stands open.
+Step time before the last changes: 0.173 ms without, 0.177 ms with the club.
 
 A visit to train takes about two hours: two or three sets, a drink and a shower.
 
-Known and older than the club: a resident can get into the gap between the yard bench and the hedge at Ash House (6.3, 2.1), and
-no route leads out of it (seed 702, day 10).
+Known and older than the club: in a save from before the furnished houses a resident can get into the gap between the yard bench and
+the hedge at Ash House (6.3, 2.1), and no route leads out of it (seed 702, day 10). `swarm/ash-gap` mends it.
