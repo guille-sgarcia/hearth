@@ -1,0 +1,35 @@
+# (For a day: does game/tools/hung.ps1 work, on a build that is there already? The real check is a step of builds.yml.)
+name: hung
+on:
+  push:
+    branches: [swarm/ship-3]
+    paths: [.github/workflows/hung.yml, game/tools/hung.ps1]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  hung:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: untried-windows
+          path: windows
+          run-id: 53013545213
+          github-token: ${{ github.token }}
+      - shell: powershell
+        run: |
+          $env:APPDATA = "$PWD\hung-data"; New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $game = Start-Process windows/Hearth.exe -PassThru -RedirectStandardOutput hung.log -RedirectStandardError hung.err -ArgumentList '--headless', '--', '--watch', '--hang-at-end', '--new', '"--script=wait 30;key F5;expect saved"'
+          game/tools/hung.ps1 -Id $game.Id -Log hung.log -Out hung | Tee-Object hung.txt
+          Get-Content hung.log -Tail 15; Get-Content hung.err -Tail 10
+          if (@(Get-ChildItem hung -Filter *.dmp | Where-Object Length -gt 100KB).Count -ne 2) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: hung-check
+          path: hung
+          if-no-files-found: ignore
+          retention-days: 3
