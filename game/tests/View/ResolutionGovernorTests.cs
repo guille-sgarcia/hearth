@@ -159,4 +159,16 @@ public class ResolutionGovernorTests
         Feed(g, 30, _ => (4, 1000.0 / 60));
         Assert.Equal(1, g.Scale);
     }
+
+    [Fact]
+    public void OverlappingWorkHoldsAshNightAndRecoversOnALighterStreet()
+    {
+        var g = new ResolutionGovernor(60, .67);
+        static (double, double) Overlap(double gpu, double cpu) => (gpu, Math.Max(gpu, cpu) + .4);
+        // The same card that missed at 19.42 ms with serial presentation meets the deadline here.
+        Assert.Equal(0, Feed(g, 60, _ => Overlap(15.29, 4.2)));
+        Assert.Equal(.67, g.Scale);
+        Assert.Equal(3, Feed(g, 30, s => Overlap(8 * s * s, 11)));
+        Assert.Equal(1, g.Scale);
+    }
 }
