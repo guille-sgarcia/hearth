@@ -39,11 +39,10 @@ public static class PoliceBoard
         var mine = file.Lead == a.Id;
         var leads = Careers.HasPoliceRank(w, a, Crime.LeadRank(file.Kind));
         var detective = small || Careers.HasPoliceRank(w, a, PoliceDuty.SearchScene);
-        var item = Crime.CaseOf(w, file.Id)!;
         var book = w.Life?.Police;
         var open = file.State == "open";
         if (!mine && open && leads) yield return Do($"take|{file.Id}", $"Take case · {file.Title}", "take", "", file.Lead is { } other ? $"{(other == Crime.TOWN ? "The constable from the town" : Name(other))} has it now" : null);
-        if (!leads && item.Secured == null && file.Lead == null) yield return Do($"secure|{file.Id}", "Be the first there and keep the scene as it is", "secure", "", "A killing or an attempt is a detective's to lead. What would fade by evening keeps a day longer");
+        if (!leads && Crime.MaySecure(w, file.Id) && file.Lead == null) yield return Do($"secure|{file.Id}", "Be the first there and keep the scene as it is", "secure", "", "A killing or an attempt is a detective's to lead. What would fade by evening keeps a day longer");
         // ---- what decides it
         if (mine)
         {

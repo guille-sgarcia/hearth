@@ -134,7 +134,7 @@ public static class PoliceDay
         foreach (var a in w.Agents)
         {
             if (a.Role != "resident" || a.Life is not { Stage: "young" or "adult", LostCareer: null } ||
-                Careers.JobOf(w, a.Id) != null || Law.Kept(w, a.Id) || Mourning.Marked(w, a) || Family.InfantsAt(w, a.HouseholdId).Any()) continue;
+                Careers.JobOf(w, a.Id) != null || Law.CustodyOf(w, a.Id) != null || Crime.Convicted(w, a.Id) || Family.InfantsAt(w, a.HouseholdId).Any()) continue;
             Careers.TakeOn(w, a, Careers.Police);
             if (++count >= 2) return;
         }

@@ -981,6 +981,10 @@ public class CriticCrimeTests : IDisposable
         var groundSpot = Detecting.Spots(w, item.Id).First(s => s.Id == "ash-house/ground");
         Assert.Equal(1, groundSpot.Story);
         string? searchRefused = Investigation.Start(w, officer, item.Id, "search", groundSpot.Id);
+        // (Ours: one order at a time, and they truly get up there.)
+        for (var n = 0; n < 4000 && officer.Action?.PoliceOrder != null; n++) SimLoop.Simulate(w, Time.SUBSTEP);
+        Assert.Equal(1, officer.Story);
+        Assert.Equal(1, Crime.File(w, item.Id)!.Statements.Count >= 0 ? Detecting.Spots(w, item.Id).First(s => s.Id == groundSpot.Id).Done : 0);
         string? answerRefused = Investigation.Start(w, officer, item.Id, "answer");
         output.WriteLine($"DIAG UpstairsCase: searchRefused={searchRefused ?? "null"} answerRefused={answerRefused ?? "null"}");
         Assert.Null(searchRefused);
@@ -1055,7 +1059,8 @@ public class CriticCrimeTests : IDisposable
         doer.X = 76.5; doer.Z = -14.3; doer.Story = 0;
         w2.Clock.Minute = 20 * 60 + 5;
         AdvanceMinutes(w2, 10, 0.25);
-        if (plan.State == "moment" || plan.End is "killing" or "attempt")
+        // (Ours: they may walk out, and then it may happen, out there.)
+        if ((plan.State == "moment" || plan.End is "killing" or "attempt") && (S(w2).Cases.Count == 0 || !Trail.Outdoors(S(w2).Cases[0].X, S(w2).Cases[0].Z)))
             problems.Add($"'A shove in the dark' (way='dark', Place='out') occurred INSIDE the Police Station! plan.State={plan.State} plan.End={plan.End}");
 
         output.WriteLine("STATION & SCENE GEOMETRY PROBLEMS:\n" + string.Join("\n", problems));

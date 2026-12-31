@@ -194,7 +194,8 @@ public class CrimePathTests
         Begin(world);
         var card = PlotCards.Of(world, me)!;
         Assert.Equal(4, card.Steps.Count);
-        Assert.All(card.Choices, (choice) => Assert.NotNull(choice.Not));
+        Assert.All(card.Choices.Where((choice) => choice.Step != "drop"), (choice) => Assert.NotNull(choice.Not));
+        Assert.Null(card.Choices.Single((choice) => choice.Step == "drop").Not);
         var risk = card.Risk;
         foreach (var (step, way) in new[] { ("habits", (string?)null), ("way", "candlestick"), ("alibi", null) })
         {

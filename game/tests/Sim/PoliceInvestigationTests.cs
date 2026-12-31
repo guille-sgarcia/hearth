@@ -12,7 +12,7 @@ public class PoliceInvestigationTests
         var w = CrimeSample.Lane();
         var a = CrimeSample.P(w, "mira");
         Careers.TakeOn(w, a, Careers.Police);
-        Careers.StepUp(w, a);
+        for (int i = 0; i < 3; i++) Careers.StepUp(w, a);
         var id = CrimeSample.Stage(w).Id;
         a.X = Station.Site.UseX;
         a.Z = Station.Site.UseZ;
@@ -42,7 +42,9 @@ public class PoliceInvestigationTests
         for (int i = 0; i < 3; i++) Assert.True(Careers.StepUp(w, a));
         Assert.NotNull(Investigation.Start(w, a, id, "arrest", target));
         Assert.Null(Investigation.Start(w, a, id, "search", spot.Id));
-        Investigation.Advance(w, a, a.Action!, 25);
+        // (One good look goes through a spot; how long it takes is the eye's.)
+        Assert.InRange(a.Action!.PoliceOrder!.Left, 20, 60);
+        Investigation.Advance(w, a, a.Action!, a.Action!.PoliceOrder!.Left);
         var clue = Assert.Single(Crime.File(w, id)!.Clues);
         Assert.Null(clue.Points);
         var lab = Station.Lab(w);

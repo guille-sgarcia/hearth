@@ -112,7 +112,7 @@ public static class Investigation
                 return "Take a statement identifying someone first";
             if (w.Life?.Police?.Warnings?.Contains(order.File + "|" + order.Target) == true) return "Already spoken to";
         }
-        if (order.Task == "secure") return file.Kind is "killing" or "attempt" && Crime.CaseOf(w, file.Id) is { State: "open", Secured: null } ? null : "That has been seen to";
+        if (order.Task == "secure") return Crime.MaySecure(w, file.Id) ? null : "That has been seen to";
         if (order.Task == "settle") return Settling.May(w, file.Id, order.Target, order.Topic, a.Id);
         if (order.Task == "return") return order.Target == file.Victim ? Settling.MayReturn(w, file.Id, a.Id) : "It is not theirs";
         if (order.Task == "arrest") return Law.MayArrest(w, file.Id, order.Target, a.Id);

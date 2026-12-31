@@ -85,7 +85,7 @@ public static class Crime
         state.Signs.Clear();
         state.Bodies.Clear();
         state.Locks = new();
-        (state.Looked, state.Calm) = (0, 0);
+        (state.Looked, state.Calm, state.Brooded) = (0, 0, 0);
         foreach (var bond in world.Life!.Bonds) (bond.Sworn, bond.SwornOver, bond.EnemiesSince) = (null, null, null);
         foreach (var agent in world.Agents)
         {
@@ -272,8 +272,14 @@ public static class Crime
         if (MayLead(world, item.Id, lead) == null && (Find(world, lead) is not { } officer || Careers.HasPoliceRank(world, officer, LeadRank(item.Kind)))) return;
         item.Lead = null;
         Note(world, "lead", item, $"{Life.NameOf(world, lead)} has handed it on", lead);
+        // (Nobody else here who could: the town sends its constable.)
+        if (!Constable.Staffed(world, item)) Lead(world, item.Id, TOWN);
         if (Find(world, lead) is { Role: "player" }) Actions.Notify(world, $"{Title(world, item)}: somebody else takes it from here");
     }
+
+    /// <summary>What an officer may be told of a case beside its file: it can still be secured, and whether somebody has been found guilty of the like before.</summary>
+    public static bool MaySecure(World world, string caseId) => CaseOf(world, caseId) is { State: "open", Secured: null } item && item.Kind is "killing" or "attempt";
+    public static bool Convicted(World world, string who) => Find(world, who) is { } agent && Mourning.Marked(world, agent);
 
     /// <summary>The rank it takes to lead: a killing or an attempt is a detective's; a constable's part in it is the first hour.</summary>
     internal static PoliceDuty LeadRank(string kind) => kind is "killing" or "attempt" ? PoliceDuty.SearchScene : kind == "lost" ? PoliceDuty.LostProperty : PoliceDuty.Calls;

@@ -34,7 +34,7 @@ public class PoliceLeadTests
         w.Clock.Minute = 530;
         Shift.BeginShift(officer, Station.Id, w);
         Assert.Null(Investigation.Start(w, officer, file.Id, "search", lead.Spot.Id));
-        Investigation.Advance(w, officer, officer.Action!, 25);
+        Investigation.Advance(w, officer, officer.Action!, officer.Action!.PoliceOrder!.Left);
         Assert.Equal(hidden, Crime.File(w, file.Id)!.Clues.Any(c => c.Text == "A lost button"));
     }
 

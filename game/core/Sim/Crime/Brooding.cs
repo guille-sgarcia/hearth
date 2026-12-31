@@ -108,7 +108,7 @@ public static class Brooding
     public static Grudge? GrudgeOf(World world, string who, string target) => world.Life?.Crime?.Grudges.Find((row) => row.Who == who && row.Target == target);
 
     /// <summary>How far it has got with them, 0..100. With "only if I start it" nothing is kept until they do: then it is what it would come to.</summary>
-    public static double HeatOf(World world, Agent me, string other) => GrudgeOf(world, me.Id, other)?.Heat ?? (Crime.DarkOf(world) == "mine" && me.Role == "player" ? Math.Min(100, Level(world, me, other).Level) : 0);
+    public static double HeatOf(World world, Agent me, string other) => Math.Max(GrudgeOf(world, me.Id, other)?.Heat ?? 0, Crime.DarkOf(world) == "mine" && me.Role == "player" ? Math.Min(100, Level(world, me, other).Level) : 0);
 
     /// <summary>May it live in this one here? Everyone; or only somebody the player plays, who has already begun.</summary>
     static bool Followed(World world, CrimeState state, Agent agent) => Crime.DarkOf(world) == "everyone" || Crime.DarkOf(world) == "mine" && agent.Role == "player" || state.Plans.Exists((plan) => plan.Who == agent.Id && plan.State != "over");
@@ -155,7 +155,7 @@ public static class Brooding
     }
 
     /// <summary>
-    /// A talk with somebody who cares, since the last look, takes the edge off: a share of it (0..0.1), not a piece. Small talk with half the
+    /// A talk with somebody who cares, since the last look, takes the edge off: a share of it (0..0.16), not a piece. Small talk with half the
     /// lane does nothing, and talking to the very one it is about is what an apology is for.
     /// </summary>
     static double Relief(World world, Agent me, string other, Grudge grudge, double now)
@@ -164,10 +164,10 @@ public static class Brooding
         foreach (var memory in me.Memory)
         {
             if (memory.Heard != null || memory.Day * 1440 + memory.Minute <= grudge.Eased || memory.About == null || memory.About == other) continue;
-            relief += memory.Kind switch { "comforted" => 0.05, "confided" => 0.04, "good_talk" or "kind" when SocialModel.Feelings(world, me.Id, memory.About).Friendship >= 55 => 0.012, _ => 0 };
+            relief += memory.Kind switch { "comforted" => 0.1, "confided" => 0.08, "good_talk" or "kind" when SocialModel.Feelings(world, me.Id, memory.About).Friendship >= 55 => 0.012, _ => 0 };
         }
         grudge.Eased = now;
-        return Math.Min(0.1, relief);
+        return Math.Min(0.16, relief);
     }
 
     static void Show(World world, Agent me, Grudge grudge)
@@ -229,7 +229,7 @@ public static class Brooding
             // (Nothing has gone quiet while one of them is at something, or after they have gone for the other.)
             var grave = state.Plans.Exists((plan) => plan.State != "over" && (plan.Who == a.Id && plan.Target == b.Id || plan.Who == b.Id && plan.Target == a.Id))
                 || a.Memory.Exists((memory) => memory.Kind == "dark_attack" && memory.About == b.Id && memory.Repaired != true) || b.Memory.Exists((memory) => memory.Kind == "dark_attack" && memory.About == a.Id && memory.Repaired != true);
-            if (!sorry && (grave || now - last < SWORN_QUIET * 1440 || (worst?.Heat ?? 0) >= SHOWS) && bond.Feud != "")
+            if (!sorry && (grave || now - last < SWORN_QUIET * 1440 || (worst?.Heat ?? 0) >= SHOWS && worst!.Wounds.Exists((wound) => wound.Force >= 0.2)) && bond.Feud != "")
             {
                 // Time alone does little until it has been quiet a good while: it is held where it was.
                 foreach (var (me, them) in new[] { (a, b), (b, a) })
