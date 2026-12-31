@@ -202,7 +202,9 @@ public partial class Bench
             }
             if (cut == "player")
             {
-                new PictureSettings { Quality = PictureQuality.Medium }.Apply(view, env, _game.Air.Sun);
+                var q = _tour.Length == 0 ? PictureQuality.Medium : Enum.Parse<PictureQuality>(_tour[_at / _tourSize], true);
+                new PictureSettings { Quality = q }.Apply(view, env, _game.Air.Sun);
+                GD.Print($"PLAYER {_stops[_at].Name} {PictureSettings.Applied} scale {view.Scaling3DScale} sdfgi {env.SdfgiEnabled}");
                 if (!_autoAdded) { AddChild(new FrameKeeper()); _autoAdded = true; }
             }
             else PictureSettings.SetScale(view, cut == "steps" || System.Environment.GetEnvironmentVariable("SPEED_67") == "1" ? .67f : .60f);
