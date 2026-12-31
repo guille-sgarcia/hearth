@@ -14,6 +14,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+      - run: dotnet test game/tests/Hearth.Core.Tests.csproj --filter 'FullyQualifiedName~LaneInteriorTests|FullyQualifiedName~FurnishedHomeTests|FullyQualifiedName~SupportTests'
       - name: Prepare Linux renderer
         run: |
           base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
@@ -39,8 +40,6 @@ jobs:
           mkdir "$RUNNER_TEMP/shots"
           timeout 2000 xvfb-run -a "$GODOT" --rendering-method gl_compatibility --resolution 1600x900 --audio-driver Dummy --disable-vsync -- --hud=off --picture=medium --bench="$RUNNER_TEMP/report.json" --bench-shots="$RUNNER_TEMP/shots" --bench-stops=jamb,drapes,bedwall --bench-frames=10,3 > ../render.log 2>&1 || test -s "$RUNNER_TEMP/report.json"
           grep 'JOIN ' ../render.log
-s=s.replace("      - name: Prepare Linux renderer","      - run: dotnet test game/tests/Hearth.Core.Tests.csproj --filter FullyQualifiedName~LaneInteriors|FullyQualifiedName~SupportTests
-      - name: Prepare Linux renderer").replace("--filter FullyQualifiedName~LaneInteriors|FullyQualifiedName~SupportTests","--filter 'FullyQualifiedName~LaneInteriors|FullyQualifiedName~SupportTests'")
           python3 -B -c 'import sys;sys.path.insert(0,"../art/fittings");from engine import check_log;check_log(open("../render.log").read())'
       - uses: actions/upload-artifact@v4
         with:
