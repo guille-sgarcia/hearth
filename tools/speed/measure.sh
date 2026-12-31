@@ -28,6 +28,33 @@ for run in "$@"; do
   size=1920x1080
   args=("--bench=$stem.json" "--picture=$quality")
   case "$index" in
+    fogpan-*|rainfirst-*|equal-*|maple16-*|maple4-*)
+      export SPEED_TINY=1 SPEED_STAGES=1
+      size=160x90
+      args+=("--bench-stops=${index#*-}" --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off)
+      case "$index" in
+        fogpan-*)
+          export SPEED_PAN=1 SPEED_CUTS=lamp-guard-study-base,lamp-guard-study-small,lamp-guard-study-atlas SPEED_PRESETS=medium,medium,medium
+          flags+=(--fixed-fps 24)
+          args+=("--bench-shots=$stem" --bench-frames=96,72);;
+        rainfirst-*)
+          export SPEED_CUTS=lamp-guard-study-small SPEED_PRESETS=medium
+          flags+=(--fixed-fps 60)
+          args+=("--bench-shots=$stem" --bench-frames=240,60);;
+        equal-*)
+          export SPEED_PROOF=1
+          variants=()
+          for cut in atlas small; do variants+=(lamp-guard-study-base lamp-guard-study-$cut lamp-guard-study-$cut lamp-guard-study-base); done
+          SPEED_CUTS=$(IFS=,; echo "${variants[*]}")
+          SPEED_PRESETS=$(printf 'medium,%.0s' "${variants[@]}")
+          export SPEED_CUTS SPEED_PRESETS
+          args+=(--bench-frames=100,100);;
+        maple*)
+          export SPEED_CUTS=lamp-guard SPEED_PRESETS=medium
+          if [[ $index == maple4-* ]]; then export SPEED_CUTS=lamp-guard4two; fi
+          flags+=(--fixed-fps 60)
+          args+=("--bench-shots=$stem" --bench-frames=120,60);;
+      esac;;
     trial-*|proof-*|pan-*|busy-*|angles-*|lighting-*|resume-*|indoor-*)
       export SPEED_TINY=1 SPEED_STAGES=1
       size=160x90
