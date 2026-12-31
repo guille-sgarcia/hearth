@@ -68,7 +68,18 @@ public partial class Bench
         }
         if ((_proof || Variant.StartsWith("lamp-still", StringComparison.Ordinal)) && _frame == _settle - 28)
             foreach (var person in GetTree().Root.FindChildren("*", "Node3D", true, false).OfType<Hearth.People.Person>())
+            {
                 person.SetProcess(false);
+                if (_stops[_at].Name == "solo-wall" && person.Figure?.Skeleton is { } sk)
+                {
+                    int arm = Hearth.People.Bone.ArmL;
+                    int fore = Hearth.People.Bone.ForeL;
+                    var dir = (sk.GetBoneGlobalPose(fore).Origin - sk.GetBoneGlobalPose(arm).Origin).Normalized();
+                    var parent = sk.GetBoneGlobalPose(sk.GetBoneParent(arm)).Basis.GetRotationQuaternion();
+                    var lift = new Quaternion(dir, new Vector3(.75f,.66f,.05f).Normalized());
+                    sk.SetBonePoseRotation(arm, (parent.Inverse() * lift * parent * sk.GetBonePoseRotation(arm)).Normalized());
+                }
+            }
         if (Variant == "shadows" && _shadowLights != null)
             foreach (var light in _shadowLights) light.ShadowEnabled = false;
         if (Variant == "m60-reenter" && _frame >= _settle)

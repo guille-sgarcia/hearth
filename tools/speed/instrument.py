@@ -238,3 +238,18 @@ s = p.read_text().replace('        new("kitchen",', '''        new("porch-dusk",
         new("dawn", new(8, 1.2f, -6), -1.15f, .34f, 34, 6.3f, WeatherKind.Clear, Cast.All, "Dawn"),
         new("kitchen",''')
 p.write_text(s)
+
+p = Path('src/Play/Bench.Looks.cs')
+s = p.read_text().replace('        new("kitchen",', '''        new("solo-wall", new(7.5f, 1.15f, 4.05f), .13f, .12f, 3.6f, 23, WeatherKind.Clear, Cast.Kitchen, "Wall"),
+        new("solo-side", new(7.5f, 1.1f, 4.05f), .13f, .15f, 3.6f, 23, WeatherKind.Clear, Cast.Kitchen, "Skirt profile"),
+        new("solo-face", new(7.5f, 1.51f, 4.05f), .23f, .09f, 1.7f, 23, WeatherKind.Clear, Cast.Kitchen, "Face"),
+        new("solo-sun", new(22, 1.15f, -6), .52f, .4f, 4.2f, 12, WeatherKind.Clear, Cast.Wardrobe, "Long hair at noon"),
+        new("kitchen",''')
+s = s.replace('        var room = cast == Cast.Kitchen;', '''        var room = cast == Cast.Kitchen;
+        bool solo = _stops[0].Name.StartsWith("solo-");''')
+s = s.replace('            var original = sim.Agents[i % sim.Agents.Count];', '''            if (solo && i != 10) continue;
+            var original = sim.Agents[i % sim.Agents.Count];''')
+s = s.replace('PlayWardrobe.Collection[i].Dress(look);', 'PlayWardrobe.Collection[solo ? 6 : i].Dress(look);')
+s = s.replace('X = (room ? 7 : 22)', 'X = solo ? (room ? 7.5 : 22) : (room ? 7 : 22)').replace('Z = (room ? 5.8 : -6)', 'Z = solo ? (room ? 4.05 : -6) : (room ? 5.8 : -6)')
+s = s.replace('Yaw = turn + (i % 2 == 0 ? 0.47 : -0.48),', 'Yaw = solo ? (Now?.Name is "solo-side" or "solo-sun" ? 1.69 : .1) : turn + (i % 2 == 0 ? 0.47 : -0.48),')
+p.write_text(s)
