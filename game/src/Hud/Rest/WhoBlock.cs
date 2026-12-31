@@ -144,6 +144,13 @@ public sealed partial class WhoBlock : Control, Pane.IGround
             Restyle();
         }
 
+        // (Other letters, from the settings: the word is fitted again.)
+        public override void _Notification(int what)
+        {
+            base._Notification(what);
+            if (what == NotificationThemeChanged && word != null) Settle();
+        }
+
         protected override Rect2 Pressed_ => new(0, Size.Y - 152, Size.X, 152);
 
         protected override void Restyle()

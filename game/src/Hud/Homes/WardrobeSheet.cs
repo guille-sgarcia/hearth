@@ -99,7 +99,7 @@ public sealed class WardrobeSheet
         var info = Kit.Column(4);
         info.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         info.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        info.AddChild(Kit.Words(chosen.Name, 24, 760, Kit.Ink));
+        info.AddChild(Kit.Words(chosen.Name, 24, 740, Kit.Ink));
         var wearing = chosen.Occasion != null ? HudCapture.OccasionLabel(chosen.Occasion) : "Everyday";
         info.AddChild(Kit.Words($"Wearing {wearing.ToLowerInvariant()}", 19, 640, Kit.Plus));
         info.AddChild(Kit.Words("Picking an outfit dresses them right away in the room.", 18, 540, Kit.Soft, wrap: true, most: 260));
