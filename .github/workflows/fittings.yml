@@ -27,9 +27,15 @@ jobs:
           echo "GODOT=$(realpath Godot*/Godot*.x86_64)" >> "$GITHUB_ENV"
       - name: Verify fitting geometry and export matched cameras
         run: |
-          HEARTH_BUILD=7687d99c bash game/tools/export.sh "$PWD/out" linux
-          mv out/linux out/after-bin
-          tar czf out.tgz -C out .
+          bash game/tools/sync-models.sh
+          dotnet build game/Hearth.csproj
+          cd game
+          for version in after; do
+            mkdir -p ../out/$version-bin
+            "$GODOT" --headless --import > ../import.log 2>&1 || { tail -80 ../import.log; exit 1; }
+            "$GODOT" --headless --export-release Linux "$PWD/../out/$version-bin/Hearth.x86_64" > ../export.log 2>&1 || { tail -80 ../export.log; exit 1; }
+          done
+          tar czf ../out.tgz -C ../out .
       - uses: actions/upload-artifact@v4
         with:
           name: fittings
