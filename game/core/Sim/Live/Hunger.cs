@@ -106,6 +106,7 @@ public static class Hunger
         // larder and was sat down again, over and over, until the bell.)
         if (agent.Needs.Hunger >= WAKES && Upbringing.InClass(world, agent) != null) return null;
         SimObject? best = null;
+        var kitchen = false;
         foreach (var obj in world.Objects)
         {
             var home = obj.ChunkId == agent.HomeChunkId;
@@ -113,13 +114,15 @@ public static class Hunger
             // (The café on the Green, while it is open: nearer than home for whoever is out.)
             var cafe = obj.Id == "green-counter";
             if (!table && !cafe && !Food(obj) || obj.Unreachable == true) continue;
+            kitchen |= home;
             // (Nearer than the last, before anything dearer is asked of it.)
             var way = Math.Abs(obj.UseX - agent.X) + Math.Abs(obj.UseZ - agent.Z) + ((obj.Story ?? 0) != (agent.Story ?? 0) ? 12 : 0) + (home || cafe ? 0 : 25);
             if (way >= far || Headway.Avoids(world, agent, obj.Id) || !table && obj.Servings is <= 0 && agent.Carried?.Kind != "food") continue;
             if (!Households.MayEnter(world, agent, obj) || Actions.CafeShut(world, obj) || ObjectActions.ReservedBy(world, obj.Id, agent.Id) && !(home && GivesWay(world, agent, obj) != null)) continue;
             (best, far) = (obj, way);
         }
-        if (best == null || agent.Needs.Hunger >= Due(world, agent, far, best.ChunkId == agent.HomeChunkId)) return null;
+        // (Whoever has nowhere at home to eat has a packed supper waiting on the Green, for nothing.)
+        if (best == null || !kitchen && best.Id == "green-counter" || agent.Needs.Hunger >= Due(world, agent, far, best.ChunkId == agent.HomeChunkId)) return null;
         // (An evening out goes on while they would still get home in time: one stayed to the end of it, an hour's walk from the cupboard.)
         if (promised != null && promised.Kind != "wedding" && agent.Needs.Hunger >= Leaves(far)) return null;
         return best;

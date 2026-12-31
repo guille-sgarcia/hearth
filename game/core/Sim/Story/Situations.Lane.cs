@@ -86,8 +86,8 @@ public static partial class Situations
             A("word", "Ask a few friends to look in", "More company for them, though they may not like being talked about", (v) => 0.2 + Dil(v) * 0.3, (v) =>
             {
                 foreach (var one in Kindly(v)) Wants.Offer(v.World, one, "talk", v.Other!.Id, $"Look in on {v.O}", true);
-                return Kindly(v).Count == 0 ? $"{v.M} could not think of anybody else who knows {v.O} well" : $"{v.M} asked {Journal.And(Kindly(v).Select(Life.First).ToList())} to look in on {v.O}";
-            }).Then(2, 4, (v) =>
+                return $"{v.M} asked {Journal.And(Kindly(v).Select(Life.First).ToList())} to look in on {v.O}";
+            }).When((v) => Kindly(v).Count > 0).Then(2, 4, (v) =>
             {
                 if (v.Other!.Needs.Social < 40)
                 {
@@ -520,12 +520,12 @@ public static partial class Situations
 
         new("mend_theirs", "Something broken next door", 0.5, (v) =>
             {
-                if (Skills.Level(v.Me, "handiness") < 1 || v.World.Life?.Works is not { Broken.Count: > 0 } works) return null;
+                if (v.World.Life?.Works is not { Broken.Count: > 0 } works) return null;
                 foreach (var (id, _) in works.Broken)
                     if (v.World.Objects.FirstOrDefault((obj) => obj.Id == id) is { } piece && piece.ChunkId != v.Me.HomeChunkId && One(v, GrownOf(Neighbours(v)).Where((a) => a.HomeChunkId == piece.ChunkId && F(v, a, v.Me).Familiarity >= 16)) is { } other) return new(other, null, null, piece.Id);
                 return null;
             },
-            (v) => $"The {Bare(v)} at {HomeName(v, v.Other!)} is broken, and {v.M} is good at repairs.",
+            (v) => $"The {Bare(v)} at {HomeName(v, v.Other!)} is broken{(Skills.Level(v.Me, "handiness") >= 1 ? $", and {v.M} is good at repairs" : "")}.",
             (v) => Say(v.Other, $"\"You wouldn't know how to mend it, would you?\" asks {v.O}.", ("gruff", $"\"It's broken. I'll manage without,\" says {v.O}, who clearly will not."), ("old", $"\"It was older than you are,\" says {v.O}. \"Can anything be done?\""), ("keen", $"\"I tried to mend it myself, and made it worse,\" says {v.O}."), ("wag", $"\"It died as it lived,\" says {v.O}. \"Making a noise.\"")),
             A("mend", "Mend it for nothing", "Most of an hour's work, and it may not work out", (v) => 0.25 + Dil(v) * 0.35 + Fond(v, v.Other) * 0.35, (v) => $"{v.M} is going to {HomeName(v, v.Other!)} to try to mend the {Bare(v)}").Goes("mend").Then(3, 6, (v) =>
             {
@@ -700,7 +700,7 @@ public static partial class Situations
 
         new("old_row", "An old quarrel", 4, (v) =>
             {
-                if (One(v, v.Me.Memory.Where((m) => m.Kind is "argument" or "offended" or "let_down" && m.Id != null && m.About != null && Today(v) - m.Day is >= 2 and <= 40 && Who(v, m.About) != null)) is not { } row) return null;
+                if (One(v, v.Me.Memory.Where((m) => m.Kind is "argument" or "offended" or "let_down" or "snubbed" && m.Id != null && m.About != null && Today(v) - m.Day is >= 2 and <= 40 && Who(v, m.About) != null)) is not { } row) return null;
                 var other = Who(v, row.About)!;
                 return F(v, v.Me, other).Resentment < 6 ? null : new(other, null, row.Text, row.Id);
             },

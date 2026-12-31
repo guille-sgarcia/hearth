@@ -50,8 +50,8 @@ public class StoryTruthTests
     [Fact]
     public void WhoeverPaysHasPaidAndNothingComesOfNothing()
     {
-        // (Out of the lane: across the water, or to the rent agent. Into it: the shop, by name.)
-        var leaves = new Dictionary<string, double> { ["relative/money"] = -15, ["rent/pay"] = -14 };
+        // (Out of the lane: across the water, to the rent agent, or for a present. Into it: the shop, by name.)
+        var leaves = new Dictionary<string, double> { ["relative/money"] = -15, ["rent/pay"] = -14, ["birthday/gift"] = -8 };
         var moved = 0;
         foreach (var def in Situations.ALL)
         {

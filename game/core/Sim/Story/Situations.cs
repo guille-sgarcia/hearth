@@ -71,7 +71,7 @@ public sealed record Situation(string Id, string Title, double Weight, Func<Stor
 /// </summary>
 public static partial class Situations
 {
-    public static readonly Situation[] ALL = Lane().Concat(Home()).Concat(Heart()).Concat(Children()).ToArray();
+    public static readonly Situation[] ALL = Lane().Concat(Neighbourly()).Concat(Home()).Concat(Heart()).Concat(Children()).ToArray();
 
     static readonly Dictionary<string, Situation> BY = ALL.ToDictionary((def) => def.Id);
 

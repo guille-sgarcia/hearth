@@ -1,4 +1,4 @@
-# Temporary: the suite, a month on lanes nobody has looked at, and speed against the base. Gone before swarm/story is merged.
+# Temporary (2): the suite, a month on lanes nobody has looked at, and speed against the base. Gone before swarm/story is merged.
 name: story-round3
 on:
   push:

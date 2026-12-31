@@ -139,6 +139,10 @@ public class SituationsTests
         ["newcomer"] = (w) => { Family.PersonOf(w, "nia")!.Came = w.Clock.Day - 2; foreach (var row in w.Society.Feelings) row.Familiarity = 5; return "mira"; },
         ["mend_theirs"] = (w) => { Learn(w, "mira", "handiness", 45); Like(w, "mira", "adele", 30); Like(w, "mira", "ren", 30); (w.Life!.Works ??= new WorksState()).Broken["birch-stereo"] = w.Clock.Day; Purse(w, "adele", 60); return "mira"; },
         ["pupil"] = (w) => { Learn(w, "mira", "cooking", 62); foreach (var a in w.Agents) if (a.Id != "mira") { Learn(w, a.Id, "cooking", 2); if (a.Id == "nia") Like(w, "mira", a.Id, 30); Purse(w, a.Id, 40); } SocialModel.Nudge(w, "jonah", "mira", ("familiarity", -100)); return "mira"; },
+        ["kindness"] = (w) => { Holds(w, "mira", "gift", "adele", 0.7, 3, "Adele brought me a gift"); return "mira"; },
+        ["birthday"] = (w) => { Family.On(w); P(w, "nia").AgeYears = 40; var pace = 1 / Lifespan.DaysUntil(w, 40, 41); P(w, "nia").AgeYears = 50 - 1.5 * pace; P(w, "nia").Life!.Years = 49; Purse(w, "mira", 60); Like(w, "mira", "nia", 30); return "mira"; },
+        ["lost_touch"] = (w) => { Holds(w, "mira", "drifted", "adele", -0.3, 4, "Drifted apart from Adele"); return "mira"; },
+        ["learn"] = (w) => { Learn(w, "nia", "music", 65); Like(w, "mira", "nia", 30); Purse(w, "mira", 60); return "mira"; },
         ["records"] = (w) =>
         {
             w.Clock.Minute = 21 * 60;
@@ -234,7 +238,7 @@ public class SituationsTests
     {
         // (Without the facts it does not come up; a few of them are about things the classic lane always has.)
         var bare = Lane();
-        if (kind is not ("poach" or "relative" or "late_lamp")) Assert.All(bare.Agents, (a) => Assert.False(Director.Start(Copy(bare), kind, a.Id), $"{kind} came up for {a.Id} with nothing behind it"));
+        if (kind is not ("poach" or "relative" or "late_lamp" or "birthday")) Assert.All(bare.Agents, (a) => Assert.False(Director.Start(Copy(bare), kind, a.Id), $"{kind} came up for {a.Id} with nothing behind it"));
 
         var first = Copy(Set(kind, out var id));
         Assert.True(Director.Start(first, kind, id), $"{kind} does not come up on its own facts");
