@@ -170,6 +170,9 @@ public sealed class WallCutaway
 
     void Cut(MeshInstance3D m, float floor)
     {
+        // Door surrounds follow their supports. They never Step on their own,
+        // so setting Stubbed here would permanently exclude them from batching.
+        if (_surrounds.Contains(m)) return;
         _goals[m] = (Goal.Cut, floor);
         RestOf(m).Stubbed = true;
     }
@@ -246,6 +249,7 @@ public sealed class WallCutaway
         {
             foreach (var wall in beside.Walls)
             {
+                if (_surrounds.Contains(wall)) continue;
                 if (_goals.TryGetValue(wall, out var g) && g.Goal != Goal.Show) continue;
                 if (!Hides(RestOf(wall).Box.Grow(0.05f), camera, feet)) continue;
                 if (viewed == beside && RestOf(wall).Cap is null) Cut(wall, FloorOf(beside));

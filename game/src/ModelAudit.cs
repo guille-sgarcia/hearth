@@ -132,6 +132,19 @@ public partial class ModelAudit : Node
         var surrounds = lane.Dressings.Where(m => View.LaneIndex.IsDoorSurround(m.Name.ToString()))
             .ToDictionary(m => m, m => m.Transform);
         if (surrounds.Count < 27) throw new InvalidDataException("missing outside door surrounds");
+        foreach (var frame in surrounds.Keys)
+        {
+            var plan = lane.Structures[frame.Name.ToString().Split('_')[0]].Plan;
+            var at = View.LaneIndex.WorldBox(frame).GetCenter();
+            float outside = Mathf.Sign(at.Z - plan.GetCenter().Y);
+            var camera = new Vector3(at.X, at.Y, plan.GetCenter().Y);
+            foreach (float dx in new[] { -.4f, 0f, .4f })
+                cut.Update(new Vector3(at.X + dx, .34f, at.Z + outside * .8f), camera, View.WallMode.Cut, .05f);
+            cut.Update(null, camera, View.WallMode.Up, 10);
+            foreach (var wall in lane.Walls)
+                if (!cut.AtRest(wall))
+                    throw new InvalidDataException($"{wall.Name} still cut after walking past {frame.Name}");
+        }
         foreach (var liner in liners)
         {
             string name = liner.Name.ToString();
