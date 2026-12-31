@@ -218,6 +218,7 @@ public partial class PlayScript : Node
         }
         var script = (Total: 0.0, Frames: 0, Longest: 0.0);
         var (painted, laid) = (_hud.Painted, _hud.Laid);
+        _hud.Slowest = default;
         // (From the start of a frame's scripts to its drawing: everything they, the layout and the redrawing take.)
         ulong began = 0;
         var side = 0;
@@ -262,7 +263,7 @@ public partial class PlayScript : Node
         GD.Print($"Cost: the card's own time for the HUD, turn against turn: {own[7]:0.00} ms (half of them {own[3]:0.00} to {own[11]:0.00}) of {turns.Order().ElementAt(8):0.0}");
         GD.Print($"Cost: in that time the HUD was painted {_hud.Painted - painted} times and laid out {_hud.Laid - laid} times");
         if (Hearth.Hud.Glass.Faces.Source is FaceStudio faces) GD.Print($"Cost: portraits made {faces.Made}, the slowest step {faces.Slowest:0.0} ms of one frame");
-        GD.Print($"Cost: HUD script {script.Total / Math.Max(1, script.Frames):0.0000} ms a frame, the longest {script.Longest:0.00} ms, over {script.Frames} frames");
+        GD.Print($"Cost: HUD script {script.Total / Math.Max(1, script.Frames):0.0000} ms a frame, the longest {script.Longest:0.00} ms, over {script.Frames} frames; slowest part {_hud.Slowest.Part} {_hud.Slowest.Took:0.00} ms{(_hud.Slowest.Cleared ? ", while memory was cleared up" : "")}");
         return null;
     }
 
