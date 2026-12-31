@@ -49,7 +49,7 @@ public static class EyeBall
     {
         var c = Hex.Linear(hex);
         float grey = c.R * 0.3f + c.G * 0.6f + c.B * 0.1f;
-        m.SetShaderParameter("iris_color", new Vector3(c.R + (grey - c.R) * 0.32f, c.G + (grey - c.G) * 0.32f, c.B + (grey - c.B) * 0.32f));
+        m.SetShaderParameter("iris_color", new Vector3(c.R + (grey - c.R) * 0.12f, c.G + (grey - c.G) * 0.12f, c.B + (grey - c.B) * 0.12f));
     }
 
     /// <summary>Tell the eye which way it is turned (<see cref="Figure.Gaze"/>): the lids over it stay where they are.</summary>
@@ -177,14 +177,16 @@ void fragment() {
 	float inner = 1.0 - smoothstep(0.42, 0.58, r + (map.r - 0.5) * 0.08);
 	c = mix(c, c * vec3(1.35, 1.08, 0.72) + vec3(0.018, 0.010, 0.002), inner * 0.75);
 	c += iris_color * map.a * 0.35;
-	c *= mix(1.0, 0.07, smoothstep(0.80, 0.95, r));
+	// (The dark ring is what tells an iris from the white across a room: it is drawn as wide as a pixel sees it.)
+	float far_ = smoothstep(0.02, 0.16, length(fwidth(q)));
+	c *= mix(1.0, 0.07, smoothstep(0.80 - 0.16 * drawn - 0.14 * far_, 0.95, r));
 	c *= smoothstep(pupil - 0.025, pupil + 0.035, r + (map.r - 0.5) * 0.02);
-	c = c * (1.0 + 0.7 * drawn) * mix(1.35, 0.42, smoothstep(-0.75, 0.75, q.y)) + vec3(0.0015);
+	c = c * (1.0 + 0.10 * drawn) * mix(1.35, 0.42, smoothstep(-0.75, 0.75, q.y)) + vec3(0.0015);
 
 	// ---- the white: warm, pinker toward the corners, its veins gathered there
 	float outward = smoothstep(0.55, 0.98, rho);
 	vec3 white = mix(vec3(0.60, 0.545, 0.50), vec3(0.48, 0.30, 0.26), outward * 0.6);
-	white = mix(white, vec3(0.80, 0.77, 0.74), 0.75 * drawn);
+	white = mix(white, vec3(0.56, 0.525, 0.495), 0.75 * drawn); // (no lighter than that: beside a skin in the shade it glowed)
 	float veins = texture(eye_map, d.xy * vec2(0.8, 0.55) + 0.31).b;
 	white = mix(white, vec3(0.46, 0.10, 0.08), veins * (0.05 + 0.4 * outward) * (1.0 - drawn));
 	// (The ring: iris and white run into each other over half a millimetre.)
@@ -204,7 +206,7 @@ void fragment() {
 	float shade = mix(0.16, 1.0, smoothstep(-0.0006 * s, 0.0044 * s, up)) * mix(0.55, 1.0, smoothstep(-0.0004 * s, 0.0016 * s, down));
 	shade *= smoothstep(-0.001, 0.0045 * s, x - corners.x) * 0.45 + 0.55;
 	shade *= smoothstep(-0.001, 0.0055 * s, corners.y - x) * 0.5 + 0.5;
-	shade = mix(shade, 1.0, 0.45 * drawn);
+	shade = mix(shade, 1.0, 0.15 * drawn);
 	c *= pow(vec3(shade), vec3(0.86, 1.0, 1.06));
 	// Tears stand along the lower lid.
 	float tear = (1.0 - smoothstep(0.0, 0.0007 * s, abs(down - 0.0004 * s))) * (1.0 - 0.9 * drawn);

@@ -13,7 +13,7 @@ static class PlayLight
 		vec2 cheek = vec2(abs(rest.x) - 0.041, rest.y - line_a.x - 0.073);
 		float blush = 1.0 - smoothstep(0.004, 0.033, length(cheek * vec2(1.0, 1.55)));
 		c *= 1.0 + vec3(0.05, -0.17, -0.15) * blush * small_face;
-		c *= 1.0 - vec3(0.12, 0.34, 0.27) * small_face * smoothstep(0.04, 0.68, lip);
+		c *= 1.0 - vec3(0.12, 0.34, 0.27) * small_face * smoothstep(0.04, 0.68, lip) * (1.0 - 0.9 * (1.0 - smoothstep(0.07, 0.34, dot(pal_skin, vec3(0.333)))));
 	}
 ";
 

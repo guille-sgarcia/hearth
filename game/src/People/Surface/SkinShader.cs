@@ -85,7 +85,7 @@ void fragment() {
 	c *= vec3(1.0) + patch_ * mix(vec3(0.07, 0.21, 0.22), vec3(0.20, 0.24, 0.26), depth) * (1.0 - lip) * (1.0 - 0.7 * drawn) * 0.1;
 
 	float region = 0.05 * (1.0 - w), oil = 0.0, hair = 0.0, pore_deep = mix(0.8, 1.5, w);
-" + PlayLight.Skin + @"
+" + PlayLight.Skin + FaceForm.Fragment + @"
 	if (face_on && face_w > 0.001) {
 		vec2 uv = vec2((rest.x - face_rect.x) / face_rect.z, (face_rect.y - rest.y) / face_rect.z);
 		vec4 tone = texture(face_base, uv);
