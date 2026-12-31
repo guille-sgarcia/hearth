@@ -411,6 +411,8 @@ public partial class Bench : Node
         stalls!.Sync(festival?new HappeningSpot[]{new("test"+s.Name,s.Name,s.At.X,s.At.Z,3,false)}:Array.Empty<HappeningSpot>());
         cars.SetPolice("b",s.Name is "police" or "patrol",s.Name=="police");
         for(int k=0;k<12;k++)cars.Sync(new Rider[]{new("a",10,-5.2f,1.57f),new("b",16,-5.2f,1.57f),new("c",5,-8.3f,-1.57f)},.125f,LampClock.Darkness(s.Hour)>.4f);
+        cars.Visible=stop%2==0;
+        if(stop>0)return;
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
