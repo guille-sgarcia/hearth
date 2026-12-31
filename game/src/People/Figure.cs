@@ -176,6 +176,27 @@ public partial class Figure : Node3D
     static float PieceBias => Shown == null && PlayLook.On ? 0.72f : 1;
     static float PieceReach(int tier) => tier == 1 ? Reach(1) * PieceBias : Reach(tier);
 
+    /// <summary>The share of the screen's lines the picture is really drawn on (<see cref="DrawnOn"/>).</summary>
+    float _share = 1;
+
+    /// <summary>
+    /// From how far a piece's first lighter copy stands in for it. A picture drawn on two thirds of the lines shows a fold two
+    /// thirds as fine, so the copy is within a pixel from nearer. What moves with the face keeps its distance.
+    /// </summary>
+    float PieceFrom(MeshInstance3D piece) => Shown is not null || !PlayLook.On || _onFace.Exists(worn => worn.Item1 == piece) ? PieceReach(1)
+        : FigureCut.Tiers[0].From * MathF.Max(0.7f, Lines * _share / 1080) * PieceBias;
+
+    /// <summary>Told the render scale each frame: clothes and hair change over where that many lines can no longer tell.</summary>
+    internal void DrawnOn(float share)
+    {
+        share = Math.Clamp(share, 0.1f, 1);
+        if (MathF.Abs(share - _share) < 0.02f) return;
+        _share = share;
+        if (!_nearIn) return;
+        foreach (var (node, _, _) in _near)
+            if (node != Body && _light.TryGetValue(node, out var made)) made[0].VisibilityRangeBegin = PieceFrom(node);
+    }
+
     /// <summary>
     /// Give a mesh its lighter copies, each drawn from its own distance on: they share the skeleton and the material,
     /// and differ from the near cut by less than a pixel where they take over. The renderer measures a distance to the

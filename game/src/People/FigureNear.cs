@@ -102,7 +102,7 @@ public partial class Figure
             if (number >= meshes.Length || meshes[number] is not { } mesh) { NearLost = true; continue; }
             if (packed is not null) MeshSource.Lay(mesh, packed);
             node.Mesh = mesh;
-            _light[node][0].VisibilityRangeBegin = node == Body ? Reach(1) : PieceReach(1);
+            _light[node][0].VisibilityRangeBegin = node == Body ? Reach(1) : PieceFrom(node);
         }
         _nearIn = true;
         // (A figure read from disk had nothing to look these up in until now.)
