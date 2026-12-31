@@ -87,9 +87,9 @@ void fragment() {
 		float far = smoothstep(24.0, 36.0, distance(CAMERA_POSITION_WORLD, at));
 		float up = smoothstep(0.7, 2.7, at.y);
 		float tall = 1.25 + 0.3 * sin(along * 2.3) + 0.22 * sin(along * 5.1 + 1.0);
-		float shape = (1.0 - smoothstep(tall - 0.12, tall + 0.12, at.y)) * smoothstep(-0.2, 0.35, sin(along * 3.7 + 0.6));
+		float shape = (1.0 - smoothstep(tall - 0.3, tall + 0.3, at.y)) * smoothstep(-0.2, 0.35, sin(along * 3.7 + 0.6));
 		vec3 warm = mix(vec3(1.0, 0.50, 0.17), vec3(1.0, 0.70, 0.40), up);
-		EMISSION = warm * lit * mix(0.10 + 0.55 * up, (0.35 + 0.75 * up) * (1.0 - 0.7 * shape), far);
+		EMISSION = warm * lit * mix(0.10 + 0.55 * up, (0.22 + 0.45 * up) * (1.0 - 0.45 * shape), far);
 		alpha = mix(alpha, max(edge, mix(0.34, 0.86, far)), lit);
 	} else if (lit > 0.0) {
 		vec3 room = floor(vec3(at.x + 0.35, 0.0, at.z + 0.35) / 2.4);

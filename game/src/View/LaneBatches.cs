@@ -539,6 +539,7 @@ public sealed partial class LaneBatches : Node3D
             if (ready != null) Finish(ready);
             if (!_told && Done && (_told = true)) GD.Print($"Lane batches: ready; {_waiting.Count} waiting for their walls; {_batches.Sum((b) => b.Drawn.Sum((d) => d.Mesh.GetSurfaceCount()))} surfaces drawn, {_batches.Count((b) => b.Shadow != null)} shadows, {_batches.Count((b) => b.Standing)} standing");
         }
+        if (_waiting.Count == 0 && _flying == 0) ClubRooms(eye, viewed == Hearth.Core.Sim.Club.ID);
         foreach (var batch in _batches)
         {
             if (!batch.Ready) continue;
@@ -556,6 +557,27 @@ public sealed partial class LaneBatches : Node3D
             // (Nobody makes out through the Bellows' panes what a machine's shadow does.)
             var casts = batch.Standing && (!batch.Inside || batch.Structure == viewed || batch.Structure != Hearth.Core.Sim.Club.ID && batch.Box.Grow(InsideShadows).HasPoint(eye));
             if (batch.Shadow.Visible != casts) batch.Shadow.Visible = casts;
+        }
+    }
+
+    (bool Seen, bool Open, int Pieces) _rooms = (true, true, 0);
+
+    /// <summary>
+    /// The machines and furniture of the Bellows draw themselves (their paint is in their corners), each with a copy for far
+    /// off that has no end: from too far away to see into the rooms they are put away, and closed up nobody sees their shadows.
+    /// </summary>
+    void ClubRooms(Vector3 eye, bool open)
+    {
+        if (!_lane.Structures.TryGetValue(Hearth.Core.Sim.Club.ID, out var club)) return;
+        var near = club.Plan.Grow(ClubShell.RoomsFrom).HasPoint(new Vector2(eye.X, eye.Z));
+        var now = (open || near, open, _lane.Pieces.Count);
+        if (now == _rooms) return;
+        _rooms = now;
+        foreach (var piece in _lane.Pieces.Values)
+        {
+            if (!GodotObject.IsInstanceValid(piece) || HearthMeta.Structure(piece) != Hearth.Core.Sim.Club.ID) continue;
+            piece.Visible = open || near;
+            if (piece.FindChild("Shade", true, false) is Node3D shade) shade.Visible = open;
         }
     }
 
