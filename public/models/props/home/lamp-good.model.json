@@ -1,0 +1,18 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/lamps.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "switch": [
+      0.056,
+      1.225,
+      0.032
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "home/lamp-good"
+}

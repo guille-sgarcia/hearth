@@ -19,7 +19,7 @@ public static class HomeCopies
     // it can represent every material. Keep detailed texture maps on the originals.
     public static void AddIfComplex(Node3D root, string stem, string? finish)
     {
-        if (Has(stem) || stem is "washer" or "dryer" or "fridge") return;
+        if (Has(stem) || stem is "phone" or "kitchen/sink" or "washer" or "dryer" or "fridge") return;
         var meshes = BuildKit.Meshes(root).Where(m => m.Mesh != null).ToList();
         if (meshes.Sum(m => m.Mesh.GetSurfaceCount()) < 3 ||
             HasDistanceMesh(meshes) || meshes.Any(m => m.Skin != null || !m.Visible) ||
@@ -46,8 +46,13 @@ public static class HomeCopies
 
     static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
 
-    public static bool Has(string stem) => stem.StartsWith("home/") || stem is "phone" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
-        or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub" or "kitchen/sink";
+    public static bool Has(string stem) => stem.StartsWith("home/") || stem is "phone" or "kitchen/sink" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
+        or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub"
+        or "bedroom/single-bed" or "bedroom/nightstand" or "bedroom/bedside-lamp" or "bedroom/floor-lamp"
+        or "decor/table-lamp" or "decor/floor-lamp"
+        or "living/table-lamp" or "living/floor-lamp" or "living/side-table" or "living/loveseat"
+        or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table"
+        or "table" or "dining/dining-chair" or "television" or "living/television";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish, bool propTint = false)
@@ -64,7 +69,7 @@ public static class HomeCopies
         {
             // Static GI voxelises the closed case and its two stand-ins into the wall.
             // Match the movable furniture in LaneBatches. Keep direct shadows on the proxy.
-            mesh.GIMode = stem is "washer" or "dryer" or "fridge"
+            mesh.GIMode = stem is "phone" or "kitchen/sink" or "washer" or "dryer" or "fridge"
                 ? GeometryInstance3D.GIModeEnum.Disabled : GeometryInstance3D.GIModeEnum.Dynamic;
             mesh.VisibilityParent = mesh.GetPathTo(far);
             mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
@@ -72,7 +77,7 @@ public static class HomeCopies
         // (In full: a coarser one would throw its shadow on the piece itself.)
         node.AddChild(new MeshInstance3D { Name = "Shade", GIMode = GeometryInstance3D.GIModeEnum.Disabled, Mesh = made.Whole, VisibilityParent = "../Far", CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, LodBias = 64 });
         // Bed measurement must see the authored surfaces once, even under a sleeping person.
-        if (stem == "bedroom/double-bed")
+        if (stem is "bedroom/double-bed" or "bedroom/single-bed" || stem.StartsWith("home/bed-"))
         {
             node.GetNode("Far").SetMeta(Hearth.People.DuvetView.StandIn, true);
             node.GetNode("Shade").SetMeta(Hearth.People.DuvetView.StandIn, true);
@@ -85,7 +90,7 @@ public static class HomeCopies
     /// </summary>
     static (ArrayMesh Whole, ArrayMesh Few)? Join(Node3D root, List<MeshInstance3D> meshes, string stem)
     {
-        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink";
+        bool matching = stem is "phone" or "kitchen/sink" or "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink";
         // Compatibility multiplies the sampled diffuse tile by the raw vertex
         // channel in display space. Only the original vertex paint is linear.
         bool display = matching && RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
