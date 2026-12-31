@@ -78,6 +78,26 @@ for run in "$@"; do
       export SPEED_STAGES=1 SPEED_PRESETS=medium SPEED_NATIVE=1 EARLIER=0
       if [[ $index == home-tiny* ]]; then export SPEED_TINY=1; size=160x90; fi
       args+=(--bench-stops=ash-home --bench-frames=51,480 --passers=off --walls=cut --hud=off);;
+    final-*|scaleproof-*)
+      export SPEED_TINY=1 SPEED_STAGES=1
+      size=160x90
+      frames=85,110
+      variants=()
+      if [[ $index == final-* ]]; then
+        variants=(lamp-guard-final-before lamp-guard-final-after lamp-guard-final-after lamp-guard-final-before)
+        for cut in fsr260 fsr255 fsr250; do
+          variants+=(lamp-guard-final-after "lamp-guard-final-$cut" "lamp-guard-final-$cut" lamp-guard-final-after)
+        done
+      else
+        variants=(lamp-guard-final-before lamp-guard-final-after lamp-guard-final-fsr260 lamp-guard-final-fsr255 lamp-guard-final-fsr250)
+        export SPEED_PROOF=1
+        args+=("--bench-shots=$stem")
+        frames=90,10
+      fi
+      SPEED_CUTS=$(IFS=,; echo "${variants[*]}")
+      SPEED_PRESETS=$(printf 'medium,%.0s' "${variants[@]}")
+      export SPEED_CUTS SPEED_PRESETS
+      args+=("--bench-stops=${index#*-}" "--bench-frames=$frames" --faces=sculpt --walls=cut --passers=off --max-people=12 --hud=off);;
     masks-*|mist-*|wall-*|weather-*|atlas-*)
       export SPEED_TINY=1 SPEED_STAGES=1
       size=160x90
