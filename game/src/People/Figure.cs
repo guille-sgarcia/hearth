@@ -383,7 +383,7 @@ public partial class Figure : Node3D
         foreach (var v in lips) if (P[v * 3 + 1] < P[low * 3 + 1]) low = v;
         _jawDrop = new Vector3(jawMove[low * 3], jawMove[low * 3 + 1], jawMove[low * 3 + 2]);
         // (Of the lower row a mouth shows an edge at most: it was a white block standing in it.)
-        _lowerRest = _teethRest + new Vector3(0, -0.0205f, -0.0095f);
+        _lowerRest = _teethRest + new Vector3(0, -0.0242f, -0.0105f);
         _lowerTeeth.Position = _lowerRest;
         _tongueRest = _lowerRest + new Vector3(0, 0.0015f, -0.002f);
         _tongue = new MeshInstance3D
