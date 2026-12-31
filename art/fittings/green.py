@@ -46,7 +46,8 @@ class GreenPiece(FurnPiece):
                 group[m] = (kept, ids)
 
     def wood(self, name='Timber', roughness=.62):
-        return self.material(name, roughness, relief='oak', diffuse='grain')
+        # (With a white base the engine's importer would leave the paint off a textured surface.)
+        return self.material(name, roughness, relief='oak', diffuse='grain', base_color='d2aa7a')
 
     def board(self, m, color, a, b, w, h, c=.006, up=(0, 1, 0), vary=.10, worn=.0, shade=None):
         """A sawn board from a to b, w across and h thick, its long edges eased: 28 triangles.

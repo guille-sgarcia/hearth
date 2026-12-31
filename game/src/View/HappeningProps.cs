@@ -122,7 +122,7 @@ public partial class HappeningProps : Node3D
         var ring = stalls == 1 ? 0f : Mathf.Min(2.6f, spot.Radius * 0.62f);
         for (var i = 0; i < stalls; i++)
         {
-            var angle = stalls == 1 ? Mathf.Pi : i * Mathf.Tau / stalls + 0.4f;
+            var angle = stalls == 1 ? Mathf.Pi : i * Mathf.Tau / stalls + 0.17f; // (The blossom tree stands in the gap between two.)
             var stall = Stall(Stalls[stalls == 1 ? 1 : i % Stalls.Length]);
             stall.Position = new Vector3(Mathf.Sin(angle) * ring, 0, Mathf.Cos(angle) * ring);
             stall.Rotation = new Vector3(0, angle + Mathf.Pi, 0);

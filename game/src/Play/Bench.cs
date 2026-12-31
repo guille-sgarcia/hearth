@@ -399,6 +399,7 @@ public partial class Bench : Node
 
     StreetRides? cars;
     HappeningProps? stalls;
+    OldHappeningProps? old;
     void Go(int stop)
     {
         _at = stop;
@@ -410,11 +411,18 @@ public partial class Bench : Node
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
         if(cars==null){cars=new StreetRides();AddChild(cars);stalls=new HappeningProps();AddChild(stalls);}
-        bool market=s.Name.StartsWith("market");bool festival=market||s.Name is "bonfire" or "picnic" or "planting" or "lanterns";
+        bool market=s.Name.StartsWith("market")||s.Name.StartsWith("mswap");bool festival=market||s.Name is "bonfire" or "picnic" or "planting" or "lanterns";
         stalls!.Sync(festival?new HappeningSpot[]{new(market?"testmarket":"test"+s.Name,market?"market":s.Name,s.At.X,s.At.Z,3,false)}:Array.Empty<HappeningSpot>());
         cars.SetPolice("b",s.Name is "police" or "patrol",s.Name=="police");
         for(int k=0;k<12;k++)cars.Sync(new Rider[]{new("a",10,-5.2f,1.57f),new("b",16,-5.2f,1.57f),new("c",5,-8.3f,-1.57f)},.125f,LampClock.Darkness(s.Hour)>.4f);
         // Swap stops: one unmoved camera, the three cabs shown in turn and hidden in turn.
+        // Market swap: the new stalls and the old boxes in turn, same place, one process.
+        if(old==null){old=new OldHappeningProps();AddChild(old);}
+        bool turn=s.Name.StartsWith("mswap");
+        old.Sync(market?new HappeningSpot[]{new("old","market",35.4f,8.2f,3,false)}:Array.Empty<HappeningSpot>());
+        old.Visible=turn&&int.Parse(s.Name[5..])%2==1;
+        stalls.Visible=!old.Visible;
+        if(turn&&stop>0&&_stops[stop-1].Name.StartsWith("mswap"))return;
         bool swap=s.Name.StartsWith("swap");
         cars.Visible=!swap||int.Parse(s.Name[4..])%2==0;
         if(swap&&stop>0&&_stops[stop-1].Name.StartsWith("swap"))return;
