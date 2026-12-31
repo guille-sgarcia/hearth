@@ -1,0 +1,5 @@
+# The second start of game/tools/starts.sh, from the save of the first: closed by its window's own button, which saves and quits.
+expect purse 900
+wait 60
+close
+wait 6000

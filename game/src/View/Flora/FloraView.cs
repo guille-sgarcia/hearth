@@ -82,7 +82,7 @@ public sealed partial class FloraView : Node3D
         foreach (var (mesh, kind) in lane.Meshes)
         {
             if (kind is not ("tree" or "hedge") && !mesh.Name.ToString().Contains("_shrub_")) continue;
-            Hearth.View.RenderLayers.Set(mesh, 0);
+            RenderLayers.Set(mesh, 0);
             mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             mesh.GIMode = GeometryInstance3D.GIModeEnum.Disabled;
         }
@@ -90,7 +90,7 @@ public sealed partial class FloraView : Node3D
         // (The land's noise is asked for its height here: it is the engine's, and not for other threads.)
         var plan = new FloraPlan();
         var heights = plan.Trees.Where((t) => t.Backdrop).ToDictionary((t) => t.Index, (t) => Land.HeightAt((float)t.X, (float)t.Z));
-        _growing = Task.Run(() => Grow(plan, heights, climbers));
+        _growing = Beside.Run(Task.Run(() => Grow(plan, heights, climbers)));
     }
 
     // ---- Off the main thread ---------------------------------------------------------------------------------------

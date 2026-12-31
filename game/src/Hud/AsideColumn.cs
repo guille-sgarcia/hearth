@@ -342,6 +342,8 @@ public sealed partial class AsideColumn : VBoxContainer
 
     public int LayoutKey => lastLayout ?? 0;
     int? lastLayout;
+    /// <summary>Between a need's pill and what stands on the frame: as much as from there to the screen's edge.</summary>
+    const float Air = 22;
     public void Follow()
     {
         if (hud.State is not { } s) return;
@@ -370,8 +372,8 @@ public sealed partial class AsideColumn : VBoxContainer
         lastLayout = signature;
         keeps.Clear();
         var scale = hud.OldScale / hud.AppliedScale;
-        foreach (var r in hud.Standing()) keeps.Add(new Rect2(r.Position * scale, r.Size * scale).Grow(12));
-        if (hud.queue.Visible) keeps.Add(hud.queue.GetRect().Grow(12));
+        foreach (var r in hud.Standing()) keeps.Add(new Rect2(r.Position * scale, r.Size * scale).Grow(Air));
+        if (hud.queue.Visible) keeps.Add(hud.queue.GetRect().Grow(Air));
         if (player is { } face) keeps.Add(new Rect2(face.X - 55, face.Y - 6, 110, 126));
         void Put(Control part, Vector2 at, Rect2 area)
         {

@@ -1,0 +1,6 @@
+# One named save, for the checks that need one.
+wait 30
+key Escape
+click hud Savegame
+click hud Page/Save
+expect text Saved.

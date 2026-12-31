@@ -45,6 +45,8 @@ public partial class Figure : Node3D
     MeshInstance3D? _teeth, _lowerTeeth, _tongue;
     Vector3 _teethRest, _lowerRest, _tongueRest, _jawDrop;
     readonly float[] _face = new float[7], _sent = [float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN];
+    /// <summary>Whether it was cut on this machine or came ready-cut.</summary>
+    public Origin Origin { get; private set; }
     /// <summary>How long each stage of the last build took (ms).</summary>
     public static readonly Dictionary<string, double> LastBuild = new();
 
@@ -73,7 +75,7 @@ public partial class Figure : Node3D
         Mark("light meshes");
         var person = cut.Person;
         var plan = person.Plan;
-        var fig = new Figure { Name = "Figure", Person = person, Plan = plan, Look = look };
+        var fig = new Figure { Name = "Figure", Person = person, Plan = plan, Look = look, Origin = cut.Origin };
         fig.Scaled = new Node3D { Name = "Scaled", Scale = Vector3.One * plan.Marks.Scale };
         fig.AddChild(fig.Scaled);
         fig.Skeleton = BodyMesh.Skeleton(plan.Joints);
@@ -270,7 +272,7 @@ public partial class Figure : Node3D
             Look = look, Human = Person.Human, Gain = Person.Gain, Lift = Person.Lift, Plan = Person.Plan, Major = Person.Major,
             EyeL = Person.EyeL, EyeR = Person.EyeR, EyeRadius = Person.EyeRadius,
         };
-        _facePaint = System.Threading.Tasks.Task.Run(() => FacePaint.Paint(shaped));
+        _facePaint = Beside.Run(System.Threading.Tasks.Task.Run(() => FacePaint.Paint(shaped)));
     }
 
     /// <summary>Lay a finished face repaint on the skin (main thread; the newest wins).</summary>

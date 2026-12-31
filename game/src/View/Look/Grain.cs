@@ -26,6 +26,14 @@ public static class Grain
     public static Texture2D Slope { get { _ = Texture; return _slope!; } }
     static ImageTexture? _slope;
 
+    /// <summary>The game closes: let go of them.</summary>
+    public static void Drop()
+    {
+        _made?.Dispose();
+        _slope?.Dispose();
+        (_made, _slope) = (null, null);
+    }
+
     static ImageTexture Make()
     {
         var noises = new[]

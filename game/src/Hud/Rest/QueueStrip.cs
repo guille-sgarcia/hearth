@@ -71,8 +71,8 @@ public sealed partial class QueueStrip : Control
             var words = Kit.Column(1);
             words.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             var line = Kit.Row(8);
-            line.AddChild(Kit.Words(now.Label, 20, 700, most: 220));
-            if (now.Place.Length > 0 && now.Place != now.Label) line.AddChild(Kit.Words(now.Place, 18, 560, Kit.Soft, most: 120));
+            line.AddChild(Kit.Words(now.Label, 20, 700, most: 11 * Kit.SizeOf(20)));
+            if (now.Place.Length > 0 && now.Place != now.Label) line.AddChild(Kit.Words(now.Place, 18, 560, Kit.Soft, most: 6.7f * Kit.SizeOf(18)));
             words.AddChild(line);
             if (now.Duration > 0)
             {

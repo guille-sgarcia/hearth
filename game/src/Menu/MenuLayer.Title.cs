@@ -13,71 +13,117 @@ namespace Hearth.Menu;
 /// <summary>The title screen, the pause menu column, and the New Game household & person picker, in The Thread's cloth-and-thread language.</summary>
 public sealed partial class MenuLayer
 {
-    void TitleBanner()
+    /// <summary>
+    /// The choices of the column, in their order. One that is there already under the same name stays the very same button: the saves are
+    /// often read only after the menu is up, and a button made again at that moment is nowhere for a frame or two, so a click just then does nothing.
+    /// </summary>
+    void Offer(List<(string Name, Func<Control> Make)> wanted)
     {
-        var banner = Kit.Column(4);
-        var crest = Kit.Row(10);
-        crest.AddChild(Kit.Icon("house-line", 30, Kit.IconInk));
-        crest.AddChild(Kit.Words("Hearth", 42, 780, Kit.Ink));
-        banner.AddChild(crest);
-        banner.AddChild(Kit.Words("A life on Cinder Lane", 19, 560, Kit.Soft));
-        choices.AddChild(banner);
-        choices.AddChild(GlassSheet.Divider());
+        var there = choices.GetChildren().OfType<Control>().Where((one) => one.HasMeta("offer")).ToDictionary((one) => one.GetMeta("offer").AsString());
+        foreach (var gone in choices.GetChildren().Where((one) => !one.HasMeta("offer") || !wanted.Any((want) => want.Name == one.GetMeta("offer").AsString())))
+        {
+            choices.RemoveChild(gone);
+            gone.QueueFree();
+        }
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            if (!there.TryGetValue(wanted[i].Name, out var one))
+            {
+                one = wanted[i].Make();
+                one.SetMeta("offer", wanted[i].Name);
+                choices.AddChild(one);
+            }
+            if (one.GetIndex() != i) choices.MoveChild(one, i);
+        }
     }
 
-    void PauseHeader(string subtitle)
+    static List<(string, Func<Control>)> TitleBanner() => new()
     {
-        choices.AddChild(Kit.Words("Paused", 34, 760, Kit.Ink));
-        if (subtitle.Length > 0) choices.AddChild(Kit.Words(subtitle, 18, 560, Kit.Soft, wrap: true, most: 310));
-        choices.AddChild(GlassSheet.Divider());
+        ("title", () =>
+        {
+            var banner = Kit.Column(4);
+            var crest = Kit.Row(10);
+            crest.AddChild(Kit.Icon("house-line", 30, Kit.IconInk));
+            crest.AddChild(Kit.Words("Hearth", 42, 780, Kit.Ink));
+            banner.AddChild(crest);
+            banner.AddChild(Kit.Words("A life on Cinder Lane", 19, 560, Kit.Soft));
+            return banner;
+        }),
+        ("under the heading", GlassSheet.Divider),
+    };
+
+    static List<(string, Func<Control>)> PauseHeader(string line)
+    {
+        var all = new List<(string, Func<Control>)> { ("paused", () => Kit.Words("Paused", 34, 760, Kit.Ink)) };
+        if (line.Length > 0) all.Add(($"line {line}", () => Kit.Words(line, 18, 560, Kit.Soft, wrap: true, most: 310)));
+        all.Add(("under the heading", GlassSheet.Divider));
+        return all;
+    }
+
+    /// <summary>Something the player has to know, in the ink of a warning, with its sign.</summary>
+    static Control Warning(string line, float most)
+    {
+        var row = Kit.Row(8);
+        var sign = Kit.Icon("warning", 18, Kit.LowInk);
+        sign.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+        row.AddChild(sign);
+        var words = Kit.Words(line, 18, 620, Kit.LowInk, wrap: true, most: most);
+        words.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(words);
+        return row;
     }
 
     static string When(SaveCard card) => $"{card.Date}, {SimTime.FormatClock(card.Minute)}";
     static string Who(SaveCard card) => string.Join(" · ", new[] { card.Person, card.Household }.Where((part) => part.Length > 0));
 
+    /// <summary>The first choice while the saves are being read: it has the place and the size of the one that comes, so that nothing below it moves.</summary>
+    static Control Waiting()
+    {
+        var button = (GlassCard)Choice(LOOKING, "play", " \n ", () => { });
+        button.Name = "Looking";
+        button.Disabled = true;
+        button.MouseFilter = Control.MouseFilterEnum.Ignore;
+        return button;
+    }
+
     void TitleChoices()
     {
-        HudParts.Clear(choices);
-        TitleBanner();
-        var saves = host.Slots.List();
-        var newest = saves.FirstOrDefault((slot) => !slot.Damaged);
-        if (newest != null)
-            choices.AddChild(Choice("Continue", "play", $"{Who(newest.Card)}\n{When(newest.Card)}", () => Do("Opening the day…", () => host.Load(newest.Id)), first: true));
-        choices.AddChild(Choice("New game", "house-line", newest == null ? "Choose a household, or make one your own" : "", () => Toggle("new"), "new", first: newest == null));
-        if (saves.Count > 0) choices.AddChild(Choice("Load game", "folder-open", "", () => Toggle("load"), "load"));
-        choices.AddChild(Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings"));
-        choices.AddChild(GlassSheet.Divider());
-        choices.AddChild(Choice("Quit", "sign-out", "", () => Do("", () => host.Leave(true, false))));
+        var all = TitleBanner();
+        var newest = shelf?.Slots.FirstOrDefault((slot) => !slot.Damaged);
+        // (Another look, another button: it opens the save as it was seen then.)
+        if (newest != null) all.Add(($"Continue {looks}", () => Choice("Continue", "play", $"{Who(newest.Card)}\n{When(newest.Card)}", () => Do("Opening the day…", () => host.Load(newest), failed: Refresh), first: true)));
+        else if (shelf == null) all.Add(("Waiting", Waiting));
+        if (newest == null && shelf != null) all.Add(("First game", () => Choice("New game", "house-line", "Choose a household, or make one your own", () => Toggle("new"), "new", first: true)));
+        else all.Add(("New game", () => Choice("New game", "house-line", "", () => Toggle("new"), "new")));
+        if (Loadable) all.Add(("Load game", () => Choice("Load game", "folder-open", "", () => Toggle("load"), "load")));
+        all.Add(("Settings", () => Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings")));
+        all.Add(("before the way out", GlassSheet.Divider));
+        all.Add(("Quit", () => Choice("Quit", "sign-out", "", () => Leave(true))));
+        if (host.News is { } news) all.Add(($"news {news}", () => Warning(news, 280)));
+        // (As the game started it was said already.)
+        if (shelf?.Trouble is { } trouble && host.News?.Contains(trouble) != true) all.Add(($"trouble {trouble}", () => Warning($"{trouble}.", 280)));
+        all.Add(("version", () => Kit.Words(AppVersion.Line, 18, 540, Kit.Soft)));
+        Offer(all);
         // Preload households while the title is visible so New Game never opens on an empty sheet.
-        if (homes == null) LookUp();
+        if (homes == null && !looking) LookUp();
     }
 
     void PauseChoices()
     {
-        HudParts.Clear(choices);
         var day = host.Day;
-        PauseHeader(day != null ? $"{Who(day)}\n{When(day)}" : "");
-        choices.AddChild(Choice("Go on", "play", "", () => host.Resume(), first: true));
-        choices.AddChild(Choice("Save game", "floppy-disk", "", () => Toggle("save"), "save"));
-        if (host.Slots.List().Count > 0) choices.AddChild(Choice("Load game", "folder-open", "", () => Toggle("load"), "load"));
-        choices.AddChild(Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings"));
-        choices.AddChild(GlassSheet.Divider());
-        choices.AddChild(Choice("Title screen", "door-open", "", () => Leave(false)));
-        choices.AddChild(Choice("Quit", "sign-out", "", () => Leave(true)));
+        var all = PauseHeader(day != null ? $"{Who(day)}\n{When(day)}" : "");
+        all.Add(("Go on", () => Choice("Go on", "play", "", () => host.Resume(), first: true)));
+        all.Add(("Save game", () => Choice("Save game", "floppy-disk", "", () => Toggle("save"), "save")));
+        if (Loadable) all.Add(("Load game", () => Choice("Load game", "folder-open", "", () => Toggle("load"), "load")));
+        all.Add(("Settings", () => Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings")));
+        all.Add(("before the way out", GlassSheet.Divider));
+        all.Add(("Title screen", () => Choice("Title screen", "door-open", "", () => Leave(false))));
+        all.Add(("Quit", () => Choice("Quit", "sign-out", "", () => Leave(true))));
+        Offer(all);
     }
 
-    void Leave(bool quit)
-    {
-        void Go(bool save) => Do(save ? "Saving the day…" : "", async () =>
-        {
-            var wrong = await host.Leave(quit, save);
-            if (wrong == null) return null;
-            Ask("The day could not be saved", wrong, ("Stay", null), (quit ? "Quit without saving" : "Leave without saving", () => Go(false)));
-            return null;
-        });
-        if (Prefs.Now.AutosaveMinutes > 0) Go(true);
-        else Ask("Save before you go?", "Autosaving is switched off, so what happened since your last save would be lost.", ("Save and go", () => Go(true)), ("Go without saving", () => Go(false)), ("Stay", null));
-    }
+    /// <summary>The title's choices again, with the news in them.</summary>
+    public void Fresh() { if (OnTitle) TitleChoices(); }
 
     void Toggle(string what)
     {
@@ -97,17 +143,22 @@ public sealed partial class MenuLayer
         if (homes == null)
         {
             status.Text = "Looking up and down the lane…";
-            LookUp();
+            if (!looking) LookUp();
             return;
         }
         DrawHomes();
     }
 
+    /// <summary>The households are being read.</summary>
+    bool looking;
+
     async void LookUp()
     {
         List<StartHome> found;
+        looking = true;
         try { found = await host.Homes(); }
         catch (Exception error) { if (IsInsideTree()) Say(error.Message); return; }
+        finally { looking = false; }
         homes = found;
         if (!IsInsideTree() || page != "new") return;
         Say("");
@@ -208,11 +259,11 @@ public sealed partial class MenuLayer
         host.FocusHome(home.Id, person.Id);
         var at = scroll.ScrollVertical;
         DrawHomes();
-        Callable.From(() =>
+        HudParts.Later(scroll, () =>
         {
             scroll.ScrollVertical = at;
             if (Nav.On) (body.FindChild($"Person-{person.Id}", true, false) as Control)?.GrabFocus();
-        }).CallDeferred();
+        });
     }
 
     void Start(bool makeOver)

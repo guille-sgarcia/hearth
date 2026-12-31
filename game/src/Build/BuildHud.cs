@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Godot;
 using Hearth.Core.Building;
@@ -709,7 +710,8 @@ public partial class BuildHud : CanvasLayer
             cols--;
             w = Mathf.Floor((availW - TileGap * (cols - 1)) / cols);
         }
-        float h = (_narrow ? 140f : 154f) + 2 * (GlassTile.Line - 22);
+        // (Under the first row the pictures of the second are whole: the shelf ends between a picture and its name, never across a picture.)
+        float h = Mathf.Clamp(Mathf.Floor((_gridHost.Size.Y - TileGap + 2 * GlassTile.Line + 2) / 2), 84f + 2 * GlassTile.Line, 118f + 2 * GlassTile.Line);
         if (Mathf.Abs(w - _tileW) < 1f && Mathf.Abs(h - _tileH) < 1f) return;
         _tileW = w;
         _tileH = h;

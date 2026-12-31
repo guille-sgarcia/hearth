@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace Hearth.Hud.Glass;
 
@@ -55,27 +56,22 @@ public static class ChoiceRing
     static Box Centred(float x, float y, (float W, float H) p) => new(x - p.W / 2, y - p.H / 2, p.W, p.H);
 
     /// <summary>The ring round (<paramref name="x"/>, <paramref name="y"/>), moved as little as it must be to touch none of <paramref name="keeps"/> and stay in <paramref name="room"/>; null when there is no such place. The crown is what stands over the ring (its name) and moves with it.</summary>
-    public static (List<Box> Pills, float X, float Y, Box Crown)? Place(IReadOnlyList<(float W, float H)> pills, float x, float y, float clear, bool last, IReadOnlyList<Box> keeps, Box room, (float W, float H) crown = default, (float X, float Y)? other = null, bool noneUnder = false)
+    /// <param name="furthest">How far it may move.</param>
+    // (Thousands of places may be tried on the frame of a click: made well at once, not after it has run often.)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static (List<Box> Pills, float X, float Y, Box Crown)? Place(IReadOnlyList<(float W, float H)> pills, float x, float y, float clear, bool last, IReadOnlyList<Box> keeps, Box room, (float W, float H) crown = default, (float X, float Y)? other = null, bool noneUnder = false, float furthest = 760)
     {
         var ring = Round(pills, clear, last, noneUnder);
         var over = ring.Count == 0 ? default : Centred(0, ring[0].Y - Gap - crown.H / 2, crown);
         if (crown.H > 0) ring.Add(over);
-        bool Free(float ax, float ay)
-        {
-            // (Moved away, it is still nearer to whom it is round than to the other one, or it would seem to be round them.)
-            static float Far(float dx, float dy) => dx * dx + dy * dy;
-            if ((ax, ay) != (x, y) && other is { } o && Far(ax - o.X, ay - o.Y) < Far(ax - x, ay - y) * 1.4f) return false;
-            foreach (var box in ring)
-            {
-                var at = box.Moved(ax, ay);
-                if (!room.Holds(at)) return false;
-                foreach (var keep in keeps) if (keep.Meets(at)) return false;
-            }
-            return true;
-        }
+        Box[] parts = [.. ring], held = [.. keeps];
+        // (Moved away, it is still nearer to whom it is round than to the other one, or it would seem to be round them.)
+        static float Far(float dx, float dy) => dx * dx + dy * dy;
+        bool Free(float ax, float ay) =>
+            !((ax, ay) != (x, y) && other is { } o && Far(ax - o.X, ay - o.Y) < Far(ax - x, ay - y) * 1.4f) && Fits(parts, held, room, ax, ay);
         if (Free(x, y)) return Made(x, y);
         // In widening rings of places round its own.
-        for (var far = 24f; far <= 760; far += 24)
+        for (var far = 24f; far <= furthest; far += 24)
         {
             var turns = Math.Max(8, (int)(far / 24) * 6);
             (float X, float Y)? best = null;
@@ -91,5 +87,17 @@ public static class ChoiceRing
         return null;
 
         (List<Box>, float, float, Box)? Made(float ax, float ay) => (ring.GetRange(0, pills.Count).ConvertAll((b) => b.Moved(ax, ay)), ax, ay, over.Moved(ax, ay));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    static bool Fits(Box[] parts, Box[] keeps, Box room, float ax, float ay)
+    {
+        foreach (var box in parts)
+        {
+            var at = box.Moved(ax, ay);
+            if (!room.Holds(at)) return false;
+            foreach (var keep in keeps) if (keep.Meets(at)) return false;
+        }
+        return true;
     }
 }

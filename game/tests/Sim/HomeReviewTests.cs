@@ -132,7 +132,8 @@ public class HomeReviewTests
         var dir = Directory.CreateTempSubdirectory("homes-");
         try
         {
-            AppSave.WriteSave(dir.FullName, raw);
+            // (Put there as the game of that time did: without the check of its own that a save has now.)
+            File.WriteAllText(Path.Combine(dir.FullName, "save.json"), raw);
             var loaded = AppSave.OpenSave(dir.FullName)!;
             Assert.Equal(4, Check(BuildLife.OpenHome(loaded, "cinder-green")).Walls.Count);
             AppSave.WriteSave(dir.FullName, SaveFormat.SaveWorld(loaded));

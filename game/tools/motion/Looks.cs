@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Hearth.Core.Sim.Look;
 using Hearth.People;
 using Hearth.People.LookData;
@@ -20,7 +21,7 @@ public static class Wardrobes
                 var p = kv.Split(':');
                 var prop = typeof(Appearance).GetProperty(char.ToUpperInvariant(p[0][0]) + p[0][1..]);
                 if (prop is null) l.SetExtra(p[0], p[1]);
-                else prop.SetValue(l, prop.PropertyType == typeof(double) ? double.Parse(p[1]) : p[1]);
+                else prop.SetValue(l, prop.PropertyType == typeof(double) ? double.Parse(p[1], CultureInfo.InvariantCulture) : p[1]);
             }
             return (name, l);
         }

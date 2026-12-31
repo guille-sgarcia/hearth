@@ -49,6 +49,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         ImageTexture? _bust, _head;
         public ulong Asked = Godot.Time.GetTicksMsec();
         public ImageTexture Picture(Cut cut) => cut == Cut.Bust ? _bust ??= ImageTexture.CreateFromImage(bust) : _head ??= ImageTexture.CreateFromImage(head);
+        public void Drop() { _bust?.Dispose(); _head?.Dispose(); bust.Dispose(); head.Dispose(); }
         public byte[] Head() { using var plain = (Image)head.Duplicate(); plain.ClearMipmaps(); return plain.GetData(); }
     }
 
@@ -108,6 +109,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         _last.Clear();
         _failed.Clear();
         _asked.Clear();
+        _seeking.Clear();
     }
 
     /// <summary>What is wrong with the picture shown of them, or null (the scripted player asks).</summary>
@@ -181,15 +183,13 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             if (_keys.Count > 200) _keys.Clear();
             _keys[of.Look] = look = LookBridge.KeyOf(of.Look);
         }
-        if (_names.TryGetValue((id, look, of.Stage), out var name)) return $"{name}-{mood}";
-        name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Art}|{id}|{of.Stage}|{look}")))[..20].ToLowerInvariant();
+        if (_names.TryGetValue((id, look, of.Stage, Style.Step), out var name)) return $"{name}-{mood}";
+        name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Art}{(Style.Step == 1 ? "" : $"/{Style.Step}")}|{id}|{of.Stage}|{look}")))[..20].ToLowerInvariant();
         if (_names.Count > 400) _names.Clear();
-        _names[(id, look, of.Stage)] = name;
+        _names[(id, look, of.Stage, Style.Step)] = name;
         return $"{name}-{mood}";
     }
-    readonly Dictionary<(string, string, string), string> _names = new();
-
-    public (Color Hair, Color Skin)? Colours(string id) => _who(id) is { } s ? (Color.FromString(s.Look.HairColor, new Color("#6b5646")), Color.FromString(s.Look.Skin, new Color("#d9b190"))) : null;
+    readonly Dictionary<(string, string, string, int), string> _names = new();
 
     public Texture2D? Of(string id, Cut cut = Cut.Head)
     {
@@ -205,9 +205,38 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         if (!_failed.Contains(key) && _job?.Key != key)
         {
             // (Only their newest look, and the last to be asked for first: it is what the player just opened.)
-            Ask(new Job { Id = id, Key = key, Of = sitter, Moods = [mood], Since = Godot.Time.GetTicksMsec() });
+            var job = new Job { Id = id, Key = key, Of = sitter, Moods = [mood], Since = Godot.Time.GetTicksMsec() };
+            if (_anew.Contains(key) || _sought.Contains(key)) Ask(job);
+            else if (!_seeking.ContainsKey(key))
+            {
+                var folder = ProjectSettings.GlobalizePath(Own);
+                _seeking[key] = (job, Beside.Run(Task.Run(() => FromDisk(folder, key))));
+                SetProcess(true);
+            }
         }
         return _last.GetValueOrDefault(id)?.Picture(cut);
+    }
+
+    /// <summary>Those looked for on disk now, all at once and whatever else is being made; and those that were not there.</summary>
+    readonly Dictionary<string, (Job Job, Task<(Image, Image)?> File)> _seeking = new();
+    readonly HashSet<string> _sought = new();
+
+    /// <summary>What was found on disk is up at once; what was not is asked for.</summary>
+    void Found()
+    {
+        foreach (var (key, (job, file)) in _seeking.Where((s) => s.Value.File.IsCompleted).ToList())
+        {
+            _seeking.Remove(key);
+            if (file.Result is { } had)
+            {
+                Read++;
+                Keep(job, job.Moods[0], had.Item1, had.Item2);
+                continue;
+            }
+            if (_sought.Count > 400) _sought.Clear();
+            _sought.Add(key);
+            Ask(job);
+        }
     }
 
     void Ask(Job job)
@@ -225,9 +254,10 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
 
     public override void _Process(double delta)
     {
+        if (_seeking.Count > 0) Found();
         if (_job == null)
         {
-            if (_asked.Count == 0) { SetProcess(false); return; }
+            if (_asked.Count == 0) { SetProcess(_seeking.Count > 0); return; }
             var first = First?.Invoke();
             var node = _asked.First!;
             for (var n = node; n != null; n = n.Next) if (n.Value.Id == first && !n.Value.Quiet) { node = n; break; }
@@ -252,7 +282,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         var look = LookBridge.ToDrawn(job.Of.Look, job.Id, job.Of.Stage);
         var wanted = job.Moods.Select((m) => (Mood: m, Key: KeyOf(job.Id, job.Of, m), Anew: _anew.Contains(KeyOf(job.Id, job.Of, m)))).ToList();
         var folder = ProjectSettings.GlobalizePath(Own);
-        _cut = Task.Run(() =>
+        _cut = Beside.Run(Task.Run(() =>
         {
             var found = new Dictionary<string, (Image, Image)>();
             foreach (var (mood, key, anew) in wanted)
@@ -264,7 +294,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
                 var made = Person.Build(look);
                 return new Cutting(made, new FaceSpots(made.Figure.Person).Chin, found);
             }
-        });
+        }));
     }
 
     void Step()
@@ -306,7 +336,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         }
         if (_pixels is not { } raw) { if (_step++ > 1200) throw new InvalidOperationException("the card never gave it back"); return; }
         _pixels = null;
-        _print = Task.Run(() => Develop(raw));
+        _print = Beside.Run(Task.Run(() => Develop(raw)));
     }
 
     /// <summary>They sit down for the mood that comes next.</summary>
@@ -418,7 +448,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         using (var copy = (Image)bust.Duplicate())
         {
             copy.ClearMipmaps();
-            var data = copy.SaveWebpToBuffer();
+            var data = copy.SaveWebpToBuffer(true, 0.93f);
             Task.Run(() => ToDisk(folder, key, data));
         }
         Keep(job, mood, bust, head);
@@ -459,7 +489,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         try
         {
             var path = Path.Combine(folder, key + ".webp");
-            byte[]? data = File.Exists(path) ? File.ReadAllBytes(path) : Godot.FileAccess.FileExists(Shipped + key + ".webp") ? Godot.FileAccess.GetFileAsBytes(Shipped + key + ".webp") : null;
+            byte[]? data = File.Exists(path) ? File.ReadAllBytes(path) : Godot.FileAccess.FileExists(Shipped + key + ".face") ? Godot.FileAccess.GetFileAsBytes(Shipped + key + ".face") : null;
             if (data == null) return null;
             var bust = new Image();
             if (bust.LoadWebpFromBuffer(data) != Error.Ok || bust.GetWidth() != BustWide || bust.GetHeight() != BustHigh)
@@ -468,6 +498,8 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
                 return null;
             }
             if (bust.GetFormat() != Image.Format.Rgba8) bust.Convert(Image.Format.Rgba8);
+            // (What is clear has lost its colour in the file: the smaller sizes would have a dark edge.)
+            bust.FixAlphaEdges();
             var head = HeadOf(bust);
             if (FaceCheck.Fault(head.GetData(), Side) != null)
             {
@@ -480,6 +512,37 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             return (bust, head);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// Copies all the moods of these people to the folder the game ships them from, once each lies on disk (<c>portraits all ship</c>).
+    /// Null when that is done; else what is still to be drawn. (They are WebP under a name of their own, or the engine would import them.)
+    /// </summary>
+    public string? Ship(IReadOnlyCollection<string> ids)
+    {
+        var (own, to) = (ProjectSettings.GlobalizePath(Own), ProjectSettings.GlobalizePath(Shipped));
+        var files = new List<string>();
+        var missing = 0;
+        foreach (var id in ids)
+        {
+            if (_who(id) is not { } sitter) continue;
+            var keys = Sitting.MOODS.ToDictionary((m) => m, (m) => KeyOf(id, sitter, m));
+            files.AddRange(keys.Values);
+            var wanting = keys.Where((k) => !File.Exists(Path.Combine(own, k.Value + ".webp"))).Select((k) => k.Key).ToList();
+            missing += wanting.Count;
+            if (wanting.Count == 0 || _job != null || _asked.Count > 0) continue;
+            // (Those the game came with before are drawn again as well.)
+            foreach (var mood in wanting) { _anew.Add(keys[mood]); _failed.Remove(keys[mood]); }
+            Ask(new Job { Id = id, Key = "", Of = sitter, Moods = wanting, Quiet = true });
+        }
+        if (missing > 0) return $"{missing} still to be drawn";
+        lock (Writing)
+        {
+            Directory.CreateDirectory(to);
+            foreach (var old in Directory.GetFiles(to, "*.face")) File.Delete(old);
+            foreach (var key in files) File.Copy(Path.Combine(own, key + ".webp"), Path.Combine(to, key + ".face"));
+        }
+        return null;
     }
 
     static readonly object Writing = new();
@@ -533,5 +596,8 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             try { if (cut.Wait(4000)) cut.Result.Person?.QueueFree(); }
             catch (AggregateException) { }
         }
+        foreach (var print in _kept.Values.Concat(_last.Values).Distinct()) print.Drop();
+        _kept.Clear();
+        _last.Clear();
     }
 }

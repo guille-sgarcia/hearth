@@ -175,7 +175,7 @@ public class SaveTests
         {
             Assert.Null(AppSave.ReadSave(dir));
             AppSave.WriteSave(dir, "{\"a\":1}");
-            Assert.Equal("{\"a\":1}", AppSave.ReadSave(dir));
+            Assert.Equal(SaveCheck.Seal("{\"a\":1}"), AppSave.ReadSave(dir));
         }
         finally
         {
