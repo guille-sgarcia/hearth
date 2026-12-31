@@ -42,6 +42,7 @@ given need mira energy 90
 given question none
 given arrears 6
 expect alert rent
+wait 10
 click hud Open the purse
 expect open PursePanel
 key Escape
@@ -61,6 +62,7 @@ given need jonah hunger 4
 given need mira energy 3
 given arrears 6
 expect alert rent
+wait 10
 key N
 wait 4
 expect open Week

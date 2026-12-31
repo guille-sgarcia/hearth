@@ -26,8 +26,8 @@ public partial class PlayHouse : Node3D
     readonly PlayBuild _build;
     readonly LaneState _state;
     readonly BedFinder _beds;
-    readonly List<DrawnHouse> _shells = new();
-    readonly List<MeshInstance3D> _paint = new();
+    readonly BuildingViews<DrawnHouse> _shells = new();
+    readonly List<(DrawnHouse House, MeshInstance3D Mesh, bool Outside)> _paint = new();
     double _revision = double.NaN;
     long _version = -1;
     bool _fetching;
@@ -59,19 +59,27 @@ public partial class PlayHouse : Node3D
             if (open) Detach();
             else _dirty = true;
         };
+        BuiltinDrawing.Reapplied += RefreshBuiltins;
         _session.WorldReplaced += () => _dirty = true;
         _session.ControlledChanged += (_) => _dirty = true;
+    }
+
+    public override void _ExitTree() => BuiltinDrawing.Reapplied -= RefreshBuiltins;
+
+    void RefreshBuiltins()
+    {
+        if (_detached) return;
+        foreach (var shell in _shells.Views) shell.RefreshBuiltins();
     }
 
     /// <summary>Build mode draws the house while it is open: put ours away and give the lane back.</summary>
     void Detach()
     {
         _detached = true;
-        foreach (var shell in _shells) shell.Present(false);
+        foreach (var shell in _shells.Views) shell.Present(false);
         // (Build mode opens on a copy of the lane's Ash House with its loft and bathroom in it, when that is the house.)
         _ash.Present(false);
-        foreach (var paint in _paint) paint.QueueFree();
-        _paint.Clear();
+        foreach (var paint in _paint) paint.Mesh.Visible = false;
         _view.Unretire();
     }
 
@@ -81,7 +89,12 @@ public partial class PlayHouse : Node3D
         var snap = _session.Snapshot;
         if ((_dirty || snap.BuildRevision != _revision || snap.WorldVersion != _version) && !_fetching) Fetch(snap.BuildRevision, snap.WorldVersion);
         if (_detached) return;
-        foreach (var shell in _shells) shell.Step((float)delta);
+        foreach (var shell in _shells.Views) shell.Step((float)delta);
+        foreach (var (house, paint, outside) in _paint)
+        {
+            var shown = outside || !house.Closed;
+            if (paint.Visible != shown) paint.Visible = shown;
+        }
         _ash.Step((float)delta);
     }
 
@@ -107,106 +120,68 @@ public partial class PlayHouse : Node3D
         }
     }
 
-    // The lane's windows and door surrounds are cut into its own meshes. Reuse their
-    // exact triangles, including window holes, and inherit the parent's cutaway.
-    void PaintOriginal(HouseholdModel model, HashSet<string> original)
-    {
-        var painted = model.Walls.Where(w => original.Contains(w.Id) && w.Interior is not (null or "plaster")).ToArray();
-        if (painted.Length == 0 || !_view.Lane.Structures.TryGetValue(model.ResidencePlaceId, out var lane) ||
-            Hearth.Core.Sim.Layout.StructureById(model.ResidencePlaceId) is not { } lot) return;
-        var center = new Vector3((float)(lot.MinX + lot.MaxX) / 2, 0, (float)(lot.MinZ + lot.MaxZ) / 2);
-        foreach (var mesh in lane.Walls)
-        {
-            // The lane indexes glass, sash, crown mouldings and siding as walls too.
-            // Exterior walls have a separate lining. Partitions are single numbered meshes.
-            var name = mesh.Name.ToString();
-            if (!name.EndsWith("_inside") && !(name.Contains("_wall_") && char.IsDigit(name[^1]))) continue;
-            var shapes = new Shapes();
-            var transform = mesh.GlobalTransform;
-            var local = transform.AffineInverse();
-            var faces = mesh.Mesh.GetFaces();
-            for (int i = 0; i < faces.Length; i += 3)
-            {
-                var a = transform * faces[i];
-                var b = transform * faces[i + 1];
-                var c = transform * faces[i + 2];
-                var normal = (c - a).Cross(b - a).Normalized();
-                if (Mathf.Abs(normal.Y) > .01f) continue;
-                var mid = (a + b + c) / 3;
-                foreach (var wall in painted)
-                {
-                    var alongX = wall.A.Z == wall.B.Z;
-                    if (Mathf.Abs(alongX ? normal.Z : normal.X) < .99f ||
-                        Geom.DistToSegment(wall.A, wall.B, new(mid.X, mid.Z)) > wall.Thickness / 2 + .04 ||
-                        wall.Exterior != null && normal.Dot(center - mid) < 0) continue;
-                    var lift = normal * .003f;
-                    Vector2 Uv(Vector3 p) => new(alongX ? p.X : p.Z, p.Y);
-                    Shapes.Tri(shapes.On(HouseholdView.Inside(wall.Interior)),
-                        local * (a + lift), local * (b + lift), local * (c + lift),
-                        (transform.Basis.Transposed() * normal).Normalized(), Uv(a), Uv(b), Uv(c));
-                    break;
-                }
-            }
-            if (shapes.Empty) continue;
-            var paint = new MeshInstance3D { Mesh = shapes.Commit(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-            mesh.AddChild(paint);
-            _paint.Add(paint);
-        }
-    }
-
     void Show(List<HouseholdModel> models, bool ashBath)
     {
-        foreach (var paint in _paint) paint.QueueFree();
-        _paint.Clear();
         _view.Unretire();
         _detached = false;
         BuiltinDrawing.ApplyAll(_view.Lane, models);
-        while (_shells.Count > models.Count)
+
+        void ClearPaint(DrawnHouse shell)
         {
-            _shells[^1].Present(false);
-            _shells[^1].House.QueueFree();
-            _shells.RemoveAt(_shells.Count - 1);
-        }
-        for (var i = 0; i < models.Count; i++)
-        {
-            var model = models[i];
-            if (i == _shells.Count)
+            _paint.RemoveAll(p =>
             {
-                var house = new HouseholdView { Name = $"PlayHousehold{i}" };
-                AddChild(house);
-                _shells.Add(new DrawnHouse(_view, _state, house));
-            }
-            var shell = _shells[i];
+                if (p.House != shell) return false;
+                p.Mesh.Visible = false;
+                p.Mesh.QueueFree();
+                return true;
+            });
+        }
+
+        DrawnHouse Create()
+        {
+            var house = new HouseholdView { Name = "PlayHousehold" };
+            AddChild(house, true);
+            return new DrawnHouse(_view, _state, house);
+        }
+
+        void Rebuild(DrawnHouse shell, HouseholdModel model)
+        {
+            ClearPaint(shell);
+            shell.Retired.Clear();
             var covered = model.FloorFinishes.Count > 0;
             shell.House.SkipGroundFloors = model.AdoptedStructureId != null && Hearth.Core.Sim.HomePlots.Find(model.AdoptedStructureId) == null && !covered;
-            var (walls, roof) = Hearth.Core.Sim.BuildLife.OriginalShell(model, ashBath);
-            var original = new HashSet<string>();
-            if (walls)
-            {
-                foreach (var wall in model.Walls)
-                    if ((wall.Story ?? 0) == 0 && wall.Id != AshBath.WALL_ID) original.Add(wall.Id);
-                PaintOriginal(model, original);
-                foreach (var opening in model.Openings)
-                    if (original.Contains(opening.WallId)) original.Add(opening.Id);
-            }
-            if (roof) foreach (var span in model.Roofs) original.Add(span.Id);
-            shell.House.Draws = id => !original.Contains(id);
+            var (walls, roof) = shell.House.UseOriginal(_view, model, ashBath, (paint, outside) => _paint.Add((shell, paint, outside)));
+            shell.Retired.AddRange(shell.House.Replaced);
             shell.OverLane = roof;
             shell.Show(model);
-            if (walls && model.AdoptedStructureId == AshBath.HOUSE)
+            if (!walls || shell.House.Replaced.Count != 0) shell.House.MountFront(_view, model);
+            if (walls && model.AdoptedStructureId == AshBath.HOUSE && Hearth.Core.Sim.BuildLife.OriginalBath(model))
                 AshParts.Match(shell.House, _view.City, ashBath, model.Walls.Any(w =>
                     w.Id == AshBath.WALL_ID && w.Interior is not (null or "plaster")));
             GD.Print($"House: {model.Walls.Count} walls, {shell.Solids} street walls, {shell.Doors} doors drawn in play ({model.ResidencePlaceId})");
-            if (model.AdoptedStructureId is not { } adopted || (walls && roof && !covered)) continue;
-            var hidden = HouseholdView.HideAdopted(_view.City, adopted, covered, walls, roof);
+            if (model.AdoptedStructureId is not { } adopted || (walls && roof && !covered)) return;
+            var hidden = HouseholdView.HideAdopted(_view, adopted, covered, walls, roof);
             foreach (var (node, was) in hidden) node.Visible = was;
-            _view.Retire(hidden.Select(h => h.Node));
+            shell.Retired.AddRange(hidden.Select(h => h.Node));
+        }
+
+        _shells.Sync(models, ashBath, Create, Rebuild, shell =>
+        {
+            ClearPaint(shell);
+            shell.Present(false);
+            shell.House.QueueFree();
+        });
+        foreach (var shell in _shells.Views)
+        {
+            shell.Present(true);
+            shell.RefreshBuiltins();
+            _view.Retire(shell.Retired);
         }
         ShowAsh(!models.Any(m => m.AdoptedStructureId == AshBath.HOUSE), ashBath);
         RefreshPieces();
     }
 
-    internal void RefreshPieces() => _beds.Refresh(_shells, _ash);
+    internal void RefreshPieces() => _beds.Refresh(_shells.Views, _ash);
 
     void ShowAsh(bool standing, bool bath)
     {

@@ -17,7 +17,7 @@ public sealed class BedFinder(LaneIndex lane)
 
     // Rebuild with the drawings, never while projecting a label or opening a panel.
     // Only these three indexes supply usable furniture; a missing id needs no scene search.
-    internal void Refresh(List<DrawnHouse> houses, DrawnHouse ash)
+    internal void Refresh(IReadOnlyList<DrawnHouse> houses, DrawnHouse ash)
     {
         _pieces.Clear();
         _beds.Clear();

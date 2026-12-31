@@ -61,7 +61,7 @@ public class LookFilterTests
         var either = Ids(new ItemQuery { Slot = "hair", Facets = new[] { "short", "curly" }, LiveOnly = true });
         Assert.True(new HashSet<string>(either).SetEquals(shortHair.Concat(curly)));
         Assert.NotEmpty(Ids(new ItemQuery { Slot = "hair", Facets = new[] { "short" }, Lean = "masc", LiveOnly = true }));
-        Assert.Empty(Ids(new ItemQuery { Slot = "hair", Facets = new[] { "long" }, Lean = "masc", LiveOnly = true }));
+        Assert.Equal(new[] { "hair.locs" }, Ids(new ItemQuery { Slot = "hair", Facets = new[] { "long" }, Lean = "masc", LiveOnly = true }));
         Assert.Equal(new[] { "hair.pony" }, Ids(new ItemQuery { Slot = "hair", Facets = new[] { "tied" }, Moods = new[] { "sporty" }, LiveOnly = true }));
     }
 
@@ -90,13 +90,13 @@ public class LookFilterTests
     public void FacetCountsCountEachValueAsIfItWereItsGroupsOnlyChoice()
     {
         var counts = LookFilter.FacetCounts(CAT, Hair());
-        Assert.Equal(10, counts["total"]);
+        Assert.Equal(12, counts["total"]);
         Assert.Equal(Ids(Hair(null, "short")).Count, counts["facet:short"]);
         Assert.Equal(6, counts["facet:hatSafe"]);
         Assert.Equal(Ids(Hair("masc")).Count, counts["lean:masc"]);
         var narrowed = LookFilter.FacetCounts(CAT, Hair("masc", "curly"));
         Assert.Equal(Ids(Hair("masc", "short")).Count, narrowed["facet:short"]);
-        Assert.Equal(0, narrowed["facet:long"]);
+        Assert.Equal(1, narrowed["facet:long"]);
         Assert.Equal(1, narrowed["total"]);
     }
 
