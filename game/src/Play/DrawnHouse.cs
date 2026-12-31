@@ -20,8 +20,10 @@ public sealed class DrawnHouse
     HouseholdView _house;
     HouseholdModel? _model;
     readonly List<List<Vec2>>[] _rooms = { new(), new(), new() };
+    public List<Node3D> Retired { get; } = new();
     readonly List<Rid> _solids = new();
     readonly List<Door> _doors = new();
+    readonly List<(string Id, OmniLight3D Light)> _lamps = new();
 
     sealed class Door
     {
@@ -33,10 +35,13 @@ public sealed class DrawnHouse
     /// Drawn over a house the lane still draws: its upper story shows only to someone up there (from the ground or the
     /// yard the lane's own roof or open rooms are what is seen), and the lane's cutaway does the rest.
     /// </summary>
-    public bool OverLane { get; init; }
+    public bool OverLane { get; set; }
 
     public HouseholdView House => _house;
     public HouseholdModel? Model => _model;
+    public bool Closed { get; private set; }
+    double _lastStory;
+    Rect2 _bounds;
     public int Solids => _solids.Count;
     public int Doors => _doors.Count;
 
@@ -50,9 +55,32 @@ public sealed class DrawnHouse
     /// <summary>Draw this model (null: nothing).</summary>
     public void Show(HouseholdModel? model)
     {
+        var keep = new HashSet<Node>();
+        if (model != null && _model != null)
+        {
+            if (_model.ObjectPrefix == model.ObjectPrefix && _model.ResidencePlaceId == model.ResidencePlaceId &&
+                Stories.GroundWallTop(_model) == Stories.GroundWallTop(model))
+            {
+                var previous = _model.Furniture.ToDictionary(p => p.Id);
+                foreach (var piece in model.Furniture)
+                {
+                    if (!_house.Pieces.TryGetValue(piece.Id, out var old) || !previous.TryGetValue(piece.Id, out var was) ||
+                        piece.Kind == "food_storage" || piece.Position != was.Position || piece.Rotation != was.Rotation ||
+                        piece.Story != was.Story || piece.Kind != was.Kind || piece.Builtin != was.Builtin ||
+                        piece.Finish != was.Finish || piece.Catalog != was.Catalog || piece.Join != was.Join ||
+                        piece.Footprint.Width != was.Footprint.Width || piece.Footprint.Depth != was.Footprint.Depth) continue;
+                    int level = (int)(piece.Story ?? 0);
+                    if (HouseholdView.FloorAt(_model, level, piece.Position) != HouseholdView.FloorAt(model, level, piece.Position)) continue;
+                    if (Catalog.MountOf(piece) == "top" && Catalog.TopUnder(_model, piece.Position, level) != Catalog.TopUnder(model, piece.Position, level)) continue;
+                    keep.Add(old);
+                }
+            }
+        }
         _model = model;
+        Closed = false;
         _solids.Clear();
         _doors.Clear();
+        _lamps.Clear();
         Present(true);
         if (model == null)
         {
@@ -60,10 +88,25 @@ public sealed class DrawnHouse
             _pieces.Clear();
             return;
         }
-        _house.Sync(model);
+        _bounds = Bounds(model);
+        _house.Sync(model, keep);
+        foreach (var piece in model.Furniture.Where(f => f.Catalog == "decor/floor-lamp" && f.Builtin != "ash-lamp"))
+        {
+            var y = Stories.FinishedFloorY(piece.Story ?? 0, Stories.GroundWallTop(model)) + 1.47;
+            var lamp = new OmniLight3D
+            {
+                Position = new((float)piece.Position.X, (float)y, (float)piece.Position.Z),
+                OmniRange = 6.4f, LightColor = Color.FromHtml("#ffd394"),
+            };
+            _house.AddChild(lamp);
+            _lamps.Add((Hearth.Core.Sim.Builtins.SimId(piece, model), lamp));
+        }
         for (var story = 0; story < _rooms.Length; story++)
-            _rooms[story] = Rooms.DeriveRooms(model, story).Select((room) => room.Polygon.ToList()).ToList();
-        Collide();
+        {
+            var rooms = Rooms.DeriveRooms(model, story);
+            _rooms[story] = rooms.Select(room => room.Polygon.ToList()).ToList();
+        }
+        Collide(keep);
         Index(model);
     }
 
@@ -80,6 +123,11 @@ public sealed class DrawnHouse
         if (_model == null) return;
         Cut(dt);
         Swing(dt);
+        foreach (var (id, lamp) in _lamps)
+        {
+            lamp.Visible = _state.LampSwitch(id);
+            lamp.LightEnergy = .35f + 2.4f * Mathf.Clamp((Mathf.Abs(12 - _state.Hour) - 5) / 2, 0, 1);
+        }
     }
 
     // ---- Collision and doors -----------------------------------------------------------------
@@ -89,10 +137,11 @@ public sealed class DrawnHouse
     /// window frames and pieces on the world layer, the walls with a street face also on the solid layer
     /// (they pull the play camera in), door leaves on the door layer with their own kinematic bodies.
     /// </summary>
-    void Collide()
+    void Collide(HashSet<Node> keep)
     {
         foreach (var child in _house.GetChildren())
         {
+            if (keep.Contains(child)) continue;
             if (child is not Node3D node || !node.HasMeta("hearth_build")) continue;
             var kind = node.GetMeta("hearth_build").AsString();
             switch (kind)
@@ -103,6 +152,22 @@ public sealed class DrawnHouse
                     _doors.Add(new Door { Node = node, Rest = node.Rotation.Y });
                     DoorBody(node);
                     continue;
+            }
+            // One static body per furnishing, even for hundreds of books. The
+            // near and far stand-ins share the same picking surface.
+            if (kind == "piece")
+            {
+                var faces = new List<Vector3>();
+                foreach (var part in BuildKit.Meshes(node))
+                {
+                    if (part.Mesh == null || part.VisibilityRangeBegin > 0 ||
+                        part.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly ||
+                        part.Name.ToString().Contains("glass", StringComparison.OrdinalIgnoreCase)) continue;
+                    var at = HomeCopies.Under(part, node);
+                    foreach (var v in part.Mesh.GetFaces()) faces.Add(at * v);
+                }
+                if (faces.Count != 0) node.AddChild(Body(new ConcavePolygonShape3D { Data = faces.ToArray() }, LaneCollision.WorldLayer));
+                continue;
             }
             var solid = kind == "wall" && node.HasMeta("hearth_street_side") && node.GetMeta("hearth_street_side").AsInt32() != 0;
             foreach (var mesh in BuildKit.Meshes(node))
@@ -201,9 +266,23 @@ public sealed class DrawnHouse
         var player = _state.Player;
         var story = player is { } p ? StoryAt(p.Y) : 0;
         var local = player is { } q ? Geom.CityToLocal(model.CityAnchor, new Vec2(q.X, q.Z)) : (Vec2?)null;
-        var inside = local is { } l && InRoom(l, story);
-        var beside = !inside && local is { } b && Near(model, b, 2.5);
+        var inside = local is { } l && Near(l, 0) && InRoom(l, story);
+        var beside = !inside && local is { } b && Near(b, 2.5f);
         var mode = _state.Walls;
+        // A low camera can see in from the pavement, even while following someone
+        // across the street. Keep a wider margin on exit to avoid flicker.
+        var window = eye.Y < (Closed ? 5 : 6) &&
+            Near(Geom.CityToLocal(model.CityAnchor, new Vec2(eye.X, eye.Z)), Closed ? 12 : 15);
+        var closed = !inside && !beside && !window && (OverLane || model.Roofs.Count > 0);
+        // When the lane is showing the roof, the hidden interior cannot be cut.
+        // Doors, lights and collision continue to run independently.
+        if (closed && Closed && OverLane && story == _lastStory) return;
+        _lastStory = story;
+        if (closed != Closed)
+        {
+            Closed = closed;
+            RefreshBuiltins();
+        }
         // The house the person is in or beside never pulls the camera in: its walls are cut instead.
         if ((inside || beside) && _solids.Count > 0)
         {
@@ -211,7 +290,7 @@ public sealed class DrawnHouse
             foreach (var rid in _solids) ignore.Add(rid);
             _view.Camera.Ignore = ignore;
         }
-        var ease = 1f - Mathf.Exp(-dt * 9f);
+        var ease = closed && OverLane ? 1f : 1f - Mathf.Exp(-dt * 9f);
         var lowered = new HashSet<string>();
         foreach (var piece in _pieces)
         {
@@ -228,9 +307,14 @@ public sealed class DrawnHouse
             // Inside, the stories over the person are away (their floors, walls and pieces).
             // Over the lane's own drawing the upper story is there only for someone on it.
             var above = level > story && (OverLane || (inside && mode != WallMode.Up));
-            node.Visible = !above;
+            var visible = !above && !(closed && piece.Indoors);
+            // A picture or curtain goes down with the wall it hangs on, including a baked wall.
+            if (visible && level == story && inside && mode != WallMode.Up && piece.Mount is { } normal)
+                visible = mode != WallMode.Down && !piece.Partition && normal.Dot(eye - node.GlobalPosition) >= 0;
+            if (node.Visible != visible) node.Visible = visible;
             // Out of physics too, or a click would land on the hidden floor overhead.
-            node.ProcessMode = above ? Node.ProcessModeEnum.Disabled : Node.ProcessModeEnum.Inherit;
+            var process = above ? Node.ProcessModeEnum.Disabled : Node.ProcessModeEnum.Inherit;
+            if (node.ProcessMode != process) node.ProcessMode = process;
             if (kind != "wall" || above) continue;
             var stub = false;
             if (mode == WallMode.Down) stub = (inside || beside) && level == story;
@@ -258,7 +342,7 @@ public sealed class DrawnHouse
         {
             if (piece.Kind != "opening" || !GodotObject.IsInstanceValid(piece.Node)) continue;
             var shown = !(piece.Story > story && (OverLane || (inside && mode != WallMode.Up))) && !(piece.WallId != null && lowered.Contains(piece.WallId));
-            piece.Node.Visible = shown;
+            piece.Node.Visible = shown && !(closed && piece.Indoors);
             // A door or window put away with its wall leaves physics with it.
             piece.Node.ProcessMode = shown ? Node.ProcessModeEnum.Inherit : Node.ProcessModeEnum.Disabled;
         }
@@ -273,10 +357,11 @@ public sealed class DrawnHouse
         Mathf.Min(1f, (WallCutaway.StubRise + (story <= 0 ? (float)Stories.FinishedFloorY(0) : 0f)) / Mathf.Max(0.1f, height));
 
     /// <summary>A drawn piece of the house as <see cref="Cut"/> needs it each frame, read once from its metadata.</summary>
-    sealed record Piece(Node3D Node, string Kind, double Story, string? WallId, bool Partition, float Height, float Length)
+    sealed record Piece(Node3D Node, string Kind, double Story, string? WallId, bool Partition, bool Indoors, float Height, float Length)
     {
         /// <summary>Down to a stub, and wearing the stub's colour.</summary>
         public bool Stubbed { get; set; }
+        public Vector3? Mount { get; init; }
     }
 
     /// <summary>The colour the lane's own cut walls take, so a stub among them matches (the walls' paint is a surface override).</summary>
@@ -301,9 +386,26 @@ public sealed class DrawnHouse
     /// Reads the drawn pieces' metadata once per drawing. (Read every frame, each <c>GetMeta</c> made
     /// Godot strings, variants and names for the collector: thousands a frame.)
     /// </summary>
+    // ApplyAll restores the lane's original visibility, including on undo and load.
+    public void RefreshBuiltins()
+    {
+        if (_model == null) return;
+        foreach (var item in _model.Furniture)
+        {
+            if (item.Builtin == null || !InRoom(item.Position, item.Story ?? 0)) continue;
+            // Room lights keep their own switch state behind a closed roof.
+            foreach (var (node, _) in BuiltinDrawing.NodesOf(item.Id))
+                if (HearthMeta.Kind(node) != "light_socket") node.Visible = !Closed;
+        }
+    }
+
     void Index(HouseholdModel model)
     {
         _pieces.Clear();
+        var furniture = model.Furniture.ToDictionary(f => f.Id);
+        var shell = OverLane && model.AdoptedStructureId is { } lot ? Hearth.Core.Sim.Layout.StructureById(lot) : null;
+        bool UnderRoof(Vec2 point) => shell != null && point.X >= shell.MinX && point.X <= shell.MaxX &&
+            point.Z >= shell.MinZ && point.Z <= shell.MaxZ;
         foreach (var child in _house.GetChildren())
         {
             if (child is not Node3D node || !node.HasMeta("hearth_build")) continue;
@@ -312,18 +414,41 @@ public sealed class DrawnHouse
             var wallId = node.HasMeta("hearth_wall_id") ? node.GetMeta("hearth_wall_id").AsString() : null;
             var partition = node.HasMeta("hearth_street_side") && node.GetMeta("hearth_street_side").AsInt32() == 0;
             var wall = wallId == null ? null : model.Walls.FirstOrDefault((w) => w.Id == wallId);
-            _pieces.Add(new Piece(node, kind, story, wallId, partition, (float)(wall?.Height ?? 2.4), wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B)));
+            Vector3? mount = null;
+            var indoors = kind == "floor" && story == 0 && node.HasMeta("finish");
+            if (kind == "piece" && node.HasMeta("hearth_id") &&
+                furniture.TryGetValue(node.GetMeta("hearth_id").AsString(), out var item))
+            {
+                indoors = InRoom(item.Position, story);
+                if (Catalog.MountOf(item) == "wall" && model.Walls.Any(w => (w.Story ?? 0) == story &&
+                    Geom.DistToSegment(w.A, w.B, item.Position) < .45))
+                {
+                    var x = Math.Sin(item.Rotation);
+                    var z = Math.Cos(item.Rotation);
+                    partition = InRoom(new Vec2(item.Position.X - x * .7, item.Position.Z - z * .7), story);
+                    mount = new Vector3((float)x, 0, (float)z);
+                }
+            }
+            // A starting partition keeps its ID when moved outside. Hide it and its
+            // openings only if the entire segment still lies under the lane roof.
+            indoors |= wall != null && Hearth.Core.Sim.BuildLife.InteriorPartition(wallId) &&
+                UnderRoof(wall.A) && UnderRoof(wall.B);
+            _pieces.Add(new Piece(node, kind, story, wallId, partition, indoors, (float)(wall?.Height ?? 2.4), wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B)) { Mount = mount });
         }
     }
 
-    static bool Near(HouseholdModel model, Vec2 at, double margin)
+    bool Near(Vec2 at, float margin) => _bounds.Size.X > 0 && _bounds.Size.Y > 0 &&
+        at.X >= _bounds.Position.X - margin && at.X <= _bounds.End.X + margin &&
+        at.Z >= _bounds.Position.Y - margin && at.Z <= _bounds.End.Y + margin;
+
+    static Rect2 Bounds(HouseholdModel model)
     {
-        if (model.Walls.Count == 0) return false;
-        var minX = model.Walls.Min((w) => Math.Min(w.A.X, w.B.X)) - margin;
-        var maxX = model.Walls.Max((w) => Math.Max(w.A.X, w.B.X)) + margin;
-        var minZ = model.Walls.Min((w) => Math.Min(w.A.Z, w.B.Z)) - margin;
-        var maxZ = model.Walls.Max((w) => Math.Max(w.A.Z, w.B.Z)) + margin;
-        return at.X >= minX && at.X <= maxX && at.Z >= minZ && at.Z <= maxZ;
+        if (model.Walls.Count == 0) return default;
+        var minX = model.Walls.Min((w) => Math.Min(w.A.X, w.B.X));
+        var maxX = model.Walls.Max((w) => Math.Max(w.A.X, w.B.X));
+        var minZ = model.Walls.Min((w) => Math.Min(w.A.Z, w.B.Z));
+        var maxZ = model.Walls.Max((w) => Math.Max(w.A.Z, w.B.Z));
+        return new Rect2((float)minX, (float)minZ, (float)(maxX - minX), (float)(maxZ - minZ));
     }
 
     /// <summary>True when the node's box stands between the camera and the person (knees to crown).</summary>

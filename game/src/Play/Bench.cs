@@ -31,7 +31,7 @@ public partial class Bench : Node
     public sealed record Stop(string Name, Vector3 At, float Yaw, float Pitch, float Distance, float Hour, WeatherKind Weather, Cast People, string Note);
 
     /// <summary>Who the bench stands where: as the sim has them, three close together, or everyone out on the lane.</summary>
-    public enum Cast { Sim, Three, All }
+    public enum Cast { Sim, Three, All, Wardrobe, Kitchen }
 
     public static readonly Stop[] Stops =
     [
@@ -79,6 +79,8 @@ public partial class Bench : Node
     readonly List<double> _wall = new(), _script = new(), _physics = new(), _setup = new(), _render = new(), _gpu = new();
     long _allocated;
     long _begin, _beginBytes;
+    readonly bool _trace = OS.GetCmdlineUserArgs().Contains("--bench-trace");
+    readonly List<(double Pause, float Pipelines, float Texture, float Buffer, long Draws, long Triangles, int Builds)> _frames = new();
 
     /// <summary>The stop being looked at, or null while the figures are cut.</summary>
     public Stop? Now => _at >= 0 && _at < _stops.Length ? _stops[_at] : null;
@@ -89,7 +91,8 @@ public partial class Bench : Node
         _out = output;
         _shots = shots;
         var wanted = stops?.Split(',');
-        _stops = Stops.Where((s) => wanted == null || wanted.Contains(s.Name)).ToArray();
+        _stops = wanted == null ? Stops : Stops.Concat(LooksStops).Where(s => wanted.Contains(s.Name)).ToArray();
+        if (wanted?.Contains("morning") == true) _stops = [.. _stops, .. FirstMorning(game.Session.Snapshot)];
         (_settle, _sample) = frames;
         Name = "Bench";
         // First of all the scripts each frame; the closer is last (see Closer).
@@ -122,11 +125,12 @@ public partial class Bench : Node
     public SimSnapshot People(SimSnapshot sim)
     {
         // (While they are cut everyone is out, so a hidden or sleeping figure is not left unbuilt.)
-        var cast = Now?.People ?? Cast.All;
+        var cast = Now?.People ?? (_stops[0].Name == "morning" ? Cast.Sim : _stops[0].People is Cast.Wardrobe or Cast.Kitchen ? Cast.Wardrobe : Cast.All);
         if (cast == Cast.Sim) return sim;
         _cast.Agents.Clear();
         _cast.Objects.Clear();
         _cast.Objects.AddRange(sim.Objects);
+        if (cast is Cast.Wardrobe or Cast.Kitchen) return DressRehearsal(sim, cast);
         var rain = Now?.Weather == WeatherKind.Rain;
         for (var i = 0; i < sim.Agents.Count; i++)
         {
@@ -165,7 +169,7 @@ public partial class Bench : Node
     /// <summary>The stop's hour and sky, over the sim's.</summary>
     public void Direct(LaneState state)
     {
-        if (Now is not { } stop) return;
+        if (Now is not { } stop || stop.Name == "morning" || stop.Name.StartsWith("home-")) return;
         state.Hour = stop.Hour;
         state.Weather = stop.Weather;
     }
@@ -227,6 +231,16 @@ public partial class Bench : Node
             _setup.Add(RenderingServer.GetFrameSetupTimeCpu());
             _render.Add(RenderingServer.ViewportGetMeasuredRenderTimeCpu(view));
             _gpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(view));
+            if (_trace)
+            {
+                static float P(Performance.Monitor m) => (float)Performance.GetMonitor(m);
+                long Count(RenderingServer.ViewportRenderInfo what) => RenderingServer.ViewportGetRenderInfo(view, RenderingServer.ViewportRenderInfoType.Visible, what);
+                _frames.Add(((GC.GetTotalPauseDuration() - _beginPause).TotalMilliseconds,
+                    P(Performance.Monitor.PipelineCompilationsDraw) + P(Performance.Monitor.PipelineCompilationsSurface) +
+                    P(Performance.Monitor.PipelineCompilationsMesh) + P(Performance.Monitor.PipelineCompilationsSpecialization),
+                    P(Performance.Monitor.RenderTextureMemUsed), P(Performance.Monitor.RenderBufferMemUsed),
+                    Count(RenderingServer.ViewportRenderInfo.DrawCallsInFrame), Count(RenderingServer.ViewportRenderInfo.PrimitivesInFrame), _builds.Count));
+            }
         }
         if (_frame <= _settle + _sample) return;
         // The counts and the still are at the picture's own scale (what is drawn follows the size on screen), after a few frames at it.
@@ -305,6 +319,8 @@ public partial class Bench : Node
         _frame = 0;
         _clock = 0;
         _allocated = 0;
+        _frames.Clear();
+        if (_trace) _frames.EnsureCapacity(_sample);
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
@@ -360,6 +376,16 @@ public partial class Bench : Node
             ["script_kb_per_frame"] = R(_allocated / 1024.0 / Math.Max(1, _script.Count), 1),
         };
         _rows.Add(row);
+        if (_trace && _out != "")
+        {
+            using var trace = File.CreateText(_out + "." + _stops[_at].Name + ".csv");
+            trace.WriteLine("frame,wall,script,setup,render,gc,compiles,texture,buffer,draws,triangles,builds");
+            for (int i = 0; i < _frames.Count; i++)
+            {
+                var f = _frames[i];
+                trace.WriteLine(FormattableString.Invariant($"{i},{_wall[i]:F3},{_script[i]:F3},{_setup[i]:F3},{_render[i]:F3},{f.Pause:F3},{f.Pipelines},{f.Texture},{f.Buffer},{f.Draws},{f.Triangles},{f.Builds}"));
+            }
+        }
         if (_out != "") File.WriteAllText(_out + ".part", _rows.ToJsonString());
         Print(string.Join("  ", row.Where((p) => p.Key != "note").Select((p) => $"{p.Key} {p.Value}")));
     }
@@ -412,7 +438,7 @@ public partial class Bench : Node
     /// <summary>The same world's sim by itself on this thread: a minute of play at the default pace, after a warm-up.</summary>
     static double SimCost()
     {
-        var world = Worlds.CreateLane(7);
+        var world = Worlds.CreateFurnishedLane(7);
         for (var i = 0; i < 1200; i++) SimLoop.Simulate(world, SimThread.SUBSTEP);
         var clock = Stopwatch.StartNew();
         for (var i = 0; i < 6000; i++) SimLoop.Simulate(world, SimThread.SUBSTEP);

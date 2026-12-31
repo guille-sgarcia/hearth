@@ -124,16 +124,16 @@ public static class Validate
             {
                 return One("opening-fit", $"{opening.Id} does not fit the height of {wall.Id}");
             }
-            if (opening.Style != null && opening.Style != "glazed" && opening.Style != "plank")
+            if (opening.Style != null && Joinery.Find("door", opening.Style) == null)
             {
-                return One("opening-kind", $"{opening.Id} is not a glazed or a plank door");
+                return One("opening-kind", $"{opening.Id} is not a door style");
             }
         }
         else if (opening.Kind == "window")
         {
-            if (opening.Style != null && opening.Style != "sash" && opening.Style != "casement")
+            if (opening.Style != null && Joinery.Find("window", opening.Style) == null)
             {
-                return One("opening-kind", $"{opening.Id} is not a sash or a casement");
+                return One("opening-kind", $"{opening.Id} is not a window style");
             }
             if (opening.Sill < LIMITS.windowMinSill) return One("opening-fit", $"{opening.Id} sill is too low");
             if (opening.Width < 0.4 || opening.Height < 0.4) return One("opening-fit", $"{opening.Id} is too small");
@@ -260,7 +260,7 @@ public static class Validate
         return null;
     }
 
-    private static List<Vec2> CornersOf(FurniturePiece piece)
+    internal static List<Vec2> CornersOf(FurniturePiece piece)
     {
         var hx = piece.Footprint.Width / 2;
         var hz = piece.Footprint.Depth / 2;
@@ -344,11 +344,12 @@ public static class Validate
     }
 
     /// <summary>A rug lies under whatever stands on it, and art hangs over it: a jug stands on a table: those never clash with a floor piece (a rug does with a rug).</summary>
-    private static bool Layered(FurniturePiece left, FurniturePiece right)
+    internal static bool Layered(FurniturePiece left, FurniturePiece right)
     {
         var a = Catalog.MountOf(left);
         var b = Catalog.MountOf(right);
         // Two rugs do clash: one would lie on the other.
+        if (a == "ceiling" || b == "ceiling") return a != b;
         if (a == "flat" && b == "flat") return false;
         if (a == "flat" || b == "flat") return true;
         return (a == "wall") != (b == "wall") || (a == "top") != (b == "top");
@@ -401,11 +402,16 @@ public static class Validate
         return Ok(next);
     }
 
-    private static readonly HashSet<string> FLOOR_FINISHES = new(StringComparer.Ordinal) { "oak", "tile", "painted", "brick" };
+    public static readonly IReadOnlyDictionary<string, string> FloorFinishes = new Dictionary<string, string>
+    {
+        ["oak"] = "Oak", ["tile"] = "Tile", ["painted"] = "Paint", ["brick"] = "Brick",
+        ["ash"] = "Pale ash", ["walnut"] = "Walnut", ["parquet"] = "Parquet", ["slate"] = "Slate",
+        ["checker"] = "Checkerboard", ["terracotta"] = "Terracotta", ["sea"] = "Sea glass", ["diamond"] = "Diamonds",
+    };
 
     public static BuildingResult<HouseholdModel> TrySetFloor(HouseholdModel model, string roomId, string finish)
     {
-        if (!FLOOR_FINISHES.Contains(finish)) return Fail("floor-finish", $"{finish} is not a floor finish");
+        if (!FloorFinishes.ContainsKey(finish)) return Fail("floor-finish", $"{finish} is not a floor finish");
         var room = Rooms.RoomById(model, roomId);
         if (room == null) return Fail("floor-room", $"No room {roomId}");
         var next = CloneModel(model);
@@ -415,7 +421,7 @@ public static class Validate
         return Ok(next);
     }
 
-    private static FurniturePiece StairPiece(StairRun stair) => new()
+    internal static FurniturePiece StairPiece(StairRun stair) => new()
     {
         Id = stair.Id,
         Kind = "seat",
@@ -884,11 +890,13 @@ public static class Validate
         var next = CloneModel(model);
         var roof = next.Roofs.FirstOrDefault((item) => item.Id == roofId);
         if (roof == null) return Fail("not-found", $"No roof {roofId}");
+        var before = Cost.RoofPrice(roof);
         var wasFlat = roof.Form == "flat";
         JsJson.AddKey(roof, "form");
         roof.Form = form;
         if (form == "flat") roof.Rise = 0.16;
         else if (wasFlat) roof.Rise = 1.2;
+        Cost.Reprice(roof, Cost.RoofPrice(roof) - before);
         return Ok(next);
     }
 

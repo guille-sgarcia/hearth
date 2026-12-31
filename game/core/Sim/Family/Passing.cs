@@ -31,7 +31,8 @@ public static class Passing
             // Grief that has worn thin turns into being glad of them.
             foreach (var memory in agent.Memory.Where((memory) => memory.Kind == "grief" && (memory.Weight ?? 0) < 24).ToList())
             {
-                agent.Memory.Remove(memory);
+                memory.Kind = "death";
+                memory.Weight = 1;
                 var name = Family.NameOf(world, memory.About);
                 Life.Remember(world, agent, "fond", $"Thinks of {name}, and smiles", memory.About, 0.5, 60, 0.0012);
                 Life.AddMoodlet(world, agent, "fond", $"Remembering {name} fondly", 4, "content", 1440);
@@ -56,7 +57,14 @@ public static class Passing
         close = close.OrderByDescending((row) => row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).ToList();
 
         // Written in the tree before anything of theirs is taken off the lane.
-        if (Family.PersonOf(state, id) is { } person) (person.Died, person.Aged) = (world.Clock.Day, years);
+        var person = Family.PersonOf(state, id);
+        if (person == null)
+        {
+            // Older worlds can have no family tree until their first death.
+            person = new TreePerson { Id = id, Name = agent.Name, Frame = agent.Look?.Person.Frame ?? agent.Appearance.Frame };
+            state.People.Add(person);
+        }
+        (person.Died, person.Aged) = (world.Clock.Day, years);
         if (Life.PartnerOf(world, id) is { } partner) Family.Pair(world, id, partner);
         Family.Count(world, "died");
         if (agent.Role == "player") HandOver(world, agent, close);
@@ -158,6 +166,7 @@ public static class Passing
                 world.Economy = world.Economy with { Households = homes, Leases = leases };
             }
         }
+        if (last) HomePlots.Release(world, home!);
         if (last && home!.Id != "ash")
         {
             world.Households.Remove(home);
@@ -170,6 +179,8 @@ public static class Passing
         world.Society?.Kin.RemoveAll((row) => row.A == id || row.B == id);
         if (world.Life is { } life)
         {
+            foreach (var bond in life.Bonds.Where(b => b.MeetingId != null && (b.A == id || b.B == id)))
+                if (Happenings.EventById(world, bond.MeetingId) is { } meeting) meeting.State = "off";
             life.Bonds.RemoveAll((bond) => bond.A == id || bond.B == id);
             life.Promises.RemoveAll((row) => row.From == id || row.To == id);
             life.Scenes?.RemoveAll((scene) => scene.A == id || scene.B == id);

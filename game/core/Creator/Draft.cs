@@ -62,7 +62,9 @@ public static class CreatorDraft
         var wearing = agent.Wearing.Outfit != ""
             ? JsJson.CloneExact(agent.Wearing)
             : new Wearing { Occasion = "everyday", Outfit = look.Outfits.Get("everyday") is { Count: > 0 } list ? list[0].Id : "everyday-1" };
-        return new Member { AgentId = agent.Id, First = first, Family = family, Look = look, Wearing = wearing };
+        var traits = agent.Life?.Traits ?? Disposition.Classic(agent.Id);
+        return new Member { AgentId = agent.Id, First = first, Family = family, Look = look, Wearing = wearing,
+            Story = new Backstory { Traits = traits.ToList() } };
     }
 
     /// <summary>The household's members as deep copies, in household order.</summary>
@@ -97,6 +99,7 @@ public static class CreatorDraft
         var template = world.Agents.FirstOrDefault((a) => a.HouseholdId == householdId) ?? world.Agents.FirstOrDefault();
         if (home == null || template == null) return null;
         var agent = JsJson.CloneExact(template);
+        agent.Wool = null;
         var offset = home.MemberIds.Count * 0.7;
         agent.Id = FreeId(world, member.First);
         var name = string.Join(" ", new[] { member.First, member.Family }.Where((s) => s.Length > 0));
@@ -116,6 +119,8 @@ public static class CreatorDraft
         agent.Appearance = appearance;
         // (Someone made in the creator is grown up, whoever they are made beside.)
         if (!Grown.Is(agent)) (agent.AgeYears, agent.LifeStage, agent.Life) = (Aging.KnownAge(agent.Id), "adult", null);
+        agent.Life = null;
+        if (Life.On(world)) Life.EnsureAgent(world, agent);
         // What the template wore, was doing and held is its own, not the newcomer's.
         agent.DressLock = null; JsJson.DeleteKey(agent, "dressLock");
         agent.LastWorn = null; JsJson.DeleteKey(agent, "lastWorn");

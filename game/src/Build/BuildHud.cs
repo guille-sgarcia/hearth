@@ -31,8 +31,11 @@ public partial class BuildHud : CanvasLayer
     string? _swatchKey;
     ColorRect _swatch = null!;
     PanelContainer _catalog = null!;
+    Label _checklist = null!;
+    Button _starter = null!;
     readonly Dictionary<string, Button> _cats = new();
     HFlowContainer _cards = null!;
+    LineEdit _search = null!, _budget = null!;
     readonly Dictionary<string, Button> _cardButtons = new();
     PanelContainer _tip = null!;
     Label _tipLabel = null!;
@@ -124,7 +127,7 @@ public partial class BuildHud : CanvasLayer
         // second line under it (FitBar), so Cancel and Done never run off the edge.
         _view = Row(6);
         _view.AddChild(Gap());
-        _undo = Button("BuildTool", "Undo", _mode.Undo, "Undo (Z)").Over("arrow-u-up-left", 18);
+        _undo = Button("BuildTool", "Undo", _mode.Undo, "Undo (Ctrl/Cmd+Z)").Over("arrow-u-up-left", 18);
         _redo = Button("BuildTool", "Redo", _mode.Redo, "Redo (Y)").Over("arrow-u-up-right", 18);
         _view.AddChild(_undo);
         _view.AddChild(_redo);
@@ -167,7 +170,16 @@ public partial class BuildHud : CanvasLayer
             row.AddChild(end);
         }
         _hint = Text("NoteLabel", "");
-        column.AddChild(_hint);
+        var status = Row(12);
+        column.AddChild(status);
+        _hint.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _hint.ClipText = true;
+        status.AddChild(_hint);
+        _checklist = Text("SectionLabel");
+        status.AddChild(_checklist);
+        _starter = Button("PrimaryButton", $"Starter cottage · {Hearth.Core.Sim.StarterHome.Price}", _mode.BuildStarter,
+            "Build a two-bed cottage with a bathroom and fridge on this clear plot");
+        status.AddChild(_starter);
     }
 
     /// <summary>Moves undo, the story and the walls to a second line when the top bar is too narrow for one.</summary>
@@ -267,7 +279,38 @@ public partial class BuildHud : CanvasLayer
             cats.AddChild(button);
         }
         var scroll = CardScroll = new ScrollContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        row.AddChild(scroll);
+        var rack = Column(6);
+        rack.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(rack);
+        var filters = Row(8);
+        rack.AddChild(filters);
+        _search = new LineEdit { PlaceholderText = "Search all items", ClearButtonEnabled = true, CustomMinimumSize = new Vector2(244, 32) };
+        _budget = new LineEdit { PlaceholderText = "Max marks", ClearButtonEnabled = true, CustomMinimumSize = new Vector2(145, 32) };
+        foreach (var field in new[] { _search, _budget })
+        {
+            field.TextChanged += _ => ShowCategory(_mode.Category);
+            field.TextSubmitted += _ => field.ReleaseFocus();
+            filters.AddChild(field);
+        }
+        filters.AddChild(Button("PillButton", "Reset", () =>
+        {
+            _search.Clear();
+            _budget.Clear();
+            ShowCategory(_mode.Category);
+        }));
+        var angle = new LineEdit { PlaceholderText = "Angle °", CustomMinimumSize = new Vector2(100, 32),
+            TooltipText = "Enter any angle in degrees for the selected piece or the next placement" };
+        void Turn()
+        {
+            if (double.TryParse(angle.Text, out var degrees) && double.IsFinite(degrees)) _mode.Aim(degrees);
+            else Toast("Enter an angle in degrees");
+            angle.ReleaseFocus();
+        }
+        angle.TextSubmitted += _ => Turn();
+        filters.AddChild(angle);
+        filters.AddChild(Button("PillButton", "Turn", Turn));
+        scroll.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        rack.AddChild(scroll);
         _cards = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _cards.AddThemeConstantOverride("h_separation", 8);
         _cards.AddThemeConstantOverride("v_separation", 8);
@@ -279,7 +322,16 @@ public partial class BuildHud : CanvasLayer
         if (_cards == null) return;
         Clear(_cards);
         _cardButtons.Clear();
-        foreach (var card in Cards.In(id))
+        _thumbs.ClearRequests();
+        if (CardScroll != null) CardScroll.ScrollVertical = 0;
+        var cap = int.TryParse(_budget.Text, out var limit) ? limit : double.PositiveInfinity;
+        var cards = string.IsNullOrWhiteSpace(_search.Text)
+            ? Cards.In(id).Where(c => c.Price <= cap)
+            : Catalog.Search(Cards.Shelf.Concat(Cards.Floors).Concat(Cards.WallSkins).Select(c => new ShelfEntry
+            {
+                Id = c.Id, Label = c.Label, Catalog = c.Catalog, Tool = c.Tool, Price = c.Price, Use = Catalog.EntryOf(c.Kind ?? "", c.Catalog)?.Use,
+            }), _search.Text, max: cap).Select(c => Cards.Find(c.Id)!);
+        foreach (var card in cards)
         {
             var face = Column(2);
             var picture = new TextureRect
@@ -307,6 +359,7 @@ public partial class BuildHud : CanvasLayer
                 else button.Visible = false;
             });
         }
+        if (_cardButtons.Count == 0) _cards.AddChild(Text("BuildCardLabel", "No matches. Try another name or price."));
         Paint();
     }
 
@@ -331,6 +384,15 @@ public partial class BuildHud : CanvasLayer
             _spent.Text = spent > 0.5 ? $"−{spent:0} this visit" : spent < -0.5 ? $"+{-spent:0} back this visit" : "Nothing spent yet";
         }
         if (_mode.Active) _home.Text = _mode.HomeLine();
+        _checklist.Visible = _mode.Active && _mode.Checklist != null;
+        _starter.Visible = _checklist.Visible && Hearth.Core.Sim.StarterHome.Available(_mode.Session.Model);
+        if (_checklist.Visible && _mode.Checklist is { } check)
+        {
+            string Item(bool done, string label) => done ? label : $"Need {label.ToLowerInvariant()}";
+            _checklist.Text = (check.Ready && check.Wash && check.Dining && check.Beds >= check.Residents ? "Complete   ·   " : "") +
+                string.Join("   ·   ", Item(check.Door, "Door"), check.BedLabel, Item(check.Food, "Food"), Item(check.Dining, "Somewhere to eat"),
+                    Item(check.Toilet, "Toilet"), Item(check.Wash, "Wash"), $"{check.Total:0} incl. land");
+        }
         PaintPiece();
         _swatch.Visible = _mode.SampleColor != null;
         if (_mode.SampleColor is { } c) _swatch.Color = c;
@@ -446,6 +508,7 @@ public static class BuildTheme
             t.SetConstant("icon_max_width", type, size + 4);
             t.SetConstant("h_separation", type, 8);
         }
+        t.SetStylebox("panel", "PopupPanel", Box(HudTheme.Paper, 15, 20, 17, HudTheme.InkA(0.15f)));
         t.SetTypeVariation("BuildBar", "PanelContainer");
         t.SetStylebox("panel", "BuildBar", Box(new Color(HudTheme.Paper, 0.97f), 18, 14, 9, HudTheme.InkA(0.08f), 0.16f));
         Kind("BuildTool", "Button", Colors.Transparent, HudTheme.InkA(0.07f), green, HudTheme.InkA(0.78f), cream, 8, 10, 6, 12);

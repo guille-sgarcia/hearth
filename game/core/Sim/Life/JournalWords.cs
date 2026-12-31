@@ -43,7 +43,7 @@ public static partial class Journal
             "visited" => ("visit", 18, $"{me} called at {After(text, " me in at ")}, and {them} asked them in"),
             "skill" => ("skill", 26, $"{me} got {char.ToLowerInvariant(text.Length > 4 ? text[4] : 'b')}{(text.Length > 5 ? text[5..] : "etter")}"),
             "cried" => ("low", 32, $"{me} had a good cry{Sorrow(world, holder)}"),
-            "confided" when holder.Id != other => ("confide", 26, $"{me} and {them} had a heart-to-heart"),
+            "confided" when holder.Id != other => ("confide", 26, SocialStories.Confided(world, holder, other!, them)),
             "flirt" => ("sweet", 24, $"{me} and {them} had a sweet hour together"),
             "good_talk" when Has(text, "augh") => ("laugh", 14, $"{me} and {them} had a laugh together"),
             "good_talk" => ("talk", 12, $"{me} and {them} had a good talk"),
@@ -71,24 +71,47 @@ public static partial class Journal
     /// from the last ten days, said as a clause ("after Soren broke a promise to Maren"), and who holds it.
     /// Null when there is nothing to point to.
     /// </summary>
-    public static (Agent Holder, string Clause)? Because(World world, Agent a, Agent b)
+    public static (Agent Holder, string Clause)? Because(World world, Agent a, Agent b, bool pairOnly = false)
     {
-        (Agent, Agent, Memory)? worst = null;
-        double most = 5;
-        foreach (var (me, other) in new[] { (a, b), (b, a) })
+        var recorded = world.Life?.RecentReactions?.LastOrDefault(r =>
+            (pairOnly ? r.Kind == "feud" : r.Kind is "away" or "argue" or "refuse" or "door" or "breakup") &&
+            Life.Now(world) == r.At &&
+            ((r.ActorId == a.Id && r.TargetId == b.Id) || (r.ActorId == b.Id && r.TargetId == a.Id)));
+        if (recorded != null)
         {
-            foreach (var memory in me.Memory)
-            {
-                if (memory.About != other.Id || memory.Kind == null || (memory.Slant ?? 0) >= 0 || Life.Now(world) - (memory.Day * 1440 + memory.Minute) > 14400) continue;
-                var force = -(memory.Slant ?? 0) * (memory.Weight ?? 0);
-                if (force <= most || Clause(world, me, other, memory) == null) continue;
-                most = force;
-                worst = (me, other, memory);
-            }
+            if (recorded.MoodLabels is { Count: > 0 } || recorded.Causes.Count != 1) return null;
+            var holder = (recorded.Holders?.FirstOrDefault() ?? recorded.ActorId) == a.Id ? a : b;
+            foreach (var id in recorded.Causes)
+                if ((recorded.Basis == "bond" ? recorded.Evidence?.FirstOrDefault(m => m.Id == id) : holder.Memory.FirstOrDefault(m => m.Id == id)) is { } cause &&
+                    cause.About != null && Find(world, cause.About) is { } subject &&
+                    Clause(world, holder, subject, cause) is { } clause) return (holder, clause);
+            return null;
         }
-        if (worst is not { } found) return null;
-        return (found.Item1, Clause(world, found.Item1, found.Item2, found.Item3)!);
+        return null;
     }
+
+    static (Agent Owner, Agent Other, Memory Fact)? Crossing(World w, Agent a, Agent b, double threshold, bool rising)
+    {
+        var ab = SocialModel.Feelings(w, a.Id, b.Id);
+        var ba = SocialModel.Feelings(w, b.Id, a.Id);
+        var friendship = (ab.Friendship + ba.Friendship) / 2;
+        if ((friendship >= threshold) != rising) return null;
+        var sign = rising ? 1 : -1;
+        var items = BondLedger.Current(w, ab, sign).Concat(BondLedger.Current(w, ba, sign))
+            .Where(c => c.Friendship * sign > 0 && c.Chain[0].Heard == null);
+        var cause = BondLedger.Select(items, set =>
+        {
+            var left = BondLedger.Without(ab, set.Where(c => c.Holder == a.Id));
+            var right = BondLedger.Without(ba, set.Where(c => c.Holder == b.Id));
+            return ((left.Friendship + right.Friendship) / 2 >= threshold) != rising;
+        });
+        if (cause is not { Count: 1 } || cause[0].Together != null) return null;
+        var fact = cause[0].Chain[0];
+        return cause[0].Holder == a.Id ? (a, b, fact) : (b, a, fact);
+    }
+
+    internal static string Drifted(World w, Agent a, Agent b) =>
+        Crossing(w, a, b, 42, false) is { } c && Clause(w, c.Owner, c.Other, c.Fact) is { } words ? " " + words : "";
 
     static string? Clause(World world, Agent holder, Agent other, Memory memory)
     {
@@ -97,10 +120,16 @@ public static partial class Journal
         var text = memory.Text;
         return memory.Kind switch
         {
+            "insult" => "after an insult",
+            "caught_lie" => "after a lie came out",
+            "betrayed_secret" => "after a secret was betrayed",
             "argument" when Has(text, "picked a fight") => $"after {them} picked a fight",
             "argument" => "after a row",
             "broken_promise" => $"after {them} broke a promise to {me}",
+            "jealous" when text.Contains("told me") => $"after {me} heard about someone else's feelings for {them}",
             "jealous" => $"after {Before(text, " in front of me")}",
+            "neglected" => $"after {me} and {them} stopped making time for dates",
+            "missed_meeting" => $"after {me} was left waiting",
             "offended" when Has(text, " badmouthed ") => $"after {them} badmouthed {Before(After(text, " badmouthed "), " to me")}",
             "offended" when Has(text, "wouldn't stop") => $"after {them} wouldn't stop complaining",
             "offended" => $"after {text}",
@@ -119,42 +148,32 @@ public static partial class Journal
     static string Sorrow(World world, Agent agent)
     {
         var top = agent.Life?.Shown.Where((m) => m.Value < 0 && m.Source is "memory").OrderBy((m) => m.Value).FirstOrDefault();
-        var memory = top != null ? agent.Memory.FirstOrDefault((m) => m.Id == top.Id) : null;
+        var memory = top != null ? agent.Memory.FirstOrDefault((m) => m.Id == top.Id && m.Repaired != true) : null;
         if (memory?.Kind == "lost_job") return " over the lost job";
         if (memory?.About == null || Find(world, memory.About) is not { } other || Clause(world, agent, other, memory) is not { } clause) return "";
-        return " " + clause.Replace($" {Life.First(agent)}", " them", StringComparison.Ordinal);
+        return " " + clause;
     }
 
-    /// <summary>What brought two people together lately: " after a heart-to-heart", or nothing. The best thing either remembers of the other from the last three days.</summary>
-    public static string Thanks(World world, Agent a, Agent b)
+    /// <summary>Only name a recent event that put this pair over the friendship threshold.</summary>
+    public static string Thanks(World world, Agent a, Agent b, double threshold = 48)
     {
-        string? best = null;
-        double most = 0;
-        foreach (var (me, other) in new[] { (a, b), (b, a) })
+        if (Crossing(world, a, b, threshold, true) is not { } cause) return "";
+        var (me, other, memory) = cause;
+        if (Life.Now(world) - (memory.Day * 1440 + memory.Minute) > 2880) return "";
+        var (m, o) = (Life.First(me), Life.First(other));
+        var clause = memory.Kind switch
         {
-            foreach (var memory in me.Memory)
-            {
-                if (memory.About != other.Id || memory.Heard != null || (memory.Slant ?? 0) <= 0 || Life.Now(world) - (memory.Day * 1440 + memory.Minute) > 2880) continue;
-                var (m, o) = (Life.First(me), Life.First(other));
-                var clause = memory.Kind switch
-                {
-                    "gift" => $"after {o} brought {m} a gift",
-                    "comforted" => $"after {o} sat with {m} on a bad day",
-                    "confided" => "after a heart-to-heart",
-                    "kept_promise" => $"after {o} kept a promise to {m}",
-                    "home_admired" => $"after {m} saw {o}'s new rooms",
-                    "hosted" => $"after {m} came to {After(memory.Text, "Had a good time at ")}",
-                    "kind" when Has(memory.Text, "apologized") => $"after {o} said sorry",
-                    "good_talk" when Has(memory.Text, "augh") => "after a good laugh",
-                    _ => null,
-                };
-                var force = (memory.Slant ?? 0) * (memory.Weight ?? 0);
-                if (clause == null || force <= most) continue;
-                most = force;
-                best = clause;
-            }
-        }
-        return best != null ? " " + best : "";
+            "gift" => $"after {o} brought {m} a gift",
+            "comforted" => $"after {o} sat with {m} on a bad day",
+            "confided" => "after a heart-to-heart",
+            "kept_promise" => $"after {o} kept a promise to {m}",
+            "home_admired" => $"after {m} saw {o}'s new rooms",
+            "hosted" => $"after {m} came to {After(memory.Text, "Had a good time at ")}",
+            "kind" when Has(memory.Text, "apologized") => $"after {o} said sorry",
+            "good_talk" when Has(memory.Text, "augh") => "after a good laugh",
+            _ => null,
+        };
+        return clause != null ? " " + clause : "";
     }
 
     /// <summary>" after Soren broke a promise to Maren", or nothing.</summary>
@@ -165,7 +184,8 @@ public static partial class Journal
     {
         if (!Life.On(world) || world.Life == null) return;
         var title = Happenings.Named(world, item);
-        if (item.Kind != "birthday" && item.HostId is { } whose && Find(world, whose) is { } named && !title.StartsWith(Life.First(named), StringComparison.Ordinal)) title = $"{Life.First(named)}'s {title}";
+        if (item.Kind is not ("birthday" or "wedding") && item.HostId is { } whose && Find(world, whose) is { } named && !title.StartsWith(Life.First(named) + "'s ", StringComparison.Ordinal) &&
+            !title.StartsWith(Life.First(named) + " and ", StringComparison.Ordinal)) title = $"{Life.First(named)}'s {title}";
         var home = Played(world)?.MemberIds ?? new List<string>();
         // The household's own first, then the order they came.
         var guests = item.Came.Where((id) => id != item.HostId && Find(world, id) != null).OrderBy((id) => home.Contains(id) ? 0 : 1).ToList();

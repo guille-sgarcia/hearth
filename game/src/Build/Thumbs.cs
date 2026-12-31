@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Hearth.Core.Building;
 
 namespace Hearth.Build;
 
@@ -74,6 +75,8 @@ public partial class Thumbs : Node
         }
         _queue.Enqueue((card, done));
     }
+
+    public void ClearRequests() => _queue.Clear();
 
     public bool Busy => _rendering != null || _queue.Count > 0;
 
@@ -191,6 +194,19 @@ public partial class Thumbs : Node
             }
             return holder;
         }
+        if (card.Tool is "door" or "window")
+        {
+            var design = Joinery.Card(card.Id);
+            var piece = HouseholdView.JoineryMesh(kit, design.Kind, design.Style);
+            if (piece != null) piece.Scale = new((float)design.Width, (float)design.Height / (design.Kind == "door" ? BuildKit.DoorHeight : 1), 1);
+            return piece;
+        }
+        if (card.Id.StartsWith("floor-") && HouseholdView.Pattern(card.Id[6..]) is { } surface)
+        {
+            var shape = new Shapes();
+            shape.Box(Vector3.Zero, new(1.7f, .06f, 1.2f), _ => surface);
+            return new MeshInstance3D { Mesh = shape.Commit() };
+        }
         switch (card.Id)
         {
             case "wall":
@@ -211,8 +227,6 @@ public partial class Thumbs : Node
             case "floor-tile": return Floor("floor-tile");
             case "floor-painted": return Floor("floor-painted");
             case "floor-brick": return Floor("floor-brick");
-            case "door": return kit.Make("door");
-            case "window": return kit.Make("window");
             case "roof":
             case "roof-shingle":
             case "roof-gable":

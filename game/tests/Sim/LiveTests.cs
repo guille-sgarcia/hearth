@@ -53,6 +53,57 @@ public class LiveTests
     }
 
     [Fact]
+    public void JoiningBetweenBeatsAlsoEndsAnAdultsOnlyTopic()
+    {
+        var w = Calm();
+        var (a, b) = Pair(w);
+        var child = w.Agents.First(p => p != a && p != b);
+        child.AgeYears = 13;
+        SocialModel.Feelings(w, a.Id, b.Id).Attraction = 80;
+        var group = SocialModel.FormGroup(w, new() { a.Id, b.Id }, "stand", "chat", a.Id, b.Id, 10);
+        Assert.Contains(Topics.Offered(w, a, b, group.MemberIds), t => t.Id == "flirt");
+        group.Chat = new ChatState { Topic = "flirt" };
+        SocialOffers.PerformSocial(w, child, a, "join");
+        Assert.Contains(child.Id, group.MemberIds);
+        Assert.NotEqual("flirt", group.Chat?.Topic);
+        Assert.DoesNotContain(Topics.Offered(w, a, b, group.MemberIds), t => t.Id == "flirt");
+    }
+
+    [Fact]
+    public void JoiningBetweenBeatsRetiresGossipOnlyWhenItsSubjectArrives()
+    {
+        var w = Calm();
+        var tess = P(w, "tess");
+        var group = SocialModel.FormGroup(w, new() { "tess", "jonah" }, "stand", "chat", "tess", "jonah", 10);
+        group.Chat = new ChatState { Topic = "gossip", About = "mira", Line = "Mira has been so kind lately.", Beats = 3 };
+        SocialOffers.PerformSocial(w, P(w, "ren"), tess, "join");
+        Assert.Equal("gossip", group.Chat.Topic);
+        SocialOffers.PerformSocial(w, P(w, "mira"), tess, "join");
+        Assert.Contains("mira", group.MemberIds);
+        Assert.Empty(group.Chat.Topic);
+        Assert.Empty(group.Chat.Line);
+        Assert.Equal(3, group.Chat.Beats);
+    }
+
+    [Fact]
+    public void AResidentTooHungryToChatHeadsForFoodEvenNearAFriend()
+    {
+        var w = Worlds.CreateLane(42);
+        w.Clock.Minute = 18 * 60 + 24;
+        var ren = P(w, "ren");
+        var tess = P(w, "tess");
+        (ren.X, ren.Z, tess.X, tess.Z) = (25, 6, 26, 6);
+        ren.Needs.Social = 0;
+        ren.Traits.Sociability = 1;
+        ren.SocialCooldown = 0;
+        Hearth.Core.Sim.Relationships.ShiftAffinity(w, ren.Id, tess.Id, 95);
+        ren.Needs.Hunger = 80;
+        Assert.Equal("seek", Decisions.ChooseIntent(w, ren).Type);
+        ren.Needs.Hunger = 12;
+        Assert.Equal("eat", Decisions.ChooseIntent(w, ren).Type);
+    }
+
+    [Fact]
     public void AnUmbrellaIsUpOnFootInTheRainAndNowhereElse()
     {
         var w = Calm();
@@ -149,6 +200,7 @@ public class LiveTests
         Assert.Equal(known.Id, gossip.MemoryId);
         // Nobody gossips about someone standing there.
         Assert.DoesNotContain(Topics.Offered(w, jonah, ren, new List<string> { "jonah", "ren", "adele" }), (t) => t.Id == "gossip");
+        (jonah.X, jonah.Z, ren.X, ren.Z) = (0, 0, 1, 0);
         Chatter.Apply(w, jonah, ren, gossip, "lands", true);
         var heard = ren.Memory.Single((m) => m.From == known.Id);
         Assert.Equal("adele", heard.About);
@@ -248,9 +300,45 @@ public class LiveTests
         }
         var novice = Average();
         var counter = w.Objects.First((o) => o.Id == "ash-fridge");
-        for (var i = 0; i < 30; i++) LiveOffers.OnFinished(w, jonah, "work", "cook", counter, LiveOffers.COOK_MEAL);
+        for (var i = 0; i < 30; i++)
+        {
+            LiveOffers.OnFinished(w, jonah, "work", "cook", counter, LiveOffers.COOK_MEAL);
+            w.Clock.Day++;
+        }
         Assert.True(Skills.Level(jonah, "cooking") >= 3, $"cooking {Skills.Points(jonah, "cooking")}");
         Assert.True(Average() > novice + 0.25);
+    }
+
+    [Theory]
+    [InlineData("logic", LiveOffers.STUDY, "work", 14)]
+    [InlineData("writing", LiveOffers.WRITE, "work", 16)]
+    [InlineData("cooking", LiveOffers.COOK_FAMILY, "cook", 16)]
+    [InlineData("cooking", LiveOffers.COOK_QUICK, "cook", 5)]
+    [InlineData("cooking", LiveOffers.COOKBOOK, "read", 10)]
+    public void GrindingHomeSkillsTakesAtLeastTenDays(string skill, string label, string clip, int minutes)
+    {
+        var w = Calm();
+        var a = P(w, "mira");
+        void Finish() => LiveOffers.OnFinished(w, a, "work", clip, null, label);
+        Finish();
+        var first = Skills.Points(a, skill);
+        Finish();
+        Assert.InRange(Skills.Points(a, skill) - first, 0.01, first * 0.16);
+        for (var day = 1; day <= 24; day++)
+        {
+            for (var i = 0; i < 1440 / minutes; i++) Finish();
+            if (day == 1)
+            {
+                w = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "2026-01-01T00:00:00.000Z"));
+                a = P(w, "mira");
+                Finish();
+                LiveOffers.OnFinished(w, a, "work", "read", null, LiveOffers.COOKBOOK);
+                Assert.InRange(Skills.Points(a, skill), first, 9.00001);
+            }
+            if (day <= 10) Assert.True(Skills.Level(a, skill) < 5);
+            w.Clock.Day++;
+        }
+        Assert.Equal(5, Skills.Level(a, skill));
     }
 
     [Fact]

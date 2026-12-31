@@ -92,7 +92,7 @@ public static class Expect
     public static SocialReply Answer(World world, Agent actor, Agent target, string offer, string emotion)
     {
         var name = Life.First(target);
-        if (Hindrance(world, actor, target) != null) return SocialReply.Refuse($"{name} shakes their head: \"Not now.\"");
+        if (Hindrance(world, actor, target) is { } reason) return SocialReply.Refuse($"{name} shakes their head: \"Not now.\"") with { Note = reason };
         if (Family.Played(world, target.HouseholdId) && actor.Role != "player")
         {
             // The player answers for the household they play.
@@ -100,10 +100,10 @@ public static class Expect
             Actions.Notify(world, $"{Life.First(actor)} would like {(offer == "adopt" ? "to adopt a child" : "a baby")} with {name}. What do you say?");
             return SocialReply.Accept($"{name} wants to think about it.");
         }
-        if (emotion is "angry" or "sad" or "tense") return SocialReply.Refuse($"{name} can't think about that today.");
+        if (emotion is "angry" or "sad" or "tense") return SocialReply.Refuse($"{name} can't think about that today.") with { FromMood = true };
         return Leaning(world, target, actor) >= WILLING
             ? SocialReply.Accept(offer == "adopt" ? $"{name} takes your hand: \"Let's give someone a home.\"" : $"{name} takes your hand: \"Let's.\"")
-            : SocialReply.Refuse($"{name} isn't ready: \"Not yet.\"");
+            : SocialReply.Refuse($"{name} isn't ready: \"Not yet.\"") with { ReasonKind = "nothing" };
     }
 
     public static void Accepted(World world, Agent actor, Agent target, string offer)
@@ -117,10 +117,11 @@ public static class Expect
         if (!Family.On(world)) return;
         Family.StateOf(world).Wait[Key(actor.Id, target.Id)] = Life.Now(world) + AFTER_NO;
         Wants.Drop(actor, "child");
-        Life.Remember(world, actor, "not_ready", $"{Life.First(target)} isn't ready for a child", target.Id, -0.25, 44);
+        var memory = Life.Remember(world, actor, "not_ready", $"{Life.First(target)} isn't ready for a child", target.Id, -0.25, 44);
+        ReactionHistory.Result(world, target, actor, "refuse", memory);
         Life.AddMoodlet(world, actor, "not-ready", $"{Life.First(target)} said not yet", -6, "sad", 960);
         if (target.Life is { } life && !life.Fears.Contains("child") && life.Fears.Count < 2 && Leaning(world, target, actor) < 0.3) life.Fears.Add("child");
-        Journal.Note(world, "child_no", 58, $"{Life.First(actor)} talked to {Life.First(target)} about a child, and {Life.First(target)} wasn't ready", actor.Id, target.Id);
+        Journal.Note(world, "child_no", 58, $"{Life.First(actor)} talked to {Life.First(target)} about a child, and {Life.First(target)} wasn't ready", new[] { actor.Id, target.Id }, memory.Id);
     }
 
     /// <summary>The player's answer for the household: "pregnancy" or "adoption" (yes, this way), "later" or "no".</summary>
@@ -321,7 +322,7 @@ public static class Expect
             Life.Remember(world, other, "child", $"I have a {(frame == "feminine" ? relation is "aunt" or "uncle" ? "niece" : relation is "sister" or "brother" ? "sister" : relation is "cousin" ? "cousin" : "granddaughter" : relation is "aunt" or "uncle" ? "nephew" : relation is "sister" or "brother" ? "brother" : relation is "cousin" ? "cousin" : "grandson")}, {first}", null, 0.8, 72);
             Life.AddMoodlet(world, other, "new-child", $"{first} is in the family", 8, "happy", 1440);
         }
-        Life.Tell(world, adopted ? $"{first} has come home to {names}" : $"{names} have a {word}, {first}", parents, true, "born", 98,
+        Life.Tell(world, adopted ? $"{first} has come home to {names}" : $"{names} {(b == null ? "has" : "have")} a {word}, {first}", parents, true, "born", 98,
             adopted ? $"{names} brought home {first}, {Age(infant.Years)}, their {word}" : $"{first} was born to {names}: a {word}");
         LifeGoals.Touch(a);
         if (b != null) LifeGoals.Touch(b);

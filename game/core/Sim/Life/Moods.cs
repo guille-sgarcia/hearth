@@ -112,7 +112,8 @@ public static class Moods
         var night = Time.PhaseOf(minute) == "night";
         var chunk = Layout.ChunkContaining(agent.X, agent.Z);
         var indoors = chunk?.Kind == "house" || Weathers.IsSheltered(agent.X, agent.Z);
-        var sky = Weathers.WeatherAt(world.Seed, world.Clock.Day, minute);
+        // Keep the original season length for mood replays, including custom-season saves.
+        var sky = Weathers.WeatherAt(world.Seed, world.Clock.Day, minute, Seasons.DEFAULT_SEASON_DAYS, world.Town?.FairStart == true);
         if (sky.Wet && !indoors) list.Add(new Moodlet { Id = "rain", Label = sky.Kind == "storm" ? "Out in the storm" : "Caught in the rain", Value = sky.Kind == "storm" ? -8 : -5, Emotion = "sad", Source = "place" });
         else if (sky.Kind == "clear" && !indoors && !night) list.Add(new Moodlet { Id = "sun", Label = "Sunshine", Value = 3, Emotion = "happy", Source = "place" });
         var afraidOfDark = life?.Fears.Contains("dark") == true;
@@ -154,11 +155,30 @@ public static class Moods
             list.Add(new Moodlet { Id = "fear-alone", Label = "Afraid of being alone", Value = -6, Emotion = "tense", Source = "fear" });
         }
 
+        AddRemembered(list, agent);
+
+        if (life != null)
+        {
+            foreach (var d in Disposition.Of(agent))
+                if (d.When(agent)) list.Add(new Moodlet { Id = "nature:" + d.Id, Label = $"{d.Name}: {d.Mood}",
+                    Value = d.Feeling is "happy" or "content" ? 3 : -4, Emotion = d.Feeling, Source = "trait" });
+            foreach (var moodlet in life.Moodlets) list.Add(moodlet);
+            if (Perks.Has(agent, "light_heart")) list.Add(new Moodlet { Id = "light-heart", Label = "Light heart", Value = Perks.HEART, Emotion = "happy", Source = "event" });
+        }
+        JsMathSort(list);
+        return list;
+    }
+
+    internal static void AddRemembered(List<Moodlet> list, Agent agent)
+    {
         // The strongest notable memories.
         var remembered = new List<Moodlet>();
         foreach (var memory in agent.Memory)
         {
-            if (memory.Kind == null) continue;
+            if (memory.Kind == null || memory.Repaired == true || memory.Kind == "feud") continue;
+            // Remorse can affect the speaker’s mood without being a grievance against the listener.
+            if (SocialStories.Unattributed(memory)) continue;
+            if (SocialStories.OwnAct(memory) && !SocialStories.Stories[memory.Kind].Remorse) continue;
             var value = (memory.Slant ?? 0) * (memory.Weight ?? 0) * 0.2 * (memory.Heard != null ? 0.5 : 1);
             if (Math.Abs(value) < 2) continue;
             remembered.Add(new Moodlet { Id = memory.Id ?? memory.Text, Label = memory.Text, Value = Math.Round(Math.Max(-14, Math.Min(14, value)), 1), Emotion = MemoryEmotion(memory), Source = "memory" });
@@ -167,14 +187,6 @@ public static class Moods
         // The same thing remembered twice ("Laughed with Jonah" on two evenings) counts once, at its strongest.
         var labels = new HashSet<string>();
         list.AddRange(remembered.Where((m) => labels.Add(m.Label)).Take(4));
-
-        if (life != null)
-        {
-            foreach (var moodlet in life.Moodlets) list.Add(moodlet);
-            if (Perks.Has(agent, "light_heart")) list.Add(new Moodlet { Id = "light-heart", Label = "Light heart", Value = Perks.HEART, Emotion = "happy", Source = "event" });
-        }
-        JsMathSort(list);
-        return list;
     }
 
     /// <summary>Strongest first; ties keep their order.</summary>

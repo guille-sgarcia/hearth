@@ -21,13 +21,15 @@ public static class LifeSave
     /// <summary>Keep a notable memory's life fields when the journal is cleaned.</summary>
     public static void CleanMemory(Memory raw, Memory clean)
     {
+        clean.Id = string.IsNullOrEmpty(raw.Id) ? null : raw.Id;
         if (string.IsNullOrEmpty(raw.Kind)) return;
         clean.Kind = raw.Kind;
-        clean.Id = string.IsNullOrEmpty(raw.Id) ? null : raw.Id;
         clean.About = string.IsNullOrEmpty(raw.About) ? null : raw.About;
         clean.Heard = string.IsNullOrEmpty(raw.Heard) ? null : raw.Heard;
         clean.From = string.IsNullOrEmpty(raw.From) ? null : raw.From;
+        clean.StoryId = raw.StoryId;
         clean.Told = string.IsNullOrEmpty(raw.Told) ? null : raw.Told;
+        clean.Repaired = raw.Repaired == true ? true : null;
         clean.Fade = raw.Fade is double fade && double.IsFinite(fade) && fade >= 0 ? Math.Min(1, fade) : Life.NOTABLE_FADE;
     }
 
@@ -40,6 +42,7 @@ public static class LifeSave
             return;
         }
         life.Years = Finite(life.Years, Math.Floor(Aging.YearsOf(agent)));
+        life.Traits = life.Traits == null ? Disposition.Classic(agent.Id) : Disposition.Clean(life.Traits);
         life.Stage = LifeStages.ALL.Contains(life.Stage) ? life.Stage : LifeStages.Of(Aging.YearsOf(agent));
         life.Moodlets = (life.Moodlets ?? new()).Where((m) => m != null && !string.IsNullOrEmpty(m.Id) && double.IsFinite(m.Value) && double.IsFinite(m.Until))
             .Select((m) => { m.Value = Math.Max(-30, Math.Min(30, m.Value)); m.Label ??= ""; m.Emotion ??= "content"; m.Source ??= "event"; return m; }).ToList();
@@ -57,6 +60,11 @@ public static class LifeSave
         life.Lunch = Finite(life.Lunch, 0);
         // Live mode (all optional).
         if (life.Autonomy != null && life.Autonomy is not ("low" or "off")) life.Autonomy = null;
+        if (life.IdleSince is double idle && (!double.IsFinite(idle) || idle < 0)) life.IdleSince = null;
+        if (life.Autonomy == "off") { life.SelfDirected = null; life.IdleSince = null; }
+        if (life.PracticeDay is not double day || !double.IsFinite(day)) life.PracticeDay = null;
+        life.PracticeGains = life.PracticeGains?.Where(p => Skills.Known(p.Key) && double.IsFinite(p.Value))
+            .ToDictionary(p => p.Key, p => Math.Clamp(p.Value, 0, Skills.DailyLimit));
         if (life.Carry != null && (life.Carry is not ("groceries" or "baby") || life.CarryUntil is not double until || !double.IsFinite(until))) { life.Carry = null; life.CarryUntil = null; }
         if (life.Carry == null) life.CarryUntil = null;
         if (life.Talked is double talked && (!double.IsFinite(talked) || talked <= 0)) life.Talked = null;
@@ -83,6 +91,8 @@ public static class LifeSave
     {
         var state = world.Life;
         if (state == null) return;
+        SocialStories.CleanQuestion(world);
+        Moments.Clean(world);
         var ids = new HashSet<string>(world.Agents.Select((agent) => agent.Id));
         var homes = new HashSet<string>(world.Households.Select((home) => home.Id));
         state.Bonds = (state.Bonds ?? new()).Where((b) => b != null && b.A != null && b.B != null && ids.Contains(b.A) && ids.Contains(b.B) && b.A != b.B)
@@ -91,6 +101,11 @@ public static class LifeSave
                 if (string.CompareOrdinal(b.A, b.B) > 0) (b.A, b.B) = (b.B, b.A);
                 b.Stage = STAGES.Contains(b.Stage ?? "") ? b.Stage! : "acquaintance";
                 b.Romance = ROMANCE.Contains(b.Romance ?? "") ? b.Romance! : "";
+                if (b.Union is not ("engaged" or "married") || b.Romance is not ("partners" or "living")) b.Union = null;
+                SocialStories.Repair(b, Life.Now(world));
+                if (b.MeetingId != null && (Happenings.EventById(world, b.MeetingId) is not { Kind: "plan_date" or "wedding" or "invite" } e
+                    || e.HostId != b.A && e.HostId != b.B || e.Invited?.Contains(e.HostId == b.A ? b.B : b.A) != true))
+                    b.MeetingId = null;
                 b.Feud = FEUDS.Contains(b.Feud ?? "") ? b.Feud! : "";
                 b.Since = Finite(b.Since, 0);
                 b.RomanceSince = Finite(b.RomanceSince, 0);
@@ -116,6 +131,7 @@ public static class LifeSave
         {
             // (A house whose people moved out keeps its news: they are still told of it by whoever lives there next.)
             var houses = new HashSet<string>(world.Households.Select((home) => home.HomeChunkId).Concat(Layout.STRUCTURES.Select((item) => item.Id)));
+            houses.UnionWith(world.Buildings.Keys.Where(id => HomePlots.Find(id) != null));
             state.Renovations = state.Renovations
                 .Where((r) => r != null && houses.Contains(r.House ?? "") && double.IsFinite(r.Before) && double.IsFinite(r.After) && double.IsFinite(r.Day))
                 .Select((r) => { r.Seen = (r.Seen ?? new()).Where((id) => id != null && ids.Contains(id)).Distinct().ToList(); return r; })
@@ -144,11 +160,13 @@ public static class LifeSave
                 .Select((m) => { m.Quality = Math.Max(0, Math.Min(1, m.Quality)); m.Dish ??= "meal"; m.CookId ??= ""; m.Ate = (m.Ate ?? new()).Where((id) => id != null).ToList(); return m; }).ToList();
             if (state.Meals.Count == 0) state.Meals = null;
         }
+        if (world.Society != null) BondLedger.Repair(world);
         Journal.Repair(state);
+        ReactionHistory.Repair(state);
         FamilySave.Clean(world, state);
         if (state.Scenes != null)
         {
-            state.Scenes = state.Scenes.Where((s) => s != null && s.Kind is "row" or "breakup" or "flirt" or "kiss" && ids.Contains(s.A ?? "") && ids.Contains(s.B ?? "") && double.IsFinite(s.At))
+            state.Scenes = state.Scenes.Where((s) => s != null && (s.Kind is "row" or "breakup" or "flirt" or "kiss" || SocialStories.Known(s.Kind)) && ids.Contains(s.A ?? "") && ids.Contains(s.B ?? "") && double.IsFinite(s.At))
                 .Select((s) => { s.Seen = (s.Seen ?? new()).Where((id) => id != null && ids.Contains(id)).Distinct().ToList(); return s; }).ToList();
             if (state.Scenes.Count == 0) state.Scenes = null;
         }

@@ -74,7 +74,7 @@ public static class Builtins
         ["ash-fridge"] = Array.Empty<string>(),
         ["ash-sofa"] = Array.Empty<string>(),
         ["ash-desk-chair"] = Array.Empty<string>(),
-        ["ash-lamp"] = new[] { "ash_lamp", "ash_lamp_base", "ash_lamp_stem", "ash_stand", "ash_stand_top" },
+        ["ash-lamp"] = new[] { "ash_lamp", "ash_lamp_base", "ash_lamp_stem", "ash_stand", "ash_stand_top", "ash_bed_light" },
         ["birch-bed"] = Array.Empty<string>(),
         ["birch-cupboard"] = Array.Empty<string>(),
         ["birch-sink"] = Array.Empty<string>(),
@@ -171,7 +171,7 @@ public static class Builtins
     public static Def? ById(string? id) => id == null ? null : All().Values.SelectMany((list) => list).FirstOrDefault((def) => def.Id == id);
 
     /// <summary>The sim object a builtin piece is: the layout's own, or the placed piece's (<c>raised-</c>) for decor.</summary>
-    public static string SimId(FurniturePiece piece) => ById(piece.Builtin)?.ObjectId ?? $"raised-{piece.Id}";
+    public static string SimId(FurniturePiece piece, HouseholdModel? model = null) => ById(piece.Builtin)?.ObjectId ?? $"raised-{model?.ObjectPrefix}{piece.Id}";
 
     /// <summary>The build piece id of a builtin.</summary>
     public static string PieceId(string builtinId) => $"builtin-{builtinId}";

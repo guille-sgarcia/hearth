@@ -10,6 +10,7 @@
     <Optimize>true</Optimize>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Hearth.Core.Tests" />
     <EmbeddedResource Include="Sim/Look/LookData.g.json" LogicalName="Hearth.Core.Sim.Look.LookData.g.json" />
   </ItemGroup>
 </Project>

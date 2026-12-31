@@ -1,7 +1,7 @@
 using System;
 using Godot;
 using Hearth.Core.Sim;
-using Control = Godot.Control;
+using System.Linq;
 
 namespace Hearth.Hud;
 
@@ -43,7 +43,23 @@ public partial class FakeHudSession : Node, IHudSession
         Capture();
     }
 
-    public void Capture() => State = HudCapture.Capture(World, null, CardTarget);
+    public void Control(string agentId)
+    {
+        var current = World.Agents.FirstOrDefault(a => a.Role == "player");
+        var next = World.Agents.FirstOrDefault(a => a.Id == agentId);
+        if (current == null || next == null || current.HouseholdId != next.HouseholdId) return;
+        current.Role = "resident";
+        next.Role = "player";
+        Capture();
+    }
+
+    public Func<HudState, HudState>? Preview { get; set; }
+
+    public void Capture()
+    {
+        State = HudCapture.Capture(World, null, CardTarget);
+        if (State != null && Preview != null) State = Preview(State);
+    }
 
     public override void _Process(double delta)
     {
@@ -59,8 +75,11 @@ public partial class FakeHudSession : Node, IHudSession
         }
     }
 
+    public HudCommand? LastCommand { get; private set; }
+
     public void Post(HudCommand command)
     {
+        LastCommand = command;
         if (command.IsSim)
         {
             HudSimCommands.Apply(World, command, (line) => Notice?.Invoke(line));

@@ -26,7 +26,7 @@ public static class Lodging
     public static int BedRoom(World world, string house)
     {
         var beds = world.Objects.Count((obj) => obj.ChunkId == house && obj.Unreachable != true && ObjectActions.FixtureOf(obj) == "bed");
-        if (world.Building is { } model && model.AdoptedStructureId == house && model.Walls.Count > 0) beds += 1;
+        if (world.Buildings.TryGetValue(house, out var model) && model.Walls.Count > 0) beds += 1;
         else beds += Furnish.SPARES.Count((piece) => piece.ChunkId == house && piece.Kind == "bed" && !world.Objects.Any((obj) => obj.Id == piece.Id));
         var home = world.Households.FirstOrDefault((item) => item.HomeChunkId == house);
         if (home == null) return beds;
@@ -177,12 +177,15 @@ public static class Lodging
         var child = young ? kind < 0.25 : kind < 0.75;
         var made = Found(world, house, 24);
         var family = Family.SURNAMES[(int)(Life.Hash(world, house, "surname", world.Clock.Day) * Family.SURNAMES.Length)];
+        // A change to the catalogue must not change who arrived or how old they are.
+        Func<double> LookStream(string salt) =>
+            new RngStream((uint)(Life.Hash(world, house, $"look-{salt}", world.Clock.Day) * uint.MaxValue)).Next;
         Agent Come(string salt)
         {
             var seed = Life.Hash(world, house, salt, world.Clock.Day);
             var next = new RngStream((uint)(seed * uint.MaxValue)).Next;
             var frame = next() < 0.5 ? "feminine" : "masculine";
-            var look = LookRandom.RandomLook(LookData.CATALOGUE, next, frame);
+            var look = LookRandom.RandomLook(LookData.CATALOGUE, LookStream(salt), frame);
             var first = Family.FreshName(world, frame, house + salt);
             var id = Family.FreshId(world, first);
             var traits = new Traits { Sociability = Math.Round(0.2 + next() * 0.7, 2), Diligence = Math.Round(0.2 + next() * 0.7, 2), Playfulness = Math.Round(0.2 + next() * 0.7, 2), Neatness = Math.Round(0.2 + next() * 0.7, 2), NightOwl = next() < 0.2 };
@@ -211,7 +214,7 @@ public static class Lodging
             var next = new RngStream((uint)(Life.Hash(world, house, "child", world.Clock.Day) * uint.MaxValue)).Next;
             var frame = next() < 0.5 ? "feminine" : "masculine";
             var years = 5 + Math.Floor(next() * 5);
-            var look = Genetics.ChildOf(one.Look!.Person, (other ?? one).Look!.Person, LookData.CATALOGUE, next, frame);
+            var look = Genetics.ChildOf(one.Look!.Person, (other ?? one).Look!.Person, LookData.CATALOGUE, LookStream("child"), frame);
             var first = Family.FreshName(world, frame, house + "child");
             var id = Family.FreshId(world, first);
             state.People.Add(new TreePerson { Id = id, Name = $"{first} {family}", Frame = frame, Came = world.Clock.Day, Parents = other == null ? new() { one.Id } : new() { one.Id, other.Id } });
@@ -240,6 +243,7 @@ public static class Lodging
         (agent.X, agent.Z) = (door.X + (Life.Hash(world, id, "door") - 0.5) * 0.8, door.Z);
         agent.Motives = Needs.StartingMotives(agent.Needs);
         if (look.Outfits.Count == 0 || years < Grown.YEARS) look.Outfits = LookDefaults.DefaultOutfits(look.Person, LookData.CATALOGUE, next);
+        PlayWardrobe.Arriving(world.Agents, look, years, next);
         LookApply.SetLook(agent, look);
         LookApply.SetWearing(agent, new Wearing { Occasion = "everyday", Outfit = look.Outfits["everyday"][0].Id });
         world.Agents.Add(agent);

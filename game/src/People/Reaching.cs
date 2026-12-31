@@ -89,6 +89,29 @@ public sealed partial class Posing
         }
     }
 
+    /// <summary>
+    /// Bring a wrist to a point of the skeleton's space, <paramref name="w"/> of the way from where the pose has the arm. The
+    /// fingers and the palm point in that space too; the elbow hangs by the chest's own (drawn for the left).
+    /// </summary>
+    public void ReachTo(int side, Vector3 wrist, Vector3 fingers, Vector3 palm, Num elbow, float w, Fist hold)
+    {
+        int arm = side > 0 ? Bone.ArmL : Bone.ArmR;
+        Quaternion a = R[arm].Q, f = R[arm + 1].Q, h = R[arm + 2].Q;
+        var chest = Frames()[Bone.Chest];
+        var back = chest.Basis.Orthonormalized().Transposed();
+        Vector3 Own(Vector3 v) { var d = back * v; return new Vector3(d.X * side, d.Y, d.Z); }
+        var at = chest.AffineInverse() * wrist + _j[Bone.Chest];
+        var from = at - _j[arm];
+        float full = (_j[arm + 1] - _j[arm]).Length() + (_j[arm + 2] - _j[arm + 1]).Length(), ease = full * 0.06f, far = from.Length();
+        if (far > full - ease) at = _j[arm] + from / far * (full - ease * MathF.Exp(-(far - full + ease) / ease));
+        PlaceArm(side, new Vector3(at.X * side, at.Y, at.Z), new Vector3(elbow.X, elbow.Y, elbow.Z), Own(fingers), Own(palm));
+        w = MathF.Min(1, w);
+        R[arm].Q = a.Slerp(R[arm].Q, w); R[arm + 1].Q = f.Slerp(R[arm + 1].Q, w); R[arm + 2].Q = h.Slerp(R[arm + 2].Q, w);
+        if (w <= 0.5f) return;
+        var shape = hold switch { Fist.Open => HandShape.Open, Fist.Flat => HandShape.Flat, Fist.Grip => HandShape.Grip, _ => HandShape.Relaxed };
+        if (side > 0) ShapeL = shape; else ShapeR = shape;
+    }
+
     readonly Vector3[] _stood = new Vector3[2];
     readonly Quaternion[] _soles = new Quaternion[2];
 

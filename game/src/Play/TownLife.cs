@@ -13,7 +13,7 @@ namespace Hearth.Play;
 /// (<see cref="SeasonLook"/>), snow falling (<see cref="Snowfall"/>), the cab under each rider
 /// (<see cref="StreetRides"/>), what a happening puts on the Green (<see cref="HappeningProps"/>), the
 /// houses' front steps, people passing through (<see cref="Townsfolk"/>, through a second
-/// <see cref="PeopleView"/> with a fixed pool of figures), and the neighbourhood board.
+/// <see cref="PeopleView"/> with a fixed pool of figures).
 /// It only draws; the sim decides.
 /// </summary>
 public partial class TownLife : Node3D
@@ -32,7 +32,7 @@ public partial class TownLife : Node3D
     string?[] _slots = new string?[Townsfolk.CAP];
     readonly List<Rider> _riders = new();
     readonly List<HappeningSpot> _spots = new();
-    double _coverAt = double.NaN;
+    (long World, double Minute) _lastMinute = (-1, double.NaN);
     float _cover;
     float _snowing;
     double _passersAt = double.NaN;
@@ -52,9 +52,6 @@ public partial class TownLife : Node3D
         Name = "TownLife";
     }
 
-    /// <summary>The lane's board, top right (the HUD keeps out from under it).</summary>
-    public TownBoard? Board { get; private set; }
-
     public override void _Ready()
     {
         _season = new SeasonLook(_view.Materials);
@@ -71,8 +68,6 @@ public partial class TownLife : Node3D
         _passers = new PeopleView { MaxFigures = _slots.Length, KeepsShapes = false };
         _passers.Name = "Passers";
         AddChild(_passers);
-        Board = new TownBoard(() => _session.Snapshot);
-        GetTree().Root.CallDeferred(Node.MethodName.AddChild, Board);
     }
 
     /// <summary>The snapshot's pieces when the furnishings were last stood: how many, and of which world.</summary>
@@ -100,11 +95,12 @@ public partial class TownLife : Node3D
 
         // The season: the year's share gone, and the snow lying (worked out once a sim minute).
         var year = (float)Seasons.YearFraction(snap.Day, snap.Minute, seasonDays);
-        var minute = Math.Floor(snap.Day * 1440 + snap.Minute);
-        if (minute != _coverAt)
+        var minute = (snap.WorldVersion, Math.Floor(snap.Day * 1440 + snap.Minute));
+        if (minute != _lastMinute)
         {
-            _coverAt = minute;
-            _cover = ForceCover ?? (float)Seasons.SnowCover(snap.Seed, snap.Day, snap.Minute, seasonDays);
+            _lastMinute = minute;
+            _view.Materials.Glass.Occupancy(snap);
+            _cover = ForceCover ?? (float)Seasons.SnowCover(snap.Seed, snap.Day, snap.Minute, seasonDays, town.FairStart);
         }
         _season.Apply(year, _cover);
         _view.Air.SnowLying = _cover;
@@ -138,7 +134,8 @@ public partial class TownLife : Node3D
         var at = Math.Floor((snap.Day * 1440 + snap.Minute) * 20) / 20;
         if (at != _passersAt || Math.Abs(eye.X - _passersEye.X) + Math.Abs(eye.Z - _passersEye.Z) > 1)
         {
-            if (at != _passersAt) _passing = Townsfolk.At(snap.Seed, snap.Day, snap.Minute, snap.Town.SeasonDays, busy, snap.TimeScale > 0 ? snap.TimeScale : Time.DEFAULT_TIMESCALE);
+            if (at != _passersAt) _passing = Townsfolk.At(snap.Seed, snap.Day, snap.Minute, snap.Town.SeasonDays, busy,
+                snap.TimeScale > 0 ? snap.TimeScale : Time.DEFAULT_TIMESCALE, snap.Town.FairStart);
             _passersAt = at;
             _passersEye = eye;
             PlacePassers(eye);

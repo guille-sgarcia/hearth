@@ -77,15 +77,13 @@ public partial class LaneView : Node3D
         GD.Print($"Lane: {Lane.Structures.Count} structures, {Lane.Walls.Count} walls, {Lane.Roofs.Count} roofs, {Lane.Doors.Count} doors, {Lane.Sockets.Count} sockets, {Lane.Glass.Count} panes, {Lane.StreetGlow.Count} lanterns");
     }
 
-    string? _changed;
+    HashSet<string> _changed = new();
 
-    /// <summary>A house whose built-in pieces were moved, cleared or finished draws itself node by node.</summary>
-    void OnBuiltins(string? structure)
+    void OnBuiltins(HashSet<string> structures)
     {
-        if (_changed == structure) return;
-        if (_changed != null) Batches.Rejoin(_changed);
-        if (structure != null) Batches.Leave(structure);
-        _changed = structure;
+        foreach (var id in _changed) if (!structures.Contains(id)) Batches.Rejoin(id);
+        foreach (var id in structures) if (!_changed.Contains(id)) Batches.Leave(id);
+        _changed = structures;
     }
 
     public override void _ExitTree() => BuiltinDrawing.Drawn -= OnBuiltins;
@@ -151,12 +149,14 @@ public partial class LaneView : Node3D
 
         Doors.Update(State.Bodies, inside, eye, dt);
         Lights.Update(State, dark, viewed ?? inside);
+        Probes.WindowLight((float)Core.Sim.Time.SunAltitude(State.Hour * 60), Air.CloudCover);
         Materials.SetWindowGlow(dark);
 
         // The street wets through over half a minute of rain and dries more slowly.
         var wantWet = look.Wet ? 1f : 0f;
         _wet = _wet < 0 ? wantWet : _wet + (wantWet - _wet) * Mathf.Min(1f, dt * (look.Wet ? 0.05f : 0.02f));
         Materials.SetWetness(_wet);
+        if ((Opened == null) != (viewed == null)) Air.RoomContacts(viewed != null);
         Opened = viewed;
         Rain.Open(viewed);
         Materials.Glass.Open(viewed != null && Lane.Structures.TryGetValue(viewed, out var opened) ? opened.Plan : null);

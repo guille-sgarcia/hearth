@@ -15,15 +15,15 @@ public sealed record TenureResult(bool Ok, string? Detail, string? Reason)
 }
 
 /// <summary>housing.ts: rent or own the house a household already lives in.</summary>
-public static class HomeHousing
+public static partial class HomeHousing
 {
     /// <summary>How often the neighbourhood clock bills a rented home.</summary>
     public const double HOME_RENT_PERIOD = Hearth.Core.Economy.Time.DAY_SIM_SECONDS;
 
     public static double HouseSpan(string homeChunkId)
     {
-        var structure = Layout.STRUCTURES.FirstOrDefault((item) => item.Id == homeChunkId && item.Kind == "house");
-        if (structure == null) return 0;
+        var structure = Layout.StructureById(homeChunkId);
+        if (structure?.Kind != "house") return 0;
         var width = structure.MaxX - structure.MinX;
         var depth = structure.MaxZ - structure.MinZ;
         return JsMath.Round(width * depth);
@@ -38,11 +38,29 @@ public static class HomeHousing
 
     public static double PurchaseMarks(string homeChunkId) => RentMarks(homeChunkId) * 4;
 
-    /// <summary>What this home costs to buy in this world: twenty-five days' rent in a new game, four in a save from before that.</summary>
-    public static double PriceOf(World world, string homeChunkId) => HomePurse.Costs(world) ? RentMarks(homeChunkId) * HomePurse.PRICE_DAYS : PurchaseMarks(homeChunkId);
+    static double Market(World world, string lot)
+    {
+        var land = HomePlots.Find(lot) != null ? HomePlots.Price :
+            HomePurse.Costs(world) ? RentMarks(lot) * HomePurse.PRICE_DAYS : PurchaseMarks(lot);
+        return land + (world.Buildings.TryGetValue(lot, out var shell) ? Building.Cost.Improvements(shell) : 0);
+    }
 
-    /// <summary>What comes back when it is given up for renting: three quarters in a new game, nothing in an older save.</summary>
-    public static double SaleOf(World world, string homeChunkId) => HomePurse.Costs(world) ? Math.Floor(PriceOf(world, homeChunkId) * 0.75) : 0;
+    /// <summary>The incumbent tenant has already paid for their own additions.</summary>
+    public static double PriceOf(World world, string homeChunkId)
+    {
+        var credit = world.Buildings.TryGetValue(homeChunkId, out var shell) &&
+            world.Households.Any(h => h.HomeChunkId == homeChunkId && h.Tenure == "rent" && h.MemberIds.Count > 0)
+                ? Building.Cost.Investment(shell) : 0;
+        return Market(world, homeChunkId) - credit;
+    }
+
+    public static double SaleOf(World world, string homeChunkId)
+    {
+        // Old saves did not charge for the original lane home. New work and land still have value.
+        var worth = HomePurse.Costs(world) || HomePlots.Find(homeChunkId) != null ? Market(world, homeChunkId) :
+            world.Buildings.TryGetValue(homeChunkId, out var shell) ? Building.Cost.Improvements(shell) : 0;
+        return Math.Floor(worth * .75);
+    }
 
     public static string RentPeriodLabel(double periodSeconds)
     {
@@ -92,6 +110,8 @@ public static class HomeHousing
         else
         {
             var back = home.Tenure == "own" ? SaleOf(world, home.HomeChunkId) : 0;
+            if (home.Tenure == "own" && world.Buildings.TryGetValue(home.HomeChunkId, out var sold))
+                Building.Cost.Transfer(sold);
             next = next with { WeeklyRentMarks = rent };
             if (back > 0) next = next with { Marks = next.Marks + back, Envelopes = Money.AddEnvelopes(next.Envelopes, Money.Allocate(back, next.BudgetShares)) };
         }
@@ -169,7 +189,8 @@ public static class Households
 
     public static Spot? DoorStep(string chunkId)
     {
-        var house = Layout.STRUCTURES.FirstOrDefault((item) => item.Id == chunkId && item.Kind == "house");
+        if (Hearth.Core.Building.Occupy.WalkField().Entries.TryGetValue(chunkId, out var entry)) return entry.Outside;
+        var house = Layout.StructureById(chunkId);
         if (house == null || house.DoorX == null) return null;
         var northOfLane = house.MinZ > 0;
         return new Spot(house.DoorX.Value, northOfLane ? house.MinZ - 1.15 : house.MaxZ + 1.15);

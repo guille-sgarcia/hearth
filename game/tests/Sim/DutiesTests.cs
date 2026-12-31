@@ -92,6 +92,7 @@ public class DutiesTests
     {
         var world = Worlds.CreateWorld(7);
         var player = Player(world);
+        Autonomy.Set(world, player, "off");
         player.X = 0;
         player.Z = 0;
         Actions.AttendWork(world, player, "ellison-stall", "alone");

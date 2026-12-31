@@ -12,7 +12,7 @@ namespace Hearth.People;
 /// edges made crisp. Every top of the web build (tee, tank, sweater, cropped V over a collared layer,
 /// open cardigan over a scoop top, shirt with a sewn collar, hoodie with its hood rolled down and
 /// cords, dress swaying on hem bones) and bottom (jeans, trousers, shorts, leggings, skirt, mini),
-/// belts drawn by the cloth material with a metal buckle. Not yet: prints, the jeans' seams (ClothDetail).
+/// belts drawn by the cloth material with a metal buckle. Seams and prints live on the cloth material.
 /// </summary>
 public static class Outfit
 {
@@ -65,10 +65,11 @@ public static class Outfit
         var covers = new List<Fn>();
         void Cover(Fn outline) { lock (covers) covers.Add(outline); }
 
-        Field CutCloth(Fn thick, Fn outline, (Shape shape, float k, bool inside)[] extras, float lo, float hi, float hem = 0.004f, float bridge = 0)
+        Field CutCloth(Fn thick, Fn outline, (Shape shape, float k, bool inside)[] extras, float lo, float hi, float hem = 0.004f, float bridge = 0,
+            Func<float, float, float, float, float>? drape = null)
         {
             var f = body.Slice(lo - 0.04f, hi + 0.04f);
-            f.Map((dd, x, y, z) => dd - thick(x, y, z), 0.08f);
+            f.Map((dd, x, y, z) => (drape?.Invoke(dd, x, y, z) ?? dd) - thick(x, y, z), 0.08f);
             foreach (var e in extras) if (e.inside) f.Apply(e.shape, "add", e.k);
             if (bridge > 0) BridgeChest(f, bridge, 3);
             var shell = f.Clone();
@@ -150,7 +151,12 @@ public static class Outfit
             if (mat is ShaderMaterial sm) Materials.SetCloth(sm, palette);
             return mat;
         };
-        void Repaint(Material mat, Appearance l) { if (mat is ShaderMaterial sm) Materials.SetCloth(sm, LookPalette.Cloth(l.Top, l.Bottom, l.TopAccent)); }
+        void Repaint(Material mat, Appearance l)
+        {
+            if (mat is not ShaderMaterial sm) return;
+            Materials.SetCloth(sm, LookPalette.Cloth(l.Top, l.Bottom, l.TopAccent));
+            Surfaces.Fabric.Print(sm, l.Print);
+        }
 
         void Piece(string name, Surface surface, Paint paint, Func<Material> material, WeighFn? weights = null)
         {
@@ -168,7 +174,7 @@ public static class Outfit
             return hand > 0.5f;
         }
 
-        void Garment(string name, Field f, Paint paint, float roughness, string weave, WeighFn? weights = null, Materials.Band? band = null, float? openAt = null)
+        void Garment(string name, Field f, Paint paint, float roughness, string weave, WeighFn? weights = null, Materials.Band? band = null, float? openAt = null, TopSpec? top = null)
         {
             var surface = f.Mesh();
             if (cuts.TryGetValue(f, out var cut)) surface = Field.CrispEdges(surface, cut.Shell, (x, y, z) => cut.Outline(x, y, z), f);
@@ -179,6 +185,7 @@ public static class Outfit
             {
                 var cloth = Materials.Cloth(roughness, weave, openAt is not null, band);
                 Surfaces.Seams.Sew((ShaderMaterial)cloth, name, surface.Positions, m);
+                Surfaces.Fabric.Cut((ShaderMaterial)cloth, name, m, look.Print, top?.Hem ?? 0, top?.Sleeve ?? 0);
                 return cloth;
             }, weights);
             d.AddSolid(f);
@@ -191,6 +198,7 @@ public static class Outfit
 
         // ---------------------------------------------------------------- tops
         string style = look.TopStyle;
+        bool styled = PlayLook.On;
         bool fem = m.Feminine;
         float collarTop = MathF.Min(sy + 0.07f, m.HeadPivot.Y - 0.075f);
         // Collar flaps and the hood are set from the base of the neck.
@@ -224,7 +232,7 @@ public static class Outfit
                 if (spec.OpenFront && z > 0)
                 {
                     // The front edges fall apart toward the hem.
-                    float gap = 0.02f + 0.045f * Step(sy - 0.1f, sy + 0.06f, y) + 0.012f * Step(hem + 0.2f, hem, y);
+                    float gap = (styled ? 0.044f : 0.02f) + 0.045f * Step(sy - 0.1f, sy + 0.06f, y) + 0.012f * Step(hem + 0.2f, hem, y);
                     dd = MathF.Max(dd, gap - MathF.Abs(x));
                 }
                 return dd;
@@ -251,6 +259,7 @@ public static class Outfit
                     float back = Math.Clamp((z - sz) / tube, -1, 1), up = Math.Clamp((MathF.Abs(x) - sx - along * sin) * cos / tube + (y - shoulderJointY + along * cos) * sin / tube, -1, 1);
                     float fold = MathF.Sin(along * 96 + back * 2.8f + up * 1.5f * MathF.Sin(along * 23 + 1)) * (0.6f + 0.4f * MathF.Sin(along * 31 + back * 2 - up * 3));
                     t += thickness * (thickness > 0.012f ? 0.2f : 0.3f) * fold * (bend + cuff * 0.8f);
+                    if (styled) t += 0.009f * cuff * (1 + fold * 0.58f) + 0.004f * bend;
                 }
                 else if (inArm && !sleeveless && sleeve > 0)
                 {
@@ -260,6 +269,11 @@ public static class Outfit
                 {
                     float settle = MathF.Exp(-MathF.Pow(y - hem - 0.07f, 2) / (2 * 0.045f * 0.045f));
                     t += thickness * 0.3f * MathF.Sin(y * 120 + MathF.Sin(x * 26) * 2.2f + z * 14) * settle;
+                    if (styled)
+                    {
+                        float gather = MathF.Sin((y - hem) * 78 + x * 14 + z * 19);
+                        t += settle * (0.006f + 0.005f * gather);
+                    }
                 }
                 if (spec.Band > 0)
                 {
@@ -289,7 +303,7 @@ public static class Outfit
             {
                 var c = spec.Color;
                 float zone = ArmZone(x, y, z);
-                if (spec.Band > 0)
+                if (spec.Band > 0 && !styled)
                 {
                     bool onHem = zone > 0 && y < hem + 0.03f;
                     bool onCuff = !sleeveless && zone < 0 && Arm(x, y, z).along > sleeve - 0.03f;
@@ -297,12 +311,12 @@ public static class Outfit
                 }
                 float edge = 1;
                 foreach (var hole in neck) edge = MathF.Min(edge, hole.Dist(x, y, z));
-                if (edge < 0.011f && y > sy - 0.12f) c = spec.Trim;
+                if (edge < (styled ? 0.017f : 0.011f) && y > sy - 0.12f) c = spec.Trim;
                 if (spec.Paint is { } paint) c = paint(x, y, z, c);
                 // In the shade of a collar lying over it.
                 if (spec.Shade is { } shade && y > sy - 0.09f) c = Shade(c, shade(x, y, z));
                 return c;
-            }, spec.Roughness, spec.Weave, spec.Weights);
+            }, spec.Roughness, spec.Weave, spec.Weights, top: spec);
             Cover(Outline);
             return field;
         }
@@ -462,14 +476,14 @@ public static class Outfit
                     var under = MakeTop(new TopSpec { Name = "under", Thick = 0.0022f, Hem = sy - 0.13f, Sleeve = 0, Color = accent, Trim = accent, Weave = "plain",
                         Neck = [Field.Ellipsoid(new Vector3(0, sy + 0.058f, nzz + 0.018f), new Vector3(m.NeckRadius + 0.04f, 0.066f, m.NeckRadius + 0.044f))] });
                     var crop = new TopSpec { Name = "croptop", Thick = 0.009f, Hem = hemCrop, Sleeve = longSleeve, Neck = [crew, vee], Band = 0.003f, Color = topC, Trim = Shade(topC, 0.86f), Loose = 0.003f, Drape = 0.9f, Roughness = 0.95f };
-                    MakeTop(crop, f => crop.Shade = AddCollar(accent, [under, f], 0.75f, 0.3f, 0.003f));
+                    MakeTop(crop, f => crop.Shade = AddCollar(accent, [under, f], styled ? 1.04f : 0.75f, 0.3f, 0.003f));
                     break;
                 }
                 case "cardigan":
                     MakeTop(new TopSpec { Name = "under", Thick = 0.0065f, Hem = hemHip, Sleeve = 0, Neck = [scoop], Color = accent, Trim = Shade(accent, 0.9f), Weave = "plain" });
                     MakeTop(new TopSpec { Name = "cardigan", Thick = 0.0115f, Hem = hemLow, Sleeve = longSleeve, Neck = [crew, vee], Band = 0.003f, Color = topC, Trim = Shade(topC, 0.84f), OpenFront = true, Loose = 0.004f, Drape = 0.9f, Roughness = 0.95f,
                         // Buttons down one front edge.
-                        Paint = (x, y, z, c) => z > 0 && MathF.Abs(x + 0.032f) < 0.0045f && y < sy - 0.11f && y > hemLow + 0.04f && Mod(y - hemLow, 0.075f) < 0.009f ? accent : c });
+                        Paint = (x, y, z, c) => !styled && z > 0 && MathF.Abs(x + 0.032f) < 0.0045f && y < sy - 0.11f && y > hemLow + 0.04f && Mod(y - hemLow, 0.075f) < 0.009f ? accent : c });
                     break;
                 case "collar":
                 {
@@ -478,11 +492,11 @@ public static class Outfit
                         // Placket and buttons down the front.
                         Paint = (x, y, z, c) =>
                         {
-                            if (z > 0 && MathF.Abs(x) < 0.0055f && y < sy + 0.01f && Mod(y - hemLow, 0.07f) < 0.012f) return accent;
+                            if (!styled && z > 0 && MathF.Abs(x) < 0.0055f && y < sy + 0.01f && Mod(y - hemLow, 0.07f) < 0.012f) return accent;
                             if (z > 0 && MathF.Abs(x) < 0.011f && y < sy + 0.02f) return placket;
                             return c;
                         } };
-                    MakeTop(shirt, f => shirt.Shade = AddCollar(topC, [f], 1, 1, 0, accent));
+                    MakeTop(shirt, f => shirt.Shade = AddCollar(styled ? accent : topC, [f], styled ? 1.18f : 1, 1, 0, accent));
                     break;
                 }
                 case "hoodie":
@@ -553,15 +567,51 @@ public static class Outfit
 
         void MakeLegs(string name, float hem, Func<float, float> thick, Paint paint, float roughness, string weave, (Shape, float, bool)[] extras)
         {
+            bool tailored = styled && name is "trousers" or "jeans";
+            string cut = look.Text("bottomCut");
+            bool slim = cut == "skinny", wide = cut == "wide";
+            if (tailored) hem = ankle + (look.ShoeStyle == "boots" && slim ? 0.052f : slim ? 0.017f : 0.008f);
             float Outline(float x, float y, float z) => MathF.Max(MathF.Max(y - waistTop, hem - y), MathF.Max(NoHands(x), -ArmZone(x, y, z)));
             Func<float, float> closeIn = hem > knee ? _ => 1 : y => 0.6f + 0.4f * Step(hem, hem + 0.012f, y);
             float kneeZ = m.Knee.Z;
+            // Bridge the hollow on either side of the knee. Below the calf
+            // hang from the leg axis rather than expanding the foot into a cuff.
+            float kneeWidth = Math.Clamp(m.ThighRadius * 0.66f, 0.05f, 0.068f) + (slim ? 0 : wide ? 0.015f : 0.008f);
+            float hemWidth = Math.Clamp(m.AnkleRadius, 0.034f, 0.046f) + (slim ? 0.008f : wide ? 0.032f : 0.019f);
+            float DrapeLeg(float bodyDistance, float x, float y, float z)
+            {
+                if (y >= knee + 0.21f) return bodyDistance;
+                float t = Math.Clamp((knee - y) / (knee - ankle), 0, 1);
+                var axis = y > knee ? m.Knee.Lerp(m.Hip, (y - knee) / (m.HipY - knee)) : m.Knee.Lerp(m.Ankle, t);
+                float dx = MathF.Abs(x) - MathF.Abs(axis.X), dz = (z - axis.Z) * 0.94f;
+                float radius = kneeWidth + (hemWidth - kneeWidth) * Step(0.15f, 0.94f, t);
+                float drop = MathF.Sqrt(dx * dx + dz * dz) - radius;
+                float loose = Field.Smin(bodyDistance, drop, 0.017f);
+                loose += (drop - loose) * Step(hem + 0.093f, hem + 0.027f, y);
+                return bodyDistance + (loose - bodyDistance) * Step(knee + 0.21f, knee + 0.085f, y);
+            }
             float Folds(float x, float y, float z)
             {
+                if (tailored)
+                {
+                    float ax = MathF.Abs(x);
+                    float ease = (slim ? 0.0045f : 0.006f) + (wide ? 0.007f : slim ? 0.001f : 0.004f)
+                        * Step(m.HipY - 0.08f, knee + 0.1f, y);
+                    float waistband = 0.003f * Step(waistTop - 0.04f, waistTop - 0.031f, y);
+                    float hip = Step(0.10f, 0, MathF.Abs(y - m.CrotchY - 0.038f)) * Step(0, 0.07f, z);
+                    float bent = Step(0.085f, 0, MathF.Abs(y - knee)) * Step(kneeZ, kneeZ - 0.036f, z);
+                    float breakAt = Step(0.054f, 0, MathF.Abs(y - hem - 0.074f));
+                    float fold = 0.0028f * hip * MathF.Sin((y - ax * 0.42f) * 91 + 8 * z)
+                        + 0.003f * bent * MathF.Cos((y - knee) * 92 + 25 * ax)
+                        + 0.003f * breakAt * MathF.Sin((y - hem) * 78 + 18 * ax - z * 24);
+                    return MathF.Max(0.0035f, ease + waistband + fold);
+                }
                 float b = thick(y) * closeIn(y);
                 if (b < 0.005f) return b;
                 float atKnee = MathF.Exp(-MathF.Pow(y - knee, 2) / (2 * 0.045f * 0.045f)) * Step(kneeZ + 0.01f, kneeZ - 0.04f, z);
                 float atHem = hem > knee ? 0 : MathF.Exp(-MathF.Pow(y - hem - 0.04f, 2) / (2 * 0.03f * 0.03f));
+                // (A drawn leg has a few broad folds where it breaks, that read across a room, in place of many small ones.)
+                if (Style.Step > 0) return b + 0.0034f * MathF.Sin(y * 74 + x * 34 + z * 20) * atKnee + 0.0036f * MathF.Sin(y * 92 + MathF.Abs(x) * 40 + z * 24) * atHem;
                 return b + 0.0014f * MathF.Sin(y * 115 + x * 30 + z * 22) * atKnee + 0.0013f * MathF.Sin(y * 130 + z * 18) * atHem;
             }
             // A belt: a leather strap drawn crisp by the cloth's material, standing out from the cloth
@@ -572,7 +622,7 @@ public static class Outfit
             float topHem = style == "croptop" ? hemCrop : style is "tee" or "tank" ? hemHip : hemLow;
             bool buckled = belted && topHem > beltLow;
             float WithBelt(float x, float y, float z) => Folds(x, y, z) + (buckled ? 0.0035f * Step(beltLow - 0.003f, beltLow + 0.002f, y) * Step(beltTop + 0.003f, beltTop - 0.002f, y) : 0);
-            var field = CutCloth(WithBelt, Outline, extras, hem, waistTop);
+            var field = CutCloth(WithBelt, Outline, extras, hem, waistTop, drape: tailored ? DrapeLeg : null);
             float buckleZ = 0;
             if (buckled)
             {
@@ -585,6 +635,7 @@ public static class Outfit
             Paint withPad = !buckled ? paint : (x, y, z) =>
                 y >= beltLow && y <= beltTop && z > buckleZ - 0.004f && MathF.Abs(x) < 0.0185f && MathF.Abs(y - beltMid) < 0.015f ? doubled : paint(x, y, z);
             Materials.Band? band = belted ? new Materials.Band(beltLow, beltTop, leatherC, buckled ? 0.0185f : 0, look.Belt == "black" ? 0.4f : 0.55f) : null;
+            if (tailored && !belted) band = new Materials.Band(beltLow, waistTop, Hex.Linear(look.Bottom), 0, roughness, LookPalette.BOTTOM);
             Garment(name, field, withPad, roughness, weave, null, band);
             Cover(Outline);
         }
@@ -685,10 +736,10 @@ public static class Outfit
             switch (kind)
             {
                 case "jeans":
-                    MakeLegs("jeans", ankle - 0.016f, y => 0.007f + 0.015f * Step(knee + 0.02f, ankle + 0.05f, y), Seamed(bottomC, 0.16f), 0.9f, "denim", []);
+                    MakeLegs("jeans", ankle - 0.016f, y => 0.007f + Style.Of(0, 0.005f, 0.007f) * Step(m.HipY - 0.07f, m.HipY - 0.2f, y) + (0.015f + Style.Of(0, 0.010f, 0.014f)) * Step(knee + Style.Of(0.02f, 0.12f, 0.14f), ankle + 0.05f, y), Seamed(bottomC, 0.16f), 0.9f, "denim", []);
                     break;
                 case "trousers":
-                    MakeLegs("trousers", ankle + 0.004f, y => 0.0075f + 0.013f * Step(m.HipY, knee, y), Seamed(bottomC, 0), 0.8f, "plain", []);
+                    MakeLegs("trousers", ankle + 0.004f, y => 0.0075f + Style.Of(0, 0.005f, 0.007f) * Step(m.HipY - 0.07f, m.HipY - 0.2f, y) + 0.013f * Step(m.HipY, knee, y) + Style.Of(0, 0.013f, 0.018f) * Step(m.HipY - 0.07f, knee, y), Seamed(bottomC, 0), 0.8f, "plain", []);
                     break;
                 case "leggings":
                     MakeLegs("leggings", ankle + 0.04f, _ => 0.0035f, (_, _, _) => bottomC, 0.6f, "knit", []);

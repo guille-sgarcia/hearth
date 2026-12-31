@@ -5,7 +5,7 @@ using System.Linq;
 namespace Hearth.Core.Sim;
 
 /// <summary>
-/// A believable day for everyone not being played (<see cref="TownState.Rhythm"/>). The sim's needs
+/// A believable day for everyone acting independently (<see cref="TownState.Rhythm"/>). The sim's needs
 /// were tuned for a compressed day of short sleeps; with this on, a resident:
 /// <list type="bullet">
 /// <item>sleeps through the night once in bed after nine, until a wake time set by their work,
@@ -21,9 +21,9 @@ public static class Rhythm
     /// <summary>Need given back each sim minute asleep at night (the decay is 0.16, 0.07, 0.09, 0.06, 0.08).</summary>
     const double SLEEP_HUNGER = 0.145, SLEEP_SOCIAL = 0.06, SLEEP_FUN = 0.08, SLEEP_HYGIENE = 0.04, SLEEP_PURPOSE = 0.07;
     /// <summary>Energy given back each sim minute awake (the decay is 0.1).</summary>
-    const double AWAKE_ENERGY = 0.042;
+    internal const double AWAKE_ENERGY = 0.042;
     /// <summary>Hunger given back each sim minute awake (the decay is 0.16): three meals and lunch a day.</summary>
-    const double AWAKE_HUNGER = 0.04;
+    internal const double AWAKE_HUNGER = 0.04;
     /// <summary>Company on the job each sim minute of a shift (social decays 0.07).</summary>
     const double SHIFT_SOCIAL = 0.075;
 
@@ -50,8 +50,35 @@ public static class Rhythm
     {
         if (Upbringing.Waking(world, agent, day) is { } up) return up;
         var lean = HashOf(agent.Id) % 45;
-        var job = Commute.LaneJob(world, agent);
-        if (job != null && Town.WorkDay(job.Site.CareerId, day)) return Math.Max(3.5 * 60, job.Start - 100 - lean / 2);
+        var job = Commute.Schedule(world, agent);
+        if (job != null && Town.WorkDay(job.Site.CareerId, day))
+        {
+            var wake = job.Start - 100 - lean / 2;
+            // A long cab ride shouldn't take the time set aside for breakfast.
+            // Base this on the door, not on where the person was at bedtime.
+            if (On(world) && agent.Role == "resident" && Autonomy.Full(agent))
+            {
+                var door = Commute.HomeDoor(agent);
+                var across = Math.Abs(door.X - job.Site.DoorX);
+                if (across > Commute.WALK_WHEN_FAIR)
+                    wake -= Math.Min(30, Math.Ceiling((across - Commute.WALK_WHEN_FAIR) / 3));
+            }
+            // Allow for previous turns and getting in and out of the bathroom
+            // when housemates have only one place to wash.
+            if (On(world) && Households.HouseholdById(world, agent.HouseholdId) is { MemberIds.Count: > 1 } home)
+            {
+                var turn = 0;
+                foreach (var o in world.Objects)
+                {
+                    if (o.ChunkId != agent.HomeChunkId || o.Unreachable == true ||
+                        ObjectActions.FixtureOf(o) is not ("shower" or "sink" or "tub")) continue;
+                    if (turn > 0) { turn = 0; break; }
+                    turn = o.Kind == "shower" ? 20 : 10;
+                }
+                wake -= Math.Min(2, home.MemberIds.Count - 1) * turn;
+            }
+            return Math.Max(3.5 * 60, wake);
+        }
         var weekend = Calendar.WeekdayIndex(day) >= 5;
         return 6.5 * 60 + lean + (weekend ? 60 : 0) + (agent.Traits.NightOwl ? 80 : 0);
     }
@@ -75,8 +102,9 @@ public static class Rhythm
         var minute = Wrap(world.Clock.Minute);
         foreach (var agent in world.Agents)
         {
-            if (agent.Role == "player") continue;
             var posture = agent.Channels?.Posture ?? agent.Action;
+            if (agent.Role == "player" && (world.LifeOff || !Autonomy.Acts(agent) ||
+                !Autonomy.PlayingSelf(agent) && posture?.Type != "shift")) continue;
             if (Asleep(posture))
             {
                 // A night's sleep: held to the wake time instead of ending once rested.
@@ -111,6 +139,7 @@ public static class Rhythm
     /// </summary>
     public static void AfterIntent(World world, Agent agent, Intent intent)
     {
+        if (intent.OfferId == Actions.WAIT_FOR_KITCHEN) return;
         if (!On(world) || Channels.RunningActivities(agent).Count > 0 || (agent.Queue?.Count ?? 0) > 0) return;
         var key = intent.ObjectId ?? intent.PartnerId ?? intent.EventId ?? intent.HostHouseholdId ?? intent.WorkplaceId;
         if (key != null) Decisions.NoteUsed(world, agent, key);
@@ -161,12 +190,12 @@ public static class Rhythm
     /// </summary>
     public static void Offer(World world, Agent agent, Calendar.DayPlan plan, System.Action<double, Intent> consider)
     {
-        if (!On(world) || agent.Role == "player") return;
+        if (!On(world) || agent.Role == "player" && (world.LifeOff || !Autonomy.Acts(agent))) return;
         var minute = Wrap(world.Clock.Minute);
         OfferBed(world, agent, minute, consider);
         if (agent.Life != null && !world.LifeOff) Makeshift.Offer(world, agent, consider);
         if (agent.Needs.Hunger > 78) return;
-        var job = Commute.LaneJob(world, agent);
+        var job = Commute.Schedule(world, agent);
         var working = job != null && Town.WorkDay(job.Site.CareerId, world.Clock.Day);
         var breakfast = working ? minute >= job!.Start - 120 && minute < job.Start - 20 : minute >= 6.5 * 60 && minute < 10 * 60;
         var supper = minute >= 17.5 * 60 && minute < 21.5 * 60;
@@ -188,6 +217,8 @@ public static class Rhythm
         }
         if (best == null) return;
         var score = 40 + (100 - agent.Needs.Hunger) * 0.6 + Math.Max(0, 55 - agent.Needs.Hunger) * 1.2 - Math.Min(30, bestDistance * 0.4);
+        if (agent.Role == "resident" && working && (breakfast || supper) && bestDistance < 12 &&
+            agent.Needs.Hunger < 68 && !Decisions.Lately(world, agent, best.Id)) score += 28;
         consider(score, Intent.Use("eat", best.Id));
     }
 }

@@ -34,6 +34,7 @@ public static class Materials
         sm.SetShaderParameter("brow_color", face.Brow);
         sm.SetShaderParameter("line_a", face.LineA);
         sm.SetShaderParameter("line_b", face.LineB);
+        if (Sculpt.On) sm.SetShaderParameter("line_turn", new Vector2(0.52f, 1.16f));
         sm.SetShaderParameter("scalp_color", face.Scalp);
         sm.SetShaderParameter("line_color", face.Line);
         sm.SetShaderParameter("beard_a", face.Beard.A);
@@ -78,7 +79,9 @@ public static class Materials
         var brown = new Rgb(s.R * 0.66f, s.G * 0.50f, s.B * 0.60f);
         // (The lips' red was mixed into the skin as drawn: it moves with it.)
         lip = new Rgb(lip.R * s.R / MathF.Max(1e-4f, skin.R), lip.G * MathF.Min(1.25f, s.G / MathF.Max(1e-4f, skin.G)), lip.B * MathF.Min(1.7f, s.B / MathF.Max(1e-4f, skin.B)));
-        return (s, lip.Lerp(brown, 0.2f + 0.55f * deep));
+        // (A drawn mouth has to show across a room, a man's too: redder and a little deeper than the skin about it.)
+        lip = lip.Lerp(new Rgb(MathF.Min(lip.R, s.R * 0.80f), s.G * 0.46f, s.B * 0.48f), Style.Of(0, 0.5f, 0.6f));
+        return (s, lip.Lerp(brown, (0.2f + 0.55f * deep) * Style.Of(1, 0.6f, 0.4f)));
     }
 
     /// <summary>A look's years on its skin (how uneven it is) or on its hair and brows (the share gone grey).</summary>
@@ -97,6 +100,8 @@ public static class Materials
     {
         var (skin, lip) = Lifelike(p.Skin, p.Lip);
         m.SetShaderParameter("pal_skin", V(skin));
+        // The play light's low-reflectance weight is constant across this skin.
+        m.SetShaderParameter("deep_skin", 1f - Mathf.SmoothStep(0.015f, 0.1f, (skin.R + skin.G + skin.B) * 0.333f));
         m.SetShaderParameter("pal_socket", V(p.Socket));
         m.SetShaderParameter("pal_lip", V(lip));
         // (The drawn finish was set for a highlight several times as strong as skin's; at its true strength it can be tighter.)
@@ -105,6 +110,8 @@ public static class Materials
         m.SetShaderParameter("freckles", p.Freckles);
         m.SetShaderParameter("regions", p.Regions);
         m.SetShaderParameter("sheen", p.Sheen);
+        m.SetShaderParameter("drawn", Style.Of(0, 0.5f, 1));
+        m.SetShaderParameter("clean", Sculpt.On ? 1f : 0f);
     }
 
     /// <summary>The cloth's palette: top, bottom, accent (<see cref="LookPalette.Cloth(string, string, string)"/>).</summary>
@@ -171,8 +178,8 @@ public static class Materials
         m.SetShaderParameter("relief", relief);
         m.SetShaderParameter("threads", threads);
         m.SetShaderParameter("fuzz", fuzz);
-        m.SetShaderParameter("rumple", rumple);
-        m.SetShaderParameter("cross_threads", cross);
+        m.SetShaderParameter("rumple", rumple * Style.Of(1, 0.4f, 0.2f));
+        m.SetShaderParameter("cross_threads", cross * Style.Of(1, 0.6f, 0.4f));
         if (palette is not null) SetCloth(m, palette);
         return m;
     }

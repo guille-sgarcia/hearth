@@ -47,12 +47,18 @@ void fragment() {
 	float across = abs(COLOR.g * 2.0 - 1.0), along = UV.y * 0.25 + 0.10 * across * across + (s.g - 0.5) * 0.22 * smoothstep(0.3, 0.8, UV.y * 0.25), thinly = COLOR.b;
 	float own = s.b, gone = max(smoothstep(0.30 - 0.25 * thinly, 1.0, across), max(smoothstep(0.62 - 0.2 * thinly, 1.0, along), 0.75 - along * 14.0));
 	gone = max(gone, 0.38 * thinly);
+" + (PlayLook.On ? "	gone = max(gone, 1.0 - smoothstep(0.0, 0.36, UV.y));" : "") + @"
 	// (Each hair is as wide as it is round; far off, when several share a pixel, they are so much cover.)
 	float hair_ = smoothstep(gone - 0.08, gone + 0.08, own) * smoothstep(0.35 * gone, 0.35 * gone + 0.35, s.r + 0.25);
 	// (Hairs too fine for the pixels hold together in wisps, which end and part as one.)
 	float wisp = clamp((s.g - 0.22) * 1.8, 0.0, 1.0);
 	ALPHA = mix(hair_, smoothstep(gone - 0.16, gone + 0.16, wisp * 0.92 + 0.08), smoothstep(0.55, 1.5, grain));
 " : @"	ALPHA = clamp((COLOR.b * 1.6 - 0.75 + (s.b - 0.5) * 0.9 + (s.r - 0.5) * 0.4 + (s.g - 0.5) * 1.3) * 2.0 + 0.5, 0.0, 1.0);
+" + (PlayLook.On ? @"
+	// Buzz: the scalp underneath carries the fade. End the geometric
+	// layer well inside it without turning the strand map into teeth.
+	if (gloss < 0.3) ALPHA = smoothstep(0.58, 0.89, COLOR.b + (s.r - 0.5) * 0.07);
+" : "") + @"
 ") + @"	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ALPHA_ANTIALIASING_EDGE = 0.35;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(256.0, 128.0);
@@ -92,6 +98,7 @@ void light() {
 	vec3 tint = pow(clamp(ALBEDO, 0.0, 1.0), vec3(0.8));
 	SPECULAR_LIGHT += (vec3(0.045) * s1 * rim * (0.35 + 1.3 * fine) + tint * s2 * 0.42) * facing * shine * gloss * buried * light * " + (locks ? "1.0" : "0.25") + @";
 	SPECULAR_LIGHT += tint * pow(vdl, 5.0) * across * 0.22 * shine * light;
+" + PlayLight.Edge + @"
 }
 ";
 

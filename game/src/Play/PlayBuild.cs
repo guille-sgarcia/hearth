@@ -4,6 +4,9 @@ using Godot;
 using Hearth.Build;
 using Hearth.Core.Sim;
 using Hearth.View;
+using Hearth.Hud;
+using System.Linq;
+using static Hearth.Hud.HudParts;
 
 namespace Hearth.Play;
 
@@ -50,6 +53,124 @@ public partial class PlayBuild : Node
         // BuildMode is a Node3D: it goes under the lane's 3D root (our parent).
         GetParent().CallDeferred(Node.MethodName.AddChild, Build);
         Build.Closed += Close;
+        _session.ViewCommand += HomesCommand;
+        AddChild(new MovingScreen(_session));
+    }
+
+    public override void _ExitTree() => _session.ViewCommand -= HomesCommand;
+
+    void HomesCommand(HudCommand command)
+    {
+        if (command is HudCommand.Homes && !Active) ShowHomes();
+    }
+
+    async void ShowHomes()
+    {
+        _session.Post(new HudCommand.Tried("homes"));
+        var popup = new PopupPanel { Name = "Homes", Theme = BuildTheme.Get() };
+        AddChild(popup);
+        var list = Column(10);
+        popup.AddChild(list);
+        var header = Row(12);
+        list.AddChild(header);
+        var title = Text("PanelTitle", "Homes on Cinder Lane");
+        title.SizeFlagsHorizontal = Godot.Control.SizeFlags.ExpandFill;
+        header.AddChild(title);
+        header.AddChild(Button("CloseButton", "Close", popup.Hide));
+        var options = Row(8);
+        list.AddChild(options);
+        var buy = new CheckButton { Text = "Buy instead of rent" };
+        var sell = new CheckButton { Text = "Sell purchased furniture" };
+        options.AddChild(buy);
+        options.AddChild(sell);
+        var rows = Column(7);
+        list.AddChild(rows);
+        static HBoxContainer Listing(VBoxContainer parent, string name, string terms, string? reason)
+        {
+            var row = Row(12);
+            row.CustomMinimumSize = new Vector2(0, 32);
+            parent.AddChild(row);
+            var heading = Text("MenuHeading", name);
+            heading.CustomMinimumSize = new Vector2(122, 0);
+            row.AddChild(heading);
+            var description = Text("BodyLabel", terms);
+            description.SizeFlagsHorizontal = Godot.Control.SizeFlags.ExpandFill;
+            row.AddChild(description);
+            if (reason != null) row.AddChild(Text("SectionLabel", reason));
+            return row;
+        }
+        var request = 0;
+        async System.Threading.Tasks.Task Refresh()
+        {
+            var serial = ++request;
+            var buying = buy.ButtonPressed;
+            var selling = sell.ButtonPressed;
+            var (offers, plots, green) = await _session.Sim.Ask(world =>
+            {
+                var id = world.Agents.First(a => a.Role == "player").HouseholdId;
+                return (HomeHousing.Homes(world, id, buying, selling), HomePlots.Offers(world, id),
+                    world.Buildings.TryGetValue("cinder-green", out var lot) && (Hearth.Core.Building.Occupy.Placed(lot) || lot.Furniture.Count > 0));
+            });
+            if (!GodotObject.IsInstanceValid(rows) || serial != request) return;
+            foreach (var child in rows.GetChildren()) { rows.RemoveChild(child); child.QueueFree(); }
+            if (green)
+            {
+                var row = Listing(rows, "Cinder Green", "Your earlier build", null);
+                row.AddChild(Button("PrimaryButton", "Edit", () => { popup.Hide(); OpenLot("cinder-green"); }));
+            }
+            foreach (var plot in plots)
+            {
+                var terms = plot.Owned ? "Your plot" : plot.Renovation ? "For renovation" : "Empty plot";
+                var row = Listing(rows, plot.Name, $"{terms}   ·   {plot.NextStep}" +
+                    (plot.Renovation && !plot.Owned ? $" · {plot.Cost} marks" : ""), plot.Reason);
+                if (plot.Owned)
+                {
+                    var sale = Button("CloseButton", $"Sell plot & contents · {plot.SellFor}");
+                    var confirm = false;
+                    sale.Pressed += () =>
+                    {
+                        if (!confirm)
+                        {
+                            confirm = true;
+                            sale.Text = $"Confirm sale of {plot.Name} & contents · {plot.SellFor}";
+                            return;
+                        }
+                        popup.Hide();
+                        _session.Post(new HudCommand.SellPlot(plot.Lot));
+                    };
+                    row.AddChild(sale);
+                }
+                if (plot.Reason != null) continue;
+                var button = Button("PrimaryButton", plot.Owned ? "Build" : $"Buy plot · {plot.Cost}", () =>
+                {
+                    popup.Hide();
+                    if (plot.Owned) OpenLot(plot.Lot);
+                    else _session.Post(new HudCommand.BuyPlot(plot.Lot));
+                });
+                row.AddChild(button);
+            }
+            foreach (var offer in offers)
+            {
+                var terms = plots.Any(p => p.Lot == offer.Lot && p.Owned) ? "Owned" : $"{offer.Rent} rent   ·   {offer.Price} to buy";
+                var termsLine = $"{offer.BedLabel}   ·   {terms}";
+                if (offer.Reason == null || offer.Reason.StartsWith("Need "))
+                    termsLine += "\n" + offer.Breakdown + (offer.Reason == null ? "" : $"   ·   Pay {offer.Due}");
+                var row = Listing(rows, offer.Name, termsLine, offer.Reason);
+                if (offer.Reason != null) continue;
+                var due = offer.Due >= 0 ? $"Pay {offer.Due}" : $"Receive {-offer.Due}";
+                var button = Button("PrimaryButton", $"Move in · {due}", () =>
+                {
+                    popup.Hide();
+                    _session.Post(new HudCommand.MoveHome(offer.Lot, buying, selling));
+                });
+                row.AddChild(button);
+            }
+        }
+        buy.Toggled += async _ => await Refresh();
+        sell.Toggled += async _ => await Refresh();
+        popup.PopupHide += popup.QueueFree;
+        await Refresh();
+        if (GodotObject.IsInstanceValid(popup)) popup.PopupCentered(new Vector2I(660, 0));
     }
 
     bool _dutyAsked;
@@ -83,7 +204,9 @@ public partial class PlayBuild : Node
     }
 
     /// <summary>Hold the sim, take its world and open build mode on it.</summary>
-    public async void Open()
+    public void Open() => OpenLot(null);
+
+    public async void OpenLot(string? lot)
     {
         if (Active || !Build.IsInsideTree()) return;
         _opening = true;
@@ -103,10 +226,19 @@ public partial class PlayBuild : Node
             _session.Say($"Could not open build mode: {error.Message}");
             return;
         }
+        var result = BuildLife.OpenHome(_world, lot);
+        if (!result.Ok)
+        {
+            _session.Say(result.Issues[0].Message);
+            _world = null;
+            _opening = false;
+            _session.Sim.Pace = _pace;
+            return;
+        }
         Quiet(true);
         _opening = false;
         Changed?.Invoke(true);
-        Build.Enter(_world, _camera, _view);
+        Build.Enter(_world, _camera, _view, result.Value);
     }
 
     void Close(bool keep)
@@ -120,6 +252,8 @@ public partial class PlayBuild : Node
             var lay = world.Duties?.Posts.Exists((post) => post.WantsBuild || (post.Objective == "lay" && post.Choice != "lay")) == true;
             Duties.SettleLay(world);
             if (changed || lay) _session.Sim.ReplaceWorld(world);
+            if (changed && Build.Checklist is { Ready: true } && world.PlotOwners.ContainsKey(world.BuildingLot))
+                _session.Say("Your new home is ready. Open Move to move in");
         }
         _world = null;
         _session.Sim.Pace = _pace;

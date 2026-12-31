@@ -1,0 +1,10 @@
+# Stream `homes`: many houses, moving, empty plots (tower)
+
+First: `git fetch origin && git switch -C swarm/homes origin/swarm/base`, then read docs/swarm/BRIEF.md (rules, tools, locks, report) and Phase 3 of docs/successor-plan.md. Yours: game/core/Building, game/core/Sim/BuildLife.cs, Link.cs, Housing.cs, game/core/Economy/Housing.cs, game/src/Build, game/src/Play/PlayHouse.cs, PlayBuild.cs. You alone may bump the save schema.
+
+In this order, each working before the next:
+1. One building per lot. World.Building is a single HouseholdModel (game/core/Sim/Types.cs:497), so after editing Ash House, pressing Build as Birch reopens Ash and charges the wrong purse (game/src/Build/BuildMode.cs:136-160, BuildLife.cs:212-252, 343). Store buildings by lot id, compose the walk field from all of them, draw every edited house in play, open the played household's own home, refuse editing someone else's with a plain reason. Bump the schema and migrate the old single model onto its lot. Tests: edit Ash, switch to Birch, edit Birch, save, load: both survive and each purse is charged.
+2. Moving house. A core API and a command (HudSimCommands' pattern) that lists homes with price, rent, beds and why any is refused, and moves a household: people sleep, eat, commute and get visitors there, the old one falls vacant, money, furniture (take or sell) and memories are kept. Economy/Housing.cs TryMoveHome does not map to the lane's houses; Sim/Family/Lodging.cs Settle does more of what you need. The HUD is being redesigned by another stream: expose state and commands, keep your own UI to the smallest working entry.
+3. Two empty plots that can become a real home: buy, build a room with a door, bed, fridge and toilet, move in, live there.
+4. More to build with: many more doors, windows, wall finishes and floors with real drawn variety (today one door, one window, 9 interior finishes, 4 floors), free rotation, Ctrl/Cmd+Z, catalogue search and price filter in the model for the HUD to use.
+Look at stills of an edited Birch and a built plot in play. Full `dotnet test` once at the end.

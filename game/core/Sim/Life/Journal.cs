@@ -20,6 +20,10 @@ public sealed class JournalEntry : JsObject
     public double Weight { get; set; }
     /// <summary>The memory it was written from, if any (<see cref="Memory.Id"/>).</summary>
     public string? Source { get; set; }
+    public double? X { get; set; }
+    public double? Z { get; set; }
+    public double? Story { get; set; }
+    public List<string>? Names { get; set; }
     /// <summary>The events a line gathers when it speaks of several ("spent time with Nia, Ren and Tess").</summary>
     public List<string>? Of { get; set; }
     /// <summary>In the evening's recap; the rest of the page is under "Also".</summary>
@@ -101,17 +105,24 @@ public static partial class Journal
         if (same != null)
         {
             // It happened again: it matters a little more, and the first telling stands.
+            if (kind == "row" && world.Life?.RecentReactions?.LastOrDefault() is { Kind: "argue" } row && row.EventSource == source)
+                row.EventSource = same.Source;
             same.Weight = Math.Min(100, Math.Max(same.Weight, weight) + 1);
             return same;
         }
+        var subject = people.Count > 0 ? Find(world, people[0]) : null;
         var entry = new JournalEntry
         {
             Id = $"j{JsNumber.Format(state.NextId)}", Day = world.Clock.Day, Minute = Math.Floor(world.Clock.Minute), Kind = kind,
+            X = subject?.X, Z = subject?.Z, Story = subject == null ? null : subject.Story ?? 0,
+            Names = people.Select(id => Find(world, id)?.Name ?? Family.NameOf(world, id)).ToList(),
             Text = Sentence(text), Who = people, Weight = Math.Max(0, Math.Min(100, weight)), Source = source,
         };
         state.NextId += 1;
         state.Today.Add(entry);
         if (Counted(kind) != null) state.Counts[kind] = (state.Counts.TryGetValue(kind, out var had) ? had : 0) + 1;
+        // Tally the event, but don't print an identical sentence again this week.
+        if (PrintedRecently(state, entry.Day, entry.Text)) { state.Today.Remove(entry); return null; }
         if (state.Today.Count > KEEP_TODAY)
         {
             var least = state.Today.Take(state.Today.Count - 1).OrderBy((item) => item.Weight).ThenBy((item) => item.Minute).First();
@@ -127,11 +138,16 @@ public static partial class Journal
         return clean[^1] is '.' or '!' or '?' ? clean : clean + ".";
     }
 
+    static bool PrintedRecently(JournalState state, double day, string text) =>
+        state.Days.Any(p => p.Day < day && day - p.Day < 7 && p.Lines.Any(l => l.Text == text));
+
     /// <summary>Someone saw it happen: the entry for it says so.</summary>
     public static void Saw(World world, Agent witness, string kind, string a, string b)
     {
         var entry = world.Life?.Journal?.Today.LastOrDefault((item) => item.Kind == kind && item.Who.Count >= 2 && item.Who.Take(2).Contains(a) && item.Who.Take(2).Contains(b));
         if (entry == null || entry.Who.Contains(witness.Id) || entry.Who.Count > 2) return;
+        entry.Names ??= entry.Who.Select(id => Family.NameOf(world, id)).ToList();
+        entry.Names.Add(witness.Name);
         entry.Who.Add(witness.Id);
         entry.Text = $"{entry.Text} {Life.First(witness)} saw it all.";
         entry.Weight = Math.Min(100, entry.Weight + 3);
@@ -219,6 +235,8 @@ public static partial class Journal
             if (chosen.Count >= PAGE || score < WORTH * 0.7) break;
             if (!chosen.Any((line) => Clash(line, entry))) chosen.Add(entry);
         }
+        foreach (var line in chosen)
+            line.Names ??= line.Who.Select(id => Find(world, id)?.Name ?? Family.NameOf(world, id)).ToList();
         page.Lines = InOrder(chosen);
         state.Days.RemoveAll((item) => item.Day == day);
         state.Days.Add(page);
@@ -236,6 +254,7 @@ public static partial class Journal
 
     static bool Clash(JournalEntry a, JournalEntry b)
     {
+        if (a.Text == b.Text) return true;
         // One pot of stew is one line, whether it says who cooked it or who liked it; a birthday that makes an elder says so once.
         if (a.Kind is "cooking" or "cooked" && b.Kind is "cooking" or "cooked" && a.Who.Count > 0 && b.Who.Count > 0) return a.Who[^1] == b.Who[^1];
         if (a.Kind is "birthday" or "stage" && b.Kind is "birthday" or "stage") return a.Who.SequenceEqual(b.Who);
@@ -265,6 +284,7 @@ public static partial class Journal
         var list = new List<(JournalEntry, double)>();
         foreach (var entry in pool)
         {
+            if (PrintedRecently(state, day, entry.Text)) continue;
             var score = entry.Weight;
             if (entry.Who.Take(2).Any(members.Contains)) score += 26;
             else if (entry.Who.Any(members.Contains)) score += 16;
@@ -315,6 +335,7 @@ public static partial class Journal
             var laughs = mine.Count((entry) => entry.Kind == "laugh") * 2 > mine.Count;
             left.Add(new JournalEntry
             {
+                X = mine[^1].X, Z = mine[^1].Z, Story = mine[^1].Story,
                 Id = mine[0].Id, Day = mine[0].Day, Minute = mine[^1].Minute, Kind = "company",
                 Text = Sentence($"{Name(world, member)} {(laughs ? "had a laugh with" : "spent time with")} {And(shown)}"),
                 Who = others.Prepend(member).ToList(), Weight = 12 + Math.Min(4, others.Count) * 2, Of = mine.Select((entry) => entry.Id).ToList(),
@@ -329,6 +350,7 @@ public static partial class Journal
             left.RemoveAll(mine.Contains);
             left.Add(new JournalEntry
             {
+                X = mine[^1].X, Z = mine[^1].Z, Story = mine[^1].Story,
                 Id = mine[0].Id, Day = mine[0].Day, Minute = mine[^1].Minute, Kind = "visit", Text = Sentence($"{Name(world, member)} went visiting, and {And(hosts.Select((id) => Name(world, id)).ToList())} asked them in"),
                 Who = hosts.Prepend(member).ToList(), Weight = 20, Of = mine.Select((entry) => entry.Id).ToList(),
             });
@@ -340,6 +362,7 @@ public static partial class Journal
             left.RemoveAll(calls.Contains);
             left.Add(new JournalEntry
             {
+                X = calls[^1].X, Z = calls[^1].Z, Story = calls[^1].Story,
                 Id = calls[0].Id, Day = calls[0].Day, Minute = calls[^1].Minute, Kind = "visit", Text = Sentence($"{And(callers.Select((id) => Name(world, id)).ToList())} came by {HomeOf(world, Find(world, calls[0].Who[0])!.HouseholdId)?.Name ?? "the house"}"),
                 Who = callers.Prepend(calls[0].Who[0]).ToList(), Weight = 20, Of = calls.Select((entry) => entry.Id).ToList(),
             });
@@ -401,6 +424,7 @@ public static partial class Journal
             Week = week, Tally = string.Join(" · ", tally),
             Lines = best.OrderBy((line) => line.Day).ThenBy((line) => line.Minute).Select((line) => new JournalEntry
             {
+                X = line.X, Z = line.Z, Story = line.Story, Names = line.Names?.ToList(),
                 Id = line.Id, Day = line.Day, Minute = line.Minute, Kind = line.Kind, Text = line.Text, Who = line.Who.ToList(), Weight = line.Weight, Source = line.Source, Of = line.Of?.ToList(),
             }).ToList(),
         });
@@ -418,6 +442,9 @@ public static partial class Journal
             line.Minute = Finite(line.Minute, 0);
             line.Weight = Math.Max(0, Math.Min(100, Finite(line.Weight, 0)));
             line.Who = (line.Who ?? new()).Where((id) => !string.IsNullOrEmpty(id)).ToList();
+            if (!double.IsFinite(line.X ?? 0) || !double.IsFinite(line.Z ?? 0) || !double.IsFinite(line.Story ?? 0))
+                line.X = line.Z = line.Story = null;
+            line.Names = line.Names?.Take(line.Who.Count).Select(n => string.IsNullOrWhiteSpace(n) ? "someone" : n).ToList();
             line.Of = line.Of?.Where((id) => !string.IsNullOrEmpty(id)).ToList();
             return line;
         }).Take(most).ToList();
@@ -427,6 +454,7 @@ public static partial class Journal
     {
         var state = life.Journal;
         if (state == null) return;
+        state.Revision++;
         state.Today = Clean(state.Today, KEEP_TODAY);
         state.Days = (state.Days ?? new()).Where((page) => page != null && double.IsFinite(page.Day))
             .Select((page) => { page.Household ??= ""; page.Lines = Clean(page.Lines, PAGE); return page; })
@@ -439,8 +467,10 @@ public static partial class Journal
         state.Offered = Finite(state.Offered, 0);
         // An evening's page holds the day's own entries, not copies: what happens again after it is written still tells on both.
         // Read back they were two of each, and only one of them went on counting.
+        // Gathered visits reuse the first visit's id and kind, but summarise several distinct entries.
         foreach (var page in state.Days)
-            page.Lines = page.Lines.Select((line) => state.Today.FirstOrDefault((entry) => entry.Id == line.Id && entry.Day == line.Day && entry.Kind == line.Kind) ?? line).ToList();
+            page.Lines = page.Lines.Select((line) => line.Of != null ? line :
+                state.Today.FirstOrDefault((entry) => entry.Id == line.Id && entry.Day == line.Day && entry.Kind == line.Kind) ?? line).ToList();
         var highest = state.Today.Concat(state.Days.SelectMany((page) => page.Lines)).Select((line) => line.Id.StartsWith('j') && double.TryParse(line.Id[1..], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0).DefaultIfEmpty(0).Max();
         state.NextId = Math.Max(highest + 1, Math.Floor(Finite(state.NextId, 1)));
     }

@@ -94,8 +94,8 @@ public class BuildPlayTests
         try
         {
             var (world, session) = Adopted();
-            // The house's own bed goes, so the placed one is the only bed at home.
-            world.Objects.RemoveAll((obj) => obj.Id == "ash-bed");
+            // Both starting beds go, so the placed one is the only bed at home.
+            world.Objects.RemoveAll(obj => obj.ChunkId == "ash-house" && obj.Kind == "bed");
             session.SetTool("bed");
             Assert.True(session.AddFurniture(new FurniturePiece { Id = "bed-1", Kind = "bed", Position = new Vec2(7, 5.2), Rotation = 0, Footprint = new Footprint(2, 1.2) }).Ok);
             Commit(world, session);
@@ -186,6 +186,33 @@ public class BuildPlayTests
             var again = false;
             Run(world, jonah, 60, () => again = Target(jonah) == "raised-fridge-1" || (jonah.Queue?.Any((q) => q.ObjectId == "raised-fridge-1") ?? false));
             Assert.False(again);
+        }
+        finally { Done(); }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("chalk")]
+    public void StudyShelfKeepsOriginalOrPaintedFinish(string? finish)
+    {
+        try
+        {
+            var (world, session) = Adopted();
+            var entry = RoomShelf.All.Single(e => e.Catalog == "study/bookshelf");
+            Assert.Contains(Swatches.InGroups(entry.Swatches), s => s.Id == "chalk");
+            Assert.True(session.RemoveFurniture(Builtins.PieceId("ash-tub")).Ok);
+            session.SetTool("prop");
+            Assert.True(session.AddFurniture(new FurniturePiece
+            {
+                Id = "study-test", Kind = "prop", Catalog = entry.Catalog,
+                Position = new Vec2(15.4, 9.2), Rotation = 0, Footprint = entry.Footprint!, Finish = finish,
+            }).Ok);
+            Commit(world, session);
+            var saved = SaveFormat.SaveWorld(world);
+            var again = SaveFormat.LoadWorld(saved);
+            var shelf = again.Building!.Furniture.Single(p => p.Id == "study-test");
+            Assert.Equal(entry.Catalog, shelf.Catalog);
+            Assert.Equal(finish, shelf.Finish);
         }
         finally { Done(); }
     }

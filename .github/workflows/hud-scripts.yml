@@ -1,4 +1,3 @@
-name: hud-scripts-base-tmp
 on:
   push:
     branches: [swarm/glass-scripts-base]
@@ -10,20 +9,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: first-day, args: "--new --hour=11 --max-people=3 --faces=jonah,adele --passers=off" }
           - { name: alerts-and-cards, args: "--new --hour=11 --max-people=3 --faces=jonah,adele --passers=off" }
-          - { name: hud-rest, args: "--new --hour=13 --max-people=12" }
-          - { name: purse, args: "--new --hour=11 --max-people=3 --passers=off" }
           - { name: first-hour, args: "--new --hour=11 --max-people=6 --passers=off" }
           - { name: family, args: "--new --hour=16 --max-people=5 --faces=mira,soren --passers=off" }
-          - { name: work, args: "--new --hour=7 --max-people=3 --faces=mira --passers=off" }
-          - { name: work-post, args: "--new --hour=9 --max-people=3 --faces=mira --passers=off" }
           - { name: build, args: "--new --hour=11 --max-people=3 --passers=off" }
-          - { name: stories, args: "--new --hour=11 --max-people=3 --faces=jonah,adele --passers=off" }
-          - { name: menus, args: "--title --autosave=3 --max-people=3 --passers=off" }
-          - { name: hud-edges, args: "--new --hour=17 --max-people=8 --faces=mira,soren,jonah --snow=0.9 --passers=off" }
-          - { name: hud-more, args: "--new --hour=11 --max-people=8 --faces=mira,jonah,adele --passers=off" }
-          - { name: hud-first, args: "--new --hour=11 --max-people=8 --faces=mira,jonah,adele --passers=off" }
     env:
       GODOT_VERSION: 4.7.2-stable
     steps:

@@ -1,12 +1,26 @@
 using System.Collections.Generic;
 using System.Linq;
 using Hearth.Core.Menu;
+using Hearth.View;
 using Xunit;
 
 namespace Hearth.Core.Tests.Menu;
 
 public class SettingsTests
 {
+    [Theory]
+    [InlineData(PictureQuality.Low, true)]
+    [InlineData(PictureQuality.Medium, true)]
+    [InlineData(PictureQuality.High, false)]
+    public void OnlyHighUsesMultisampling(PictureQuality quality, bool fxaa) => Assert.Equal(fxaa, quality.UsesFxaa());
+
+    [Theory]
+    [InlineData(PictureQuality.Low, 1, 0.1f, true)]
+    [InlineData(PictureQuality.Medium, 2, 0.3f, false)]
+    [InlineData(PictureQuality.High, 4, 0.1f, true)]
+    public void SunShadowsFollowThePreset(PictureQuality quality, int maps, float first, bool blend) =>
+        Assert.Equal((maps, first, blend), quality.SunShadows());
+
     [Fact]
     public void SettingsComeBackAsTheyWereKept()
     {
@@ -53,7 +67,7 @@ public class SettingsTests
         Assert.Equal(KeyBinds.ACTIONS.Count, KeyBinds.ACTIONS.Select((a) => a.Id).Distinct().Count());
         var binds = new KeyBinds();
         Assert.Equal("pause", binds.ActionOf("Space"));
-        Assert.Equal("pause", binds.ActionOf("P"));
+        Assert.Equal("people", binds.ActionOf("P"));
         Assert.Null(binds.ActionOf("Escape"));
         Assert.Null(binds.ActionOf(""));
     }
@@ -67,9 +81,8 @@ public class SettingsTests
         Assert.Equal(("J", "B"), (binds.KeyOf("build"), binds.KeyOf("journal")));
         Assert.False(binds.Bind("build", "Escape", out _));
         Assert.False(binds.Bind("nothing", "X", out _));
-        // A second key gives way to what the player chose.
         Assert.True(binds.Bind("news", "P", out traded));
-        Assert.Null(traded);
+        Assert.Equal("people", traded);
         Assert.Equal("news", binds.ActionOf("P"));
         Assert.Equal("pause", binds.ActionOf("Space"));
         var again = KeyBinds.From(binds.Changed());

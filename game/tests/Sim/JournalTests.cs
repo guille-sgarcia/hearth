@@ -14,6 +14,19 @@ public class JournalTests
     static Agent P(World w, string id) => w.Agents.First((item) => item.Id == id);
 
     [Fact]
+    public void ReloadKeepsTheWholeEveningsVisitsNotJustTheFirst()
+    {
+        var w = Fresh();
+        var first = new JournalEntry { Id = "j1", Kind = "visit", Day = 1, Minute = 900, Text = "One visit." };
+        var both = new JournalEntry { Id = "j1", Kind = "visit", Day = 1, Minute = 1100, Text = "Two visits.", Of = new() { "j1", "j2" } };
+        w.Life!.Journal = new() { Today = new() { first }, Days = new() { new() { Day = 1, Lines = new() { both } } } };
+        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "2026-01-01T00:00:00.000Z"));
+        var line = loaded.Life!.Journal!.Days.Single().Lines.Single();
+        Assert.Equal(both.Text, line.Text);
+        Assert.Equal(both.Of, line.Of);
+    }
+
+    [Fact]
     public void EveryRecapLineComesFromSomethingRecordedThatDay()
     {
         var w = Worlds.CreateLane(42);
@@ -90,14 +103,15 @@ public class JournalTests
     {
         var w = Fresh();
         var (maren, soren) = (P(w, "maren"), P(w, "soren"));
-        Life.Remember(w, maren, "broken_promise", "Soren never came by like they said", soren.Id, -0.6, 55);
+        var promise = Life.Remember(w, maren, "broken_promise", "Soren never came by like they said", soren.Id, -0.6, 55);
         w.Life!.Bonds.RemoveAll((b) => b.A == "maren" && b.B == "soren");
         w.Life.Bonds.Add(new PairBond { A = "maren", B = "soren", Stage = "acquaintance" });
         foreach (var (a, b) in new[] { ("maren", "soren"), ("soren", "maren") })
         {
             var row = SocialModel.Feelings(w, a, b);
-            (row.Resentment, row.Friendship) = (55, 25);
+            (row.Resentment, row.Friendship) = (42, 25);
         }
+        SocialModel.NudgeFrom(w, maren.Id, soren.Id, promise, ("resentment", 5));
         w.Clock.Minute = 629.9;
         w.Life.Minute = 10 + Math.Floor(Life.Now(w)) - 11;
         w.Clock.Minute = 630;

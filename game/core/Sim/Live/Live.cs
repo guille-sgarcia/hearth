@@ -13,7 +13,11 @@ public static class Live
     public static void Tick(World world)
     {
         Chatter.Tick(world);
+        SocialStories.Meetings(world);
+        SocialStories.RelationshipsTick(world);
+        SocialStories.Questions(world);
         Reactions.Tick(world);
+        Moments.Tick(world);
         Stamina(world);
         Autonomy.Interrupts(world);
         Headway.Tick(world);
@@ -98,7 +102,7 @@ public static class Live
     /// talk but never moved or given an action.
     /// </summary>
     public static bool MayApproachPlayer(World world, Agent player) =>
-        !world.LifeOff && player.Life != null && player.Action == null && (player.Queue?.Count ?? 0) == 0 && player.SocialCooldown <= 0
+        !world.LifeOff && player.Life != null && Autonomy.Acts(player) && player.Action == null && (player.Queue?.Count ?? 0) == 0 && player.SocialCooldown <= 0
         && !(world.Control != null && Math.Abs(world.Control.WishX) + Math.Abs(world.Control.WishZ) > 0.2)
         && SocialModel.GroupOf(world, player.Id) == null;
 
@@ -146,6 +150,9 @@ public static class Live
     /// </summary>
     public static string? Held(World world, Agent agent)
     {
+        if ((TouchPause.Active(agent) || WeddingReception.WithPartner(world, agent)) && !Care.InArms(world, agent))
+            return null;
+        if (agent.Channels?.Hands is { Verb: "eat", From.Kind: "food" }) return "plate";
         var action = agent.Action;
         if (action?.Type == "use")
         {
