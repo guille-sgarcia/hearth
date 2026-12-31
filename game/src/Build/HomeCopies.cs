@@ -48,6 +48,11 @@ public static class HomeCopies
 
     public static bool Has(string stem) => stem.StartsWith("home/") || stem is "phone" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
         or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub" or "kitchen/sink" or "grill" or "lidded-grill"
+        or "bedroom/single-bed" or "bedroom/nightstand" or "bedroom/bedside-lamp" or "bedroom/floor-lamp"
+        or "decor/table-lamp" or "decor/floor-lamp"
+        or "living/table-lamp" or "living/floor-lamp" or "living/side-table" or "living/loveseat"
+        or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table"
+        or "table" or "dining/dining-chair" or "television" or "living/television"
         // (Held while something is done with them: <see cref="AddHeld"/>.)
         or "acts/apple" or "acts/barbell" or "acts/camera" or "acts/chessman" or "acts/dough" or "acts/dumbbell" or "acts/griddle" or "acts/handcuffs" or "acts/lap-towel" or "acts/laundry" or "acts/lowered-trousers" or "acts/notepad" or "acts/paddle" or "acts/pot" or "acts/sample-card" or "acts/sprigs" or "acts/swab";
 
@@ -77,7 +82,7 @@ public static class HomeCopies
         // (In full: a coarser one would throw its shadow on the piece itself.)
         node.AddChild(new MeshInstance3D { Name = "Shade", GIMode = GeometryInstance3D.GIModeEnum.Disabled, Mesh = made.Whole, VisibilityParent = "../Far", CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, LodBias = 64 });
         // Bed measurement must see the authored surfaces once, even under a sleeping person.
-        if (stem == "bedroom/double-bed")
+        if (stem is "bedroom/double-bed" or "bedroom/single-bed" || stem.StartsWith("home/bed-"))
         {
             node.GetNode("Far").SetMeta(Hearth.People.DuvetView.StandIn, true);
             node.GetNode("Shade").SetMeta(Hearth.People.DuvetView.StandIn, true);
@@ -151,12 +156,18 @@ public static class HomeCopies
                         (privacy ??= new Gathered()).Add(mesh.Mesh.SurfaceGetArrays(i), at, Colors.White, true, !material.VertexColorIsSrgb);
                     continue;
                 }
-                var into = plain;
-                if (material.EmissionEnabled && !lit.TryGetValue(material, out into!)) lit[material] = into = new Gathered();
+                if (material.EmissionEnabled)
+                {
+                    // A screen or lamp keeps its own material, including its albedo and
+                    // vertex colour space. Baking that tint again darkens the distant copy.
+                    if (!lit.TryGetValue(material, out var part)) lit[material] = part = new Gathered();
+                    part.Add(mesh.Mesh.SurfaceGetArrays(i), at, Colors.White, material.VertexColorUseAsAlbedo);
+                    continue;
+                }
                 var tint = material.AlbedoColor;
                 if (material.AlbedoTexture is { } texture) tint *= Mean(texture);
                 if (display) tint = tint.LinearToSrgb();
-                into.Add(mesh.Mesh.SurfaceGetArrays(i), at, tint, material.VertexColorUseAsAlbedo, !material.VertexColorIsSrgb);
+                plain.Add(mesh.Mesh.SurfaceGetArrays(i), at, tint, material.VertexColorUseAsAlbedo, !material.VertexColorIsSrgb);
             }
         }
         var made = new List<(Gathered, Material)>();
