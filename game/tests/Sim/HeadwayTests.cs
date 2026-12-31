@@ -91,6 +91,27 @@ public class HeadwayTests : IDisposable
 
     static Intent To(SimObject obj) => Intent.Use("wash", obj.Id);
 
+    [Fact]
+    public void AnObstructionAwayFromHomeDoesNotCostTheSleeperTheirBed()
+    {
+        var (world, who, _) = Lane();
+        var bed = world.Objects.First(o => o.ChunkId == who.HomeChunkId && o.Kind == "bed");
+        var sleep = new Followup { Type = "use", Verb = "sleep", Clip = "sleep", ObjectId = bed.Id };
+        Assert.False(Commute.AtHome(who));
+        Headway.NoRoute(world, who, sleep);
+        Assert.True(Headway.Avoids(world, who, bed.Id));
+        (who.X, who.Z) = (bed.UseX, bed.UseZ);
+        world.Clock.Minute += Headway.AVOID_SHORT;
+        Assert.True(Commute.AtHome(who));
+        Assert.False(Headway.Avoids(world, who, bed.Id));
+        Assert.False(Makeshift.NoBed(world, who));
+
+        // A failed approach at the bed itself still has the full backoff.
+        Headway.NoRoute(world, who, sleep);
+        world.Clock.Minute += Headway.AVOID_SHORT;
+        Assert.True(Headway.Avoids(world, who, bed.Id));
+    }
+
     /// <summary>One sim minute after another of being sent to the same place, by a new route each time it was given up.</summary>
     static int Send(World world, Agent who, SimObject to, int minutes, Action<int> each)
     {
