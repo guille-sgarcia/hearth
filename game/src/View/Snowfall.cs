@@ -79,7 +79,6 @@ void fragment() {
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(_flakes);
-        AddChild(_ground);
         Visible = false;
         _flakes.Emitting = false;
     }
@@ -109,6 +108,8 @@ void fragment() {
         _flake.SetShaderParameter("tops", tops);
     }
 
+    public override void _ExitTree() => _ground.Leave();
+
     readonly GroundUnder _ground = new(Half, 30f, GpuParticlesCollisionHeightField3D.ResolutionEnum.Resolution256);
     LaneIndex? _lane;
     string? _open;
@@ -128,6 +129,7 @@ void fragment() {
         var on = amount > 0.01f;
         Visible = on;
         _flakes.Emitting = on;
+        _ground.Join(this, on);
         if (!on) return;
         GlobalPosition = new Vector3(camera.X, Mathf.Max(0, camera.Y - 4f), camera.Z);
         _ground.Follow(GlobalPosition);

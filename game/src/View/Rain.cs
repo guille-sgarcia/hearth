@@ -151,9 +151,10 @@ void fragment() {
 
         // Roofs, canopies and the ground stop the rain: a height map of what is under the sky round the camera.
         _ground = new GroundUnder(Half, 40f, GpuParticlesCollisionHeightField3D.ResolutionEnum.Resolution512);
-        AddChild(_ground);
         Visible = false;
     }
+
+    public override void _ExitTree() => _ground.Leave();
 
     /// <summary>
     /// A box over each closed building up to its wall tops, so rain stops where the roof is even
@@ -231,6 +232,7 @@ void fragment() {
     {
         Visible = wet;
         _drops.Emitting = wet;
+        _ground.Join(this, wet);
         if (!wet) return;
         GlobalPosition = new Vector3(camera.X, Mathf.Max(0, camera.Y - 6f), camera.Z);
         _ground.Follow(GlobalPosition);

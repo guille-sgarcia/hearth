@@ -79,7 +79,7 @@ public partial class Main : Node3D
     /// <summary>A still's sim pace while it settles (slow, so the moment asked for holds).</summary>
     double _shotPace = 0.25;
 
-    /// <summary>The first start of a build has the card's shaders made first, behind a bar (<see cref="Preparing"/>); then the street is built.</summary>
+    /// <summary>The first start of a build is put together behind a page with a bar (<see cref="Preparing"/>).</summary>
     public override async void _Ready()
     {
         // (Without a screen the window is a stamp: the checks that aim at the screen need one of a size.)
@@ -354,11 +354,11 @@ public partial class Main : Node3D
         if (_shot == null && bench == null)
             AddChild(new FrameKeeper
             {
-                Loading = () => !_view.Batches.Done || _view.Materials.Flora is { Done: false }
+                Loading = () => _preparing != null || !_view.Batches.Done || _view.Materials.Flora is { Done: false }
                     || PeopleView.Pending > 0 || _people.BuildQueue > 0,
             });
         // (Nothing kept and nothing asked for: the card itself is asked.)
-        if (_shot == null && bench == null && _script == null && !pictureChanged && picture.WantsTest(GetViewport())) AddChild(new FirstPicture(picture, () => _view.Batches.Done && _view.Materials.Flora is not { Done: false }, ApplyPicture));
+        if (_shot == null && bench == null && _script == null && !pictureChanged && picture.WantsTest(GetViewport())) AddChild(new FirstPicture(picture, () => _preparing == null && _view.Batches.Done && _view.Materials.Flora is not { Done: false }, ApplyPicture));
         // A still's --picture is for that still: it does not change the player's saved choice.
         if (pictureChanged && _shot == null) picture.Save();
 
@@ -376,8 +376,11 @@ public partial class Main : Node3D
         if (_preparing is { } done)
         {
             SetProcess(true);
-            // (The first pictures of the street are the slow ones: the bar's page stays until they are through.)
-            await done.Look();
+            // (The first pictures of the street are the slow ones: the bar's page stays until they are through, and the day waits for the player.)
+            var pace = _session.Sim.Pace;
+            _session.Sim.Pace = 0;
+            await done.Look(() => _view.Batches.Done && _people.BuildQueue == 0 && _people.Built >= _people.Agents);
+            if (_session.Sim.Pace == 0 && !done.Hurry && !WayOut.Told) _session.Sim.Pace = pace;
             done.Leave();
             _preparing = null;
         }
@@ -594,7 +597,7 @@ public partial class Main : Node3D
             _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
 
         // --script: a scripted player takes over once everyone is drawn (PlayScript).
-        if (_script is { } script && _people.BuildQueue == 0 && _people.Built >= _people.Agents)
+        if (_script is { } script && _preparing == null && _people.BuildQueue == 0 && _people.Built >= _people.Agents)
         {
             _script = null;
             _session.Sim.Pace = 1;

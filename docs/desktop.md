@@ -70,7 +70,15 @@ nothing else to do) and a window without a picture; it is 13 now. Four things do
 - **For the right picture.** Godot makes ready for the anti-aliasing and shadow depth of the project's settings, not for what the window has.
   `PictureRecipe.Announce` keeps the two alike; whoever adds a setting that changes how a pixel is stored must tell it there.
 
-What is left is done behind a bar (`Preparing.cs`), once for each build: `prepared.txt` in the game's folder says for which. The materials then take the very shaders
+What is left is done behind a bar (`Preparing.cs`), once for each build: `prepared.txt` in the game's folder says for which.
+
+On Windows and Linux the same page stands in front of another order of work. There a card makes in a minute what a Mac did not in three, and making all of it before the
+street held up play. So the street is built at once behind the page, its shaders are made beside that for its own surfaces, and the page goes when the
+picture runs smoothly: two seconds with thirty pictures each and no gap of over a fifth of a second (at the latest after 25 s). The street is put together between
+two pictures of the engine, so the page is drawn from inside that (`Preparing.Step`); only what is moved or drawn straight into the page shows then, a new size, a new scale or a
+label's new text does not. Look at real pictures of the screen after a change to it: the log cannot tell.
+
+On a Mac the materials then take the very shaders
 that were prepared (`OneShader.cs`): the engine makes everything again for a second shader of the same words. The log says how long each part took and how long the bar
 stood still. `cold.sh` empties the game's folder, but not the system's own store of shaders, which macOS keeps for each app: only an app identifier
 that a Mac has never seen starts as a new player's does.
