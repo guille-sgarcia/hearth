@@ -17,13 +17,20 @@ static class Scrapes
     /// <summary>One person is not in trouble again for this many days.</summary>
     const double AGAIN = 14;
     /// <summary>A purse with less than this is a short one; a pane of glass; how near a neighbour hears music.</summary>
-    const double SHORT = 30, GLASS = 12, EARSHOT = 36;
+    const double SHORT = 60, GLASS = 12, EARSHOT = 36;
     /// <summary>Days an open small case is kept up before it is put away.</summary>
     internal const double STALE = 5;
 
     static double Dice(World world, string what, string who, double at) => Life.Hash(world, who, what, Math.Floor(at));
 
     internal static bool PlayerServes(World world) => world.Agents.Find((agent) => agent.Role == "player") is { } me && Careers.HasPoliceRank(world, me, PoliceDuty.Desk) && !Law.Kept(world, me.Id);
+
+    /// <summary>Days before the same sort of thing comes again; a thing lost, which is nobody's fault and could be anybody's, much longer.</summary>
+    static bool Fresh(World world, CrimeState state, string kind, double now)
+    {
+        var last = state.Cases.FindLast((item) => item.Kind == kind)?.At;
+        return last == null || now - last >= (kind == "lost" ? 8 : 3) * (PlayerServes(world) ? 1 : 2) * 1440;
+    }
 
     static double Gap(World world) => PlayerServes(world) ? BUSY : QUIET;
 
@@ -68,9 +75,11 @@ static class Scrapes
     internal static void Minute(World world, CrimeState state, double now)
     {
         state.SmallAt ??= now;
-        if (world.Life!.Scenes is { Count: > 0 } scenes)
-            foreach (var scene in scenes.ToList())
-                if (scene.Kind is "row" or "insult" && now - scene.At is >= 2 and < 3 && Due(world, state, now)) Blows(world, state, scene, now);
+        // (Hard words are remembered the minute they are said, whether it was a row in the street or a talk that went wrong.)
+        if (Due(world, state, now) && Fresh(world, state, "brawl", now))
+            foreach (var me in world.Agents.ToList())
+                if (me.Memory.FindLast((memory) => memory.Kind is "argument" or "insult" or "offended") is { Heard: null, About: { } about } words && now - (words.Day * 1440 + words.Minute) is >= 1 and < 2.5
+                    && Crime.Find(world, about) is { } it && Blows(world, state, me, it, now)) break;
         foreach (var item in state.Cases)
             if (item.Kind is "theft" or "vandalism" && now - item.At is > 0 and <= 25) After(world, state, item, now);
     }
@@ -90,11 +99,13 @@ static class Scrapes
         }
         if (!Due(world, state, now)) return;
         var minute = world.Clock.Minute;
-        if (minute is >= 22.25 * 60 or < 4 * 60) { if (Noise(world, state, now)) return; }
+        if (minute is >= 21.75 * 60 or < 4 * 60 && Fresh(world, state, "noise", now) && Noise(world, state, now)) return;
         foreach (var who in world.Agents.OrderBy((agent) => Dice(world, "turn", agent.Id, now / 30)).ToList())
         {
             if (who.Role == "player" || !Could(world, state, who, now) || SocialModel.PostureOf(who) == "sleep") continue;
-            if (Theft(world, state, who, now) || Damage(world, state, who, now) || Lost(world, state, who, now)) return;
+            if (Fresh(world, state, "theft", now) && Theft(world, state, who, now) || Fresh(world, state, "vandalism", now) && Damage(world, state, who, now)) return;
+            // (A thing lost only where it has been quiet for a good while.)
+            if (now - (state.SmallAt ?? now) >= Gap(world) * 1.6 * 1440 && Fresh(world, state, "lost", now) && Lost(world, state, who, now)) return;
         }
     }
 
@@ -104,14 +115,14 @@ static class Scrapes
         - (Disposition.Has(me, "forgiving") ? 0.3 : 0) - (Disposition.Has(me, "anxious") ? 0.2 : 0) + SocialModel.Feelings(world, me.Id, other.Id).Resentment / 160 + (Life.FeudOf(world, me.Id, other.Id) != "" ? 0.2 : 0)
         + (world.Clock.Minute >= 18 * 60 && Happenings.OnNow(world).Any((item) => Happenings.There(world, item).Contains(me)) ? 0.15 : 0);
 
-    static void Blows(World world, CrimeState state, Scene scene, double now)
+    static bool Blows(World world, CrimeState state, Agent a, Agent b, double now)
     {
-        if (Crime.Find(world, scene.A) is not { } a || Crime.Find(world, scene.B) is not { } b || !Grown.Is(a) || !Grown.Is(b) || a.HouseholdId == b.HouseholdId || Sight.Gap(a, b) > 3) return;
+        if (!Grown.Is(a) || !Grown.Is(b) || a.HouseholdId == b.HouseholdId || Sight.Gap(a, b) > 3.5 || SocialModel.PostureOf(a) == "sleep" || SocialModel.PostureOf(b) == "sleep") return false;
         // (The player's own person never raises a hand by themselves.)
         var (first, other) = new[] { (Me: a, It: b), (Me: b, It: a) }.Where((row) => row.Me.Role != "player" && Could(world, state, row.Me, now)).OrderByDescending((row) => Temper(world, row.Me, row.It)).FirstOrDefault();
-        if (first == null || Temper(world, first, other) is var heat && (heat < 0.25 || Dice(world, "blows" + other.Id, first.Id, scene.At) > heat)) return;
+        if (first == null || Temper(world, first, other) is var heat && (heat < 0.25 || Dice(world, "blows" + other.Id, first.Id, now) > heat)) return false;
         var saw = world.Agents.Where((agent) => agent.Id != first.Id && agent.Id != other.Id && Grown.Is(agent) && SocialModel.PostureOf(agent) != "sleep" && Sight.Between(agent, first, 13)).OrderBy((agent) => Sight.Gap(agent, first)).ThenBy((agent) => agent.Id, StringComparer.Ordinal).Take(4).ToList();
-        if (saw.Count == 0 && Disposition.Has(other, "forgiving")) return;
+        if (saw.Count == 0 && Disposition.Has(other, "forgiving")) return false;
         var place = Trail.PlaceOf(first);
         var (name, hurt) = (Life.First(first), Life.First(other));
         var item = Begin(world, state, "brawl", place, first.X, first.Z, first.Story ?? 0, other.Id, first.Id, Where(place), now);
@@ -135,6 +146,7 @@ static class Scrapes
         Left(world, item, "cloth", "means", 0.45, first.Id, "deed", "A button on the ground, with a thread still in it", null, $"It is off {name}'s sleeve", null, null, now + 3 * 1440);
         Life.Tell(world, $"{name} and {hurt} came to blows {Where(place)}", new() { first.Id, other.Id }, true, "news", 56);
         Crime.Reported(world, item, saw.Find((agent) => !Kin(world, agent, first))?.Id ?? other.Id);
+        return true;
     }
 
     // ---- noise at night
@@ -147,16 +159,16 @@ static class Scrapes
             var place = Trail.PlaceOf(who);
             if (place != who.HomeChunkId) continue;
             // What is on: music, an instrument, or a houseful still talking.
-            var loud = Channels.RunningActivities(who).Find((action) => action.Type == "use" && action.Clip is "listen" or "strum" or "dance" or "watch");
+            var loud = Channels.RunningActivities(who).Find((action) => action.Type == "use" && action.Clip is "listen" or "strum" or "dance" or "watch" or "exercise");
             var guests = world.Agents.Where((other) => other.HouseholdId != who.HouseholdId && Trail.PlaceOf(other) == place && SocialModel.PostureOf(other) != "sleep").ToList();
             if (loud == null && guests.Count == 0) continue;
             var obj = loud?.ObjectId == null ? null : world.Objects.FirstOrDefault((one) => one.Id == loud.ObjectId);
             var woken = world.Agents.Where((other) => Grown.Is(other) && other.HouseholdId != who.HouseholdId && !Kin(world, who, other) && SocialModel.PostureOf(other) == "sleep" && Trail.PlaceOf(other) == other.HomeChunkId
                 && Math.Sqrt((other.X - who.X) * (other.X - who.X) + (other.Z - who.Z) * (other.Z - who.Z)) <= EARSHOT && SocialModel.Feelings(world, other.Id, who.Id).Friendship < 62)
                 .OrderBy((other) => Sight.Gap(other, who)).ThenBy((other) => other.Id, StringComparer.Ordinal).ToList();
-            if (woken.Count == 0 || Dice(world, "loud", who.Id, now / 30) > (loud?.Clip == "watch" ? 0.12 : 0.35)) continue;
+            if (woken.Count == 0 || Dice(world, "loud", who.Id, now / 30) > (loud?.Clip is "watch" or "exercise" ? 0.3 : 0.7)) continue;
             var (name, by) = (Life.First(who), woken[0]);
-            var sound = loud == null ? "voices and laughing" : loud.Clip switch { "watch" => "the television", "strum" => "somebody singing", "dance" => "music, and dancing", _ => "music" };
+            var sound = loud == null ? "voices and laughing" : loud.Clip switch { "watch" => "the television", "strum" => "somebody singing", "dance" => "music, and dancing", "exercise" => "somebody jumping up and down", _ => "music" };
             var item = Begin(world, state, "noise", place, who.X, who.Z, who.Story ?? 0, by.Id, who.Id, $"{sound} from {House(place)}", now);
             foreach (var other in woken.Take(2))
             {
@@ -195,7 +207,7 @@ static class Scrapes
         if (place == who.HomeChunkId || Layout.ChunkById(place)?.Kind != "house" || !Unseen(world, who)) return false;
         var owner = world.Agents.Where((other) => other.HomeChunkId == place && Grown.Is(other) && !Kin(world, who, other)).OrderBy((other) => other.Id, StringComparer.Ordinal).FirstOrDefault();
         if (owner == null || Family.Fondness(world, who, owner.Id) >= 70 || Life.PurseOf(world, owner) < 20) return false;
-        if (Dice(world, "takes", who.Id, now / 30) > light * (1.6 - purse / SHORT)) return false;
+        if (Dice(world, "takes", who.Id, now / 30) > light * (1.9 - purse / SHORT)) return false;
         var marks = Math.Clamp(Math.Floor(Life.PurseOf(world, owner) * 0.12), 4, 14);
         // Something somebody there has made is as good as money: it is on the dealer's table by morning.
         var goods = Dice(world, "goods", who.Id, now) < 0.5 ? Selling.Goods(world, owner.HouseholdId).FirstOrDefault() : null;
@@ -248,7 +260,7 @@ static class Scrapes
             if (home.Id == who.HouseholdId || Households.DoorStep(home.HomeChunkId) is not { } door || Math.Abs(door.X - who.X) + Math.Abs(door.Z - who.Z) > 16) continue;
             var sore = world.Agents.Where((other) => other.HouseholdId == home.Id && Grown.Is(other) && !Kin(world, who, other)).Select((other) => (other, How: SocialModel.Feelings(world, who.Id, other.Id).Resentment + (Life.FeudOf(world, who.Id, other.Id) != "" ? 25 : 0)))
                 .OrderByDescending((row) => row.How).ThenBy((row) => row.other.Id, StringComparer.Ordinal).FirstOrDefault();
-            if (sore.other == null || sore.How < 45 || !Unseen(world, who, 12) || Dice(world, "stone" + home.Id, who.Id, now / 30) > sore.How / 300) continue;
+            if (sore.other == null || sore.How < 30 || !Unseen(world, who, 12) || Dice(world, "stone" + home.Id, who.Id, now / 30) > sore.How / 130) continue;
             var (name, owner) = (Life.First(who), sore.other);
             var house = House(home.HomeChunkId);
             var item = Begin(world, state, "vandalism", home.HomeChunkId, door.X, door.Z, 0, owner.Id, who.Id, $"the front window of {house}", now);
@@ -277,22 +289,33 @@ static class Scrapes
         var absent = (who.Needs.Energy < 45 ? 0.05 : 0) + (Disposition.Has(who, "anxious") ? 0.02 : 0) + (Disposition.Has(who, "bookish") ? 0.02 : 0) + (Disposition.Has(who, "playful") ? 0.02 : 0) + (Disposition.Has(who, "lazy") ? 0.015 : 0);
         if (absent <= 0 || Dice(world, "loses", who.Id, now / 30) > absent) return false;
         var name = Life.First(who);
-        var marks = Math.Clamp(Math.Floor(Life.PurseOf(world, who) * 0.06), 3, 9);
-        var item = Begin(world, state, "lost", place, who.X, who.Z, who.Story ?? 0, who.Id, null, $"{name}'s purse", now);
-        item.Marks = marks;
-        Life.Spend(world, who, marks);
+        // What people carry goes by who they are and what the day is like.
+        var ring = Life.PartnerOf(world, who.Id) is { } loved && Life.BondOf(world, who.Id, loved)?.Union == "married";
+        var thing = Weathers.WeatherOf(world).Wet ? "umbrella" : ring && Dice(world, "ring", who.Id, now) < 0.3 ? "ring" : Disposition.Has(who, "bookish") ? "book" : Seasons.TemperatureOf(world) < 6 ? "glove" : Dice(world, "keys", who.Id, now) < 0.4 ? "keys" : "purse";
+        var item = Begin(world, state, "lost", place, who.X, who.Z, who.Story ?? 0, who.Id, null, $"{name}'s {thing}", now);
+        if (thing == "purse")
+        {
+            item.Marks = Math.Clamp(Math.Floor(Life.PurseOf(world, who) * 0.06), 3, 9);
+            Life.Spend(world, who, item.Marks.Value);
+        }
         // It has slid down beside something near where they were.
         var spots = Detecting.Around(world, item, place);
         var spot = spots[(int)(Dice(world, "slid", who.Id, now) * Math.Min(4, spots.Count))];
         var by = spot.Id.EndsWith("/ground", StringComparison.Ordinal) ? "in the grass" : spot.Id.EndsWith("/way", StringComparison.Ordinal) ? "by the way in" : $"down beside the {spot.Label.ToLowerInvariant()}";
-        var thing = Left(world, item, "thing", "chance", 0.85, null, "deed", $"{name}'s purse, {by}", null, null, spot.Id);
-        (thing.X, thing.Z, thing.Story) = (spot.X, spot.Z, spot.Story);
-        Left(world, item, "seen", "chance", 0.1, null, "sight", $"I had it {Where(place)}, at about {At(now)}. When I put my hand in my pocket it was gone", who.Id);
+        var lies = Left(world, item, "thing", "chance", 0.85, null, "deed", $"{name}'s {thing}, {by}", null, null, spot.Id);
+        (lies.X, lies.Z, lies.Story) = (spot.X, spot.Z, spot.Story);
+        Left(world, item, "seen", "chance", 0.1, null, "sight", $"I had {It(thing)} {Where(place)}, at about {At(now)}. When I looked again {(thing == "keys" ? "they were" : "it was")} gone", who.Id);
         // Whoever stood near it since the morning may have seen it lie.
         var saw = world.Agents.Where((other) => other.Id != who.Id && Grown.Is(other) && Trail.PlaceOf(other) == place && (other.Story ?? 0) == spot.Story && Math.Abs(other.X - spot.X) + Math.Abs(other.Z - spot.Z) < 7).OrderBy((other) => other.Id, StringComparer.Ordinal).FirstOrDefault();
-        if (saw != null) Left(world, item, "seen", "chance", 0.1, null, "sight", $"There was a purse lying {by}. I thought somebody would come back for it", saw.Id);
+        if (saw != null) Left(world, item, "seen", "chance", 0.1, null, "sight", $"{(thing == "keys" ? "Some keys" : $"A{(thing == "umbrella" ? "n" : "")} {thing}")}, lying {by}. I thought somebody would come back for {It(thing)}", saw.Id);
         return true;
     }
+
+    /// <summary>"it", or "them" for keys. <paramref name="what"/> may be "Nia's keys".</summary>
+    internal static string It(string? what) => what?.EndsWith("keys", StringComparison.Ordinal) == true ? "them" : "it";
+
+    /// <summary>"purse", out of "Nia's purse".</summary>
+    internal static string Thing(Case item) => item.What is { } what && what.LastIndexOf(' ') is >= 0 and var at ? what[(at + 1)..] : "thing";
 
     // ---- afterwards
 
@@ -332,10 +355,10 @@ static class Scrapes
         }
         var played = Family.Played(world, who.HouseholdId);
         if (item.Kind == "vandalism" && item.Marks is double glass) Life.Spend(world, who, glass);
-        var text = item.Kind switch { "theft" => $"{Capital(item.What!.Split(" from ")[0])} gone. Somebody has been in here", "vandalism" => "Glass all over the front room", _ => "I cannot find my purse anywhere" };
+        var text = item.Kind switch { "theft" => $"{Capital(item.What!.Split(" from ")[0])} gone. Somebody has been in here", "vandalism" => "Glass all over the front room", _ => $"I cannot find my {Thing(item)} anywhere" };
         foreach (var agent in world.Agents) if (agent.HouseholdId == who.HouseholdId && (item.Kind != "lost" || agent == who)) Life.AddMoodlet(world, agent, "petty:" + item.Kind, text, item.Kind == "lost" ? -4 : -6, item.Kind == "lost" ? "tense" : "angry", 1080);
         Life.Remember(world, who, "petty_" + item.Kind, text, null, -0.35, 42);
-        Life.Tell(world, item.Kind switch { "theft" => $"Something has been taken from {House(item.Place)}", "vandalism" => $"Somebody has broken a window at {House(item.Place)}", _ => $"{Life.First(who)} has lost a purse" }, new() { who.Id }, played, "news", 40,
+        Life.Tell(world, item.Kind switch { "theft" => $"Something has been taken from {House(item.Place)}", "vandalism" => $"Somebody has broken a window at {House(item.Place)}", _ => $"{Life.First(who)} has lost {(Thing(item) == "keys" ? "some keys" : $"a{(Thing(item) == "umbrella" ? "n" : "")} {Thing(item)}")}" }, new() { who.Id }, played, "news", 40,
             item.Kind == "lost" ? null : $"{Crime.Title(world, item)}. {Life.First(who)} has told the police");
         if (played) Actions.Notify(world, $"{Life.First(who)} has told the police about it");
         Crime.Reported(world, item, who.Id);

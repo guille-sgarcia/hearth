@@ -145,14 +145,14 @@ public static class Settling
         (item.State, item.Closed, item.Stirred, item.Settled) = ("solved", now, now, "returned");
         Life.Spend(world, owner, -(item.Marks ?? 0));
         owner.Life?.Moodlets.RemoveAll((moodlet) => moodlet.Id == "petty:lost");
-        Life.AddMoodlet(world, owner, "petty:settled", "My purse is back, with every mark in it", 8, "happy", 1080);
+        Life.AddMoodlet(world, owner, "petty:settled", Scrapes.Thing(item) == "purse" ? "My purse is back, with every mark in it" : $"My {Scrapes.Thing(item)}, back where {(Scrapes.Thing(item) == "keys" ? "they belong" : "it belongs")}", 8, "happy", 1080);
         if (officer != null && officer != owner)
         {
-            var kind = Life.Remember(world, owner, "kind", $"{Life.First(officer)} found my purse and brought it back", by, 0.5, 46);
+            var kind = Life.Remember(world, owner, "kind", $"{Life.First(officer)} found my {Scrapes.Thing(item)} and brought {Scrapes.It(item.What)} back", by, 0.5, 46);
             SocialModel.NudgeFrom(world, owner.Id, by, kind, ("trust", 7), ("friendship", 5));
         }
         Careers.Settled(world, by);
-        var text = $"{Life.First(owner)} has the purse back";
+        var text = $"{Life.First(owner)} has the {Scrapes.Thing(item)} back";
         Crime.Note(world, "returned", item, text, owner.Id, officer?.Id);
         Life.Tell(world, text, new() { owner.Id }, Family.Played(world, owner.HouseholdId) || officer?.Role == "player", "news", 34);
         return null;
