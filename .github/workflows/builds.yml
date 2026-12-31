@@ -1,0 +1,364 @@
+name: builds
+
+# The models are looked at on every push; the suite and the builds on main and the swarm's branches and on pull requests.
+# The suite by hand, on any branch: gh workflow run godot.yml --ref BRANCH. (GitHub starts by hand only what main has a file for, and main has no builds.yml yet.)
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+
+concurrency:
+  group: builds-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  models:
+    name: Model standard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check new models and prevent legacy additions
+        env:
+          TARGET: ${{ github.base_ref || github.event.repository.default_branch }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          BASE=$(git merge-base "origin/$TARGET" HEAD)
+          if [[ "$BASE" == "$(git rev-parse HEAD)" && -n "$BEFORE" && ! "$BEFORE" =~ ^0+$ ]]; then
+            BASE=$BEFORE
+          fi
+          # The integration branch adopted the standard before main had a list.
+          if ! git cat-file -e "$BASE:art/fittings/legacy.json" 2>/dev/null; then
+            BASE=$(git log --diff-filter=A --format=%H -- art/fittings/legacy.json | tail -1)
+            test -n "$BASE"
+          fi
+          python3 -B art/fittings/test_standard.py
+          python3 -B art/fittings/check.py --all --base "$BASE"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Compare catalogue meshes and distant copies in Godot
+        run: |
+          name=Godot_v4.7.2-stable_mono_linux_x86_64
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$name.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          export GODOT="$RUNNER_TEMP/$name/Godot_v4.7.2-stable_mono_linux.x86_64"
+          python3 -B art/fittings/audit.py
+
+  tests:
+    name: Tests
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/swarm/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Test the simulation and the rest of Hearth.Core
+        run: dotnet test game/tests --configuration Release
+      - name: Build the Godot project
+        run: dotnet build game/Hearth.csproj --configuration Release
+
+  exports:
+    name: Windows and macOS
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GODOT_VERSION: 4.7.2-stable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Godot and its export templates, from the last run
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-mono-${{ env.GODOT_VERSION }}-1
+      - name: Fetch Godot and its export templates
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/godot/templates "$RUNNER_TEMP/dl"
+          cd "$RUNNER_TEMP/dl"
+          from="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION"
+          editor="Godot_v${GODOT_VERSION}_mono_linux_x86_64.zip"
+          templates="Godot_v${GODOT_VERSION}_mono_export_templates.tpz"
+          for file in SHA512-SUMS.txt "$editor" "$templates"; do curl -fsSL --retry 5 -O "$from/$file"; done
+          grep -F -e "  $editor" -e "  $templates" SHA512-SUMS.txt > wanted.txt
+          test "$(wc -l < wanted.txt)" = 2
+          sha512sum -c wanted.txt
+          unzip -q "$editor" -d ~/godot
+          mv ~/godot/Godot_v*_mono_linux_x86_64 ~/godot/editor
+          unzip -q -j "$templates" templates/version.txt templates/macos.zip 'templates/windows_*_x86_64*.exe' -d ~/godot/templates
+          rm -rf "$RUNNER_TEMP/dl"
+      - name: Put them where Godot looks
+        run: |
+          set -euo pipefail
+          echo "GODOT=$(ls ~/godot/editor/Godot_v*.x86_64)" >> "$GITHUB_ENV"
+          at="$HOME/.local/share/godot/export_templates"
+          mkdir -p "$at"
+          ln -s ~/godot/templates "$at/$(cat ~/godot/templates/version.txt)"
+
+      # Importing the art takes minutes: what has not changed since the last run is not imported again.
+      - name: The imported art, from the last run
+        uses: actions/cache@v4
+        with:
+          path: |
+            game/.godot/imported
+            game/.godot/uid_cache.bin
+            game/models
+          key: art-${{ env.GODOT_VERSION }}-${{ hashFiles('public/models/**', 'src/building/assets/**', 'game/ui/**', 'game/audio/**', 'game/project.godot') }}
+          restore-keys: art-${{ env.GODOT_VERSION }}-
+
+      - name: Export
+        env:
+          SHA: ${{ github.sha }}
+        run: HEARTH_BUILD="${SHA:0:8}" game/tools/export.sh "$RUNNER_TEMP/out" windows macos
+      - name: The binding tool takes only what it knows
+        run: |
+          game/tools/keep-alive/check.sh "$(dotnet nuget locals global-packages --list | sed 's/^[^:]*: *//')/godotsharp/4.7.2/lib/net8.0/GodotSharp.dll"
+
+      # The people who ship ready-cut must be the people the game would cut itself: once more from nothing, and beside those the
+      # last run cut (a file is named after the code it comes from: the same name with other contents is a stale figure to come).
+      - name: The figures the last run cut
+        uses: actions/cache@v4
+        with:
+          path: ~/figures-kept
+          key: figures-${{ env.GODOT_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: figures-${{ env.GODOT_VERSION }}-
+      - name: The shipped figures are what cutting them gives
+        env:
+          UNLIKE: ${{ runner.temp }}/figures-unlike
+        run: |
+          set -euo pipefail
+          again="$RUNNER_TEMP/figures-again"
+          mkdir -p "$again" ~/figures-kept
+          XDG_DATA_HOME="$RUNNER_TEMP/nothing-kept" "$GODOT" --headless --path game res://scenes/BakeFigures.tscn -- --to="$again"
+          game/tools/same-figures.sh "$again" game/figures --all
+          game/tools/same-figures.sh game/figures ~/figures-kept
+          rm -rf ~/figures-kept && cp -r game/figures ~/figures-kept
+      - name: Keep the figures that came out unlike
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: figures-unlike
+          path: ${{ runner.temp }}/figures-unlike
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # Not for players yet: a build gets its own name once it has been started on the system it is for (below).
+      - name: Hand the Windows build on
+        uses: actions/upload-artifact@v4
+        with:
+          name: untried-windows
+          path: ${{ runner.temp }}/out/windows
+          if-no-files-found: error
+          retention-days: 1
+      - name: Hand the macOS build on
+        uses: actions/upload-artifact@v4
+        with:
+          name: untried-macos
+          path: ${{ runner.temp }}/out/macos
+          if-no-files-found: error
+          retention-days: 1
+
+  windows:
+    name: Start it on Windows
+    needs: exports
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: untried-windows
+          path: windows
+      # (In Spanish, where 1.06 is written 1,06: what only works in English is found here, and the figures must still be known by name.)
+      - name: Speak Spanish
+        shell: pwsh
+        run: Set-Culture es-ES
+      - name: A new game, saved, loaded and closed
+        shell: bash
+        run: |
+          powershell -NoProfile -Command '(Get-Culture).Name; 1.06.ToString()'
+          game/tools/starts.sh windows/Hearth.exe
+          game/tools/mist.sh windows/Hearth.exe
+          game/tools/saves.sh windows/Hearth.exe
+          grep -q 'changed for Hearth by game/tools/keep-alive' windows/LICENSES.txt
+      # (Ending badly now and then is not seen in one run: it was 5 times in 120.)
+      - name: Saved and quit a hundred times
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          # (First that it can tell: a program that does nothing has not saved and quit.)
+          if game/tools/quits.sh 2 true > /dev/null; then echo "quits.sh passes a program that does nothing"; exit 1; fi
+          # (And that it can tell an end that hung: the game cuts it short for the player, which is no good end.)
+          if QUITS_FLAGS=--hang-at-end game/tools/quits.sh 2 windows/Hearth.exe > hung.txt; then echo "quits.sh passes an end that hangs"; exit 1; fi
+          grep -qE 'cut short: 2\b' hung.txt || { cat hung.txt; exit 1; }
+          game/tools/quits.sh 60 windows/Hearth.exe
+          # (The game ends its own process and leaves the engine no end; what is left over then, and an end that breaks, are seen in these.)
+          QUITS_FLAGS=--full-end game/tools/quits.sh 40 windows/Hearth.exe
+      - name: An end that hangs can be looked into
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          $env:APPDATA = "$PWD\hung-data"; New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $game = Start-Process windows/Hearth.exe -PassThru -RedirectStandardOutput hung.log -RedirectStandardError hung.err -ArgumentList '--headless', '--', '--watch', '--hang-at-end', '--new', '"--script=wait 30;key F5;expect saved"'
+          game/tools/hung.ps1 -Id $game.Id -Log hung.log -Out hung | Tee-Object hung.txt
+          if (@(Get-ChildItem hung -Filter *.dmp | Where-Object Length -gt 100KB).Count -ne 2) { Get-Content hung.log -Tail 40; exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: hung-check
+          path: hung
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: One world after another in a running game, thirty rounds
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          LOADS_LIMIT: 1300
+        run: game/tools/loads.sh 30 windows/Hearth.exe
+      # Files another program holds open are only in the way here.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: The saves' own tests, on Windows
+        run: dotnet test game/tests --configuration Release --filter "FullyQualifiedName~Menu.Save|FullyQualifiedName~SaveDamage" --logger "console;verbosity=detailed"
+      - name: Keep the Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hearth-windows
+          path: windows
+          if-no-files-found: error
+          retention-days: 14
+
+  # The runner has no graphics card; Direct3D 12's own software device draws the real picture, in minutes. Beside the build, not in its way.
+  pictures:
+    name: Two pictures on Windows
+    needs: exports
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: untried-windows
+          path: windows
+      - name: The title and the house
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir shots; export HEARTH_SHOTS="$(cygpath -m "$PWD/shots")"
+          bad=0
+          for one in "--title;title" "--new --hour=11 --weather=clear;house"; do
+            name="${one#*;}"; code=0
+            timeout 700 windows/Hearth.exe --rendering-driver d3d12 --resolution 1280x720 -- ${one%;*} --picture=low "--script=wait 200;shot $name.png" > "$name.txt" 2>&1 || code=$?
+            echo "$name: exit $code"; grep -aE '^(PASS|FAIL|Script|People:|Godot|D3D12)|ERROR' "$name.txt" | head -40
+            [ "$code" = 0 ] && [ -s "shots/$name.png" ] || bad=1
+          done
+          exit $bad
+      # (Here, because only a game with a window hears it.)
+      - name: The day is kept at a log-off
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: game/tools/logoff.sh windows/Hearth.exe --rendering-driver d3d12
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-pictures
+          path: shots
+          retention-days: 14
+
+  macos:
+    name: Sign it and start it on macOS
+    needs: exports
+    # (Not an older one: macOS 15 lets through the signature macOS 26 refuses.)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: untried-macos
+          path: untried
+      - name: Sign it with Apple's codesign
+        run: |
+          set -euo pipefail
+          mkdir signed macos
+          ditto -x -k untried/Hearth.zip signed
+          game/tools/sign-macos.sh signed/Hearth.app
+          # (A zip of its own: an artifact's zip forgets which files may be run.)
+          ditto -c -k --keepParent signed/Hearth.app macos/Hearth.zip
+      - name: Speak Spanish
+        run: defaults write -g AppleLocale es_ES
+      # What is started is what a player unpacks, not what was signed.
+      - name: A new game, saved, loaded and closed
+        run: |
+          set -euo pipefail
+          mkdir unpacked
+          ditto -x -k macos/Hearth.zip unpacked
+          codesign --verify --deep --strict unpacked/Hearth.app
+          OPEN=unpacked/Hearth.app game/tools/starts.sh unpacked/Hearth.app/Contents/MacOS/Hearth
+          game/tools/told.sh unpacked/Hearth.app/Contents/MacOS/Hearth
+          game/tools/mist.sh unpacked/Hearth.app/Contents/MacOS/Hearth
+          game/tools/saves.sh unpacked/Hearth.app/Contents/MacOS/Hearth
+          grep -q 'changed for Hearth by game/tools/keep-alive' unpacked/Hearth.app/Contents/Resources/LICENSES.txt
+      - name: The day is kept at a log-out
+        if: ${{ !cancelled() }}
+        run: game/tools/logoff.sh unpacked/Hearth.app/Contents/MacOS/Hearth
+      - name: Saved and quit forty times
+        if: ${{ !cancelled() }}
+        run: |
+          if game/tools/quits.sh 2 true > /dev/null; then echo "quits.sh passes a program that does nothing"; exit 1; fi
+          # (And that it can tell an end that hung: the game cuts it short for the player, which is no good end.)
+          if QUITS_FLAGS=--hang-at-end game/tools/quits.sh 2 unpacked/Hearth.app/Contents/MacOS/Hearth > hung.txt; then echo "quits.sh passes an end that hangs"; exit 1; fi
+          grep -qE 'cut short: 2\b' hung.txt || { cat hung.txt; exit 1; }
+          game/tools/quits.sh 40 unpacked/Hearth.app/Contents/MacOS/Hearth
+      - name: One world after another in a running game, thirty rounds
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          LOADS_LIMIT: 1300
+        run: game/tools/loads.sh 30 unpacked/Hearth.app/Contents/MacOS/Hearth
+      # The game ends its own process and leaves the engine no end. Godot 4.7.2's own end breaks here about every other time while shaders are still being made: it keeps its Metal libraries
+      # in a list without a lock and looks at a freed one as the window closes. This only says whether it still does, and fails nothing.
+      - name: The engine's own end, only looked at
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          code=0; LOGOFF_FLAGS=--full-end=60 game/tools/logoff.sh unpacked/Hearth.app/Contents/MacOS/Hearth > full.txt 2>&1 || code=$?
+          grep -aE '^(It |The |At |Something)' full.txt | head -5
+          if [ "$code" = 0 ]; then echo "::notice::The engine's own end was good this time"; else echo "::notice::The engine's own end broke, as is known: $(head -1 full.txt)"; fi
+      - name: Take the crash reports along
+        if: ${{ failure() }}
+        run: |
+          # (macOS writes one a few seconds after the crash.)
+          sleep 20
+          mkdir -p crashes
+          cp ~/Library/Logs/DiagnosticReports/*.ips crashes/ 2> /dev/null || echo "None"
+      - name: Keep the crash reports
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-crashes
+          path: crashes
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Keep the macOS build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hearth-macos
+          path: macos
+          if-no-files-found: error
+          retention-days: 14
