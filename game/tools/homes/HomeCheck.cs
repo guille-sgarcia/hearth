@@ -50,6 +50,24 @@ public partial class HomeCheck : Node
         return view;
     }
 
+    static void CheckFrontMount(LaneStructure house, MeshInstance3D wall, MeshInstance3D item)
+    {
+        var face = LaneIndex.WorldBox(wall);
+        var box = LaneIndex.WorldBox(item);
+        var south = face.GetCenter().Z < house.Plan.GetCenter().Y;
+        var gap = south ? face.Position.Z - box.End.Z : box.Position.Z - face.End.Z;
+        Require(Math.Abs(gap) < .001f, $"{house.Id} {item.Name} is {gap} m off the wall");
+        // Each front section starts at the door frame and contains two windows.
+        // Stay entirely in the strip between that frame and the nearest trim.
+        var trimName = wall.Name.ToString().Replace("_solid", "_trim");
+        var trim = LaneIndex.WorldBox(house.Walls.Single(w => w.Name.ToString() == trimName));
+        var right = face.GetCenter().X > house.Plan.GetCenter().X;
+        var leftEdge = right ? face.Position.X : trim.End.X;
+        var rightEdge = right ? trim.Position.X : face.End.X;
+        Require(box.Position.X > leftEdge && box.End.X < rightEdge,
+            $"{house.Id} {item.Name} overlaps the doorway or a window");
+    }
+
     void NumberBoards()
     {
         var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
@@ -64,6 +82,7 @@ public partial class HomeCheck : Node
             var feet = new Vector3(center.X, .34f, center.Y);
             var eye = feet + new Vector3(0, 3, 3);
             Require(board.GetParent().Name.ToString().EndsWith("_solid"), id + " has no backing wall");
+            CheckFrontMount(lane.Structures[id], (MeshInstance3D)board.GetParent(), board);
             cut.Update(feet, eye, WallMode.Down, 10);
             Require(!board.IsVisibleInTree(), id + " board floated over the cut wall");
             cut.Update(null, eye, WallMode.Up, 10);
