@@ -34,6 +34,27 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
 
     readonly Func<string, Sitter?> _who;
     readonly Func<bool> _busy;
+    /// <summary>People as somebody is just making them (the creator): looks that nobody in the world wears yet.</summary>
+    readonly Dictionary<string, Sitter> _drafts = new();
+    /// <summary>While this says so no new picture is begun, the played person's neither: somebody waits for another figure.</summary>
+    public Func<bool>? Hold { get; set; }
+
+    /// <summary>From now on they are drawn as in this draft; null for as they are in the world again.</summary>
+    public void Draft(string id, CoreLook? look)
+    {
+        if (look == null) _drafts.Remove(id);
+        else _drafts[id] = new(look, _who(id)?.Stage ?? "adult", "");
+    }
+
+    /// <summary>The creator is closed: everybody is what they are in the world.</summary>
+    public void DropDrafts()
+    {
+        foreach (var id in _drafts.Keys) _last.Remove(id);
+        _drafts.Clear();
+        Hold = null;
+    }
+
+    Sitter? Who(string id) => _drafts.TryGetValue(id, out var draft) ? draft : _who(id);
     /// <summary>The played person: theirs is the first picture made, and it waits for nobody.</summary>
     public Func<string?>? First { get; init; }
     readonly Camera3D _eye = new() { Fov = Fov, Near = 0.05f, Far = 12 };
@@ -190,7 +211,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
 
     public Texture2D? Of(string id, Cut cut = Cut.Head)
     {
-        if (_who(id) is not { } sitter) return _last.GetValueOrDefault(id)?.Picture(cut);
+        if (Who(id) is not { } sitter) return _last.GetValueOrDefault(id)?.Picture(cut);
         var mood = MoodOf(sitter.Emotion);
         var key = KeyOf(id, sitter, mood);
         if (_kept.TryGetValue(key, out var print))
@@ -255,6 +276,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         if (_job == null)
         {
             if (_asked.Count == 0) { SetProcess(_seeking.Count > 0); return; }
+            if (Hold?.Invoke() == true) return;
             var first = First?.Invoke();
             var node = _asked.First!;
             for (var n = node; n != null; n = n.Next) if (n.Value.Id == first && !n.Value.Quiet) { node = n; break; }
@@ -468,6 +490,8 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         _last[job.Id] = print;
         Waited += (Godot.Time.GetTicksMsec() - job.Since) / 1000.0;
         Faces.Tell(job.Id);
+        // (A draft is only ever seen calm, and may be another face in a minute.)
+        if (_drafts.ContainsKey(job.Id)) return;
         // Their other moods, when nothing else is asked for: a mood that changes in play then finds its picture ready.
         var others = Sitting.MOODS.Where((m) => m != mood && !_kept.ContainsKey(KeyOf(job, m)) && !_failed.Contains(KeyOf(job, m))).ToList();
         if (others.Count > 0) Ask(new Job { Id = job.Id, Key = "", Of = job.Of, Moods = others, Quiet = true, Step = job.Step });

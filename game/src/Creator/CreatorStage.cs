@@ -438,9 +438,9 @@ public partial class CreatorStage : SubViewport
             vec3 colour = mix(vec3(0.44, 0.71, 0.95), vec3(0.80, 0.91, 0.99), smoothstep(-0.05, 0.60, at.y));
             colour = mix(colour, vec3(0.63, 0.80, 0.70), hill(at, 0.575, 4.2, 0.4, 0.045) * 0.8);
             colour = mix(colour, vec3(0.56, 0.77, 0.43), hill(at, 0.665, 5.5, 2.6, 0.04) * 0.9);
-            colour = mix(colour, vec3(0.92, 0.935, 0.90), smoothstep(0.70, 0.84, at.y));
+            colour = mix(colour, vec3(0.80, 0.84, 0.77), smoothstep(0.70, 0.84, at.y));
             float far = length((at - vec2(middle.x, 0.44)) * vec2(wide, 1.0));
-            colour = mix(colour, vec3(0.96, 0.98, 1.0), 0.66 * (1.0 - smoothstep(0.05, 0.60, far)));
+            colour = mix(colour, vec3(0.93, 0.97, 1.0), 0.52 * (1.0 - smoothstep(0.05, 0.60, far)));
             // (Written as it should look; the picture's own curve, which bends and pales bright colours, is undone.)
             float grey = dot(colour, vec3(0.299, 0.587, 0.114));
             colour = pow(clamp(mix(vec3(grey), colour, 1.25), 0.0, 0.985), vec3(2.2));
@@ -477,13 +477,12 @@ public partial class CreatorStage : SubViewport
             AmbientLightColor = new Color(0.72f, 0.68f, 0.66f),
             AmbientLightEnergy = 0.6f,
             TonemapMode = Godot.Environment.ToneMapper.Agx,
-            SsaoEnabled = true,
-            SsaoRadius = 0.25f,
-            SsaoIntensity = 1.1f,
         };
         var world = new WorldEnvironment { Environment = env };
         root.AddChild(world);
         haze = Hearth.Hud.Glass.Haze.On(world, this);
+        // (Only the cloth is behind the glass, and it does not move with the figure.)
+        if (haze != null) haze.Lasts = 8;
         cloth = new ShaderMaterial { Shader = new Shader { Code = Cloth }, RenderPriority = -10 };
         root.AddChild(new MeshInstance3D { Name = "Cloth", Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = cloth, ExtraCullMargin = 1000, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         // (One shadow, of this stage only: the engine's own four reach a hundred metres.)

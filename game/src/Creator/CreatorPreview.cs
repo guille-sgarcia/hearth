@@ -101,6 +101,10 @@ public partial class CreatorPreview : Node
             new("hugo", "Hugo", "Bell", "No. 4", 34, false), new("rosa", "Rosa", "Vance", "No. 7", 29, false),
             new("ines", "Ines", "Okafor", "No. 2", 62, false), new("theo", "Theo", "Lind", "No. 9", 31, false),
         };
+        // (Theirs are nobody in the world: every picture comes from the draft.)
+        var studio = new Hearth.Play.FaceStudio((_) => null);
+        AddChild(studio);
+        Hearth.Hud.Glass.Faces.Source = studio;
         layer = CreatorLayer.Open(this, people, 0, (_) => { GD.Print("creator: done"); return true; }, store, neighbours: lane);
         layer.Closed += (done) => { GD.Print($"creator closed ({(done ? "done" : "cancel")})"); if (shot == null) GetTree().Quit(); };
         var shell = layer.Shell;

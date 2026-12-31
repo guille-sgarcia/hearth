@@ -6,7 +6,7 @@ namespace Hearth.Hud.Glass;
 
 /// <summary>
 /// The picture small and blurred, made once a frame for all the glass on the screen: right after the world is drawn and before its
-/// own finishing, so no piece needs a copy of the screen (<see cref="Pane"/>). While the camera rests it is made every second frame.
+/// own finishing, so no piece needs a copy of the screen (<see cref="Pane"/>). While the camera rests one lasts for two frames (<see cref="Lasts"/>).
 /// It works only on the window's own picture, and only while glass is shown.
 /// </summary>
 public partial class Haze : CompositorEffect
@@ -30,7 +30,11 @@ public partial class Haze : CompositorEffect
     Vector2I size;
     Transform3D stood;
     readonly System.Collections.Generic.List<Rid> old = [];
-    bool skipped, gone, made, seen = true;
+    bool gone, made, seen = true;
+    int skipped;
+
+    /// <summary>How many frames one picture lasts while the camera rests. A stage's cloth hardly changes behind its glass: it says more.</summary>
+    public int Lasts { get; set; } = 2;
     static Haze? one;
     /// <summary>The one it stands in for: the game's, while a screen with a world of its own is open.</summary>
     Haze? under;
@@ -154,8 +158,8 @@ public partial class Haze : CompositorEffect
             sets[0] = Set(picture = from, near);
             fresh = true;
         }
-        if (!fresh && !skipped && stands == stood) { skipped = true; return; }
-        (skipped, stood) = (false, stands);
+        if (!fresh && stands == stood && ++skipped < Lasts) return;
+        (skipped, stood) = (0, stands);
 
         // (The engine's own sums for its AgX curve.)
         const float middle = 0.1841865f;

@@ -170,7 +170,10 @@ public partial class CreatorShell : Control
         topRow.AddChild(redo);
         topRow.AddChild(shuffleBtn);
         topRow.AddChild(looksBtn);
-        topRow.AddChild(High(Btn(Of.Plain, CreatorText.Cancel, Cancel)));
+        cancel = High(Btn(Of.Plain, CreatorText.Cancel, Cancel));
+        cancel.Name = "Cancel";
+        cancel.Tip = CreatorText.Cancel;
+        topRow.AddChild(cancel);
         var done = High(Btn(Of.Main, CreatorText.Done, Done));
         done.Icon = "check";
         done.Name = "Done";
@@ -194,6 +197,7 @@ public partial class CreatorShell : Control
         static Pill High(Pill pill) { pill.High = 46; return pill; }
     }
 
+    Pill cancel = null!;
     const float Edge = 22, Rim = 20, Gap = 12;
     bool arranging;
     float round = 58;
@@ -236,17 +240,22 @@ public partial class CreatorShell : Control
         Callable.From(() => arranging = false).CallDeferred();
     }
 
-    /// <summary>In a narrow window, or with larger letters, the bar says less: first two buttons go by their icons, then the heading goes, then the names are shorter.</summary>
+    /// <summary>In a narrow window, or with larger letters, the bar says less: first two buttons go by their icons, then the heading goes, then the names are shorter, then Cancel is an x and all stands closer.</summary>
     void FitTop(float most)
     {
-        for (var step = 0; step < 4; step++)
+        for (var step = 0; step < 5; step++)
         {
+            cancel.Text = step > 3 ? "" : CreatorText.Cancel;
+            cancel.Icon = step > 3 ? "x" : "";
+            topRow.AddThemeConstantOverride("separation", step > 3 ? 5 : 10);
             shuffleBtn.Text = step > 0 ? "" : CreatorText.Shuffle;
             looksBtn.Text = step > 0 ? "" : CreatorText.Looks;
             title.Visible = step < 2;
             foreach (var name in new[] { first, family }) name.CustomMinimumSize = new Vector2(step < 3 ? 156 : 112, 46);
-            if (top.GetCombinedMinimumSize().X <= most) return;
+            if (top.GetCombinedMinimumSize().X <= most) break;
         }
+        // (Words tried and taken away again within one frame: the row does not notice by itself that its buttons are narrower.)
+        topRow.QueueSort();
     }
 
     /// <summary>The stage has the window's own pixels.</summary>
@@ -470,11 +479,14 @@ public partial class CreatorShell : Control
         var t = vm.Top;
         HudParts.Clear(members);
         var people = session.Draft().Members;
+        // (Somebody came or went: the new ones' places have moved.)
+        if (people.Count != seated) sat.Clear();
+        seated = people.Count;
         foreach (var m in t.Members)
         {
             // (Their name stands beside, in its field.)
             var pick = new HeadRound(50) { On = m.Selected, Tip = m.First == "" ? CreatorText.NewPerson : $"{m.First} {m.Family}".Trim(), Name = $"Member{m.Index}" };
-            pick.Of(people[m.Index].AgentId ?? $"new:{m.Index}");
+            pick.Of(FaceOf(people[m.Index], m.Index, m.Selected));
             pick.Pressed += () => Run(t.SelectMember(m.Index));
             pick.SetMeta("fk", $"member:{m.Index}");
             var called = pick.Tip;
@@ -498,6 +510,26 @@ public partial class CreatorShell : Control
         undo.Tip = $"{t.UndoTitle} (Ctrl+Z)";
         redo.Tip = $"{t.RedoTitle} (Ctrl+Shift+Z)";
         looksBtn.On = vm.Drawer.Zone == "looks";
+    }
+
+    static Hearth.Play.FaceStudio? Studio => Faces.Source as Hearth.Play.FaceStudio;
+    readonly Dictionary<string, (LookV2 Look, Wearing Worn)> sat = new();
+    int seated;
+
+    /// <summary>
+    /// Whose picture stands in a member's round. Somebody changed or new here has it made from the draft. The one being worked on stands large
+    /// beside it, so theirs is made when another is chosen, not at every step.
+    /// </summary>
+    string FaceOf(Member m, int index, bool selected)
+    {
+        var id = m.AgentId ?? $"new:{index}";
+        if (Studio is not { } studio) return id;
+        if (selected && (m.AgentId != null || sat.ContainsKey(id))) return id;
+        if (sat.TryGetValue(id, out var had) && ReferenceEquals(had.Look, m.Look) && had.Worn == m.Wearing) return id;
+        var asTheyWere = m.AgentId != null && start.Any((s) => s.AgentId == m.AgentId && ReferenceEquals(s.Look, m.Look) && s.Wearing == m.Wearing);
+        studio.Draft(id, asTheyWere ? null : CreatorDraft.Project(m.Look, m.Wearing, cat));
+        sat[id] = (m.Look, m.Wearing);
+        return id;
     }
 
     readonly Caption nameTag = new(16, 8) { Visible = false };
@@ -963,13 +995,18 @@ public partial class CreatorShell : Control
     public override void _Ready()
     {
         Pictures.Busy = () => Stage.Fitting;
+        if (Studio is { } studio) studio.Hold = () => Stage.Fitting;
         AddChild(Pictures);
         Render();
         // The keys, once, for a few seconds; then it fades.
         HudParts.Later(this, () => { Arrange(); Toast(CreatorText.KeysHelp, KeysSeconds); });
     }
 
-    public override void _ExitTree() => unsubscribe();
+    public override void _ExitTree()
+    {
+        unsubscribe();
+        Studio?.DropDrafts();
+    }
 }
 
 /// <summary>The fitting ring.</summary>

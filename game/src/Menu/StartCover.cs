@@ -30,10 +30,31 @@ public sealed partial class StartCover : CanvasLayer
 
     public override void _Ready()
     {
-        cover = LoadingLook.Ground(out var column);
+        AddChild(cover = Picture());
+        GetWindow().SizeChanged += Lay;
+        Lay();
+    }
+
+    public override void _ExitTree() => GetWindow().SizeChanged -= Lay;
+
+    /// <summary>The name on its sheet. The engine's own first picture (<c>ui/boot/hearth.png</c>) is a still of it: <c>KitGallery.tscn -- --boot=PATH</c>.</summary>
+    internal static Control Picture()
+    {
+        var all = LoadingLook.Ground(out var column);
         column.AddChild(LoadingLook.Name());
         column.AddChild(LoadingLook.Line("A life on Cinder Lane", 22, 600, Kit.Soft));
-        AddChild(cover);
+        return all;
+    }
+
+    /// <summary>As large in the window as the HUD is.</summary>
+    void Lay()
+    {
+        var window = GetViewport().GetVisibleRect().Size;
+        var scale = Kit.ScaleFor(window);
+        Kit.Sharpen(scale);
+        Scale = new Vector2(scale, scale);
+        cover.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
+        cover.Size = window / scale;
     }
 
     public override void _Process(double delta)
