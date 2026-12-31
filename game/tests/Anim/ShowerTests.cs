@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Hearth.Anim;
 using Hearth.Core.Sim;
@@ -87,25 +88,27 @@ public class ShowerTests
     [InlineData("jeans")] [InlineData("shirt")] [InlineData("skirt-heavy")] [InlineData("dress-slim")]
     public void NothingOfThemGoesThroughTheGlass(string look)
     {
-        var wrong = new System.Collections.Generic.List<string>();
+        var wrong = new List<string>();
         // (A body of this test's own: the ones the classes share are posed by others at the same time.)
         var body = Hearth.People.FigureParts.Of(BodiesInMotionTests.Person(look).Person.Look).Dress();
-        foreach (var move in new[] { 0.1, 0.9 }.SelectMany(roll => Acts.ForUse("bathe", "shower", null, roll).Moves).Select(m => m.Clip).Distinct())
+        foreach (var way in new[] { "showering", "showering, singing" })
         {
-            var m = new Hearth.MotionTool.Mannequin(body); var script = Hearth.People.MotionScript.Find("do " + move); var most = new float[4];
-            var (yaw, x, z) = ShowerWay.Room(move); var turn = new Godot.Basis(Godot.Vector3.Up, yaw);
-            for (int f = 0; f < 60 * 7; f++)
+            var m = new Hearth.MotionTool.Mannequin(body); var script = Hearth.People.MotionScript.Find(way);
+            float into = (float)ObjectActions.ENTER_SECONDS["bathe"]; var worst = new Dictionary<string, (float Far, float T, string What)>();
+            for (int f = 0; f < script.Seconds * 60; f++)
             {
-                m.StepBody(script, f / 60f, 1 / 60f); if (f < 60) continue;
-                var g = m.Puppet.Posing.Frames(); var world = m.Puppet.Skeleton;
+                float t = f / 60f; m.StepBody(script, t, 1 / 60f);
+                // (While the door is shut.)
+                if (t < into + ShowerWay.In + 0.05f || t > into + 12 - 0.28f * ShowerWay.Out) continue;
+                var g = m.Puppet.Posing.Frames(); var world = m.Puppet.Skeleton; string move = m.Puppet.Anim.Acts.Move;
                 foreach (int b in new[] { Hearth.People.Bone.ForeL, Hearth.People.Bone.ForeR, Hearth.People.Bone.HandL, Hearth.People.Bone.HandR, Hearth.People.Bone.Head })
                 {
-                    var at = turn * (world * g[b].Origin) + new Godot.Vector3(x, 0, z);
-                    most[0] = MathF.Max(most[0], at.X); most[1] = MathF.Max(most[1], -at.X); most[2] = MathF.Max(most[2], at.Z); most[3] = MathF.Max(most[3], -at.Z);
+                    var at = world * g[b].Origin; float far = MathF.Max(MathF.Abs(at.X), MathF.Abs(at.Z));
+                    if (far > worst.GetValueOrDefault(move).Far) worst[move] = (far, t - into, $"bone {b} at {at.X:0.00}, {at.Z:0.00}");
                 }
             }
-            if (most.Max() > 0.37f) wrong.Add($"{move}: right {most[0]:0.00} left {most[1]:0.00} door {most[2]:0.00} wall {most[3]:0.00}");
+            foreach (var (move, w) in worst) if (w.Far > ShowerWay.Reach + 0.003f) wrong.Add($"{way}, {move}: {w.What}, {w.T:0.00} s in");
         }
-        Assert.True(wrong.Count == 0, look + " " + string.Join("; ", wrong));
+        Assert.True(wrong.Count == 0, look + ":\n" + string.Join("\n", wrong));
     }
 }

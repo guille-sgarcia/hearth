@@ -106,6 +106,19 @@ public static class ShowerWay
         _ => (MathF.PI, 0, 0),
     };
 
+    /// <summary>How far from the middle a joint may be, for the arm round it to stay off the glass.</summary>
+    public const float Reach = 0.385f;
+    /// <summary>In the cabin, and whether the door is shut behind them: from when they are over the rim until it is opened to them.</summary>
+    public static (bool In, bool Shut) Cabin(string? stage, in Moment m) => (stage == "hold" && m.Z < 0.12f, m.Door == 0 && (m.Water || m.Wears == Costume.Towel && m.Yaw == 0 || m.Wears == Costume.Swim));
+
+    /// <summary>How far off the middle they stand after <paramref name="dt"/> more seconds: shifted over from one step to the next rather than stood somewhere else.</summary>
+    public static (float X, float Z) Shift((float X, float Z) off, in Moment m, string move, float dt)
+    {
+        var (_, x, z) = m.Washing ? Room(move) : default;
+        float dx = x - off.X, dz = z - off.Z, far = MathF.Sqrt(dx * dx + dz * dz), most = 0.14f * dt;
+        return far <= most ? (x, z) : (off.X + dx / far * most, off.Z + dz / far * most);
+    }
+
     /// <summary>The ground there, above the room's floor: the tray, its rim, or nothing.</summary>
     public static float Ground(float x, float z)
     {

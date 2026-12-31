@@ -634,14 +634,14 @@ public partial class PeopleView : Node3D
         if (place.Floor is { } given) floor = given;
         else
         {
-            var at = rig.FloorAt;
+            var at = rig.FloorAt; var (fx, fz) = place.Feet ?? (place.X, place.Z);
             // (In the shower and on a machine, the room's floor: felt for under them it would be the tray, the bench or the deck.)
             if ((rig.Tray != null || rig.Training != null || rig.Bath != null || rig.Toilet != null) && agent.ObjectId is { } tray && _objects.TryGetValue(tray, out var bath)) floor = rig.TrayFloor ??= FloorUnder((float)bath.UseX, (float)bath.UseZ, story, rig.Floor, true);
-            else if (at.Story == story && at.Standing == standing && MathF.Abs(at.X - place.X) + MathF.Abs(at.Z - place.Z) < 0.01f && _clock - rig.FloorTime < 0.5) floor = rig.Floor;
+            else if (at.Story == story && at.Standing == standing && MathF.Abs(at.X - fx) + MathF.Abs(at.Z - fz) < 0.01f && _clock - rig.FloorTime < 0.5) floor = rig.Floor;
             else
             {
-                floor = FloorUnder(place.X, place.Z, story, rig.Floor, standing);
-                rig.FloorAt = (place.X, place.Z, story, standing);
+                floor = FloorUnder(fx, fz, story, rig.Floor, standing);
+                rig.FloorAt = (fx, fz, story, standing);
                 rig.FloorTime = _clock;
             }
         }

@@ -115,6 +115,7 @@ public sealed partial class Posing
         (ShapeL, ShapeR, FloorY, CarrySide, CarryGrip, Cradle) = (old.ShapeL, old.ShapeR, old.FloorY, old.CarrySide, old.CarryGrip, old.Cradle);
         (Top, LegsUp, Covered, Toward, Pillow, LegRoom) = (old.Top, old.LegsUp, old.Covered, old.Toward, old.Pillow, old.LegRoom);
         (Borne, CarryKeeps) = (old.Borne, old.CarryKeeps);
+        Array.Copy(old._drawnIn, _drawnIn, 2);
         Array.Copy(old._hung, _hung, _hung.Length);
         if (old.Room is { } room) Room?.TakeFrom(room);
     }

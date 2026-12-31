@@ -11,6 +11,8 @@ public struct Placement
     public float X, Z, Yaw;
     /// <summary>The floor under the body (world metres); null to find it under the feet.</summary>
     public float? Floor;
+    /// <summary>Getting onto a seat or off it: where in front of it the feet stand, for the floor to be felt for there (under the body it is the cushion).</summary>
+    public (float X, float Z)? Feet;
     public PoseKind Kind;
     /// <summary>Sitting: the cushion above the floor. Lying: the mattress top above the floor.</summary>
     public float Seat;
@@ -183,7 +185,7 @@ public static class Placing
             Yaw = approach + TurnBetween(approach, yaw) * Smooth(u / 0.45f),
             Kind = Down(u, leaving) ? PoseKind.Sit : PoseKind.Idle,
             Seat = ContactHeight("sit", seat.Fixture),
-            Floor = null,
+            Feet = ((float)seat.UseX, (float)seat.UseZ),
         };
         SeatOnCushion(ref place, seat, onto);
         return place;
@@ -290,6 +292,7 @@ public static class Placing
         };
         if (seated)
         {
+            place.Feet = ((float)obj.UseX, (float)obj.UseZ);
             place.Kind = Down(u, agent.Stage == "exit") ? PoseKind.Sit : PoseKind.Idle;
             // (In bed the legs go along it: sat on its middle they went through it to the floor.)
             if (clip is "sleep" or "nap" && obj.Kind == "bed")

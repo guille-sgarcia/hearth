@@ -37,6 +37,29 @@ public sealed partial class MotionScript
                 },
             };
         }
+        if (name.StartsWith("showering"))
+        {
+            // ("showering", "showering, singing": from the clothes to the towel, in the shower's own frame, the way out to +Z.)
+            var act = Acts.ById(name == "showering" ? "shower" : "shower, singing");
+            float into = (float)ObjectActions.ENTER_SECONDS["bathe"], hold = 12, off = (float)ObjectActions.EXIT_SECONDS["bathe"], was = 0;
+            string done = ""; (float X, float Z) aside = default;
+            return new MotionScript
+            {
+                Name = name, Seconds = into + hold + off + 0.4f, From = 0.1f, To = into + hold + off, Ground = ShowerWay.Ground,
+                Drive = (p, t) =>
+                {
+                    if (t <= 0) { (done, aside, was) = ("", default, 0); p.SetPose(PoseKind.Idle, 0); p.Anim.Acts.Play(null); }
+                    string stage = t < into ? "enter" : t < into + hold ? "hold" : "exit", move = p.Anim.Acts.Move;
+                    var m = ShowerWay.At(stage, stage == "enter" ? t : stage == "hold" ? t - into : MathF.Min(off, t - into - hold), stage == "enter" ? hold : MathF.Max(0, into + hold - t), move);
+                    aside = stage == "hold" ? ShowerWay.Shift(aside, m, move, t - was) : default; was = t;
+                    var (inside, shut) = ShowerWay.Cabin(stage, m); p.Within = inside ? new Cabin(Vector2.Zero, new Vector2(0, 1), ShowerWay.Reach, shut) : null;
+                    p.Anim.Acts.Left = MathF.Max(0.5f, into + hold - t - ShowerWay.Out);
+                    p.Anim.Acts.Play(m.Washing ? act : null);
+                    p.MoveTo(m.X + aside.X, m.Z + aside.Z, m.Yaw);
+                    if (m.Gesture != done) { done = m.Gesture; if (done != "") p.Anim.Gesture(ActClips.For(done)); }
+                },
+            };
+        }
         if (name.StartsWith("visit "))
         {
             // (A visit to a machine: 0.8 s in, a hold and 0.6 s out, from where the sim has them stand.)

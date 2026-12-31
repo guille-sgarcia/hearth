@@ -36,7 +36,7 @@ public partial class PeopleView
         public float LeftAt;
         public Vector2 Local;
         /// <summary>How far off the shower's middle they stand by now, for the elbows (<see cref="ShowerWay.Room"/>).</summary>
-        public Vector2 Off;
+        public (float X, float Z) Off;
         /// <summary>The shower's middle and the way out of it, while they are at it: the ground there is the tray's.</summary>
         public (Vector2 At, Vector2 Way)? Tray;
         /// <summary>Seconds since they came out in a towel; and how far round they are in changing out of it (1: not).</summary>
@@ -182,6 +182,7 @@ public partial class PeopleView
         rig.Shower = null; rig.Tray = null;
         if (rig.Wet > 0) Dry(rig);
         if (rig.Person == null) return;
+        rig.Person.Puppet.Within = null;
         ObjectSnapshot piece = default;
         bool near = agent.ObjectId is { } id && _objects.TryGetValue(id, out piece) && piece.Fixture == "shower";
         bool at = near && agent.Action == "use" && agent.Clip == "bathe" && !Posted.ContainsKey(agent.Id);
@@ -189,6 +190,8 @@ public partial class PeopleView
         if (!at)
         {
             if (rig.Bath == null && rig.Toilet == null && rig.Training == null) rig.TrayFloor = null;
+            // (Called away at once, with no way out of it walked: not in what is worn behind the glass.)
+            if (rig.Stage0 != "" && rig.Wears == Costume.Swim) Change(rig, Costume.Towel);
             rig.Stage0 = rig.Gestured = "";
             if (rig.Training != null || rig.Bath != null || rig.Toilet != null) { }
             else if (rig.Wears == Costume.Lowered) Change(rig, Costume.Own);
@@ -214,10 +217,8 @@ public partial class PeopleView
             (m.X, m.Z) = (rig.LeftFrom.X * (1 - u), rig.LeftFrom.Y + (0.95f - rig.LeftFrom.Y) * u);
         }
         if (stage == "exit") m.Wears = rig.Wears == Costume.Own ? Costume.Own : Costume.Towel;
-        // (From one step of it to the next they shift over rather than stand somewhere else.)
-        var (_, offX, offZ) = m.Washing ? ShowerWay.Room(rig.Person.Anim.Acts.Move) : default;
-        rig.Off = stage == "hold" ? rig.Off.MoveToward(new Vector2(offX, offZ), 0.14f * (float)_dt) : Vector2.Zero;
-        (m.X, m.Z) = (m.X + rig.Off.X, m.Z + rig.Off.Y);
+        rig.Off = stage == "hold" ? ShowerWay.Shift(rig.Off, m, rig.Person.Anim.Acts.Move, (float)_dt) : default;
+        (m.X, m.Z) = (m.X + rig.Off.X, m.Z + rig.Off.Z);
         rig.Local = new Vector2(m.X, m.Z);
         // (Behind the glass in what there is: the swimwear, else the towel, else the clothes they came in.)
         if (!Change(rig, m.Wears) && m.Wears == Costume.Swim) Change(rig, Costume.Towel);
@@ -228,6 +229,8 @@ public partial class PeopleView
             if (m.Gesture != "" && ShowerWay.Pace(held + left) > 0.55f) rig.Person.Anim.Gesture(ActClips.For(m.Gesture));
         }
         rig.Shower = m;
+        var (inside, shut) = ShowerWay.Cabin(stage, m);
+        if (inside) rig.Person.Puppet.Within = new Cabin(middle, way, ShowerWay.Reach, shut);
         if (Beds is not { } drawn) return;
         _fittings ??= new Fittings(drawn.Drawn, this);
         (_fittings.Had<ShowerFitting>(piece.Id) ?? NewShower(piece.Id, new Vector3(middle.X, rig.Floor, middle.Y), MathF.Atan2(way.X, way.Y)))?.Want(m.Door, m.Water);

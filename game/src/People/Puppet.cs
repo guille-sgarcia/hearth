@@ -91,6 +91,8 @@ public sealed class Puppet
     public bool Carried;
     /// <summary>They step up onto something, once, rather than climb a stair: the body goes up with the feet instead of easing after them (which over one high step is a crouch).</summary>
     public bool StepsUp;
+    /// <summary>The cabin they stand in, whose sides no arm goes through (null: none).</summary>
+    public Cabin? Within;
     public PoseKind Kind = PoseKind.Idle;
     public Vector3? LookTarget;
 
@@ -133,7 +135,7 @@ public sealed class Puppet
     {
         (Kind, Ground, Space, Root, Lift) = (old.Kind, old.Ground, old.Space, old.Root, old.Lift);
         (StillWalkSpeed, SeatHeight, BedHeight, PlantFeet, LookTarget, Little, Grown) = (old.StillWalkSpeed, old.SeatHeight, old.BedHeight, old.PlantFeet, old.LookTarget, old.Little, old.Grown);
-        (Carried, StepsUp) = (old.Carried, old.StepsUp);
+        (Carried, StepsUp, Within) = (old.Carried, old.StepsUp, old.Within);
         (_yaw, _wantYaw, _aimYaw, _visualY, _turn, _base, _lift) = (old._yaw, old._wantYaw, old._aimYaw, old._visualY, old._turn, old._base, old._lift);
         (_placed, _target, _standing, _treads, _still, _bed, _over) = (old._placed, old._target, old._standing, old._treads, old._still, old._bed, old._over);
         Array.Copy(old._feet, _feet, _feet.Length);
@@ -213,6 +215,7 @@ public sealed class Puppet
         Little?.Shape(this, dt);
         Touch?.Reach(this);
         Posing.Room?.Clear(Posing, dt);
+        Posing.KeepIn(Within, Skeleton, dt);
         Stand(dt);
         OverTheBed();
     }
