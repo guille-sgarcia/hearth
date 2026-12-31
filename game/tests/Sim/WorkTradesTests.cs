@@ -31,6 +31,20 @@ public class WorkTradesTests
         return w;
     }
 
+    /// <summary>A button says what is done, beginning with the doing: no sayings, no quotations, no jokes to be worked out ("File the slip under W").</summary>
+    [Fact]
+    public void EveryButtonSaysWhatIsDone()
+    {
+        var doing = ("Admit Advise Ask Bail Bake Bury Call Chase Climb Cut Dig Dye Feed Find Give Go Gossip Have Help Hide Hold Jump Keep Leave Let Lie Light Make Mend Offer Open Paint Print Pull Put Read Refuse Run Say See "
+            + "Sell Send Serve Shout Show Shut Sign Stay Steady Suggest Take Talk Teach Tell Use Wait Wake Write").Split(' ').ToHashSet();
+        foreach (var (id, _, _, answers, _) in WorkMoments.OfTrades())
+            foreach (var label in answers)
+            {
+                Assert.True(doing.Contains(label.Split(' ')[0]) && label.Split(' ').Length >= 3 && !label.StartsWith('"'), $"{id}: {label}");
+                foreach (var gone in new[] { "under W", "do that", "Do the ", "A turn is", "Twelve is" }) Assert.DoesNotContain(gone, label);
+            }
+    }
+
     [Fact]
     public void EveryWorkplaceHasAtLeastSixOfItsOwnAndSomeOfThemComeBack()
     {

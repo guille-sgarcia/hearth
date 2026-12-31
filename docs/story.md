@@ -18,11 +18,13 @@ The rule under all of it: **what a story says has happened has happened in the w
 
 **Causes.** An open card knows the very thing it came of (`StoryAsk.Ref`: a memory, a promise's hour, a broken piece). `Situation.Still` asks after it every minute, when the answer comes, and results look at the world again on their day. A card whose cause has gone closes by itself with a line (`Past`, with an empty `Answer`), and an answer to it returns `Ok: false` with that line. Somebody who dies or leaves ends it with a line, too.
 
-**Errands.** Most answers are something to go and do. `StoryErrand` says who has to be there, where (`person:`, `home:`, `door:`, `piece:`, `event:`, `spot`), how long, and what they carry. People walk there after work, sleep and food; the played person is sent once and can be called off. One errand at a time each; and nobody waits more than three quarters of an hour for somebody asleep or at work. When all are there they talk, or lay hands on the thing, for as long as it takes; then it has happened, and is told. If it does not come about, that is told, and nothing comes of it.
+**No answer.** A card nobody answers does nothing (`Situation.Unanswered`), and says so beforehand. When a neighbour's card needs something of the played household (`StoryAnswer.Asks`: their marks, their child), the neighbour does not choose it.
+
+**Errands.** Most answers are something to go and do. `StoryErrand` says who has to be there, where (`person:`, `home:`, `door:`, `piece:`, `event:`, `spot`), how long, and what they carry. People walk there after work, sleep and food; the played person goes when the player has nothing else for them to do: an order always comes first, and the errand waits ten minutes after it, or lapses and says so. One errand at a time each; and nobody waits more than three quarters of an hour for somebody asleep or at work. When all are there they talk, or lay hands on the thing, for as long as it takes; then it has happened, and is told. If it does not come about, that is told, and nothing comes of it.
 
 | Read | What |
 |---|---|
-| `Director.Waiting(world)`, `HudState.Story` | The card to answer, or null: `Title`, `Cause`, `Text`, `Choices` (id, label, hint; in no telling order), `Me`, `Other`, `Until`, `By` ("Left alone, Mira decides at 14:20 tomorrow"). `Kind == "goal"` is a goal at a turning (`Until` 0, `By` "") |
+| `Director.Waiting(world)`, `HudState.Story` | The card to answer, or null: `Title`, `Cause`, `Text`, `Choices` (id, label, hint; in no telling order), `Me`, `Other`, `Until`, `By` ("Without an answer by 14:20 tomorrow, nothing is done"). `Kind == "goal"` is a goal at a turning (`Until` 0, `By` "") |
 | `Errands.Of(world, id)` | What somebody is about for a story now: "Taking a loaf to Nia", or null |
 | `Director.Lately(world, all)` | What has been going on, newest first: `Line`, `Came` once it is known, and `Done` (true, false, or null: nothing to go and do, or not yet) |
 | `Endings.Of(world, id)` | What the lane remembers of a person: `Text` ("that Mira burned things for 24 days, and then one evening did not"), `Good` |

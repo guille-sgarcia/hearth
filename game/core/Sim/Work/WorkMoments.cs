@@ -71,7 +71,7 @@ public static partial class WorkMoments
             (w, a) => Soc(a) > 0.45),
         new("late", 1.1, (w, a, b) => a.Needs.Energy > 25,
             (boss, mate) => $"{boss} asks if they can take more on and stay over the hour today.",
-            new("Take it on", "Two hours' pay now, and the boss pleased; tiring", (w, a, b) =>
+            new("Stay two hours longer", "Two hours' pay now, and the boss pleased; tiring", (w, a, b) =>
             {
                 var pay = Careers.HourPay(w, a) * 2;
                 Link.CreditWage(w, a, pay, Careers.JobNow(w, a.Id)?.WorkplaceId ?? "", "over-time", 0);
@@ -131,7 +131,7 @@ public static partial class WorkMoments
             (w, a) => Soc(a) > 0.4),
         new("credit", 0.9, (w, a, b) => b.Boss > 6,
             (boss, mate) => $"{boss} praises them for something {mate} did.",
-            new("Say whose it was", "The crew will hear of it", (w, a, b) => { Crew(b, 13); Boss(b, 1); return $"{MateOf(b)} went pink"; }),
+            new("Say whose work it was", "The crew will hear of it", (w, a, b) => { Crew(b, 13); Boss(b, 1); return $"{MateOf(b)} went pink"; }),
             new("Take the praise", "The boss thinks the world of them. The crew does not", (w, a, b) => { Boss(b, 9); Crew(b, -12); return "A good word, not quite earned"; }),
             (w, a) => Soc(a) + Dil(a) > 0.8),
         new("tired", 2, (w, a, b) => a.Needs.Energy < 35,

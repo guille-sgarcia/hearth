@@ -610,7 +610,7 @@ public class LiveTests
         output.WriteLine(string.Join(" ", outcomes.Select((kv) => $"{kv.Key}={kv.Value}")));
         Assert.True(seen.Count >= 60, $"only {seen.Count} beats");
         Assert.True(topics.Count >= 7, $"only {topics.Count} topics");
-        Assert.True(outcomes.GetValueOrDefault("lands") > 0 && outcomes.GetValueOrDefault("flat") > 0 && outcomes.GetValueOrDefault("awkward") + outcomes.GetValueOrDefault("offends") > 0);
+        Assert.True(outcomes.GetValueOrDefault("lands") > 0 && outcomes.GetValueOrDefault("flat") > 0 && outcomes.GetValueOrDefault("awkward") > 0);
         foreach (var agent in w.Agents)
         {
             Assert.True(agent.Needs.Hunger > 0 || agent.Role == "player", $"{agent.Id} starved");
