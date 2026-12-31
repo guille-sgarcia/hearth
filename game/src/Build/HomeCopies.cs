@@ -36,7 +36,7 @@ public static class HomeCopies
     public const float Far = 12f;
     const float Margin = 0.6f;
 
-    static readonly Dictionary<string, (ArrayMesh Whole, ArrayMesh Few)?> Made = new();
+    static readonly Dictionary<(string Stem, string? Finish, bool PropTint), (ArrayMesh Whole, ArrayMesh Few)?> Made = new();
     static StandardMaterial3D? _painted;
     static StandardMaterial3D? _linear;
     static StandardMaterial3D LinearPaint => _linear ??= new StandardMaterial3D
@@ -50,11 +50,11 @@ public static class HomeCopies
         or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub" or "kitchen/sink";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
-    public static void Add(Node3D node, string stem, string? finish)
+    public static void Add(Node3D node, string stem, string? finish, bool propTint = false)
     {
         var meshes = BuildKit.Meshes(node).Where((m) => m.Mesh != null).ToList();
         if (HasDistanceMesh(meshes)) return;
-        var key = $"{stem}|{finish}";
+        var key = (stem, finish, finish != null && propTint);
         if (!Made.TryGetValue(key, out var copy)) Made[key] = copy = Join(node, meshes, stem);
         if (copy is not { } made) return;
         // One culling decision for the entire assembly, including independently pivoted doors.

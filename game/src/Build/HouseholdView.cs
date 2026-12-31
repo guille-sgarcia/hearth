@@ -533,6 +533,7 @@ void fragment() {
             for (var i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
             {
                 if (mesh.Mesh.SurfaceGetMaterial(i) is not BaseMaterial3D source) continue;
+                if (source.ResourceName is "Nickel" or "Paper") continue;
                 var key = (source.GetInstanceId(), finish);
                 if (!Tinted.TryGetValue(key, out var copy))
                 {
@@ -547,7 +548,7 @@ void fragment() {
 
     static readonly string[] WoodWords = { "wood", "oak", "walnut", "mahogany", "frame", "timber", "shelf", "plank", "board", "spruce", "cherry", "console", "side_", "coffee_" };
     static readonly string[] FabricWords = { "cloth", "linen", "fabric", "rug", "runner", "fringe", "cushion", "shade", "welt", "upholst", "throw", "pillow", "blanket", "duvet", "sage", "sofa_", "loveseat_" };
-    static readonly string[] KeepWords = { "glass", "glow", "bulb", "brass", "metal", "leaf", "soil", "stem", "page", "cover", "screen", "bezel", "print", "paint", "terracotta", "pot", "marble", "ceramic", "liner", "book", "dish", "bowl" };
+    static readonly string[] KeepWords = { "glass", "glow", "bulb", "brass", "metal", "nickel", "paper", "leaf", "soil", "stem", "page", "cover", "screen", "bezel", "print", "paint", "terracotta", "pot", "marble", "ceramic", "liner", "book", "dish", "bowl" };
 
     static bool NameHas(string name, string[] words)
     {
@@ -656,7 +657,7 @@ void fragment() {
         node.SetMeta("hearth_use", Builtins.SimId(piece, model));
         if (!custom) TintPiece(node, piece.Finish);
         else TintProp(node, piece.Finish);
-        if (HomeCopies.Has(stem)) HomeCopies.Add(draw == null ? node : node.GetChild<Node3D>(0), stem, piece.Finish);
+        if (HomeCopies.Has(stem)) HomeCopies.Add(draw == null ? node : node.GetChild<Node3D>(0), stem, piece.Finish, custom);
         if (piece.Kind == "food_storage")
         {
             var stored = model.Storage.TryGetValue(piece.Id, out var bin) ? bin.Items.Sum((item) => item.Portions) : 0;
