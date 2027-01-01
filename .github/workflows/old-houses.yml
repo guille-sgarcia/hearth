@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        side: [before, after]
+        side: [before]
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
@@ -32,7 +32,7 @@ jobs:
           cp .github/probe/TmpHouses.cs.txt "$RUNNER_TEMP/old/game/tests/Sim/TmpHouses.cs"
           (cd "$RUNNER_TEMP/old" && dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~TmpHouses' --logger 'console;verbosity=detailed' > "$HEARTH_SHOTS/test.log" 2>&1 || true); grep -aE "OUT|error CS|Passed|Failed" "$HEARTH_SHOTS/test.log" | cut -c1-330 | head -60; grep -q "OUT hip kept" "$HEARTH_SHOTS/test.log"
           find "$SAVES" -type f | head; cp -R "$SAVES" "$HEARTH_SHOTS/saves"
-          [ $SIDE = after ] || git checkout 93a1358f -- game/src/Build/HouseholdView.cs game/src/Build/RoofSlopes.cs game/src/WayOut.cs game/src/View/InteriorProbes.cs
+          [ $SIDE = after ] || git checkout 93a1358f -- game/src/Build/HouseholdView.cs game/src/Build/RoofSlopes.cs game/src/WayOut.cs game/src/View/InteriorProbes.cs game/src/Build/Thumbs.cs
           [ $SIDE = after ] || { git rm -q --cached game/src/Play/Headroom.Tests.cs; mv game/src/Play/Headroom.Tests.cs "$RUNNER_TEMP/"; git checkout 93a1358f -- game/src/Play/PlayHouse.cs game/src/Play/DrawnHouse.Tests.cs; }
           cd game; bash tools/sync-models.sh; dotnet build Hearth.csproj -v q -p:WarningLevel=0
           timeout 1500 "$GODOT" --headless --import > "$HEARTH_SHOTS/import.log" 2>&1 || echo "import: exit $?"
