@@ -104,7 +104,7 @@ public class LivedInLaneTests : IDisposable
     {
         foreach (var house in NewGames.Houses(NewGames.Lane(NewGames.FRESH, 5)))
         {
-            Assert.True(house.Sleeps >= 7, $"{house.Id} {house.Sleeps}");
+            Assert.True(house.Sleeps >= 4, $"{house.Id} {house.Sleeps}");
             var w = Fresh(5, Of(house.Sleeps, house.Id));
             Assert.True(w.Objects.Count((o) => o.ChunkId == house.Id && o.Unreachable != true && ObjectActions.FixtureOf(o) == "bed") >= house.Sleeps);
         }

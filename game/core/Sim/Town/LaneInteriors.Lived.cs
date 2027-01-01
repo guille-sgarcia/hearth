@@ -11,20 +11,21 @@ namespace Hearth.Core.Sim;
 internal sealed partial class LaneInteriors
 {
     /// <summary>
-    /// Where the beds go beyond those the plan has, in the order they are filled, then the cot and a corner for toys: metres from the shell's corner, and the turn. Worked out with
-    /// build mode's own rules (<see cref="Furnish.FreePlace"/>), all of them standing at once, and kept here: looking for them takes most of a second.
+    /// Where the beds go beyond those the plan has, in the order they are filled, then the cot, a corner for toys and the middle of the table: metres from the shell's corner, and the turn. Worked out with
+    /// build mode's own rules, all of them standing at once, and by those of anybody who has furnished a house (HousePlanTests): heads to a wall, nobody by the stove,
+    /// room between a bed and the next and the sofa, near where the first bed is. Kept here, as looking for them takes seconds.
     /// </summary>
-    sealed record Places((double X, double Z, double Turn, double Story)[] Beds, (double X, double Z, double Turn, double Story) Cot, (double X, double Z, double Turn, double Story) Toys);
+    sealed record Places((double X, double Z, double Turn, double Story)[] Beds, (double X, double Z, double Turn, double Story) Cot, (double X, double Z, double Turn, double Story) Toys, (double X, double Z, double Turn) Table);
 
     static readonly Dictionary<string, (int Has, Places At)> PLACES = new()
     {
-        ["ash-house"] = (2, new(new (double, double, double, double)[] { (7.48, 8.91, Up, 0), (1.48, 8.91, Up, 0), (0.78, 1.1, 0, 0), (2, 2.5, 0, 0), (0.78, 1.1, 0, 1), (6.1, 0.78, Right, 1) }, (10.84, 0.54, 0, 0), (8.33, 9.63, Up, 0))),
-        ["birch-house"] = (2, new(new (double, double, double, double)[] { (7.33, 1.1, 0, 0), (9.91, 0.78, Left, 0), (1.1, 3.73, Right, 0), (4.5, 3, 0, 0), (6.5, 3, 0, 0) }, (7.41, 8.46, Up, 0), (8.22, 0.37, 0, 0))),
-        ["cedar-house"] = (1, new(new (double, double, double, double)[] { (6.83, 1.1, 0, 0), (8.91, 1.78, Left, 0), (4, 3, 0, 0), (4, 4.5, Right, 0), (5, 6.5, Right, 0), (6, 4, 0, 0) }, (2.33, 0.54, 0, 0), (3.42, 0.37, 0, 0))),
-        ["maple-house"] = (1, new(new (double, double, double, double)[] { (5.97, 3.03, Left, 0), (10.34, 1.1, 0, 0), (10.48, 3.73, Up, 0), (10.91, 5.6, Left, 0), (10.91, 7.85, Left, 0), (4.18, 10.91, Up, 0), (2.93, 10.91, Up, 0) }, (6.52, 0.83, Left, 0), (5.17, 0.37, 0, 0))),
-        ["moss-house"] = (1, new(new (double, double, double, double)[] { (6.56, 1.53, Right, 0), (8.24, 1.1, 0, 0), (8.91, 2.78, Left, 0), (8.65, 8.79, 0, 0), (1.1, 6.48, Right, 0), (1.1, 5.23, Right, 0), (2.5, 1.5, Right, 0) }, (3.83, 0.54, 0, 0), (4.92, 0.37, 0, 0))),
-        ["orchard-house"] = (1, new(new (double, double, double, double)[] { (10.91, 1.53, Left, 0), (10.48, 3.79, Up, 0), (8.1, 1.61, Right, 0), (4.03, 1.1, 0, 0), (5.28, 1.1, 0, 0), (1.1, 5.73, Right, 0), (2.5, 8.5, Right, 0) }, (10.08, 0.54, 0, 0), (1.17, 0.37, 0, 0))),
-        ["willow-house"] = (1, new(new (double, double, double, double)[] { (5.47, 2.28, Left, 0), (7.66, 1.53, Right, 0), (9.34, 1.1, 0, 0), (9.91, 2.78, Left, 0), (9.91, 4.03, Left, 0), (8.86, 9.39, 0, 0), (1.1, 7.2, Right, 0) }, (5.08, 0.54, 0, 0), (6.19, 0.42, Left, 0))),
+        ["ash-house"] = (2, new(new (double, double, double, double)[] { (3.94, 1.1, 0, 1), (5.7, 1.1, 0, 1), (7.26, 1.1, 0, 1), (1.1, 5.47, Right, 1), (6.1, 3.41, Right, 1), (1.1, 1.46, Right, 0) }, (2.07, 0.54, 0, 1), (0.37, 1.36, Right, 1), (6.4, 7.2, 0))),
+        ["birch-house"] = (2, new(new (double, double, double, double)[] { (7.07, 7.91, Up, 0), (1.29, 3.91, Up, 0), (7.31, 3.91, Up, 0), (9.91, 0.7, Left, 0) }, (8.62, 4.46, Up, 0), (5.6, 5.37, 0, 0), (4.2, 2.95, Right))),
+        ["cedar-house"] = (1, new(new (double, double, double, double)[] { (7.43, 6.91, Up, 0), (6, 6.91, Up, 0), (4.62, 6.91, Up, 0) }, (3.52, 7.18, Right, 0), (7.98, 5.13, 0, 0), (4.2, 2.8, 0))),
+        ["maple-house"] = (1, new(new (double, double, double, double)[] { (8.15, 2.15, Right, 0), (10.91, 0.7, Left, 0), (10.91, 5.52, Left, 0), (4.26, 10.91, Up, 0), (1.1, 10.95, Right, 0) }, (7.6, 3.7, Right, 0), (9.62, 4.45, Up, 0), (3.6, 3.2, 0))),
+        ["moss-house"] = (1, new(new (double, double, double, double)[] { (8.44, 1.1, 0, 0), (6.56, 1.46, Right, 0), (8.91, 8.39, Left, 0), (6.55, 9.91, Up, 0), (1.1, 6.23, Right, 0) }, (4.59, 0.54, 0, 0), (9.63, 2.86, Left, 0), (3.4, 3.4, 0))),
+        ["orchard-house"] = (1, new(new (double, double, double, double)[] { (8.1, 2.15, Right, 0), (10.7, 1.1, 0, 0), (5.62, 1.1, 0, 0), (10.91, 9.04, Left, 0), (1.1, 5.39, Right, 0) }, (7.54, 3.77, Right, 0), (9.74, 0.37, 0, 0), (3.8, 3.6, 0))),
+        ["willow-house"] = (1, new(new (double, double, double, double)[] { (9.06, 1.1, 0, 0), (5.86, 1.1, 0, 0), (9.02, 9.39, 0, 0), (1.1, 6.39, Right, 0), (1.1, 7.95, Right, 0), (3.76, 10.91, Up, 0) }, (10.46, 3.27, Left, 0), (6.93, 2.62, Right, 0), (3.4, 3.4, 0))),
     };
 
     /// <summary>How many the house sleeps once it is fitted out for them.</summary>
@@ -43,7 +44,8 @@ internal sealed partial class LaneInteriors
             var shell = BuildLife.ShellFor(world, home.Id, home.HomeChunkId);
             var plan = new LaneInteriors(shell);
             plan.Draw();
-            plan.Sofa();
+            plan.Living();
+            plan.Table(people.Count);
             plan.Own(world, home, people);
             plan.Beds(people.Count, Family.InfantsAt(world, home.Id).Any());
             var own = PaletteOf(home.HomeChunkId);
@@ -76,20 +78,71 @@ internal sealed partial class LaneInteriors
 
     void Take(Func<FurniturePiece, bool> which) => model.Furniture.RemoveAll((piece) => which(piece));
 
-    /// <summary>Two of the plans were drawn for one person, with an armchair and no sofa.</summary>
-    void Sofa()
+    /// <summary>
+    /// A corner to sit in: a sofa where the plan, drawn for one person, has an armchair; with its back to a wall and not to the room, and what it is turned to in front of it.
+    /// </summary>
+    void Living()
     {
-        if (site.Id == "cedar-house")
+        switch (site.Id)
         {
-            Take((piece) => piece.Builtin == "cedar-armchair" || piece.Catalog == "living/side-table");
-            Put("loveseat", 9.42, 3.2, Left);
-        }
-        if (site.Id == "moss-house")
-        {
-            Take((piece) => piece.Builtin == "moss-armchair");
-            Put("loveseat", 1.86, 8.62);
+            case "cedar-house":
+                Take((piece) => piece.Builtin is "cedar-armchair" or "cedar-bench" || piece.Catalog is "living/side-table" or "home/rug-round" or "home/lamp-plain" or "home/plant-snake");
+                // (Out of the way to the palm.)
+                Put("plant-snake", 7, 0.5);
+                Put("loveseat", 9.42, 2.2, Left);
+                Move("cedar-stereo", 7.1, 2.2);
+                Put("rug-round", 8.2, 2.2);
+                Put("lamp-plain", 9.45, 3.5);
+                // (The bathroom door half a metre up, clear of the cot.)
+                model.Openings.Single((one) => one.Id.StartsWith("interior-", StringComparison.Ordinal) && one.Kind == "door").Along = 0.25;
+                // Behind the low wall they sleep, side by side with their heads to the back of the house.
+                Take((piece) => piece.Catalog is "bedroom/nightstand" or "bedroom/bedside-lamp" or "bedroom/dresser" or "decor/laundry-basket");
+                Move("cedar-bed", 9.28, 6.88);
+                Put("nightstand", 8.38, 7.6, Up);
+                Put("room-decor-ceiling-light", 7.4, 6.3);
+                Put("dresser", 8.35, 4.33, Up);
+                break;
+            case "willow-house":
+                Take((piece) => piece.Catalog is "living/loveseat" or "home/lamp-plain");
+                Put("loveseat", 0.66, 10.2, Right);
+                Move("willow-stereo", 2.35, 11.62, Right);
+                Put("lamp-plain", 0.5, 8.9);
+                break;
+            case "moss-house":
+                Take((piece) => piece.Builtin == "moss-armchair");
+                Put("loveseat", 1.86, 8.62);
+                break;
         }
     }
+
+    /// <summary>A table, and a chair at it for each who is old enough for one, six at the most.</summary>
+    void Table(int people)
+    {
+        var (x, z, turn) = PLACES[site.Id].At.Table;
+        // (What stands on it and hangs over it goes with it.)
+        var was = model.Furniture.First((piece) => AtTable(piece) && BuildLife.FixtureOfPiece(piece) is "table" or "counter").Position;
+        foreach (var piece in model.Furniture)
+            if (piece.Story is null or 0 && (piece.Catalog?.EndsWith("pendant", StringComparison.Ordinal) == true || Shelf(piece.Catalog ?? "") is { } id && ON_A_TABLE.Contains(id) && Geom.Dist(piece.Position, was) < 0.7)) piece.Position = At(x, z);
+        Take(AtTable);
+        var seats = Math.Clamp(people, 2, 6);
+        // (With a chair on every side of it nobody gets to a table.)
+        var (table, chair) = seats > 3 ? ("room-dining-large-table", "room-dining-dining-chair") : site.Id switch
+        {
+            "maple-house" => ("table-good", "chair-good"), "ash-house" or "orchard-house" => ("table-good", "room-dining-dining-chair"), "willow-house" => ("room-dining-small-table", "room-dining-dining-chair"),
+            "moss-house" => ("room-dining-small-table", "chair-plain"), _ => ("table-plain", "chair-plain"),
+        };
+        var size = Catalog.ShelfEntry(table)!.Footprint!;
+        Put(table, x, z, turn);
+        // Two facing each other, then the ends; at a long one all along the sides, so there is a way to it at the ends.
+        var (w, d) = (size.Width / 2 + 0.38, size.Depth / 2 + 0.42);
+        var at = seats > 4 ? new[] { (-0.66, -d, 0.0), (0.66, -d, 0.0), (-0.66, d, Up), (0.66, d, Up), (0.0, -d, 0.0), (0.0, d, Up) }
+            : seats > 3 ? new[] { (-0.5, -d, 0.0), (0.5, -d, 0.0), (-0.5, d, Up), (0.5, d, Up) } : new[] { (0.0, -d, 0.0), (0.0, d, Up), (-w, 0.0, Right), (w, 0.0, Left) };
+        foreach (var (dx, dz, facing) in at.Take(seats))
+            Put(chair, x + dx * Math.Cos(turn) + dz * Math.Sin(turn), z - dx * Math.Sin(turn) + dz * Math.Cos(turn), facing + turn);
+    }
+
+    /// <summary>What a plan has to eat at: it is set anew for as many as they are.</summary>
+    internal static bool AtTable(FurniturePiece piece) => piece.Builtin is "ash-table" or "ash-seat" || piece.Catalog is "home/table-plain" or "home/table-good" or "dining/small-table" or "dining/large-table" or "home/chair-plain" or "home/chair-good" or "dining/dining-chair";
 
     static readonly string[][] PICTURES = { new[] { "picture-garden", "picture-tides", "picture-stones" }, new[] { "picture-tides", "picture-stones" }, new[] { "picture-stones" } };
     static readonly string[] ON_A_TABLE = { "books-stack", "vase-flowers", "room-decor-photo-frame", "room-study-globe", "room-kitchen-fruit-bowl", "room-decor-vase", "jars" };
