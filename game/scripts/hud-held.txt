@@ -1,0 +1,117 @@
+# A button that is held while the screen changes: the press is for what stood there when it began, and is not lost.
+# godot --path game -- --script=game/scripts/hud-held.txt --new --hour=11 --max-people=4 --faces=jonah,adele --passers=off
+given still mira
+given autonomy mira off
+given at mira 10.6,5.4
+see 8.5,6,0.6,0.95,9
+# The purse, its sum changing under the hand: by the mouse, the keyboard and the pad.
+given purse 400
+click hud Purse
+expect open PursePanel
+hold hud PursePanel/A small treat
+given purse 380
+expect waiting
+wait 20
+expect waiting
+let go
+expect painted
+expect under purse 380
+given purse 400
+expect purse 400
+wait 10
+key Down
+given focus PursePanel/A good
+hold key Enter
+given purse 390
+expect waiting
+let go
+expect under purse 390
+given purse 400
+expect purse 400
+wait 10
+pad Down
+given focus PursePanel/A good
+hold pad A
+given purse 390
+expect waiting
+let go
+expect under purse 390
+# Let go of beside the button, and with the window no longer in use: nothing is bought, and nothing stands still.
+given purse 400
+expect purse 400
+hover empty
+wait 10
+hold hud PursePanel/A good
+given purse 380
+expect waiting
+leave
+expect painted
+expect purse 380
+let go
+wait 5
+expect purse 380
+# Held for longer than a press takes: it goes on without the hand.
+hold hud PursePanel/A good
+given purse 370
+expect waiting
+wait 4 seconds
+expect painted
+expect purse 370
+let go
+hover empty
+click hud PursePanel/Close
+# A notice, as the sum it tells changes.
+given arrears 6
+expect open Rent
+hold hud Rent/Later
+given purse 360
+expect waiting
+let go
+expect not open Rent
+given arrears 0
+# The x of what runs at top speed, as the next begins under it: the next goes on.
+key 3
+given at mira 8,8.5
+given use mira ash-sofa sit
+expect open Stop
+hold hud Stop
+given at mira 8,8.6
+given use mira ash-seat sit
+expect waiting
+let go
+wait 10
+expect doing mira ash-seat
+# And that one, held while the day goes on, stops when it is let go of.
+hold hud Stop
+wait 20
+let go
+expect not doing mira ash-seat
+key 1
+# People: who stands under the pointer stays there while the order changes, and the press is for them.
+click hud PeopleButton
+expect open PeopleMenu
+wait 20
+expect above adele ren
+hover hud PeopleMenu/Person_adele
+given affinity ren 90
+wait 40
+expect above adele ren
+hold hud PeopleMenu/Person_adele
+given affinity soren 95
+expect waiting
+let go
+expect text Adele
+hover empty
+click hud PeopleMenu/Close
+click hud PeopleButton
+expect above ren adele
+click hud PeopleMenu/Close
+# The journal.
+click hud JournalButton
+wait 20
+hold hud JournalSheet/See
+given purse 350
+expect waiting
+let go
+expect painted
+expect not open JournalSheet

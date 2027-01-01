@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Hearth.Core.Sim.Look;
 using Hearth.Hud.Glass;
@@ -191,8 +192,13 @@ public sealed class HouseholdMenus : InfoPanel
         return true;
     }
 
+    /// <summary>The player has just asked for another list: it comes in its own order.</summary>
+    bool chosen;
+    bool Under() => Open && !Nav.On && list.IsVisibleInTree() && new Rect2(Vector2.Zero, Root.Size).HasPoint(Root.GetLocalMousePosition()) && new Rect2(Vector2.Zero, list.Size).HasPoint(list.GetLocalMousePosition());
+
     void Filter()
     {
+        chosen = true;
         Root.Rewind();
         if (hud.State is { } state) Paint(state);
         Fit();
@@ -222,10 +228,16 @@ public sealed class HouseholdMenus : InfoPanel
             spare.Push(row);
         }
         visible.Clear();
+        // (Under the pointer everybody stays where they are, so that a press meets who was there; who is new comes at the end.)
+        var stays = !chosen && Under();
+        chosen = false;
+        if (stays) foreach (var row in rows.Where((row) => row.Id.Length > 0 && row.Card.Visible).OrderBy((row) => row.Card.GetIndex()).ToList())
+            Add(row.Id, household.Contains(row.Id) ? state.Members.First((m) => m.Id == row.Id).Name : NameOf(bonds[row.Id]), state.Members.FirstOrDefault((m) => m.Id == row.Id), bonds.GetValueOrDefault(row.Id));
+        var placed = stays ? visible.Select((row) => row.Id).ToHashSet() : null;
         foreach (var member in state.Members)
-            Add(member.Id, member.Name, member, bonds.GetValueOrDefault(member.Id));
+            if (placed?.Contains(member.Id) != true) Add(member.Id, member.Name, member, bonds.GetValueOrDefault(member.Id));
         foreach (var bond in state.Bonds)
-            if (!household.Contains(bond.AgentId)) Add(bond.AgentId, NameOf(bond), null, bond);
+            if (!household.Contains(bond.AgentId) && placed?.Contains(bond.AgentId) != true) Add(bond.AgentId, NameOf(bond), null, bond);
         Say(empty, visible.Count > 0 ? "" : query.Length > 0 ? "No one matches that name." : "No friends yet.");
 
         void Add(string id, string name, HudMember? member, HudBond? bond)

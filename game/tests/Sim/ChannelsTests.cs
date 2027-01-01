@@ -274,4 +274,54 @@ public class ChannelsTests
         Actions.StopOne(world, mira, "hands");
         Assert.Equal("shift", mira.Channels.Posture?.Type);
     }
+
+    [Fact]
+    public void AStopIsForWhatStoodThereWhenItWasPressed()
+    {
+        var (world, mira) = SittingAndEating();
+        mira.Queue = new List<QueuedUse> { new() { ObjectId = "ash-table", Verb = "eat", Label = "Eat again" } };
+        var meal = Hearth.Hud.HudCapture.QueueOf(world, mira).Single((item) => item.Channel == "hands");
+        // The meal ends and the next one begins between the press and the letting go: it says the same, and is another.
+        mira.Channels!.Hands = new SimAction { Type = "use", ObjectId = "ash-table", Verb = "eat", Clip = "eat", Remaining = 20, Stage = "hold", Label = meal.Label };
+        var next = Hearth.Hud.HudCapture.QueueOf(world, mira).Single((item) => item.Channel == "hands");
+        Assert.NotEqual(meal.Which, next.Which);
+        Assert.Null(Hearth.Hud.Pressed.On(mira, "hands", meal.What));
+        Assert.Equal("hands", Hearth.Hud.Pressed.On(mira, "hands", next.What));
+        Assert.Equal("", Hearth.Hud.Pressed.On(mira, "", next.What));
+    }
+
+    [Fact]
+    public void AStopPressedOnTheWayIsForWhatTheWalkWasFor()
+    {
+        var (world, mira) = SittingAndEating();
+        var walk = new SimAction { Type = "go", Waypoints = new List<Waypoint>(), Next = new Followup { Type = "use", ObjectId = "ash-table", Verb = "eat" } };
+        // (The walk held the posture, the meal holds the hands.)
+        Assert.Equal("hands", Hearth.Hud.Pressed.On(mira, "posture", walk));
+        // One stroll is not the next.
+        SimAction Stroll() => new() { Type = "go", Waypoints = new List<Waypoint>(), Next = Followup.Idle() };
+        var (one, two) = (Stroll(), Stroll());
+        mira.Action = mira.Channels!.Posture = two;
+        Assert.Null(Hearth.Hud.Pressed.On(mira, "posture", one));
+        Assert.Equal("posture", Hearth.Hud.Pressed.On(mira, "posture", two));
+        walk.Next.ObjectId = "ash-stove";
+        Assert.Null(Hearth.Hud.Pressed.On(mira, "posture", walk));
+    }
+
+    [Fact]
+    public void WhatWaitsIsDroppedAndRaisedByWhatItIsNotByItsPlace()
+    {
+        var (world, mira) = SittingAndEating();
+        QueuedUse Use(string label) => new() { ObjectId = "ash-table", Verb = "eat", Label = label };
+        var (a, b, c, d) = (Use("one"), Use("two"), Use("three"), Use("four"));
+        mira.Queue = new List<QueuedUse> { a, b, c, d };
+        var shown = Hearth.Hud.HudCapture.QueueOf(world, mira).Where((item) => item.Kind == "drop").ToList();
+        // The first has begun meanwhile: everything stands one place further up.
+        mira.Queue = new List<QueuedUse> { b, c, d };
+        Actions.DropQueued(mira, Hearth.Hud.Pressed.Place(mira, shown[1].Index, shown[1].What));
+        Assert.Equal(new[] { c, d }, mira.Queue);
+        Live.RaiseQueued(mira, Hearth.Hud.Pressed.Place(mira, shown[3].Index, shown[3].What));
+        Assert.Equal(new[] { d, c }, mira.Queue);
+        Actions.DropQueued(mira, Hearth.Hud.Pressed.Place(mira, shown[0].Index, shown[0].What));
+        Assert.Equal(new[] { d, c }, mira.Queue);
+    }
 }

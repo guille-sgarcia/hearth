@@ -29,6 +29,7 @@ jobs:
           - { name: build-keys, args: "--new --hour=11 --max-people=3 --passers=off" }
           - { name: hud-more, args: "--new --hour=11 --max-people=8 --faces=mira,jonah,adele --passers=off" }
           - { name: hud-first, args: "--new --hour=11 --max-people=8 --faces=mira,jonah,adele --passers=off" }
+          - { name: hud-held, args: "--new --hour=11 --max-people=4 --faces=jonah,adele --passers=off" }
           - { name: ring-places, args: "--new --hour=17 --max-people=4 --faces=mira,jonah --passers=off" }
           - { name: hud-question, args: "--new --hour=7 --max-people=3 --faces=mira,jonah --passers=off" }
           - { name: hud-creator, args: "--new --hour=11 --max-people=3 --faces=mira --passers=off" }
