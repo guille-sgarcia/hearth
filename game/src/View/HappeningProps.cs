@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using Hearth.Build;
+using Hearth.Core.Sim;
 
 namespace Hearth.View;
 
@@ -109,10 +110,9 @@ public partial class HappeningProps : Node3D
 
     Node3D? Build(HappeningSpot spot) => spot.Kind switch
     {
-        "market" => Market(spot, spot.Covered ? 2 : 3),
-        "cider" => Market(spot, 1),
-        "bonfire" => spot.Covered ? Lanterns(spot, 4) : Fire(spot),
-        "lanterns" => Lanterns(spot, 6),
+        "market" or "cider" => Market(spot),
+        "bonfire" => spot.Covered ? Lanterns(spot) : Fire(spot),
+        "lanterns" => Lanterns(spot),
         "picnic" => Blankets(spot),
         "planting" => Beds(spot),
         _ => null,
@@ -157,19 +157,22 @@ public partial class HappeningProps : Node3D
         return Copied(lantern, "garden-lantern", paper);
     }
 
-    /// <summary>Stalls round the spot, each facing its middle; on a cider afternoon the one with the cask.</summary>
-    static Node3D Market(HappeningSpot spot, int stalls)
+    /// <summary>Put it where the simulation has it (<see cref="OnTheGreen"/>): people walk round it there.</summary>
+    static void Put(Node3D root, Node3D prop, HappeningSpot spot, Standing place)
+    {
+        prop.Position = new Vector3((float)place.X - spot.X, 0, (float)place.Z - spot.Z);
+        prop.Rotation = new Vector3(0, (float)place.Yaw, 0);
+        root.AddChild(prop);
+    }
+
+    static List<Standing> Places(HappeningSpot spot) => OnTheGreen.For(spot.Kind, spot.X, spot.Z, spot.Radius, spot.Covered);
+
+    /// <summary>The stalls of a market, each facing its middle; on a cider afternoon the one with the cask.</summary>
+    static Node3D Market(HappeningSpot spot)
     {
         var root = new Node3D { Name = $"Market_{spot.Id}" };
-        var ring = stalls == 1 ? 0f : Mathf.Min(2.6f, spot.Radius * 0.62f);
-        for (var i = 0; i < stalls; i++)
-        {
-            var angle = stalls == 1 ? Mathf.Pi : i * Mathf.Tau / stalls + 0.17f; // (The blossom tree stands in the gap between two.)
-            var stall = Prop(stalls == 1 ? "cider-stall" : Stalls[i % Stalls.Length]);
-            stall.Position = new Vector3(Mathf.Sin(angle) * ring, 0, Mathf.Cos(angle) * ring);
-            stall.Rotation = new Vector3(0, angle + Mathf.Pi, 0);
-            root.AddChild(stall);
-        }
+        var places = Places(spot);
+        for (var i = 0; i < places.Count; i++) Put(root, Prop(spot.Kind == "cider" ? "cider-stall" : Stalls[i % Stalls.Length]), spot, places[i]);
         return root;
     }
 
@@ -232,18 +235,11 @@ public partial class HappeningProps : Node3D
     }
 
     /// <summary>Posts round the spot, each hung with a glowing paper lantern.</summary>
-    Node3D Lanterns(HappeningSpot spot, int posts)
+    Node3D Lanterns(HappeningSpot spot)
     {
         var root = new Node3D { Name = $"Lanterns_{spot.Id}" };
-        var ring = Mathf.Min(2.4f, spot.Radius * 0.7f);
-        for (var i = 0; i < posts; i++)
-        {
-            var a = i * Mathf.Tau / posts;
-            var lantern = Lantern(Paper[i % Paper.Length]);
-            lantern.Position = new Vector3(Mathf.Sin(a) * ring, 0, Mathf.Cos(a) * ring);
-            lantern.Rotation = new Vector3(0, a + Mathf.Pi, 0); // (Hung toward the middle.)
-            root.AddChild(lantern);
-        }
+        var posts = Places(spot);
+        for (var i = 0; i < posts.Count; i++) Put(root, Lantern(Paper[i % Paper.Length]), spot, posts[i]);
         var light = new OmniLight3D { Position = new Vector3(0, 1.6f, 0), LightColor = new Color(1f, 0.75f, 0.45f), LightEnergy = 1.2f, OmniRange = 5.5f };
         root.AddChild(light);
         _flames.Add((light, 1.2f, spot.Z));
@@ -254,14 +250,8 @@ public partial class HappeningProps : Node3D
     static Node3D Blankets(HappeningSpot spot)
     {
         var root = new Node3D { Name = $"Picnic_{spot.Id}" };
-        for (var i = 0; i < Blanket.Length; i++)
-        {
-            var a = i * Mathf.Tau / Blanket.Length + 1.4f; // (The pine stands in the gap between two.)
-            var blanket = Prop(Blanket[i]);
-            blanket.Position = new Vector3(Mathf.Sin(a) * 2.4f, 0, Mathf.Cos(a) * 2.4f);
-            blanket.Rotation = new Vector3(0, a, 0);
-            root.AddChild(blanket);
-        }
+        var places = OnTheGreen.Blankets(spot.X, spot.Z, spot.Covered);
+        for (var i = 0; i < places.Count; i++) Put(root, Prop(Blanket[i % Blanket.Length]), spot, places[i]);
         return root;
     }
 
@@ -269,14 +259,7 @@ public partial class HappeningProps : Node3D
     static Node3D Beds(HappeningSpot spot)
     {
         var root = new Node3D { Name = $"Beds_{spot.Id}" };
-        // (Clear of the pine to the north-east.)
-        foreach (var (x, z, yaw) in new[] { (-2.5f, -1.2f, 0f), (-0.6f, -1.2f, Mathf.Pi), (0.9f, 1.3f, 0.12f) })
-        {
-            var bed = Prop("planting-bed");
-            bed.Position = new Vector3(x, 0, z);
-            bed.Rotation = new Vector3(0, yaw, 0);
-            root.AddChild(bed);
-        }
+        foreach (var place in Places(spot)) Put(root, Prop("planting-bed"), spot, place);
         return root;
     }
 
