@@ -13,7 +13,7 @@ namespace Hearth.Play;
 /// <code>
 /// every WHO [from= to=]                           each thing offered by the pieces of their home, a few seconds of it, then left alone a while; from= and to=: only those of the list
 /// </code>
-/// It fails where a body sinks through the seat it gets up from or sits down on, or where somebody walks or stands turned away from
+/// It fails where a body sinks through the seat or the bed it gets up from or sits down on, or through the bottom of a bath, or where somebody walks or stands turned away from
 /// where they go: a turn on the spot left half done, a seat forgotten while the body still sits.
 /// </summary>
 public partial class PlayScript
@@ -69,7 +69,9 @@ public partial class PlayScript
             var name = $"{fixture} {offer}";
             bool used = false, ended = false;
             double since = 0, after = 0, whole = 0;
-            float low = 9, lowAt = 0, back = 0, most = 0;
+            // (Done lying, in a tub or down on the floor: how low they are at it, and how low as they get up from it.)
+            bool down = clip is "sleep" or "nap" or "soak" or "exercise", bed = clip is "sleep" or "nap";
+            float low = 9, lowAt = 0, back = 0, most = 0, lay = 9, rose = 9, roseAt = 0;
             Vector3? was = null;
             while (whole < longest && after < 5)
             {
@@ -82,12 +84,15 @@ public partial class PlayScript
                 used |= at;
                 if (at && (since += dt) > enough && !ended) { ended = true; await _session.Sim.Ask<string?>((world) => { Actions.CancelAction(world, Named(world, who)!); return null; }); }
                 if (used && !at) after += dt;
-                // The hips over the floor: not for what is done lying, in a tub, or down on the floor.
-                if (clip is not ("sleep" or "nap" or "soak" or "exercise") && !(now.Action == "use" && now.Clip is "sleep" or "nap" or "soak" or "exercise") && body.Kind != PoseKind.Sleep && now.LingerAt == null)
+                // The hips over the floor.
+                float hips = (body.Puppet.Skeleton * body.Puppet.Posing.Frames()[Bone.Hips].Origin).Y - body.Position.Y;
+                if (down)
                 {
-                    float hips = (body.Puppet.Skeleton * body.Puppet.Posing.Frames()[Bone.Hips].Origin).Y - body.Position.Y;
-                    if (hips < low) (low, lowAt) = (hips, (float)whole);
+                    bool rising = used && (ended || !at || now.Stage == "exit" || body.Anim.Acts.Move is "bath rise" or "bath out");
+                    if (at && !rising) lay = MathF.Min(lay, hips);
+                    else if (rising && now.LingerAt == null && hips < rose) (rose, roseAt) = (hips, (float)whole);
                 }
+                else if (!(now.Action == "use" && now.Clip is "sleep" or "nap" or "soak" or "exercise") && body.Kind != PoseKind.Sleep && now.LingerAt == null && hips < low) (low, lowAt) = (hips, (float)whole);
                 // The way they face against the way they go.
                 if (was is { } before && dt > 0 && body.Position - before is var step && new Vector2(step.X, step.Z) is var go && go.Length() / dt is > 0.5f and < 4 && now.Action is not "use")
                 {
@@ -99,7 +104,10 @@ public partial class PlayScript
             }
             done += used ? 1 : 0;
             if (!used) { GD.Print($"Every: {name}: never begun, they are at {_session.Agent(id)?.Action ?? "nothing"} {_session.Agent(id)?.ObjectId}"); continue; }
-            GD.Print($"Every: {name}: hips {low:0.00} m at {lowAt:0.0} s, backwards {most:0.00} s, turned {_people.Askew(id):0.00}; {Held()}");
+            GD.Print($"Every: {name}: {(down ? $"hips {lay:0.00} m at it, {rose:0.00} m getting up at {roseAt:0.0} s" : $"hips {low:0.00} m at {lowAt:0.0} s")}, backwards {most:0.00} s, turned {_people.Askew(id):0.00}; {Held()}");
+            if (down && rose > 8) faults.Add($"{name}: never seen getting up");
+            else if (down && rose < (bed ? LowestSeat : lay - 0.05f)) faults.Add($"{name}: hips {rose:0.00} m over the floor getting up at {roseAt:0.0} s, {lay:0.00} m before");
+            if (!down && low > 8) faults.Add($"{name}: their height was never looked at");
             if (low < LowestSeat) faults.Add($"{name}: hips {low:0.00} m over the floor at {lowAt:0.0} s");
             if (most > 0.45f) faults.Add($"{name}: walked back to front for {most:0.0} s");
             if (_people.Askew(id) > 0.02f) faults.Add($"{name}: left turned by a turn on the spot never finished");
