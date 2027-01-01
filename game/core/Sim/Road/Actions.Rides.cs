@@ -14,7 +14,7 @@ namespace Hearth.Core.Sim;
 public static partial class Actions
 {
     /// <summary>What a car leaves free to the next one, ahead and beside.</summary>
-    const double CAR_GAP = 0.8, CAR_SIDE = 0.14;
+    const double CAR_GAP = 0.7, CAR_SIDE = 0.14;
     /// <summary>What one that turns out of its place leaves to one that stands at the other kerb: with more, two opposite each other never get away.</summary>
     const double TURN_GAP = 0.3;
     /// <summary>Kept clear of people on the road.</summary>
@@ -23,6 +23,10 @@ public static partial class Actions
     const double DRIVE_STEP = 0.05;
     /// <summary>Seconds of waiting: until it looks for another place at the kerb (the other one of two: a little longer), until the passenger walks.</summary>
     const double OTHER_PLACE = 2, AFTER_YOU = 5, WALK_ON = 20;
+    /// <summary>The car stands while they get in and out, as long as the door and the step take (seconds; the view plays them by the same clock).</summary>
+    public const double GET_IN = 2.0, GET_OUT = 1.8;
+    /// <summary>The stages of a ride in which the car stands at the kerb with a door open. Between them it has none.</summary>
+    public const string GETTING_IN = "in", GETTING_OUT = "out";
     const double LOOK = 0.5;
     const int LOOKS = 100;
 
@@ -123,7 +127,7 @@ public static partial class Actions
         {
             if (other == agent || RideOf(other) is not { } ride || ride.Speed > 0.5 || JsMath.Hypot(other.X - agent.X, other.Z - agent.Z) > 8) continue;
             // (Not so wide that where they are or where they go is taken up by it.)
-            var room = Math.Min(1.65, Math.Min(JsMath.Hypot(other.X - agent.X, other.Z - agent.Z), JsMath.Hypot(other.X - goalX, other.Z - goalZ)) - 0.05);
+            var room = Math.Min(1.85, Math.Min(JsMath.Hypot(other.X - agent.X, other.Z - agent.Z), JsMath.Hypot(other.X - goalX, other.Z - goalZ)) - 0.05);
             if (room > 0.6) avoid.Add(new Avoid(other.X, other.Z, room));
         }
     }
@@ -169,6 +173,16 @@ public static partial class Actions
             Commit(world, agent, action, null);
             Depart(world, agent, aim, "ride");
             return;
+        }
+        if (action.Stage is GETTING_IN or GETTING_OUT)
+        {
+            var (stage, whole) = (action.Stage, action.Stage == GETTING_IN ? GET_IN : GET_OUT);
+            var spent = (action.StageTime ?? 0) + realSeconds;
+            // (Written so that a number that is none ends it too.)
+            if (spent < whole) { action.StageTime = spent; return; }
+            (action.Stage, action.StageTime) = (null, null);
+            if (stage == GETTING_OUT) { WalkFromHere(world, agent, action); return; }
+            realSeconds = Math.Clamp(spent - whole, 0, realSeconds);
         }
         var speed = action.Speed ?? 0;
         for (var left = realSeconds; left > 1e-9; left -= DRIVE_STEP)
@@ -218,7 +232,12 @@ public static partial class Actions
             action.Speed = speed;
             here = route.At(at);
             (agent.X, agent.Z, agent.Yaw, agent.Story) = (here.X, here.Z, here.Yaw, 0);
-            if (route.Length - at < 0.05 || action.Stuck > WALK_ON)
+            if (route.Length - at < 0.05)
+            {
+                (action.Speed, action.Stage, action.StageTime) = (0, GETTING_OUT, 0);
+                return;
+            }
+            if (action.Stuck > WALK_ON)
             {
                 WalkFromHere(world, agent, action);
                 return;
@@ -268,6 +287,7 @@ public static partial class Actions
     internal static bool OnItsWay(Action ride)
     {
         if (ride.Speed is { } speed && !(speed >= 0 && speed <= RIDE_SPEED + 0.01)) return false;
+        if (ride.StageTime is { } time && !(time >= 0 && time <= GET_IN)) return false;
         if (ride.Along is not { } along) return true;
         if (ride.Waypoints!.Count != 2) return false;
         foreach (var end in ride.Waypoints) if (end.X < Road.WEST || end.X > Road.EAST) return false;
@@ -284,7 +304,7 @@ public static partial class Actions
         var (from, to) = (action.Waypoints![0], action.Waypoints[1]);
         // (Only from right before it. Held up further back, they still mean to stop at the door.)
         if (route.In - at > 2) return false;
-        for (var k = 1; k <= 5; k++)
+        for (var k = 1; k <= 4; k++)
         {
             var x = to.X + route.Way * k * (2 * Road.HALF_LENGTH + CAR_GAP + 0.4);
             if (Road.SetDownX(from.X, x, Road.North(to.Z)) != x) return false;
@@ -407,7 +427,7 @@ public static partial class Actions
         {
             Type = "ride",
             Waypoints = new List<Waypoint> { new(best, Road.StandZ(north)), new(to, Road.StandZ(toNorth)) },
-            Aim = aim, Stuck = 0, Along = 0, Speed = 0,
+            Aim = aim, Stuck = 0, Along = 0, Speed = 0, Stage = GETTING_IN, StageTime = 0,
         });
         var pose = route.At(0);
         (agent.X, agent.Z, agent.Yaw, agent.Story) = (pose.X, pose.Z, pose.Yaw, 0);

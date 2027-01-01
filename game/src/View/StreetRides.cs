@@ -124,7 +124,8 @@ public partial class StreetRides : Node3D
             cab.Placed = true;
             var yaw = cab.Root.Rotation.Y;
             float turn = snap ? 0 : Mathf.AngleDifference(yaw, rider.Yaw);
-            cab.Root.Rotation = new Vector3(0, snap ? rider.Yaw : yaw + turn * Mathf.Min(1f, dt * 6f), 0);
+            // (As far behind as its place is: turning later than it moved, it swung over the kerb.)
+            cab.Root.Rotation = new Vector3(0, snap ? rider.Yaw : yaw + turn * Mathf.Min(1f, dt * 10f), 0);
             if (!snap) cab.Spin = (cab.Spin + moved / WheelRadius) % Mathf.Tau;
             for (int i = 0; i < cab.Wheels.Count; i++)
                 cab.Wheels[i].Rotation = new Vector3(cab.Spin, i < 2 ? Mathf.Clamp(turn, -.28f, .28f) : 0, 0);

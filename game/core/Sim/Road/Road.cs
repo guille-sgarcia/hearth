@@ -15,14 +15,16 @@ internal readonly record struct CarPose(double X, double Z, double Hx, double Hz
 /// </summary>
 internal static class Road
 {
-    /// <summary>Half a car: a little more than the drawn cab and the patrol car take up.</summary>
-    public const double HALF_WIDTH = 0.58, HALF_LENGTH = 1.3;
+    /// <summary>Half a car, as the cab and the patrol car are modelled (art/fittings/street.py): to the trim on its doors and to its bumpers.</summary>
+    public const double HALF_WIDTH = 0.63, HALF_LENGTH = 1.42;
+    /// <summary>From the middle of the car to the outer edge of a mirror. They stay off the pavement where it stands, and off the cars it goes by.</summary>
+    public const double MIRROR = 0.755;
     /// <summary>From the middle of the car to the rear axle, which is what follows the line in a bend.</summary>
-    public const double AXLE = 0.72;
+    public const double AXLE = 0.78;
     public const double NORTH_KERB = -3.18, SOUTH_KERB = -9.5, WEST = -42, EAST = 120;
     public const double MIDDLE = (NORTH_KERB + SOUTH_KERB) / 2;
     /// <summary>How far from the middle of the road a car's middle is when it stands at a kerb, and when it drives.</summary>
-    const double STAND = 2.34, DRIVE = 0.89;
+    const double STAND = 2.29, DRIVE = 0.77;
     /// <summary>Where people wait for a car, and where they step out: on the pavement by its door.</summary>
     const double WAIT = 3.61;
 
@@ -34,7 +36,7 @@ internal static class Road
     static double Facing(bool north) => north ? 1 : -1;
 
     // From the kerb out to the driving line, or back in: two arcs, wide enough that the nose stays off the pavement.
-    const double SWERVE_RADIUS = 8.3;
+    const double SWERVE_RADIUS = 10.6;
     static readonly double SwerveCos = 1 - (STAND - DRIVE) / (2 * SWERVE_RADIUS);
     static readonly double SwerveSin = Math.Sqrt(1 - SwerveCos * SwerveCos);
     static readonly double SwerveAngle = JsTrig.Atan2(SwerveSin, SwerveCos);
@@ -45,7 +47,7 @@ internal static class Road
     const double TURN_RADIUS = (STAND + DRIVE) / 2;
     const double TURN_WAY = Math.PI * TURN_RADIUS;
     /// <summary>What the nose needs beyond the rear axle where it turns round.</summary>
-    const double TURN_ROOM = 3.1;
+    const double TURN_ROOM = 3.2;
 
     public const double SWERVE_SPEED = 4.6, TURN_SPEED = 3.1, PICK_UP = 3.6, BRAKE = 4.5;
 
@@ -144,7 +146,7 @@ internal static class Road
         }
 
         /// <summary>About how long it takes, in seconds, with a moment for the others on the road.</summary>
-        public double Seconds => 2.5 + Out / (_turn0 ? TURN_SPEED : SWERVE_SPEED) + _cruise / Actions.RIDE_SPEED +
+        public double Seconds => 2.5 + Actions.GET_IN + Actions.GET_OUT + Out / (_turn0 ? TURN_SPEED : SWERVE_SPEED) + _cruise / Actions.RIDE_SPEED +
             (_turn1 ? 2 * SwerveWay / SWERVE_SPEED + TURN_WAY / TURN_SPEED : SwerveWay / SWERVE_SPEED);
     }
 

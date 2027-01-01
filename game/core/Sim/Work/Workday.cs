@@ -28,6 +28,14 @@ internal static class Workday
         if (offer.Clip == "snack") duration += UseMinutes("eat", 4);
         var spot = ObjectActions.ApproachOf(w, obj, a.Id, offer.Clip);
         var there = Decisions.WalkMinutes(a, spot.X, spot.Z);
+        // What is cooked is carried to the table and eaten there, and the table may be at the other end of the house.
+        if (offer.Clip == "cook" && Actions.TableFor(w, a, obj) is { } table)
+        {
+            var seat = ObjectActions.ApproachOf(w, table.Object, a.Id, table.Offer.Clip);
+            duration += UseMinutes(table.Offer.Clip, Disposition.Stay(w, a, table.Offer)) +
+                (Math.Abs(seat.X - spot.X) + Math.Abs(seat.Z - spot.Z)) * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
+            spot = seat;
+        }
         var due = Commute.Plan(w, a, job, afterUse: new Spot(spot.X, spot.Z)).LeaveBy;
         return w.Clock.Minute + there + duration <= due;
     }

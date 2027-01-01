@@ -541,7 +541,17 @@ public static partial class Actions
     static void ServeMeal(World world, Agent agent, string cookedAt)
     {
         var stove = FindObject(world, cookedAt);
-        if (stove == null) return;
+        if (stove == null || TableFor(world, agent, stove) is not { } best || AlreadyListed(world, agent, best.Object.Id)) return;
+        var queued = ObjectActions.ToQueued(best.Object, best.Offer);
+        queued.Label = "Eat the meal";
+        var list = new List<QueuedUse> { queued };
+        list.AddRange(agent.Queue ?? new List<QueuedUse>());
+        agent.Queue = list;
+    }
+
+    /// <summary>Where a meal cooked here is eaten.</summary>
+    internal static (SimObject Object, ObjectOffer Offer)? TableFor(World world, Agent agent, SimObject stove)
+    {
         (SimObject Object, ObjectOffer Offer, double Distance)? best = null;
         foreach (var obj in world.Objects)
         {
@@ -551,12 +561,7 @@ public static partial class Actions
             var distance = JsMath.Hypot(obj.X - stove.X, obj.Z - stove.Z) + Math.Abs(StoryOf(obj) - StoryOf(stove)) * 20;
             if (best == null || distance < best.Value.Distance) best = (obj, offer, distance);
         }
-        if (best == null || AlreadyListed(world, agent, best.Value.Object.Id)) return;
-        var queued = ObjectActions.ToQueued(best.Value.Object, best.Value.Offer);
-        queued.Label = "Eat the meal";
-        var list = new List<QueuedUse> { queued };
-        list.AddRange(agent.Queue ?? new List<QueuedUse>());
-        agent.Queue = list;
+        return best is { } found ? (found.Object, found.Offer) : null;
     }
 
     static void FinishUse(World world, Agent agent, string verb, string objectId, string clip, string? label)
@@ -663,6 +668,8 @@ public static partial class Actions
             var agent = FindAgent(world, move.AgentId);
             if (agent == null || move.Hold || agent.Role == "player") continue;
             if (agent.Action?.Type == "use" || agent.Action?.Type == "shift") continue;
+            // (In a car they sit as it drives: turned to whoever they talk with, they turned the car round.)
+            if (RideOf(agent) != null) continue;
             if (agent.Action?.Type == "go" && agent.Action.Next!.Type == "use") continue;
             var partner = FindAgent(world, move.PartnerId);
             var group = SocialModel.GroupOf(world, agent.Id);
@@ -862,7 +869,7 @@ public static partial class Actions
         if (action.Type == "linger") { ProgressLinger(world, agent, action, simMinutes); return; }
         agent.Needs.Social = Math.Min(100, agent.Needs.Social + 1.6 * simMinutes);
         var partner = FindAgent(world, action.PartnerId);
-        if (partner != null) agent.Yaw = JsTrig.Atan2(partner.X - agent.X, partner.Z - agent.Z);
+        if (partner != null && RideOf(agent) == null) agent.Yaw = JsTrig.Atan2(partner.X - agent.X, partner.Z - agent.Z);
         action.Remaining = (action.Remaining ?? 0) - simMinutes;
         if (action.Remaining <= 0)
         {

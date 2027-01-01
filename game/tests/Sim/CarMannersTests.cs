@@ -73,7 +73,7 @@ public class CarMannersTests : IDisposable
                 var riders = w.Agents.Where(Rides).ToList();
                 for (var i = 0; i < riders.Count; i++)
                     for (var k = 0; k < i; k++)
-                        Assert.False(Road.TooNear(Car(riders[i]), Car(riders[k]), 0, 0), $"seed {seed}, {t * Time.SUBSTEP:0.0} s: {riders[i].Id} in {riders[k].Id} at {riders[i].X:0.0}, {riders[i].Z:0.0}");
+                        Assert.False(Road.TooNear(Car(riders[i]), Car(riders[k]), 0, 0), $"seed {seed}, {t * Time.SUBSTEP:0.0} s: {riders[i].Id} in {riders[k].Id} at {riders[i].X:0.0}, {riders[i].Z:0.0}, {riders[i].Yaw:0.00}, {riders[i].Action?.Type} {riders[i].Action?.Stage} {riders[i].Action?.Along:0.00}; the other at {riders[k].X:0.00}, {riders[k].Z:0.00}, {riders[k].Yaw:0.00}, {riders[k].Action?.Type} {riders[k].Action?.Stage} {riders[k].Action?.Along:0.00}");
             }
         }
         _log.WriteLine($"pace {pace}: {chats} chats asked for, {left} left their car for one, {again} rode again");
@@ -264,6 +264,85 @@ public class CarMannersTests : IDisposable
     {
         double dx = who.X - car.X, dz = who.Z - car.Z;
         return Math.Min(Road.HALF_LENGTH - Math.Abs(dx * car.Hx + dz * car.Hz), Road.HALF_WIDTH - Math.Abs(dx * car.Hz - dz * car.Hx));
+    }
+
+    [Theory]
+    [InlineData("town-cab")]
+    [InlineData("town-patrol")]
+    public void TheCarOnTheRoadIsAsLargeAsTheOneThatIsDrawn(string stem)
+    {
+        var folder = AppContext.BaseDirectory;
+        while (folder != null && !System.IO.File.Exists(System.IO.Path.Combine(folder, "src/building/assets", stem + ".glb"))) folder = System.IO.Path.GetDirectoryName(folder);
+        Assert.NotNull(folder);
+        var bytes = System.IO.File.ReadAllBytes(System.IO.Path.Combine(folder!, "src/building/assets", stem + ".glb"));
+        using var doc = System.Text.Json.JsonDocument.Parse(bytes.AsMemory(20, BitConverter.ToInt32(bytes, 12)));
+        var root = doc.RootElement;
+        double wide = 0, far = 0;
+        foreach (var node in root.GetProperty("nodes").EnumerateArray())
+        {
+            if (!node.TryGetProperty("mesh", out var mesh)) continue;
+            var at = node.TryGetProperty("translation", out var t) ? t.EnumerateArray().Select(v => v.GetDouble()).ToArray() : new double[3];
+            foreach (var part in root.GetProperty("meshes")[mesh.GetInt32()].GetProperty("primitives").EnumerateArray())
+            {
+                var box = root.GetProperty("accessors")[part.GetProperty("attributes").GetProperty("POSITION").GetInt32()];
+                foreach (var end in new[] { "min", "max" })
+                {
+                    wide = Math.Max(wide, Math.Abs(at[0] + box.GetProperty(end)[0].GetDouble()));
+                    far = Math.Max(far, Math.Abs(at[2] + box.GetProperty(end)[2].GetDouble()));
+                }
+            }
+            if (node.GetProperty("name").GetString() is "FrontL") Assert.Equal(Road.AXLE, at[2], 2);
+        }
+        _log.WriteLine($"{stem}: {wide:0.000} to a mirror, {far:0.000} to a bumper");
+        Assert.True(wide <= Road.MIRROR && far <= Road.HALF_LENGTH, $"{wide:0.000} wide, {far:0.000} long");
+        // One that drives goes by one that stands, and by one that comes the other way, mirror by mirror.
+        Assert.True(Math.Abs(Road.StandZ(true) - Road.DriveZ(true)) > 2 * Road.MIRROR);
+        Assert.True(Math.Abs(Road.DriveZ(true) - Road.DriveZ(false)) > 2 * Road.MIRROR);
+        Assert.True(Road.StandZ(true) + Road.MIRROR < Road.NORTH_KERB + .01, "a mirror over the pavement");
+    }
+
+    [Theory]
+    [InlineData(.05)]
+    [InlineData(.3)]
+    public void TheCarStandsWhileTheyGetInAndOut(double dt)
+    {
+        var w = Lane();
+        var rider = w.Agents[0];
+        Hail(w, rider, 10, true, CommuteAim.Work("harbor"));
+        var stands = new Dictionary<string, double> { ["in"] = 0, ["out"] = 0 };
+        var order = new List<string>();
+        for (var t = 0.0; t < 60; t += dt)
+        {
+            var (x, z, was) = (rider.X, rider.Z, Rides(rider) ? rider.Action!.Stage ?? "drives" : "on foot");
+            Actions.ProgressAction(w, rider, dt, dt * 1.5);
+            var now = Rides(rider) ? rider.Action!.Stage ?? "drives" : "on foot";
+            if (order.Count == 0 || order[^1] != now) order.Add(now);
+            if (now == was && stands.ContainsKey(now)) { stands[now] += dt; Assert.Equal(0, Apart(rider, x, z), 9); }
+            if (order.Count > 3 && now == "on foot") break;
+        }
+        Assert.Equal(new[] { "in", "drives", "out", "on foot" }, order.SkipWhile(s => s == "on foot"));
+        Assert.Equal(Actions.GET_IN, stands["in"], dt + .01);
+        Assert.Equal(Actions.GET_OUT, stands["out"], dt + .01);
+    }
+
+    [Theory]
+    [InlineData("in")]
+    [InlineData("out")]
+    public void GettingInOrOutGoesOnFromASave(string stage)
+    {
+        var w = Lane();
+        var rider = w.Agents[0];
+        Hail(w, rider, 10, true, CommuteAim.Work("harbor"));
+        for (var t = 0.0; t < 60 && !(Rides(rider) && rider.Action!.Stage == stage && rider.Action.StageTime > .5); t += .05) Actions.ProgressAction(w, rider, .05, .075);
+        var (x, z, time) = (rider.X, rider.Z, rider.Action!.StageTime);
+        var back = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "2027-01-01T00:00:00Z"));
+        rider = back.Agents[0];
+        Assert.True(Rides(rider));
+        Assert.Equal((stage, time), (rider.Action!.Stage, rider.Action.StageTime));
+        Assert.True(Apart(rider, x, z) < 1e-9);
+        var site = Workplaces.WorkSiteById("harbor")!;
+        for (var t = 0.0; t < 60 && !Commute.AtWorkplace(rider, site); t += .05) Actions.ProgressAction(back, rider, .05, .075);
+        Assert.True(Commute.AtWorkplace(rider, site), $"at {rider.X:0.0}, {rider.Z:0.0}");
     }
 
     [Theory]
