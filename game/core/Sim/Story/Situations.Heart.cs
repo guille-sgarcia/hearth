@@ -140,7 +140,7 @@ public static partial class Situations
             A("supper", (v) => $"Ask {v.T} to supper with the two of you", "They may become friends, or not get on at all", (v) => 0.2 + Soc(v) * 0.4, (v) => $"{v.T} is coming to supper {EveningWord(v)}").Goes("supper").Then(2, 4, (v) =>
             {
                 if (!Couple(v, v.Me, v.Other)) return Parted(v);
-                var took = F(v, v.Other!, v.Third!).Friendship > F(v, v.Other!, v.Third!).Resentment + 12;
+                var took = v.Well ?? F(v, v.Other!, v.Third!).Friendship > F(v, v.Other!, v.Third!).Resentment + 12;
                 Feel(v, v.Other!, v.Me, took ? ("trust", 10) : ("trust", -4));
                 Recall(v, v.Other!, took ? "kind" : "story", took ? $"{v.M} invited {v.T}, and we got on" : $"Sat through a supper with {v.T}, for {v.M}'s sake", took ? v.Me : v.Third, took ? 0.55 : -0.3, 56);
                 return took ? $"{v.O} likes {v.T} now, and is not jealous any more" : $"{v.O} still does not like {v.T} much";
@@ -163,7 +163,7 @@ public static partial class Situations
                     if (TakeFood(v, v.Me)) foreach (var one in new[] { v.Me, v.Other!, v.Third! }) Feed(one, 25);
                     var took = Luck(v, "supper", 0.65);
                     Both(v, v.Other!, v.Third!, took ? ("friendship", 18) : ("resentment", 8), ("familiarity", 14));
-                    return took ? $"{v.T} came to supper at {HomeName(v, v.Me)}. {v.O} and {v.T} got on well" : $"{v.T} came to supper at {HomeName(v, v.Me)}. {v.O} and {v.T} did not get on";
+                    return Went(took ? $"{v.T} came to supper at {HomeName(v, v.Me)}. {v.O} and {v.T} got on well" : $"{v.T} came to supper at {HomeName(v, v.Me)}. {v.O} and {v.T} did not get on", took);
                 }, (v) => $"The supper did not happen: {Absent(v.Me.HomeChunkId, v.Third!, v.Other!)} was not there"),
                 D("say", (v) => To(v.Me, v.Other!, $"A word with {v.O}", 12, "fight"), (v) => { Both(v, v.Me, v.Other!, ("resentment", 8), ("respect", 3)); Reactions.Stage(v.World, "row", v.Me, v.Other!); return $"{v.M} and {v.O} had a row about {v.T}"; }, (v) => $"{v.M} and {v.O} never got to talk about it"),
             },

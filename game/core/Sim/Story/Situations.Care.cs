@@ -73,7 +73,8 @@ public static partial class Situations
                 var grown = GrownOf(Mates(v)).OrderByDescending((a) => Life.PartnerOf(v.World, v.Me.Id) == a.Id ? 1 : 0).ThenBy((a) => a.Id, StringComparer.Ordinal).FirstOrDefault((a) => Career(v, a) != null);
                 return new(grown, Care.Kin(v.World, v.Me.HouseholdId, Today(v) + 1), Smalls(v), small.Id);
             },
-            (v) => v.Other != null ? $"{v.M} and {v.O} both have work to go to, and {v.What} cannot be left alone." : $"{v.M} has work to go to, and {v.What} cannot be left alone.",
+            (v) => Career(v, v.Me) == null ? $"{v.What} cannot be left alone on a day when everybody has work to go to."
+                : v.Other != null ? $"{v.M} and {v.O} both have work to go to, and {v.What} cannot be left alone." : $"{v.M} has work to go to, and {v.What} cannot be left alone.",
             (v) => $"Whatever you choose holds until you change it at the cot.",
             A("me", (v) => $"{v.M} stays at home", "Half pay for five days, then none", (v) => 0.4, (v) => { Care.Settled(v.World, v.Me, "home", v.Me.Id); return $"{v.M} stays at home with {v.What} on working days"; }),
             A("other", (v) => $"{v.O} stays at home", "Half pay for five days, then none", (v) => 0.4, (v) => { Care.Settled(v.World, v.Me, "home", v.Other!.Id); return $"{v.O} stays at home with {v.What} on working days"; }).When((v) => v.Other != null),
@@ -95,8 +96,8 @@ public static partial class Situations
         yield return new("left_alone", "A word about the little one", 1, (v) => null,
             (v) => $"{v.O} heard {v.What} crying, and nobody came.",
             (v) => $"“{v.What} cannot be left like that,” {v.O} says.",
-            A("sorry", "Say it will not happen again", "They will look in all the same", (v) => 0.5, (v) => { Both(v, v.Me, v.Other!, ("trust", 3)); return $"{v.M} promised {v.O} that it would not happen again"; }),
-            A("excuse", "Say you were only gone a moment", "They were there, and know how long it was", (v) => 0.2, (v) => { Feel(v, v.Other!, v.Me, ("trust", -6), ("friendship", -3)); return $"{v.M} told {v.O} it had only been a moment. {v.O} did not believe it"; }))
+            A("sorry", "Say it will not happen again", "They will look in all the same", (v) => 0.5, (v) => { Care.Heard(v.World, v.Me.HouseholdId); Both(v, v.Me, v.Other!, ("trust", 3)); return $"{v.M} promised {v.O} that it would not happen again"; }),
+            A("excuse", "Say you were only gone a moment", "They were there, and know how long it was", (v) => 0.2, (v) => { Care.Heard(v.World, v.Me.HouseholdId); Feel(v, v.Other!, v.Me, ("trust", -6), ("friendship", -3)); return $"{v.M} told {v.O} it had only been a moment. {v.O} did not believe it"; }))
         {
             Called = true,
             Still = (v) => Small(v) != null,
@@ -110,11 +111,11 @@ public static partial class Situations
             A("word", "Somebody will be there", "If it is so until then, it ends there", (v) => 0.6, (v) => { Care.Promise(v.World, v.Me.HouseholdId, true); return $"{v.M} gave {v.O} their word that somebody would always be with {v.What}"; }),
             A("let", "It may be for the best", "They go, and everybody sleeps", (v) => 0.2, (v) => { Care.Promise(v.World, v.Me.HouseholdId, false); return $"{v.M} and {v.O} agreed that {v.What} would stay with {v.O} for a day"; }))
         {
-            Else = "it happens as they say",
+            Else = "it goes by whether it happens again",
             Called = true,
             Still = (v) => Small(v) != null && Care.Due(v.World, v.Me.HouseholdId) != null,
             Past = (v) => $"{v.O} has said no more about {v.What}",
-            Unanswered = (v) => $"{v.M} did not answer {v.O}, who is coming for {v.What} all the same",
+            Unanswered = (v) => $"{v.M} did not answer {v.O}. If it happens again, {v.What} goes to {v.O} for a day",
         };
     }
 

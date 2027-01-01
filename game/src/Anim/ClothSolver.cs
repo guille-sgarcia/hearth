@@ -85,6 +85,13 @@ public sealed class ClothSolver
     public readonly Vector3[] Out;
     /// <summary>The body this frame (set before <see cref="Advance"/>).</summary>
     public readonly Capsule[] Body;
+    /// <summary>
+    /// The last of <see cref="Body"/> are somebody else's: the legs of who stands against this body (set before <see cref="Advance"/>, with how many there
+    /// are now). The cloth goes round those first and round its own body after, so that squeezed between the two it is never in its wearer.
+    /// </summary>
+    public int Guests { get => _guests; set => _guests = Math.Min(value, Body.Length - _own); }
+    readonly int _own; int _guests, _guestsWas;
+    int Caps => _own + _guests;
     public Ledge Seat;
     /// <summary>
     /// The side of the body each point belongs on: it stays at least <see cref="FenceBy"/> from a point
@@ -126,9 +133,9 @@ public sealed class ClothSolver
     int _lost, _tries;
     float _sinceLaid = 10;
 
-    public ClothSolver(int points, int capsules)
+    public ClothSolver(int points, int capsules, int guests = 0)
     {
-        Count = points;
+        Count = points; _own = capsules; capsules += guests;
         Target = new Vector3[points]; Ride = new Vector3[points]; _rode = new Vector3[points]; Out = new Vector3[points];
         _p = new Vector3[points]; _was = new Vector3[points]; _began = new Vector3[points]; _from = new Vector3[points]; _off = new Vector3[points]; _offWas = new Vector3[points];
         _free = new float[points]; _leash = new float[points]; _hold = new float[points]; _air = new float[points];
@@ -182,7 +189,7 @@ public sealed class ClothSolver
         _fenced = Array.Exists(FenceBy, f => f > 0);
         for (int i = 0; i < Count; i++)
             for (int c = 0; c < Body.Length; c++)
-                _stand[i * Body.Length + c] = MathF.Min(Skin, MathF.Max(least?.Invoke(i, c) ?? float.NegativeInfinity, Body[c].Distance(Target[i], out _, out _) - 0.001f));
+                _stand[i * Body.Length + c] = c >= _own ? 0.006f : MathF.Min(Skin, MathF.Max(least?.Invoke(i, c) ?? float.NegativeInfinity, Body[c].Distance(Target[i], out _, out _) - 0.001f));
     }
 
     float _size = 1;
@@ -228,6 +235,9 @@ public sealed class ClothSolver
     public void Advance(float dt)
     {
         _sinceLaid += dt;
+        // (Who was not there a frame ago did not come in from anywhere.)
+        for (int c = _own + _guestsWas; c < Caps; c++) _bodyWas[c] = _bodyLast[c] = Body[c];
+        _guestsWas = _guests;
         if (Afresh(dt))
         {
             _started = true;
@@ -306,7 +316,7 @@ public sealed class ClothSolver
     void Step(float at, Vector3 carried)
     {
         const float h = StepSeconds;
-        int caps = Body.Length;
+        int caps = Caps;
         for (int c = 0; c < caps; c++) _bodyAt[c] = Capsule.Lerp(_bodyWas[c], Body[c], at);
         var seat = Seat;
         if (Seat.On && _seatWas.On)
@@ -409,7 +419,7 @@ public sealed class ClothSolver
     /// </summary>
     void Near(Capsule[] body, Vector3[] p)
     {
-        int caps = body.Length;
+        int caps = Caps;
         Array.Clear(_near);
         for (int c = 0; c < caps; c++)
         {
@@ -455,14 +465,15 @@ public sealed class ClothSolver
                 }
                 else p[i] += seat.Forward * inside;
             }
-        int caps = body.Length;
+        int caps = Body.Length;
         for (int i = 0; i < p.Length; i++)
         {
             if (_free[i] == 0 || _near[i] == 0) continue;
             var at = p[i];
             int o = i * caps;
-            for (uint bits = _near[i]; bits != 0; bits &= bits - 1)
+            for (uint own = _near[i] & (1u << _own) - 1, bits = _near[i] & ~own; bits != 0 || own != 0; bits &= bits - 1)
             {
+                if (bits == 0) (bits, own) = (own, 0);
                 int c = System.Numerics.BitOperations.TrailingZeroCount(bits);
                 float d = body[c].Distance(at, out var way, out float along) - _stand[o + c];
                 if (d >= 0) continue;
@@ -495,8 +506,10 @@ public sealed class ClothSolver
             if (w == 0) continue;
             var mid = (p[a] + p[b]) * 0.5f;
             var was = mid;
-            for (; bits != 0; bits &= bits - 1)
+            uint mine = bits & (1u << _own) - 1; bits &= ~mine;
+            for (; bits != 0 || mine != 0; bits &= bits - 1)
             {
+                if (bits == 0) (bits, mine) = (mine, 0);
                 int c = System.Numerics.BitOperations.TrailingZeroCount(bits);
                 float d = body[c].Distance(mid, out var way, out _) - MathF.Min(_stand[a * caps + c], _stand[b * caps + c]);
                 if (d >= 0) continue;
@@ -509,6 +522,18 @@ public sealed class ClothSolver
             // (On a seat this gives no speed: a hem's corner would be thrown out and drawn in again for ever.)
             if (rub && _sat[a]) _was[a] = Vector3.Lerp(_was[a], p[a], 0.9f);
             if (rub && _sat[b]) _was[b] = Vector3.Lerp(_was[b], p[b], 0.9f);
+        }
+        if (_guests == 0) return;
+        // (Somebody stands against it: what their legs pushed in between two points is not left in its own wearer.)
+        for (int i = 0; i < p.Length; i++)
+        {
+            if (_free[i] == 0) continue;
+            for (uint bits = _near[i] & (1u << _own) - 1; bits != 0; bits &= bits - 1)
+            {
+                int c = System.Numerics.BitOperations.TrailingZeroCount(bits);
+                float d = body[c].Distance(p[i], out var way, out _) - _stand[i * caps + c];
+                if (d < 0 && !(_sat[i] && way.Y < 0)) p[i] -= way * d;
+            }
         }
     }
 
@@ -576,7 +601,7 @@ public sealed class ClothSolver
         float most = 0;
         for (int i = 0; i < Count; i++)
             if (_free[i] != 0 && !_sat[i])
-                for (int c = 0; c < Body.Length; c++) most = MathF.Max(most, _stand[i * Body.Length + c] - Body[c].Distance(Out[i], out _, out _));
+                for (int c = 0; c < _own; c++) most = MathF.Max(most, _stand[i * Body.Length + c] - Body[c].Distance(Out[i], out _, out _));
         return most;
     }
 }

@@ -98,9 +98,9 @@ public static class FamilySave
         if (state.Span != null && (state.Span == "normal" || Array.IndexOf(Lifespan.SPANS, state.Span) < 0)) state.Span = null;
         state.Keepsakes = (state.Keepsakes ?? new()).Where((item) => item != null && tree.Contains(item.From ?? "") && !string.IsNullOrEmpty(item.What) && item.Holder != null).ToList();
         state.Occasions = (state.Occasions ?? new()).Where((item) => item != null && item.EventId != null && item.Kind is "birthday" or "farewell" && world.Town?.Events.Any((row) => row.Id == item.EventId) == true).ToList();
-        state.Minding = state.Minding?.Where((row) => row.Value != null && homes.Contains(row.Key) && row.Value.Kind is "" or "home" or "kin" or "paid" && double.IsFinite(row.Value.At) && double.IsFinite(row.Value.Days) && double.IsFinite(row.Value.Paid ?? 0)).ToDictionary((row) => row.Key, (row) => row.Value);
+        state.Minding = state.Minding?.Where((row) => row.Value != null && homes.Contains(row.Key) && row.Value.Kind is "" or "home" or "kin" or "paid" && double.IsFinite(row.Value.At) && double.IsFinite(row.Value.Days) && double.IsFinite(row.Value.Paid ?? 0) && double.IsFinite(row.Value.On ?? 0) && double.IsFinite(row.Value.Stayed) && double.IsFinite(row.Value.Minded)).ToDictionary((row) => row.Key, (row) => row.Value);
         if (state.Minding?.Count == 0) state.Minding = null;
-        state.Neglect = state.Neglect?.Where((row) => row.Value != null && homes.Contains(row.Key) && double.IsFinite(row.Value.At) && double.IsFinite(row.Value.Stage) && double.IsFinite(row.Value.Due ?? 0)).ToDictionary((row) => row.Key, (row) => row.Value);
+        state.Neglect = state.Neglect?.Where((row) => row.Value != null && homes.Contains(row.Key) && double.IsFinite(row.Value.At) && double.IsFinite(row.Value.Stage) && double.IsFinite(row.Value.Shown) && double.IsFinite(row.Value.Due ?? 0)).ToDictionary((row) => row.Key, (row) => row.Value);
         foreach (var row in state.Neglect?.Values.ToList() ?? new()) row.Who ??= "";
         if (state.Neglect?.Count == 0) state.Neglect = null;
         if (state.MindedDay is double minded && !double.IsFinite(minded)) state.MindedDay = null;

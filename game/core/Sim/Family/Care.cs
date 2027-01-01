@@ -83,7 +83,7 @@ public static partial class Care
         foreach (var agent in world.Agents) if (agent.Life != null) agent.Life.Abed = AsleepNow(agent) ? true : null;
         if (state.Infants.Count == 0) return;
         var now = Life.Now(world);
-        Mind(world, state, now);
+        Mind(world, state, now, crossed);
         Given(world, state, now);
         var ofDay = ((minute % 1440) + 1440) % 1440;
         foreach (var infant in state.Infants.ToList())

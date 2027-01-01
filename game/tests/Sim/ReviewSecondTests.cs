@@ -60,7 +60,7 @@ public class ReviewSecondTests : IDisposable
         Run(w, 2, 0.05);
         Consent.Control(w, jonah);
         // (What HudCommand.Stop(mira) does.)
-        Actions.StopAction(w, mira);
+        Consent.Stop(w, mira);
         var after = $"queue {mira.Queue?.Count}, kept {mira.Life!.Aside?.Count}";
         Run(w, 6, 0.05);
         Assert.False(Consent.Told(mira) && given.Any(Hers(mira).Contains), $"stopped ({after}), and six minutes later at it again: {string.Join(",", Hers(mira))}");
@@ -129,11 +129,13 @@ public class ReviewSecondTests : IDisposable
 
     static World Parents(double seed, out string home)
     {
-        var w = NewGames.Begin(new NewGame(NewGames.FRESH, seed) { Own = ReviewKeeps.Parents() }, 0.37);
+        var w = NewGames.Begin(new NewGame(NewGames.FRESH, seed) { Own = Family_() }, 0.37);
         w.Clock.TimeScale = Hearth.Core.Sim.Time.PACE_SCALE[3];
         home = Me(w).HouseholdId;
         return w;
     }
+
+    static HouseholdPlan Family_() => HouseholdPlan.Fresh(13).Edit(0, (p) => p with { Years = 36, Career = "bakery" }).Add(3, 38).Edit(1, (p) => p with { Career = "harbor-clerk" }).Add(4, 9).Add(5, 1).Relate(0, 1, "partners").Relate(0, 2, "parent").Relate(1, 2, "parent").Relate(0, 3, "parent").Relate(1, 3, "parent");
 
     static double Alone(World w, string home, double until, System.Action? each = null)
     {

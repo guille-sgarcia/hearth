@@ -192,7 +192,7 @@ public static partial class Actions
 
     static bool CanLeaveForWork(World world, Agent agent, bool beforeOpening = false)
     {
-        if (!Consent.Yields(agent, Consent.Breaks.Wish)) return false;
+        if (!Consent.Yields(agent, Consent.Breaks.Wish) && !Consent.Waits(world, agent)) return false;
         var action = PostureOf(agent);
         // A bored walker can reset ThinkAt every minute. Check the work
         // deadline on the minute tick even if their next stroll isn't due.
@@ -351,6 +351,8 @@ public static partial class Actions
                 }
                 var leavingWork = PostureOf(agent)?.Type == "shift" || GoingTo(agent, toWork) || Commute.AtWorkplace(agent, job.Site);
                 if (!leavingWork || !self || Commute.AtHome(agent)) continue;
+                // (At something there that the player told them, once the day is over, they are not sent home from it, and back, and home.)
+                if (!Consent.Yields(agent, Consent.Breaks.Wish) && PostureOf(agent)?.Type != "shift" && !GoingTo(agent, toWork)) continue;
                 var toHome = CommuteAim.Home();
                 if (!GoingTo(agent, toHome) && !Headway.Avoids(world, agent, "home"))
                 {

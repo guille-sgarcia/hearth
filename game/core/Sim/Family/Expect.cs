@@ -240,6 +240,8 @@ public static class Expect
                 Life.Tell(world, row.Kind == "adoption" ? $"{Family.NameOf(world, row.A)} and {Family.NameOf(world, row.B)} are adopting a child" : $"{Family.NameOf(world, row.A)} and {Family.NameOf(world, row.B)} are having a baby any day now", new List<string> { row.A, row.B }, true, "baby_news", 66);
             }
             if (now < row.Due) continue;
+            // (A little one comes when there is somebody at home, for a day at the most.)
+            if (now - row.Due < 1440 && (a ?? b)?.HouseholdId is { } to && Family.GrownAt(world, to).All((agent) => !Commute.AtHome(agent))) continue;
             state.Expecting.Remove(row);
             Arrive(world, row, (a ?? b)!, a != null ? b : null);
         }
@@ -314,6 +316,7 @@ public static class Expect
             parent.Life.OffDay = world.Clock.Day + 1;
             infant.Dear[parent.Id] = 10;
         }
+        Care.Came(world, home);
         if (a.Life != null) a.Life.Expecting = null;
         foreach (var other in world.Agents)
         {

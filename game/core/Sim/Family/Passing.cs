@@ -67,6 +67,8 @@ public static class Passing
         (person.Died, person.Aged) = (world.Clock.Day, years);
         if (Life.PartnerOf(world, id) is { } partner) Family.Pair(world, id, partner);
         Family.Count(world, "died");
+        // (Asked while how well anybody knew them is still written down.)
+        var known = Life.Concerns(world, new List<string> { id }.Concat(close.Take(2).Select((row) => row.Who.Id)).ToList(), "died");
         if (agent.Role == "player") HandOver(world, agent, close);
         Leave(world, agent, close);
 
@@ -98,7 +100,8 @@ public static class Passing
             state.Keepsakes.Add(new Keepsake { From = id, Holder = heir.Id, What = what, Day = world.Clock.Day });
             Life.Remember(world, heir, "keepsake", $"I have {name}'s {what} now", null, 0.35, 62, 0.0015);
         }
-        Life.Tell(world, FormattableString.Invariant($"{name} died peacefully at {years:0}"), new List<string> { id }.Concat(close.Take(2).Select((row) => row.Who.Id)).ToList(), true, "died", 100, FormattableString.Invariant($"{agent.Name} died peacefully in their sleep, at {years:0}"));
+        if (known) Actions.Notify(world, FormattableString.Invariant($"{name} died peacefully at {years:0}"));
+        Life.Tell(world, FormattableString.Invariant($"{name} died peacefully at {years:0}"), new List<string> { id }.Concat(close.Take(2).Select((row) => row.Who.Id)).ToList(), false, "died", 100, FormattableString.Invariant($"{agent.Name} died peacefully in their sleep, at {years:0}"));
         // The lane gathers the next afternoon.
         var today = Math.Floor(world.Clock.Day);
         var guests = close.Where((row) => row.How >= 8 || row.Relation != "").Select((row) => row.Who.Id).ToList();
