@@ -11,7 +11,7 @@ namespace Hearth.Core.Tests.Sim;
 [Collection("Timing")]
 public class ReviewCounts
 {
-    const string NOW = "saves";
+    const string NOW = "families";
 
     static string Of(Action run)
     {
