@@ -30,7 +30,7 @@ jobs:
           export SAVES="$RUNNER_TEMP/saves"; mkdir -p "$SAVES"
           git worktree add --detach "$RUNNER_TEMP/old" 93a1358f
           cp .github/probe/TmpHouses.cs.txt "$RUNNER_TEMP/old/game/tests/Sim/TmpHouses.cs"
-          (cd "$RUNNER_TEMP/old" && dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~TmpHouses' --logger 'console;verbosity=detailed' > "$HEARTH_SHOTS/test.log" 2>&1 || true); grep -aE "OUT|error CS|Passed|Failed" "$HEARTH_SHOTS/test.log" | cut -c1-330 | head -60; grep -q "OUT wing kept" "$HEARTH_SHOTS/test.log"; grep -q "OUT two-stories kept" "$HEARTH_SHOTS/test.log"
+          (cd "$RUNNER_TEMP/old" && dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~TmpHouses' --logger 'console;verbosity=detailed' > "$HEARTH_SHOTS/test.log" 2>&1 || true); grep -aE "OUT|error CS|Passed|Failed" "$HEARTH_SHOTS/test.log" | cut -c1-330 | head -60; grep -q "OUT hip kept" "$HEARTH_SHOTS/test.log"
           find "$SAVES" -type f | head; cp -R "$SAVES" "$HEARTH_SHOTS/saves"
           [ $SIDE = after ] || git checkout 93a1358f -- game/src/Build/HouseholdView.cs game/src/Build/RoofSlopes.cs game/src/WayOut.cs game/src/View/InteriorProbes.cs
           [ $SIDE = after ] || { git rm -q --cached game/src/Play/Headroom.Tests.cs; mv game/src/Play/Headroom.Tests.cs "$RUNNER_TEMP/"; git checkout 93a1358f -- game/src/Play/PlayHouse.cs game/src/Play/DrawnHouse.Tests.cs; }
@@ -42,11 +42,11 @@ jobs:
             timeout -k 5 1200 xvfb-run -a "$GODOT" --path . --audio-driver Dummy --resolution 1280x720 -- --script="$HEARTH_SHOTS/$1.txt" --load="$1" --weather=clear --sync-builds --picture=medium --hud=off --passers=off > "$HEARTH_SHOTS/$1.log" 2>&1 || echo "game: exit $?"
             grep -aE "^(PASS|FAIL|House)|xception|ERROR" "$HEARTH_SHOTS/$1.log" | cut -c1-300 | sort | uniq -c | head -20
           }
-          one two-stories 42,-18; one wing 44,-18
+          one hip 42,-18
           ls "$HEARTH_SHOTS"/*.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: old-${{ matrix.side }}
+          name: oldhip-${{ matrix.side }}
           path: ${{ runner.temp }}/shots
           retention-days: 7
