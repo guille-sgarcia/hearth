@@ -46,6 +46,8 @@ public class ReviewThirdTests : IDisposable
         SimLoop.Simulate(world, 1);
         // (Ours: nobody is killed in the middle of a talk. Whoever means to waits until they are alone, or the other one's talk would end with it, and be seen to.)
         if (SocialModel.GroupOf(world, victim.Id) != null) Actions.LeaveTalk(world, victim);
+        // (Nor within arm's reach of somebody: the played person is at their own door, if they stood there.)
+        if (double.Hypot(me.X - victim.X, me.Z - victim.Z) < 6 && Households.DoorStep(me.HomeChunkId) is { } step) { Actions.CancelAction(world, me); (me.X, me.Z, me.Story) = (step.X, step.Z, 0); }
         Actions.TakeNotices(world);
         var before = Screen(world, me, victim.Id);
         var item = Crime.Happened(world, "killing", victim.HomeChunkId, victim.X, victim.Z, 0, victim.Id, world.Agents.First((agent) => agent != me && agent != victim && Grown.Is(agent)).Id);

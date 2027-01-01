@@ -35,8 +35,10 @@ public class PoliceOnFootTests : IDisposable
             (me.X, me.Z, me.Story) = (Station.Site.UseX, Station.Site.UseZ, 0);
             Shift.BeginShift(me, Station.Id, world);
             var door = Households.DoorStep(place)!.Value;
-            var victim = world.Agents.First((agent) => agent != me && Grown.Is(agent)).Id;
-            var item = Crime.Happened(world, "attempt", place, door.X, door.Z, 0, victim, world.Agents.Last((agent) => agent != me && Grown.Is(agent)).Id);
+            // (Nobody of their own: that case they may not lead.)
+            var strangers = world.Agents.Where((agent) => agent != me && Grown.Is(agent) && agent.HouseholdId != me.HouseholdId && Family.Relation(world, me.Id, agent.Id) == "").Select((agent) => agent.Id).ToList();
+            var victim = strangers[0];
+            var item = Crime.Happened(world, "attempt", place, door.X, door.Z, 0, victim, strangers[^1]);
             Crime.Reported(world, item, victim);
             Assert.True(Crime.Lead(world, item.Id, me.Id));
             Assert.Null(Investigation.Start(world, me, item.Id, "search", $"{place}/ground", "saw", "calm"));
