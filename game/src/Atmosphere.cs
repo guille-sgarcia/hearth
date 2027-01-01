@@ -121,7 +121,8 @@ public partial class Atmosphere : Node3D
         AddChild(Sun);
         // The haze over the sky glows about the sun. Each step of a light the sky knows of has its light filtered anew, so it
         // is given one of its own, which moves only when that is done anyway. It lights nothing.
-        _skySun = new DirectionalLight3D { Name = "SkySun", SkyMode = DirectionalLight3D.SkyModeEnum.SkyOnly };
+        // (Not eased between physics ticks: the same step told over two frames is filtered twice.)
+        _skySun = new DirectionalLight3D { Name = "SkySun", SkyMode = DirectionalLight3D.SkyModeEnum.SkyOnly, PhysicsInterpolationMode = PhysicsInterpolationModeEnum.Off };
         AddChild(_skySun);
         Moon = new DirectionalLight3D
         {
