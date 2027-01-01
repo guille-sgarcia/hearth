@@ -20,30 +20,25 @@ public sealed class InteriorProbes
             if (s.Kind is not (StructureKind.House or StructureKind.Workplace) || s.Plan.Size == Vector2.Zero) continue;
             // From a little under the floor to a little over the ceiling's face, as far as it goes into the walls. Any higher and the
             // lowest part of the roof stood in the box too: it took the room's light, a dark band at dusk and a red one at night.
-            var bottom = s.FloorTop - 0.12f;
             var top = CeilingOf(s) + 0.08f;
-            var centre = new Vector3(s.Plan.GetCenter().X, (bottom + top) / 2, s.Plan.GetCenter().Y);
             var probe = new ReflectionProbe
             {
                 Name = $"Probe_{s.Id}",
                 // Centre the short fade on the wall, rather than fading out
                 // before the fill reaches the plaster. Include the floor too.
-                Size = new Vector3(s.Plan.Size.X + 0.16f, top - bottom, s.Plan.Size.Y + 0.16f),
                 BoxProjection = true,
                 Interior = true,
                 // Use the windows, not the sky the probe sees through a cut-away roof.
                 AmbientMode = ReflectionProbe.AmbientModeEnum.Color,
                 UpdateMode = ReflectionProbe.UpdateModeEnum.Once,
                 MaxDistance = Mathf.Max(s.Plan.Size.X, s.Plan.Size.Y) + 2f,
-                // The room is seen from a standing person's eyes.
-                OriginOffset = new Vector3(0, s.FloorTop + 1.5f - centre.Y, 0),
                 BlendDistance = 0.12f,
                 Intensity = 0.8f,
                 EnableShadows = true,
                 CullMask = 0xFFFFF,
             };
             parent.AddChild(probe);
-            probe.GlobalPosition = centre;
+            Fit(probe, s, top);
             float glazing = 0;
             foreach (var pane in s.Glass)
             {
@@ -53,13 +48,40 @@ public sealed class InteriorProbes
             float windows = Mathf.SmoothStep(0, 0.13f, glazing / s.Plan.Area);
             probe.AmbientColorEnergy = Mathf.Lerp(0.34f, 1f, windows);
             _probes.Add(probe);
+            _tops[s.Id] = (probe, s, top);
         }
     }
 
-    /// <summary>Each box, as it stands in the lane.</summary>
+    readonly System.Collections.Generic.Dictionary<string, (ReflectionProbe Probe, LaneStructure Of, float Ceiling)> _tops = new();
+    string? _open;
+
+    static void Fit(ReflectionProbe probe, LaneStructure s, float top)
+    {
+        var bottom = s.FloorTop - 0.12f;
+        var centre = new Vector3(s.Plan.GetCenter().X, (bottom + top) / 2, s.Plan.GetCenter().Y);
+        probe.Size = new Vector3(s.Plan.Size.X + 0.16f, top - bottom, s.Plan.Size.Y + 0.16f);
+        // The room is seen from a standing person's eyes.
+        probe.OriginOffset = new Vector3(0, s.FloorTop + 1.5f - centre.Y, 0);
+        probe.GlobalPosition = centre;
+    }
+
+    /// <summary>The house whose roof is off. Its walls are seen up to their tops, over the ceiling, and take the room's light as far: without it there was a black band along them.</summary>
+    public void Open(string? viewed)
+    {
+        if (viewed == _open) return;
+        if (_open != null && _tops.TryGetValue(_open, out var shut)) Fit(shut.Probe, shut.Of, shut.Ceiling);
+        if (viewed != null && _tops.TryGetValue(viewed, out var open)) Fit(open.Probe, open.Of, open.Of.FloorTop + 2.72f);
+        _open = viewed;
+    }
+
+    /// <summary>Each box, as it stands in the lane under its roof.</summary>
     internal System.Collections.Generic.IEnumerable<(string Name, Aabb Box)> Boxes()
     {
-        foreach (var probe in _probes) yield return (probe.Name, new Aabb(probe.GlobalPosition - probe.Size / 2, probe.Size));
+        foreach (var (probe, _, ceiling) in _tops.Values)
+        {
+            var low = probe.GlobalPosition - probe.Size / 2;
+            yield return (probe.Name, new Aabb(low, probe.Size with { Y = ceiling - low.Y }));
+        }
     }
 
     /// <summary>The underside of a building's ceiling; of one that has none, a room's usual height over its floor.</summary>
