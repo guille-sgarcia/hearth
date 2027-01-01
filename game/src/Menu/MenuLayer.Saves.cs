@@ -13,13 +13,19 @@ public sealed partial class MenuLayer
 {
     const float ThumbWide = 144, ThumbHigh = 81;
 
-    const string LOOKING = "Looking at your saves…";
+    const string LOOKING = "Looking at your saves…", NOTHING = "Nothing is saved yet";
 
     /// <summary>What is saved, as it was last looked at, with the pictures decoded.</summary>
     sealed record Shelf(List<SaveSlot> Slots, string? Trouble, Dictionary<string, Image> Pictures);
     /// <summary>Null while the saves are being read.</summary>
     Shelf? shelf;
     int looks;
+    /// <summary>The saves are still being read.</summary>
+    public bool Reading => shelf == null;
+    /// <summary>The page that is open beside the choices; empty when none is.</summary>
+    internal string Page => page;
+    /// <summary>A test's: done on the other thread before the saves are listed (wait, or throw).</summary>
+    internal static Action? Before;
     /// <summary>There may be something to load, as far as is known.</summary>
     bool Loadable => shelf is not { Slots.Count: 0, Trouble: null };
     /// <summary>Puts the saves on the page that is open, when that shows any.</summary>
@@ -38,6 +44,7 @@ public sealed partial class MenuLayer
             var pictures = new Dictionary<string, Image>();
             try
             {
+                Before?.Invoke();
                 var all = slots.List(out var trouble);
                 foreach (var slot in all)
                     if (Picture(slot.Thumb) is { } picture) pictures[slot.Id] = picture;
@@ -72,8 +79,9 @@ public sealed partial class MenuLayer
         // (Only a question is up: OpenQuestion.)
         if (!column.Visible) return;
         var at = scroll.ScrollVertical;
+        Stay();
         if (title) TitleChoices(); else PauseChoices();
-        if (page == "load" && !Loadable) CloseSheet();
+        // (The page of saves stays open when it turns out that there are none, and says so.)
         fillSaves?.Invoke();
         foreach (var button in choices.GetChildren().OfType<BaseButton>()) button.SetPressedNoSignal(page.Length > 0 && button.GetMeta("page", "").AsString() == page);
         Relayout();
@@ -96,7 +104,7 @@ public sealed partial class MenuLayer
         Clear(rows);
         if (shelf == null) { rows.AddChild(Text("NoteLabel", LOOKING)); return; }
         if (shelf.Trouble != null) rows.AddChild(Text("RentNote", $"{shelf.Trouble}.", wrap: true));
-        else if (shelf.Slots.Count == 0) rows.AddChild(Text("NoteLabel", "Nothing is saved yet."));
+        else if (shelf.Slots.Count == 0) rows.AddChild(Text("NoteLabel", $"{NOTHING}."));
         foreach (var slot in shelf.Slots)
         {
             var here = slot;

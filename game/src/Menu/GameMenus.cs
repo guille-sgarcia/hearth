@@ -64,6 +64,8 @@ public sealed partial class GameMenus : Node, IMenuHost
     public SaveSlots Slots => Session.Slots;
     public SaveCard? Day { get; private set; }
     bool Elsewhere => on.Build.Active || CreatorMode.IsOpen;
+    /// <summary>A menu is up in the middle of a day, which stands still behind it.</summary>
+    public bool Paused => menu.Active && !onTitle;
 
     public override void _Ready()
     {
@@ -130,6 +132,8 @@ public sealed partial class GameMenus : Node, IMenuHost
     /// <summary>A day was put in: leave the menu and play it.</summary>
     void Enter()
     {
+        StillOpening.Entered();
+        Hearth.View.ShaderKeep.Moment();
         menu.Shut();
         News = null;
         // (What was said over people belongs to the day that was left.)
@@ -271,6 +275,7 @@ public sealed partial class GameMenus : Node, IMenuHost
             // (In the middle of opening a day: as soon as that is done. A save that takes long is no reason to wait to ask.)
             closing = opening || menu.Busy && !Session.Saves.Busy;
             if (closing) return;
+            if (!menu.Busy && !Session.Saves.Busy && StillOpening.Now) { StillOpening.Leave(); return; }
             if (!menu.Active) Hold();
             menu.Leave(true, always: true);
         }
