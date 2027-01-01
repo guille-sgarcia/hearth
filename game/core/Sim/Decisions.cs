@@ -84,21 +84,25 @@ public static class Decisions
         return !Rhythm.On(world) || !Actions.CafeShut(world, obj);
     }
 
+    /// <summary>What a meal at home takes, the way to it and the wait for it included (the town's minutes).</summary>
+    internal const double MEAL_MINUTES = 25;
+
     /// <summary>
-    /// Nobody goes out to an evening hungry while there is time for a bite at home: a promised meeting lasts for hours and has no table.
+    /// Nobody goes out to an evening hungry while there is time to eat at home: a promised meeting lasts for hours and has no table.
+    /// They are there in time all the same: whoever has less to spare than a meal takes goes hungry.
     /// </summary>
     static Intent? MealBefore(World world, Agent agent, TownEvent promised)
     {
         if (!Rhythm.On(world) || agent.Needs.Hunger >= 40 || !Commute.AtHome(agent)) return null;
         var spare = promised.StartsAt - Life.Now(world) - WalkMinutes(agent, promised.X, promised.Z);
-        if (spare < 5) return null;
+        if (spare < MEAL_MINUTES) return null;
         var meal = Usable(world, agent, FOOD)
             .Where((o) => o.ChunkId == agent.HomeChunkId && o.Fixture != "bookcase")
             .OrderBy((o) => Dist(agent, o.UseX, o.UseZ))
             .Select((o) => Intent.Use("eat", o.Id))
             .FirstOrDefault((one) => !Headway.Avoids(world, agent, one));
-        if (meal != null || spare < 20) return meal;
-        // (Somebody else is at the cupboard: there is time to let them finish.)
+        if (meal != null) return meal;
+        // (Somebody else is at the cupboard: they wait while there is still time for a meal after it.)
         return world.Objects.Any((o) => o.ChunkId == agent.HomeChunkId && Array.IndexOf(FOOD, o.Kind) >= 0 && o.Fixture != "bookcase" &&
                 o.Unreachable != true && o.Servings is not <= 0 && ObjectActions.ReservedBy(world, o.Id, agent.Id))
             ? new Intent { Type = "eat", OfferId = Actions.WAIT_FOR_KITCHEN } : null;

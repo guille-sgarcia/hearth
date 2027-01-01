@@ -59,7 +59,7 @@ public class CeremonyDailyTests
     [Theory]
     [InlineData(1012, true, false)]
     [InlineData(1012, true, true)]
-    [InlineData(1050, false, false)]
+    [InlineData(1045, false, false)]
     public void NobodyGoesOutToAnEveningHungryWithTimeToEat(double minute, bool time, bool taken)
     {
         var w = Lane(9101);
@@ -92,6 +92,37 @@ public class CeremonyDailyTests
         SimLoop.Simulate(w, (1080 + 20 - minute) / 9.0);
         Assert.True(a.Needs.Hunger > 45, $"still hungry at the wedding ({a.Needs.Hunger:0})");
         Assert.Equal(e.Id, a.Action?.EventId);
+    }
+
+    /// <summary>The meal before an evening makes nobody late for it, whenever they are called.</summary>
+    [Theory]
+    [InlineData(9101)]
+    [InlineData(9102)]
+    [InlineData(9103)]
+    public void TheMealBeforeAnEveningMakesNobodyLate(int seed)
+    {
+        var late = new System.Collections.Generic.List<string>();
+        int ate = 0;
+        for (int minute = 1000; minute <= 1060; minute += 3)
+        {
+            var w = Lane(seed);
+            var (a, _, e) = Book(w);
+            w.Clock.Minute = minute;
+            var home = w.Objects.First(o => o.ChunkId == a.HomeChunkId && o.Kind is "fridge" or "cupboard" && o.ChunkId == a.HomeChunkId && o.Fixture != "bookcase");
+            (a.X, a.Z, a.Story) = (home.UseX, home.UseZ, home.Story ?? 0);
+            a.Needs = SimulateTests.N(34, 90, 80, 80);
+            if (Decisions.ChooseIntent(w, a).Type != "eat") continue;
+            ate++;
+            double there = 0;
+            for (int i = 0; i < 600 && there == 0; i++)
+            {
+                SimLoop.Simulate(w, 1 / 9.0);
+                if (a.Action?.Type == "linger" && a.Action.EventId == e.Id) there = w.Clock.Minute;
+            }
+            if (there is 0 or > 1080) late.Add($"called at {minute}: there at {there:0}");
+        }
+        Assert.True(ate > 2, $"ate {ate} times");
+        Assert.True(late.Count == 0, string.Join(", ", late));
     }
 
     [Theory]
