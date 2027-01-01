@@ -106,6 +106,9 @@ public readonly record struct Station(float Ahead, float Up = 0, bool Turned = f
         ["dance"] = new(-1.25f), ["chess"] = new(-0.52f),
         // (Under the tap, and over the grill.)
         ["wash hands"] = new(-0.48f), ["brush teeth"] = new(-0.50f), ["grill"] = new(-0.58f), ["grill, open"] = new(-0.58f), ["water plant"] = new(-0.68f),
+        // (The handset at arm's length.)
+        ["paint at easel"] = new(-0.62f),
+        ["telephone"] = new(-ActClips.HandsetAhead),
         // (Clear of the doors' swing, on the side of the grip.)
         ["fridge snack"] = new(-0.90f, Aside: 0.12f), ["load clothes"] = new(-0.84f, Aside: -0.10f), ["fold clothes"] = new(-0.84f, Aside: -0.10f),
     };

@@ -261,7 +261,11 @@ public sealed class OneShots
 
     public void Sample(PoseDelta into, float weight = 1)
     {
-        foreach (var s in _shots) s.Clip.Sample(s.Time / s.Clip.Seconds + s.Phase, into, s.Weight * s.Envelope * weight);
+        // (A loop that makes way for the next lasts longer than that takes to come in, for the hands' sake. The body has the two
+        // share it: bent for both at once, whoever smoothed a sheet after shaking it out had their face on the bed.)
+        float next = 0;
+        for (int i = _shots.Count - 1; i >= 0; i--) if (_shots[i] is { Held: true, Leaving: 0 } to) { next = to.Weight * to.Envelope; break; }
+        foreach (var s in _shots) s.Clip.Sample(s.Time / s.Clip.Seconds + s.Phase, into, (s.Held && s.Leaving > 0 ? MathF.Min(s.Weight * s.Envelope, 1 - next) : s.Weight * s.Envelope) * weight);
     }
 
     public void Clear() => _shots.Clear();

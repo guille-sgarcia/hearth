@@ -15,11 +15,12 @@ public partial class Person
     /// counter, desk or table it is done at (world metres), where it is done at one.
     /// </summary>
     /// <param name="left">The seconds there are for it from now on (NaN: not known).</param>
-    public void Do(Act? act, float? top = null, float left = float.NaN)
+    /// <param name="away">How much further ahead than usual that top begins (world metres).</param>
+    public void Do(Act? act, float? top = null, float left = float.NaN, float away = 0)
     {
         if (Anim is null) return;
         Anim.Acts.Left = left;
-        if (top is { } y) Figure.Posing.Top = y;
+        if (top is { } y) (Figure.Posing.Top, Figure.Posing.Away) = (y, away);
         Anim.Acts.Play(act);
     }
 
@@ -84,7 +85,7 @@ public partial class Person
     {
         if (Anim is null) return;
         // (A new figure: the old one's things went with it.)
-        if (_toolsOf != Figure) { _tools.Clear(); _with = []; _toolsOf = Figure; }
+        if (_toolsOf != Figure) { _tools.Clear(); _inUse.Clear(); _with = []; _toolsOf = Figure; }
         var with = Anim.Acts.With;
         if (!ReferenceEquals(with, _with))
         {
@@ -94,7 +95,7 @@ public partial class Person
             {
                 if (!_tools.TryGetValue(name, out var node))
                 {
-                    if (HeldScene(Tools.For(name).Model) is { } scene) { node = scene.Instantiate<Node3D>(); node.Transform = Transform3D.Identity; var holder = new Node3D { Name = "Tool " + name }; holder.AddChild(node); Farther(node, Tools.For(name).Model); if (Tools.For(name).Dyed) Dyed(node); Figure.Skeleton.AddChild(holder); node = holder; }
+                    if (Made(Tools.For(name)) is { } made) { node = made; var holder = new Node3D { Name = "Tool " + name }; holder.AddChild(node); Begin(name, holder); if (Tools.For(name).Part == null) Farther(node, Tools.For(name).Model); else OnlyNear(node); if (Tools.For(name).Dyed) Dyed(node); Figure.Skeleton.AddChild(holder); node = holder; }
                     _tools[name] = node;
                 }
                 if (node is not null) node.Visible = true;
@@ -106,8 +107,9 @@ public partial class Person
             var tool = Tools.For(name);
             instead |= tool.Instead is { } item && item == _held;
             if (_tools[name] is not { } node) continue;
-            node.Visible = Anim.Acts.Has;
+            node.Visible = Anim.Acts.Has && name != Without;
             node.Transform = Figure.Posing.ToolAt(tool);
+            Answer(name);
         }
         if (_heldNode is not null && IsInstanceValid(_heldNode)) _heldNode.Visible = !instead;
         // (Given back once the act's hands have eased away, or the arm would jump to the carrying.)

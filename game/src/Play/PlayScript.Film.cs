@@ -101,7 +101,7 @@ public partial class PlayScript
                         Clear(world, who);
                         (who.X, who.Z) = (piece.UseX + Math.Sin(way) * Of("from", 0), piece.UseZ + Math.Cos(way) * Of("from", 0));
                         var asked = Actions.QueueUse(world, who, piece.Id, w[4]);
-                        return asked.Ok ? null : asked.Reason;
+                        return asked.Ok ? null : $"{asked.Reason}; near it: {string.Join(", ", world.Agents.Where((a) => a != who && Math.Abs(a.X - who.X) + Math.Abs(a.Z - who.Z) < 3).Select((a) => $"{a.Id} {a.Action?.Type} {a.Action?.Clip ?? a.Action?.Next?.Clip} {a.X:0.0},{a.Z:0.0}"))}";
                     });
                     if (wrong != null) { await Frames(40); continue; }
                     string? now = null;

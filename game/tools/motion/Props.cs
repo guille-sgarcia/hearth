@@ -18,7 +18,8 @@ public static class Props
         if (_known.TryGetValue(tool.Model, out var known)) return known;
         var root = System.AppContext.BaseDirectory;
         while (!Directory.Exists(Path.Combine(root, "public/models"))) root = Path.GetDirectoryName(root)!;
-        return _known[tool.Model] = Glb.Surfaces(Path.Combine(root, "public/models", tool.Model), null);
+        var path = tool.Model.StartsWith("building/") ? Path.Combine(root, "src/building/assets", tool.Model["building/".Length..]) : Path.Combine(root, "public/models", tool.Model);
+        return _known[tool.Model] = tool.Part is { } part ? [.. Glb.Meshes(path, name => name.Contains(part)).Select(m => (m.Key, new[] { 0.15f, 0.3f, 0.25f }, m.Value.Select(v => v - Vector3.Up * ActClips.HandsetCentre).ToList()))] : Glb.Surfaces(path, null);
     }
 
     /// <summary>What a machine of the gym is touched by, at its makers' measures, for a sheet: boxes in the frame of whoever is at it.</summary>

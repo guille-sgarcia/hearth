@@ -11,6 +11,8 @@ public sealed partial class Posing
 {
     /// <summary>The top being worked at (a counter, a desk, a table), above the floor (world metres).</summary>
     public float Top = 0.9f;
+    /// <summary>How much further ahead than the clips are drawn for that work is (world metres): a table they do not sit close to.</summary>
+    public float Away;
     /// <summary>Where the floor is under the figure (skeleton space, body units): how it was stood last frame.</summary>
     public float FloorY;
 
@@ -27,7 +29,7 @@ public sealed partial class Posing
                 // (In front of a deep body as far as in front of a slight one.)
                 float deep = MathF.Max(0, MathF.Max(_m.BellyFront, _m.ChestFront) - 0.106f) * Math.Clamp(aim.At.Z / 0.15f, 0, 1);
                 return g[Bone.Chest] * (_j[arm] - _j[Bone.Chest] + V(aim.At, s) * (length / GrownArm) + new Vector3(0, 0, deep * 1.6f));
-            case Space.Top: return new Vector3(aim.At.X * s, FloorY * _m.Scale + Top + aim.At.Y, aim.At.Z) / _m.Scale;
+            case Space.Top: return new Vector3(aim.At.X * s, FloorY * _m.Scale + Top + aim.At.Y, aim.At.Z + Away) / _m.Scale;
             case Space.Floor: return new Vector3(aim.At.X * s / _m.Scale, FloorY + aim.At.Y / _m.Scale, aim.At.Z / _m.Scale);
             case Space.Mat: return new Vector3(aim.At.X * s, FloorY / Grown + aim.At.Y, aim.At.Z) * Grown;
             case Space.Knee: return g[s > 0 ? Bone.ShinL : Bone.ShinR].Origin + V(aim.At, s);
@@ -164,8 +166,9 @@ public sealed partial class Posing
     {
         float size = (tool.ByHeight ? _m.ShoulderY * _m.Scale / 1.41f : 1) / _m.Scale;
         var turn = new Basis(Vector3.Right, -tool.Tip * MathF.PI / 180) * new Basis(Vector3.Up, tool.Yaw * MathF.PI / 180);
+        if (tool.Roll != 0) turn *= new Basis(Vector3.Back, tool.Roll * MathF.PI / 180);
         if (tool.Kept == Kept.Down)
-            return new Transform3D(turn.Scaled(Vector3.One * size), new Vector3(tool.X, FloorY * _m.Scale + Top + tool.Y, tool.Z) / _m.Scale);
+            return new Transform3D(turn.Scaled(Vector3.One * size), new Vector3(tool.X, FloorY * _m.Scale + Top + tool.Y, tool.Z + Away) / _m.Scale);
         if (tool.Kept == Kept.Between)
         {
             Vector3 l = Palm(1), r = Palm(-1), along = (l - r).Normalized(), ahead = along.Cross(Vector3.Up).Normalized();

@@ -116,6 +116,7 @@ public sealed partial class MotionScript
         "interview" or "answer questions" => (PoseKind.Sit, 0.46f, 0.76f),
         "make bed" => (PoseKind.Work, null, 0.53f),
         "planting" => (PoseKind.Idle, null, 0),
+        "telephone" => (PoseKind.Idle, null, 0.77f),
         "planting, kneeling" => (PoseKind.Idle, null, 0.24f),
         "picnic, seated" => (PoseKind.Idle, null, null),
         "chess" => (PoseKind.Idle, null, 0.73f),

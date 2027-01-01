@@ -188,11 +188,13 @@ public static partial class ActClips
             Gasp(), Yawn(), PointAtScreen(), PhoneHand(), SnapFingers(), RubPalms(), ChinOnce(), Sip(),
             LookAtSky(), CountOff(), ShowSize(), PointAside(), Whisper(), LookBack(), HairFlick(), Joke(), Nudge(), Bashful(), SlowNod(), FidgetHands(), Recoil(), BigWave(), Sink(), JabFinger(), HeadShake(),
             PatBelly(), SniffSelf(), FanSelf(), StraightenClothes(), HugSelf(), ComfortThem(),
-            PullDoor(), DrawDoorTo(), TurnTap(), TuckTowel(), RubHairDry(), Whirl(), LowerTrousers(), DrawUpTrousers(), PressFlush(),
+            PullDoor(), DrawDoorTo(), TurnTap(), TuckTowel(), RubHairDry(), Whirl(), LowerTrousers(), DrawUpTrousers(), PressFlush(), SitBack(),
         };
         var named = new Dictionary<string, Clip>();
         foreach (var c in all) named.Add(c.Name, c);
         foreach (var c in Chores()) named.Add(c.Name, c);
+        foreach (var c in Home()) named.Add(c.Name, c);
+        foreach (var c in Crowd()) named.Add(c.Name, c);
         foreach (var c in Leisure()) named.Add(c.Name, c);
         foreach (var c in Washroom()) named.Add(c.Name, c);
         foreach (var c in Gym()) named.Add(c.Name, c);

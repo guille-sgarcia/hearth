@@ -46,6 +46,14 @@ public sealed class ActPlayer
     public float Belt { get; private set; }
     /// <summary>How far round its loop the move under way is (0..1).</summary>
     public float Round => _hold is { } hold ? hold.Clip.Stays ? MathF.Min(1, hold.Time / hold.Clip.Seconds) : hold.Time / hold.Clip.Seconds + hold.Phase - MathF.Floor(hold.Time / hold.Clip.Seconds + hold.Phase) : 0;
+    /// <summary>How long they have been at the act (seconds), and how much of the time there is for it has gone (0..1).</summary>
+    float _spent;
+    public float Done => float.IsNaN(Left) ? MathF.Min(1, _spent / 12) : _spent / MathF.Max(0.1f, _spent + MathF.Max(0, Left));
+    /// <summary>How much of what they eat is gone (0..1): less with each bite, and nothing left at the end.</summary>
+    public float Eaten { get; private set; }
+    float _bite;
+    /// <summary>The gesture over the move, and how far on that is (0..1; "": none).</summary>
+    public (string Clip, float Round) Over => _over is { Leaving: 0 } over && over.Time < over.Clip.Seconds ? (over.Clip.Name, over.Time / over.Clip.Seconds) : ("", 0);
     /// <summary>The move under way ("": none).</summary>
     public string Move => _begun && Act is { } act && _move >= 0 ? act.Moves[_move].Clip : "";
     /// <summary>The things the move under way is done with.</summary>
@@ -63,6 +71,7 @@ public sealed class ActPlayer
     {
         if (ReferenceEquals(act, Act)) return;
         Act = act;
+        _spent = _bite = Eaten = 0;
         Stop(0.4f);
     }
 
@@ -108,6 +117,9 @@ public sealed class ActPlayer
             if (led.Round >= 0) return;
             _left = 1;
         }
+        _spent += dt;
+        if (_bite > 0 && (_bite -= dt) <= 0) Eaten = MathF.Max(Eaten, MathF.Min(1, Done + 0.12f));
+        if (Done > 0.88f) Eaten = MathF.Min(1, Eaten + dt);
         // (Cancelled from under it: begin the loop again.)
         if (_hold is { Leaving: > 0 }) { _move = -1; Next(act, shots, 0.4f); }
         _left -= dt;
@@ -122,6 +134,8 @@ public sealed class ActPlayer
         if (!Hearth.Core.Sim.Acts.Fits(aside.Clip, With)) { _aside = 2; return; }
         var shot = ActClips.For(aside.Clip);
         _over = shots.Play(shot, 1, 0.3f, 0.35f);
+        // (On the fork as that leaves the plate.)
+        if (aside.Clip is "fork bite" or "bite") _bite = shot.Seconds * 0.14f;
         _asideFace = aside.Face; _asideLeft = aside.Face.Length > 0 ? shot.Seconds * 0.85f : 0;
         _aside = shot.Seconds + Wait(act);
     }

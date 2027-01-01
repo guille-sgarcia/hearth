@@ -78,7 +78,7 @@ public static class Acts
         new("fold clothes", "focus", new[] { M("open drum", 1), M("empty drum", 1.5, "washing"), M("shut drum", 1, "washing on other arm"), M("fold in hands", 1.5, "towel in hand") }) { InOrder = true },
 
         // ---- the house
-        new("make bed", "focus", new[] { M("smooth sheet") }) { Asides = new[] { A("shake out", "effort", 2) }, Every = 4 },
+        new("make bed", "focus", new[] { M("throw cover", 1), M("smooth sheet", 1.3) }) { InOrder = true },
         new("shake rug", "scrunch", new[] { M("shake cloth") }) { Asides = new[] { A("wave smoke", "disgust") }, Every = 5 },
         new("sweep", "focus", new[] { M("sweep", 1, "broom") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 9 },
         new("water plant", "tender", new[] { M("pour", 1, "watering can") }) { Asides = new[] { A("lean in", "tender") }, Every = 5 },
@@ -96,20 +96,22 @@ public static class Acts
         new("cry", "weep", new[] { M("weep") }) { Asides = new[] { A("wipe eyes", "weep") }, Every = 6 },
 
         // ---- the desk and the shelf
-        new("type", "focus", new[] { M("type") }) { Asides = new[] { A("look up", "", 2), A("scratch head", "puzzle"), A("stretch", "yawn") }, Every = 11 },
-        new("computer", "", new[] { M("mouse", 2), M("type") }) { Asides = new[] { A("fist up", "delight", 2), A("lean in", "surprise", 2), A("throw hands", "stern") }, Every = 8 },
-        new("write", "focus", new[] { M("write", 2, "pen", "paper"), M("type") }) { Asides = new[] { A("scratch head", "puzzle", 2), A("look up", "", 2), A("nod", "smile") }, Every = 8 },
+        new("type", "focus", new[] { M("type", 3, "laptop"), M("mouse", 1, "laptop") }) { Asides = new[] { A("look up", "", 2), A("sit back", "", 2), A("scratch head", "puzzle"), A("stretch", "yawn") }, Every = 11 },
+        new("computer", "", new[] { M("mouse", 2, "laptop"), M("type", 1, "laptop") }) { Asides = new[] { A("sit back", "smile"), A("fist up", "delight", 2), A("lean in", "surprise", 2), A("throw hands", "stern") }, Every = 8 },
+        new("write", "focus", new[] { M("write", 2, "pen", "paper"), M("pore over", 1, "paper") }) { Asides = new[] { A("sit back", "focus", 2), A("scratch head", "puzzle", 2), A("look up", "", 2), A("nod", "smile") }, Every = 8 },
         new("study", "focus", new[] { M("write", 1, "pen", "paper"), M("pore over", 2, "paper") }) { Asides = new[] { A("scratch head", "puzzle", 2), A("rub neck", "effort") }, Every = 9 },
-        new("read", "focus", new[] { M("read", 1, "book in hand") }) { Asides = new[] { A("turn page", "", 4), A("chuckle", "smile") }, Every = 6 },
-        new("read poetry", "tender", new[] { M("read", 1, "book in hand") }) { Asides = new[] { A("turn page", "", 2), A("heart", "tender", 1), A("sigh", "bliss") }, Every = 6 },
+        new("read", "focus", new[] { M("read", 1.3, "book in hand"), M("read low", 1, "book in hand") }) { Asides = new[] { A("turn page", "", 5), A("chuckle", "smile") }, Every = 3.6 },
+        new("read poetry", "tender", new[] { M("read", 1, "book in hand"), M("read low", 1, "book in hand") }) { Asides = new[] { A("turn page", "", 2), A("heart", "tender", 1), A("sigh", "bliss") }, Every = 6 },
         new("browse shelf", "", new[] { M("browse") }) { Asides = new[] { A("reach up", ""), A("turn page", "puzzle") }, Every = 5 },
 
         // ---- screens, sound and the telephone
         new("watch television", "", new[] { M("watch screen") }) { Asides = new[] { A("laugh seated", "delight", 3), A("gasp", "surprise", 2), A("lean in", "worry", 2), A("yawn", "yawn"), A("point at screen", "delight") }, Every = 6 },
-        new("telephone", "", new[] { M("phone to ear", 1, "phone") }) { Asides = new[] { A("phone hand", "smile", 3), A("nod", "", 2), A("laugh", "delight") }, Every = 3.5 },
+        new("telephone", "", new[] { M("lift receiver", 1.1, "receiver"), M("phone to ear", 1.5, "receiver"), M("hang up", 1.1, "receiver") }) { InOrder = true, Asides = new[] { A("phone hand", "smile", 3), A("nod", "", 2), A("laugh", "delight") }, Every = 3.5 },
+        // (Called up where they are, on one of their own.)
+        new("answer the telephone", "", new[] { M("phone to ear", 1, "phone") }) { Asides = new[] { A("phone hand", "smile", 3), A("nod", "", 2), A("laugh", "delight") }, Every = 3.5 },
         new("listen to music", "bliss", new[] { M("groove") }) { Asides = new[] { A("nod", "smile"), A("snap fingers", "smile", 2) }, Every = 5 },
         new("dance", "delight", new[] { M("dance step"), M("dance twist"), M("dance swing") }) { Asides = new[] { A("fist up", "delight") }, Every = 7 },
-        new("paint at easel", "focus", new[] { M("write standing", 1, "pen") }) { Asides = new[] { A("lean in", "focus", 2), A("nod", "smile") }, Every = 6 },
+        new("paint at easel", "focus", new[] { M("paint strokes", 2, "pen"), M("look at the picture", 1, "pen") }) { Asides = new[] { A("nod", "smile") }, Every = 9 },
         new("play guitar", "bliss", new[] { M("strum") }) { Asides = new[] { A("nod", "smile") }, Every = 6 },
         new("exercise", "effort", new[] { M("squat", 2), M("star jumps", 1.5), M("arm raises") }) { Asides = new[] { A("wipe brow", "effort") }, Every = 11 },
 
@@ -154,8 +156,8 @@ public static class Acts
         new("review board", "focus", new[] { M("review board") }) { Asides = new[] { A("hand on chin once", "puzzle") }, Every = 10 },
         new("in cuffs", "worry", new[] { M("in cuffs", 1, "handcuffs") }),
         new("escorting", "", new[] { M("escorting") }),
-        new("warm hands", "bliss", new[] { M("warm hands") }) { Asides = new[] { A("rub palms", "smile", 2) }, Every = 6 },
-        new("market", "", new[] { M("look over") }) { Asides = new[] { A("reach out", "puzzle", 2), A("lean in", "surprise"), A("hand on chin once", "puzzle") }, Every = 5 },
+        new("warm hands", "bliss", new[] { M("warm hands", 2), M("close to the fire") }) { Asides = new[] { A("rub palms", "smile", 2) }, Every = 6 },
+        new("market", "", new[] { M("look over", 2), M("weigh in hand", 1, "apple") }) { Asides = new[] { A("reach out", "puzzle", 2), A("lean in", "surprise"), A("hand on chin once", "puzzle") }, Every = 5 },
         new("audience", "delight", new[] { M("groove", 2), M("clap") }) { Asides = new[] { A("fist up", "delight") }, Every = 8 },
         new("picnic", "", new[] { M("sip and stand", 1, "cup") }) { Asides = new[] { A("sip", "savour", 3), A("look round", "smile") }, Every = 5 },
         // (Down on a blanket, or on their knees at a bed, where there is room at one: the view leads them down and up.)
@@ -184,6 +186,7 @@ public static class Acts
         "sip" => Array.IndexOf(with, "cup") >= 0,
         "bite" => Array.IndexOf(with, "bowl in hand") >= 0,
         "wipe brow" or "wave smoke" or "season" => Array.IndexOf(with, "knife") < 0,
+        "reach out" or "hand on chin once" => Array.IndexOf(with, "apple") < 0,
         _ => true,
     };
 
@@ -240,7 +243,8 @@ public static class Acts
             "bathe" => roll < 0.7 ? "shower" : "shower, singing",
             "soak" => "bath",
             "watch" => "watch television",
-            "call" or "answer" => "telephone",
+            "call" => "telephone",
+            "answer" => "answer the telephone",
             "read" => "read",
             "listen" => "listen to music",
             "water" => "water plant",

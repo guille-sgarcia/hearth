@@ -360,6 +360,7 @@ public partial class PeopleView : Node3D
             foreach (var id in gone)
             {
                 _rigs[id].Duvet?.Release();
+                Away(_rigs[id]);
                 _rigs[id].Person?.QueueFree();
                 _rigs[id].Dressed?.QueueFree();
                 foreach (var costume in _rigs[id].Costumes) if (costume != _rigs[id].Person) costume?.QueueFree();
@@ -395,6 +396,7 @@ public partial class PeopleView : Node3D
             }
             if (!rig.Stale) built++;
             Place(rig, person, agent, snap);
+            AtHome(rig, person, agent);
             // (A node added now is not processed before the next frame, and one still at the world's middle counts as out of
             // sight: whoever changed clothes was gone for a tenth of a second.)
             if (rig.Fresh && person.Visible)
@@ -615,6 +617,7 @@ public partial class PeopleView : Node3D
         var place = Placing.Of(agent, snap, _objects);
         InShower(rig, ref place);
         AtStation(rig, agent, ref place);
+        AtBed(rig, agent, ref place);
         InWashroom(rig, ref place);
         InNook(rig, ref place);
         person.Puppet.Grown = agent.Grown && Growth.Grown(person.Look);
@@ -717,7 +720,7 @@ public partial class PeopleView : Node3D
             foreach (var infant in snap.Infants) if (infant.HeldBy == agent.Id) person.HeldSkin = infant.Skin;
         // (Shopping is set down for work and for a party.)
         // (Nor a plate into the water, or out of it in a towel.)
-        person.Held = Posted.ContainsKey(agent.Id) || rig.Shower != null || rig.Bath != null || rig.Toilet != null || rig.Wears is Costume.Towel or Costume.Swim || agent.Held is "groceries" or "bag" && (agent.LingerAt != null || agent.Action == "shift") ? null : agent.Held;
+        person.Held = Posted.ContainsKey(agent.Id) || rig.PlateAt != null && agent.Action == "use" && agent.Clip == "eat" && agent.Stage == "exit" || rig.Shower != null || rig.Bath != null || rig.Toilet != null || rig.Wears is Costume.Towel or Costume.Swim || agent.Held is "groceries" or "bag" && (agent.LingerAt != null || agent.Action == "shift") ? null : agent.Held;
         person.Eating = place.Eating;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
         // Who holds the floor: both sides of a pair agree from the shared clock.
@@ -752,7 +755,7 @@ public partial class PeopleView : Node3D
         }
         // What the body is at: a piece in use, a shift, a happening, a row, or nothing, by how they feel.
         var act = touch != null || person.Puppet.Little != null ? null : ActOf(rig, person, agent, place, snap);
-        person.Do(act, act is null ? null : rig.Top, LeftOf(rig, agent));
+        person.Do(act, act is null ? null : rig.Top, LeftOf(rig, agent), rig.Away);
         person.LookTarget = touch != null ? touch.Mien(person.Puppet).Look
             : person.Puppet.Little is { Looks: { } spot } ? spot : LookFor(rig, person, agent, place, snap);
     }
@@ -860,12 +863,14 @@ public partial class PeopleView : Node3D
         {
             var clip = agent.Clip ?? ObjectActions.ClipFor(agent.Verb ?? "sit");
             var use = id + " " + clip;
-            if (use != rig.Using) { rig.Using = use; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; }
+            if (use != rig.Using) { rig.Using = use; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; rig.Away = 0; }
             // (A chore is begun as soon as they stand there.)
             bool early = agent.Stage == "enter" && rig.Training != null && (clip is "snack" or "wash" or "dry") && agent.StageTime > Begun * ObjectActions.ENTER_SECONDS[clip];
             if (rig.Bath is { } bath) { if (bath.Move == "") return null; }
             else if (rig.Visit is { } visit) { if (!visit.Acts) return null; }
             else if (agent.Stage is not (null or "hold") && !early && rig.Wears != Costume.Lowered || rig.Shower is { Washing: false } || rig.Toilet is { Stands: true }) return null;
+            if (rig.BedAt != null && rig.BedOn < 0.95f) return null;
+            if (rig.Top == null && clip == "eat") rig.Away = Beyond(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
             rig.Top ??= obj.Fixture == "chess" ? 0.73f : clip == "cook" && obj.Fixture == "grill" ? (Lidded(id) ? 0.88f : 0.85f) : clip == "rinse" && rig.Roll >= 0.5 && TapOf(obj) is { } tap ? tap.Tip.Y - rig.Floor - 0.22f : TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
             var act = FilmAct != null && rig.Training != null ? Acts.ById(FilmAct) : Acts.ForUse(clip, obj.Fixture, agent.UseLabel, rig.Roll);
             if (act.Id == "grill" && !Lidded(id)) act = Acts.ById("grill, open");
@@ -874,7 +879,7 @@ public partial class PeopleView : Node3D
             if (act.Id == "sit") return IdleOf(person, agent, snap);
             return act;
         }
-        rig.Using = null;
+        (rig.Using, rig.Away) = (null, 0);
         if (place.Talking)
         {
             if (person.Kind != PoseKind.Talk) return null;
@@ -894,6 +899,7 @@ public partial class PeopleView : Node3D
         if (agent.Action != "use" || agent.HoldLeft < 0) return float.NaN;
         float left = (float)(agent.HoldLeft / _minutesASecond);
         if (agent.Stage == "enter") left += (float)(ObjectActions.ENTER_SECONDS.GetValueOrDefault(agent.Clip ?? "", 0.9) - agent.StageTime);
+        if (rig.BedAt is { } bed) return MathF.Max(0.3f, left - MathF.Max(0, bed.Takes - BedOut));
         return rig.Shower is null ? left : MathF.Max(0.5f, left - ShowerWay.Out);
     }
 
@@ -925,7 +931,12 @@ public partial class PeopleView : Node3D
             var first = rig.SeenAs != person;
             rig.SeenAs = person;
             if (made?.Duvet == null || person.Figure == null) return;
-            foreach (var other in _rigs.Values) if (other.Duvet?.Over(made) == true) return;
+            foreach (var other in _rigs.Values)
+            {
+                if (other.Duvet?.Over(made) == true) return;
+                // (Whoever makes it leaves it to them.)
+                if (other.Making?.Over(made) == true) { other.Making.Release(); other.Making = null; }
+            }
             // (Someone first seen asleep has it over them already.)
             AddChild(rig.Duvet = new DuvetView(made, person, person.Kind == PoseKind.Sleep || first));
         }

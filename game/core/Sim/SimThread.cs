@@ -37,6 +37,8 @@ public readonly record struct AgentSnapshot(
 {
     /// <summary>The running action's verb, stage ("enter", "hold", "exit") and seconds in that stage (a use).</summary>
     public string? Verb { get; init; }
+    /// <summary>They have a dish to wash yet.</summary>
+    public bool Dish { get; init; }
     public string? Stage { get; init; }
     public double StageTime { get; init; }
     /// <summary>The sim minutes a use still has to go (its hold; -1 without one): the view ends what the body is at in time, it decides nothing.</summary>
@@ -205,6 +207,7 @@ public sealed class SimSnapshot
                 agent.Appearance)
             {
                 Verb = action?.Verb,
+                Dish = agent.Carried?.Kind == "dish",
                 Stage = action?.Stage,
                 StageTime = action?.StageTime ?? 0,
                 HoldLeft = action?.Type == "use" ? action.Remaining ?? -1 : -1,
