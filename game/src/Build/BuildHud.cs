@@ -1084,7 +1084,8 @@ public partial class BuildHud : CanvasLayer
         _slipLine = Kit.Words("", 19, 560, Kit.Ink, wrap: true, most: SlipWidth - 36);
         capCol.AddChild(_slipLine);
 
-        _slipHint = Kit.Words("Click to place · R to turn · Esc to put away", 18, 540, Kit.Soft);
+        _slipHint = Kit.Words("", 18, 540, Kit.Soft);
+        _slipHint.Name = "SlipHint";
         capCol.AddChild(_slipHint);
         _slipBox.AddChild(_slipCaption);
 
@@ -1154,6 +1155,7 @@ public partial class BuildHud : CanvasLayer
             _slipLine.AddThemeColorOverride("font_color", !slip.Fits && slip.IsPlacing ? Kit.Bad : Kit.Ink);
             _slipLine.Visible = slip.Line.Length > 0;
             _slipHint.Visible = slip.IsPlacing && slip.Fits && slip.CanPay;
+            _slipHint.Text = $"Click to place{_mode.TurnHint} · Esc to put away";
             PaintTray();
         }
         PlaceSlip(slip, force: true);

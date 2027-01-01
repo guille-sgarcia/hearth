@@ -167,9 +167,12 @@ public partial class BuildMode
             return $"The {roomName} stays {Signed(before.Score)}.";
         }
         var entry = card.Kind != null ? Catalog.EntryOf(card.Kind, card.Catalog) : null;
-        if (entry != null && entry.Decor > 0) return $"Adds +{entry.Decor:0.#} decor to a room.";
+        if (entry != null && entry.Decor > 0) return "Out here no room gains from it.";
         return card.Label;
     }
+
+    /// <summary>Whether a piece stands in one of the house's closed rooms: out on the lawn it adds to none.</summary>
+    bool InRoom(FurniturePiece piece) => RoomScoresNow.Exists((r) => r.Story == (piece.Story ?? 0) && Geom.PointInPolygon(piece.Position, r.Polygon));
 
     static string RoomKindLabel(RoomScore room) => room.Kind switch
     {

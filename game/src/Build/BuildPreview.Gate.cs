@@ -340,6 +340,17 @@ public partial class BuildPreview
             var closedConfirm = !_build.Hud.ConfirmOpen;
             Check("B9_second_escape_closes_confirm", openedConfirm && closedConfirm, $"open={openedConfirm}, closed={closedConfirm}");
 
+            // ---- B10: the slip names R only for what it does to the thing held ----
+            _build.Choose("bed");
+            var turned = _build.TurnHint;
+            _build.Choose("terrain");
+            var shaped = _build.TurnHint;
+            _build.Choose("path");
+            var straight = _build.TurnHint;
+            _build.ClearHand();
+            await Frames(2);
+            Check("B10_hint_names_turning_only_where_it_turns", turned.Contains("turn") && shaped.Length > 0 && !shaped.Contains("turn") && straight == "", $"bed '{turned}', ground '{shaped}', path '{straight}'");
+
             // ---- A5: 80-piece house roof-edit timing (14 REAL alternating hip/gable commits verified by form flip + revision) ----
             var big = Model.CloneModel(_build.Session.Model);
             for (var i = 0; i < 80; i++)
