@@ -50,6 +50,7 @@ public partial class LaneView : Node3D
 
     public override void _Ready()
     {
+        LoftSketch.Apply(City);
         LaneFurniture.Sort(City);
         Lane = LaneIndex.Build(City);
         LaneFurniture.Rest(Lane);
