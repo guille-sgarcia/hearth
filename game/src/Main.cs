@@ -263,7 +263,7 @@ public partial class Main : Node3D
         {
             // (Nothing here runs until there is a street to run on.)
             SetProcess(false);
-            if (Preparing.Needed) picture.Apply(GetViewport(), _air.Env, _air.Sun);
+            picture.Apply(GetViewport(), _air.Env, _air.Sun);
             try { await preparing.Make(_air); }
             catch (System.Exception error) { GD.PushError($"The graphics could not be prepared: {error}"); }
             _preparing = preparing;
@@ -653,7 +653,8 @@ public partial class Main : Node3D
             AddChild(player);
             player.Run();
         }
-        if (_shot is null) return;
+        // (Not of the page that is up at a first start.)
+        if (_shot is null || _preparing != null) return;
         // A still waits for every figure to be built, then for the picture to settle.
         // (The day is held while they are cut, so the still shows the hour it was asked for.)
         if ((_people.BuildQueue > 0 || _people.Built < _people.Agents) && _waited++ < 20000)
