@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Does an exported build end well every time? game/tools/quits.sh TIMES PROGRAM [its first arguments...]
 # Saves and quits TIMES times: in turn a new game that ends as a script does, and its save opened and closed by the window's
-# button, soon after the start, while plants and people are still being made. Fails on any exit code but 0, on an exception nobody caught, on an end that hung and was cut short (exit 86, WayOut.cs), on a step that failed, and when
+# button, soon after the start, while plants and people are still being made. Fails on any exit code but 0, on an exception nobody caught, on a shader that does not compile, on an end that hung and was cut short (exit 86, WayOut.cs), on a step that failed, and when
 # the next start would say that the game stopped without closing.
 # A run counts only with proof that it was one. Each new game and the opening of its save have an empty data folder of their own, and must say that the day began and the house
 # was drawn, which save was opened (the one just made, with the marks it was given), that the key and the close were done and nothing was left to save; and the save must be on the disk,
@@ -62,7 +62,7 @@ for n in $(seq "$times"); do
     bad=$((bad + 1))
     echo "$n (${how[0]}, $wait frames): exit $code after $((SECONDS - began)) s${marks:+, left $marks}"
     [ -z "$gaps" ] || sed 's/^/  /' <<< "$gaps"
-    grep -anE '^FAIL|Fatal|Exception|^ +at |handle_crash|Thread object|Way out' "$logs/$n" "$logs/$n.err" | head -40
+    grep -anE '^FAIL|SHADER ERROR|Fatal|Exception|^ +at |handle_crash|Thread object|Way out' "$logs/$n" "$logs/$n.err" | head -40
     [ -z "$mesh" ] || grep -ahE -m3 -A12 "$broken" "$logs/$n" "$logs/$n.err" | cut -c1-200
     grep -a -m1 -B8 'Fatal error' "$logs/$n.err" | cut -c1-120
     [ -z "$marks" ] || printf '%s\n' "$marks" | while IFS= read -r one; do rm -f "$one"; done
@@ -70,5 +70,5 @@ for n in $(seq "$times"); do
   # (A pair is a dozen megabytes: figures cut, shaders kept.)
   [ -n "${QUITS_LOGS:-}" ] || [ "$kind" = new ] || rm -rf "$data"
 done
-echo "Ended badly: $bad of $times; shown to have started, played, saved and closed: $proven of $times; hung and cut short: $cut; with exceptions nobody caught: $thrown (mesh errors in $odd, logs in $logs)"
+echo "Ended badly: $bad of $times; shown to have started, played, saved and closed: $proven of $times; hung and cut short: $cut; with exceptions nobody caught or shaders that do not compile: $thrown (mesh errors in $odd, logs in $logs)"
 [ "$bad" = 0 ] && [ "$proven" = "$times" ]
