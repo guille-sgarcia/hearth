@@ -97,6 +97,8 @@ public class ReviewFourthTests : IDisposable
             Kit.Out($"BUTTON {how} {seed} {name}: living “{one.Says}” dead “{two.Says}”{(come + more == "" ? "" : $" | only living {come} | only dead {more}")}");
             // (Ours: a house with somebody left in it is played, as that one; a house of one answers or does not, and that it is said of the living as often
             // has a count of its own, NobodyAnswersIsSaidOfTheLivingAtEveryHour. What follows from playing somebody else follows.)
+            if (one.Says == "(no such button)" && two.Says == one.Says) continue;
+            if (name == "next home" && (one.Says == two.Says || two.Says.StartsWith("Nobody answers at ", StringComparison.Ordinal))) continue;
             if (name == "play their home")
             {
                 if (how == "alone" ? !(two.Says.StartsWith("Nobody answers at ", StringComparison.Ordinal) && two.Says.EndsWith(" just now. Try again later", StringComparison.Ordinal)) : !two.Says.StartsWith("Playing ", StringComparison.Ordinal)) bad.Add($"{name}: “{two.Says}”");

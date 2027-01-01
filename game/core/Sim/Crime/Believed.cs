@@ -272,8 +272,8 @@ public static class Believed
 
     /// <summary>
     /// Somebody who lives alone is wanted, to be played. Null: they come to the door. Else what is said, and it is said of the living as well: asleep, at work,
-    /// out, in the bath, with a guest, or just not coming (for an hour, now and then, as people do). Only where somebody could lie dead in there without
-    /// the player knowing.
+    /// out, in the bath or with a guest more often than not, and otherwise now and then, for two hours at a time. Often enough at every hour that it means
+    /// nothing, and seldom enough that a house of one can be played. Only where somebody could lie dead in there without the player knowing.
     /// </summary>
     public static string? NobodyAnswers(World world, string householdId)
     {
@@ -286,8 +286,8 @@ public static class Believed
     static bool Comes(World world, Agent agent)
     {
         if (Law.Kept(world, agent.Id)) return true;
-        if (!Commute.AtHome(agent) || SocialModel.PostureOf(agent) == "sleep" || SocialModel.GroupOf(world, agent.Id) != null || AtWork(world, agent) != null) return false;
-        if (Channels.RunningActivities(agent).Exists((action) => action.Type is "shift" or "ride" || action.Clip is "wash" or "bathe" or "soak" or "toilet")) return false;
-        return Life.Hash(world, agent.HouseholdId, "door", Math.Floor(Life.Now(world) / 60)) >= 0.5;
+        var busy = !Commute.AtHome(agent) || SocialModel.PostureOf(agent) == "sleep" || SocialModel.GroupOf(world, agent.Id) != null || AtWork(world, agent) != null
+            || Channels.RunningActivities(agent).Exists((action) => action.Type is "shift" or "ride" || action.Clip is "wash" or "bathe" or "soak" or "toilet");
+        return Life.Hash(world, agent.HouseholdId, "door", Math.Floor(Life.Now(world) / 120)) >= (busy ? 0.65 : 0.45);
     }
 }

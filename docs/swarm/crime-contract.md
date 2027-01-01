@@ -125,7 +125,7 @@ For the sim they are gone at once. Nobody knows it, so **no screen may change in
 
 **What the house can say of somebody out of sight** (`Believed.Out`; `HudMember.Missing`, `HudBond.Activity`), the same of the living and the dead: "At work until 13:00" in their hours, by the timetable; else, six hours after one of the house last saw them, "Last seen at 20:00". With dark stories off it is never said.
 **Looking for them** (`Believed.Seek`, the People menu, the family, the journal): to them, if one of the house has them before their eyes, and after them. Else to where they work in their hours, where they were last seen, or their door, and a notice says which. With dark stories off and nobody unfound: to them.
-**Playing another house** (`Believed.NobodyAnswers`): a house with somebody left in it is played. A house of one may not answer: "Nobody answers at Orchard House just now. Try again later". It is said of the living as well, asleep, at work, out, in the bath, with a guest, and in half of the other hours. Only with "Everyone", or while somebody lies unfound.
+**Playing another house** (`Believed.NobodyAnswers`): a house with somebody left in it is played. A house of one may not answer: "Nobody answers at Orchard House just now. Try again later". It is said of the living as well: two times in three when they are asleep, at work, out, in the bath or with a guest, and nearly every other time otherwise, for two hours at a stretch. Only with "Everyone", or while somebody lies unfound.
 
 **What was looked through** for changes in that minute:
 | Where | How |

@@ -69,7 +69,7 @@ public static class HudSimCommands
             case HudCommand.Raise raise when Find(raise.AgentId) is { } agent:
                 Live.RaiseQueued(agent, raise.Index);
                 break;
-            case HudCommand.Autonomy autonomy when Find(autonomy.AgentId) is { } agent:
+            case HudCommand.Autonomy autonomy when (Find(autonomy.AgentId) ?? Believed.Unfound(world, autonomy.AgentId)) is { } agent:
             {
                 var level = autonomy.Level ?? Hearth.Core.Sim.Autonomy.Next(Hearth.Core.Sim.Autonomy.LevelOf(agent));
                 if (Hearth.Core.Sim.Autonomy.Set(world, agent, level))

@@ -228,8 +228,8 @@ public static class Detecting
         var me = Crime.Find(world, who)!;
         skill = Skill(skill);
         var said = new Statement { Id = Crime.StatementId(world), Who = who, TakenBy = by, At = Life.Now(world), Topic = topic, About = about, Way = way };
-        if (topic == "where") Where(world, item, me, said);
-        else
+        var back = topic == "where" && Where(world, item, me, said);
+        if (topic != "where")
         {
             var open = Openness(world, me, by, way, skill);
             // (A small thing is easily told; and whoever came to the police with it wants to be heard.)
@@ -276,7 +276,7 @@ public static class Detecting
                 _ => $"I have nothing to say about {Family.NameOf(world, about)}",
             };
         }
-        if ((said.Kept == true || said.False == true || Disposition.Has(me, "anxious")) && skill + (way == "clever" ? 0.15 : 0) >= 0.5) said.Uneasy = true;
+        if ((said.Kept == true || said.False == true || back || Disposition.Has(me, "anxious")) && skill + (way == "clever" ? 0.15 : 0) >= 0.5) said.Uneasy = true;
         item.Statements.Add(said);
         Crime.Note(world, "statement", item, $"{Life.First(me)}: “{said.Text}”", who, by == Crime.TOWN ? null : by, said.Id);
         return new(Crime.View(said), null);
@@ -292,7 +292,8 @@ public static class Detecting
         return topic switch { "saw" => seen, "heard" => !seen, _ => clue.Points == about };
     }
 
-    static void Where(World world, Case item, Agent me, Statement said)
+    /// <summary>Where they say they were. True: it is not what they said before, and nobody is at ease saying so.</summary>
+    static bool Where(World world, Case item, Agent me, Statement said)
     {
         var truly = item.Stays.FirstOrDefault((stay) => stay.Who == me.Id && stay.From <= item.At && stay.Until >= item.At)?.Place;
         var before = item.Statements.FindLast((row) => row.Who == me.Id && row.Topic == "where");
@@ -306,15 +307,19 @@ public static class Detecting
             // "at home" is what one says. It is as false as the other one, and it will look as bad. And some have another thing to keep to
             // themselves, and name somewhere they were not.
             if (Hides(world, item, me, truly) is { } elsewhere) (claim, item.Ashamed) = (elsewhere, (item.Ashamed ?? new()).Append(me.Id).Distinct().ToList());
+            // (And now and then somebody simply does not know any more.)
+            else if (Crime.IsDark(item.Kind) && me.Role != "player" && Life.Hash(world, item.Id + me.Id, "no idea") < 0.05) claim = null;
             else if (truly != null && truly != me.HomeChunkId && Afraid(world, item, me)) (claim, item.Afraid) = (me.HomeChunkId, (item.Afraid ?? new()).Append(me.Id).Distinct().ToList());
         }
         // Asked again, somebody who named a place they were not at may think better of it: the innocent with what is so, and the one who did it with the
         // next best thing. It sounds the same. Which of the two it is only somebody who was there can say.
         var again = before?.Claims != null && before.False == true && before.Claims != me.HomeChunkId;
-        if (again && (me.Id != item.Doer || me.Role != "player" && Life.Hash(world, item.Id + me.Id, "think better") < 0.5)) claim = me.Id == item.Doer ? me.HomeChunkId : truly;
+        if (again && (me.Id != item.Doer || me.Role != "player" && Life.Hash(world, item.Id + me.Id, "think better") < 0.6))
+            claim = me.Id != item.Doer ? truly : Life.Hash(world, item.Id + me.Id, "next best") < 0.5 || before!.Claims == "cinder-green" ? me.HomeChunkId : "cinder-green";
         if (claim != null && claim != truly) said.False = true;
         said.Claims = claim;
         said.Text = (claim == null ? "I could not tell you where I was, not to the minute" : claim == me.HomeChunkId ? "I was at home" : $"I was {At(claim)}") + (again && claim != before!.Claims ? ". I did not want to say so before" : "");
+        return again && claim != before!.Claims;
     }
 
     /// <summary>

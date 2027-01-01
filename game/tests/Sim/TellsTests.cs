@@ -440,8 +440,7 @@ public class TellsTests : IDisposable
             }
         }
         if (asked != null) for (var hour = 0; hour < 24; hour++) Console.WriteLine($"OUT DOOR\t{hour}\t{hours[hour].No}\t{hours[hour].All}");
-        Assert.All(hours, (row) => Assert.True(row.All > 20 && row.No >= row.All * 0.4, string.Join(" ", hours.Select((one, hour) => $"{hour}h {one.No}/{one.All}"))));
-        Assert.Contains(hours, (row) => row.No < row.All * 0.9);
+        Assert.All(hours, (row) => Assert.True(row.All > 20 && row.No >= row.All * 0.35 && row.No <= row.All * 0.8, string.Join(" ", hours.Select((one, hour) => $"{hour}h {one.No}/{one.All}"))));
     }
 
     /// <summary>Somebody of a house with two in it lies unfound: the house is played all the same, as the other one.</summary>
@@ -519,7 +518,9 @@ public class TellsTests : IDisposable
         if (asked != null) foreach (var (key, (doer, other)) in said) Console.WriteLine($"OUT WHERE\t{doer}\t{other}\t{key}");
         var (mine, theirs) = said.GetValueOrDefault("first: elsewhere, unsure");
         Assert.True(mine > 8 && mine <= theirs * 2.6, $"the one who did it {mine}, others {theirs}");
-        Assert.True(said.Where((row) => row.Key.EndsWith("taken back", StringComparison.Ordinal)).Sum((row) => row.Value.Doer) > 0);
+        // Nor is anything else said there of one side alone: that they cannot say, or what they say when they are asked once more.
+        var alone = said.Where((row) => row.Value.Doer >= 7 && row.Value.Other * 3 < row.Value.Doer || row.Key.EndsWith("taken back", StringComparison.Ordinal) && row.Value.Other >= 12 && row.Value.Doer == 0).Select((row) => $"{row.Key}: {row.Value.Doer} to {row.Value.Other}").ToList();
+        Assert.True(alone.Count == 0, string.Join("; ", alone));
     }
 
     static List<string> Words(World world, Agent me)
