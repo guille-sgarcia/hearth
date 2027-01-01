@@ -96,10 +96,12 @@ public sealed class Touch
         _ended = true; Cuts++;
         // (Still stepping in: back out from as near as they got.)
         if (Here < 0) { Time = Act.In + Act.Out * (1 - Time / Act.In); _seconds = 0; _never = true; return; }
-        // (A child in the arms is set down first: the setting down begins half a second before the end.)
-        _seconds = Act.Lifts ? MathF.Min(_seconds, Here + 0.5f) : Here;
+        // (A child in the arms is set down first. One who is not up yet stays where they are.)
+        _stays = Act.Lifts && Here < LiftFrom; _seconds = Act.Lifts && !_stays ? MathF.Min(_seconds, Here + SetDown) : Here;
     }
-    bool _ended;
+    bool _ended, _stays;
+    /// <summary>When the lifting begins (seconds from when they came together: the hands are at the child), and how long before the end the setting down does, which is over as the hands go.</summary>
+    const float LiftFrom = 0.35f, SetDown = 0.78f;
     // (Ended on the way in: a child who was not lifted yet is not lifted at all.)
     bool _never;
     /// <summary>Seconds since the push landed (less than nothing: not yet, or it was called off before it did).</summary>
@@ -185,7 +187,7 @@ public sealed class Touch
         Time += dt;
         if (_was is { } was) { was.Step(dt); if (was.Done) _was = null; }
         if (Act.Turns > 0) { float round = Act.Turns * MathF.Sin(MathF.Max(0, Here) * 0.36f) * Close, s = MathF.Sin(round), k = MathF.Cos(round); _along = new Vector2(_axis.X * k + _axis.Y * s, _axis.Y * k - _axis.X * s); }
-        if (Act.Held && keep && !_ended && Here > _seconds - 0.6f && Here < _seconds) _seconds = Here + 0.6f;
+        float more = Act.Lifts ? SetDown + 0.1f : 0.6f; if (Act.Held && keep && !_ended && Here > _seconds - more && Here < _seconds) _seconds = Here + more; // (a child is not set down before it is over)
         if (!Act.Lips && !Act.Cheeks || Close < (Act.Cheeks ? 0.35f : 0.6f) || dt <= 0) { if (Here > _seconds) { float k = MathF.Exp(-dt / 0.12f); _near = Off + (_near - Off) * k; _drop *= k; _slide *= k; } return; }
         if (Here > _seconds) { float k = MathF.Exp(-dt / 0.12f); _near = Off + (_near - Off) * k; _drop *= k; _slide *= k; return; }
         if (Act.Cheeks) { Nestle(dt); return; }
@@ -304,7 +306,7 @@ public sealed class Touch
     // ------------------------------------------------------------ carrying
 
     /// <summary>How far off the ground the child is (0..1).</summary>
-    public float Lifted => !Act.Lifts || _never ? 0 : Mixer<int>.Smooth((Here - 0.35f) / 0.9f) * Mixer<int>.Smooth(1 - (Here - _seconds + 0.5f) / 0.8f);
+    public float Lifted => !Act.Lifts || _never || _stays ? 0 : Mixer<int>.Smooth((Here - LiftFrom) / 0.9f) * Mixer<int>.Smooth(1 - (Here - _seconds + SetDown) / 0.8f);
 
     /// <summary>How far the child is turned to sit across the arms (0..1): done before the feet leave the ground, and undone when they are back on it.</summary>
     float Across => !Act.Lifts || _never ? 0 : Mixer<int>.Smooth((Here - 0.05f) / 0.55f) * Mixer<int>.Smooth(1 - (Here - _seconds - 0.15f) / 0.5f);
@@ -339,7 +341,7 @@ public sealed class Touch
         // (Cheek to cheek, near enough: past a hand's breadth it is the jaw that the small one's cheek is at, sooner than that they squat.)
         else if (Act.Cheeks) down = MathF.Min(down, 0.105f);
         bool brow = Brow;
-        if (Act.Lifts) down *= role == 0 ? 1 - Mixer<int>.Smooth((Here - 0.45f) / 0.7f) + Mixer<int>.Smooth((Here - _seconds + 0.45f) / 0.4f) * Mixer<int>.Smooth(1 - (Here - _seconds) / Act.Out) : 0;
+        if (Act.Lifts) down *= role == 0 ? 1 - Mixer<int>.Smooth((Here - 0.45f) / 0.7f) + Mixer<int>.Smooth((Here - _seconds + SetDown - 0.05f) / 0.6f) * Mixer<int>.Smooth(1 - (Here - _seconds) / Act.Out) : 0;
         float leg = (p.Plan.Joints[Bone.LegL].Y - p.Plan.Joints[Bone.FootL].Y) * s, knees, bow;
         if (Act.Lips)
         {
@@ -429,7 +431,7 @@ public sealed class Touch
             float w = hand.Weight(t < hand.To && t < _seconds ? t : at);
             // (Cut short, a hand still on its way goes back from where it was.)
             ref float was = ref _hands[role * 2 + i];
-            w = was = was + Math.Clamp(w - was, -dt / 0.26f, _ended ? 0 : dt / 0.12f); // (and it does not first go up to where one that leaves would be)
+            w = was = was + Math.Clamp(w - was, -dt / 0.26f, _ended && (!Act.Lifts || Here > _seconds || _stays) ? 0 : dt / 0.12f); // (and it does not first go up to where one that leaves would be; but a child who is up is held till they stand)
             if (w <= 1e-3f) { _round[role * 2 + (hand.Side > 0 ? 0 : 1)]?.Forget(); _aims[role * 2 + (hand.Side > 0 ? 0 : 1)].On = _lays[role * 2 + (hand.Side > 0 ? 0 : 1)].On = false; continue; }
             Aim(p, role, hand, w, t);
         }

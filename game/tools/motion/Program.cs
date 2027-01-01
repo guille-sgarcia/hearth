@@ -480,7 +480,7 @@ switch (args.FirstOrDefault())
             var run = new Pairs(kind, two[0], two[1]);
             for (int i = 0; i < at.Length; i++)
             {
-                while (run.Time < at[i]) run.Step();
+                while (run.Time < at[i]) { if (Val("end", -1) is >= 0 and var over && run.Time >= over) run.Touch.End(); run.Step(); }
                 run.Skin();
                 for (int y = 0; y < yaws.Length; y++)
                 {
@@ -534,9 +534,12 @@ switch (args.FirstOrDefault())
         foreach (var kind in Get("kinds", string.Join(",", PairActs.All.Keys)).Split(','))
             foreach (var pair in Get("pairs", kind == "pick up" ? "soren/pia,tall/boy" : "soren/mira,short/tall").Split(','))
             {
-                var who = pair.Split('/'); var act = PairActs.For(kind)!; var line = new List<string>();
-                for (float at = 0.1f; at < act.In + MathF.Min(act.Seconds, 2) + act.Out; at += 0.1f) { var q = Pairs.Quickest(kind, who[0], who[1], Pairs.Ending.Sat, at); if (q.Far > 0.1f) line.Add($"{at:0.0}: {q.Far * 1000:0} {q.What}"); }
-                Console.WriteLine($"{kind,-11}{pair,-12} {string.Join(" | ", line)}");
+                var who = pair.Split('/'); var act = PairActs.For(kind)!; foreach (var how in new[] { Pairs.Ending.Sat, Pairs.Ending.Laid }) foreach (float frame in new[] { 1 / 60f, 1 / 30f })
+                {
+                float most = 0; string what = "";
+                for (float at = 0.1f; at < act.In + MathF.Min(act.Seconds, 2) + act.Out; at += 0.1f) { var q = Pairs.Quickest(kind, who[0], who[1], how, at, frame); if (q.Far > most) (most, what) = (q.Far, $"let go at {at:0.0}: {q.What}"); }
+                Console.WriteLine($"{kind,-11}{pair,-12} {how,-5} {1 / frame:0} fps {most * 1000,4:0} {what}");
+                }
             }
         break;
     case "steps":
@@ -546,6 +549,16 @@ switch (args.FirstOrDefault())
             {
                 var who = pair.Split('/'); float most = 0; string what = ""; foreach (var how in new[] { Pairs.Ending.Asked, Pairs.Ending.Dropped }) for (float at = 0.2f; at < 2.2f; at += 0.02f) { var q = Pairs.Quickest(kind, who[0], who[1], how, at, 1 / 240f, true); if (q.Far > most) (most, what) = (q.Far, $"{how} {at:0.00}: {q.What}"); }
                 Console.WriteLine($"{kind,-10}{pair,-14}{most * 1000:0} {what}");
+            }
+        break;
+    case "lift":
+        // A pick-up called off: how far up the child is while a hand of the lead is not there yet.
+        foreach (var pair in new[] { "soren/pia", "tall/boy", "mira/tot" })
+            foreach (float at in Get("at", "-1,0.9,1,1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,2").Split(',').Select(float.Parse))
+            {
+                var who = pair.Split('/'); var path = Pairs.Lift(who[0], who[1], at); var up = path.Where(p => p.Up > 0.02f).ToList(); var apart = up.Where(p => MathF.Min(p.Left, p.Right) > 0.07f).ToList();
+                Console.WriteLine($"{pair,-10} called off at {at,4:0.0}: up {path.Max(p => p.Up) * 1000,4:0} mm; off the ground {up.Count / 60f:0.00} s, no hand at them {apart.Count / 60f:0.00} s, and up {(apart.Count > 0 ? apart.Max(p => p.Up) * 1000 : 0):0} mm then");
+                if (opt.ContainsKey("line")) Console.WriteLine("   " + string.Join(" ", path.Where((_, i) => i % 6 == 0).Select(p => $"{p.At:0.0}:{p.Up * 1000:0}/{p.Left * 1000:0}/{p.Right * 1000:0}")));
             }
         break;
     case "rates":

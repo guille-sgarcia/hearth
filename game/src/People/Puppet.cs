@@ -215,8 +215,8 @@ public sealed class Puppet
         if (_seen != 0 && (Now != _seen ? Touch?.Follows(_seen) != true : Touch!.Cuts != _cuts)) _unbroken.Break();
         else if (Touch?.Turns(this) is { } turns) { if (turns.Left) _unbroken.Break(1); if (turns.Right) _unbroken.Break(-1); }
         (_seen, _cuts) = (Now, Touch?.Cuts ?? 0);
-        // (Seated too the feet are on a floor: told to sit while down on their heels for a child, the legs swung out from under the hips that were still on their way.)
-        _unbroken.Step(Posing, Touch is not null, Kind is PoseKind.Idle or PoseKind.Talk or PoseKind.Walk or PoseKind.Sit, Kind == PoseKind.Walk, dt);
+        // (On their way to a seat or a bed too the feet are where the pose has them: told to sit or to lie while down on their heels for a child, the legs swung out from under the hips that were still on their way.)
+        _unbroken.Step(Posing, Touch is not null, Kind is PoseKind.Idle or PoseKind.Talk or PoseKind.Walk or PoseKind.Sit or PoseKind.Lie or PoseKind.Sleep, Kind == PoseKind.Walk, dt);
         Stand(dt);
         OverTheBed();
     }
