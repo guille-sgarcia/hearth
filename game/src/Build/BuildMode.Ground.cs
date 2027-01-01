@@ -43,7 +43,9 @@ public partial class BuildMode
         {
             _groundGhostKey = key;
             var held = HeldGround(point, "held");
+            var took = System.Diagnostics.Stopwatch.StartNew();
             var (mesh, below) = GroundGhostMesh(held);
+            GD.Print($"GHOST {_ground} {took.Elapsed.TotalMilliseconds:0.00} ms");
             _groundGhost.Mesh = mesh;
             // (A hollow lies under the lawn that is there, which would hide it.)
             _groundGhost.MaterialOverride = new ShaderMaterial { Shader = GroundGhostShader(below), RenderPriority = 1 };

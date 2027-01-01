@@ -545,7 +545,7 @@ public partial class BuildMode
         if (_ghost != null && wasOk != _ghostOk) ApplyGhostLook();
         if (tool.Kind != null && tool.Footprint is { } fp) UpdateFootprintGuide(at, fp.Width, fp.Depth, _yaw, fits);
         else if (tool.Tool == "stairs") UpdateFootprintGuide(at, 1.0, 3.2, _yaw, fits);
-        else if (tool.Tool == "terrain") ShowGroundGhost(at, fits && canPay);
+        else if (tool.Tool == "terrain") ShowGroundGhost(at, fits && canPay && at.X < 50);
 
         var worldPos = _ghost != null && GodotObject.IsInstanceValid(_ghost) && _ghost.Visible
             ? _ghost.GlobalPosition + new Vector3(0, 0.55f, 0)
