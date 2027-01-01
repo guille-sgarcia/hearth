@@ -23,6 +23,15 @@ public partial class Bench
     /// <summary>A stop sit-… has its first person sitting on the bench nearest to it.</summary>
     SimSnapshot Seated(SimSnapshot sim)
     {
+        if (Now is { } lie && lie.Name.StartsWith("lie-") && sim.Agents.Count > 0)
+        {
+            _cast.Agents.Clear();
+            _cast.Objects.Clear();
+            _cast.Objects.AddRange(sim.Objects);
+            if (sim.Objects.Where((o) => o.Id == lie.Note).FirstOrDefault() is not { } bed) { GD.Print($"No bed {lie.Note}: {string.Join(" ", sim.Objects.Where((o) => o.Kind == "bed").Select((o) => $"{o.Id} {o.X} {o.Z}"))}"); return sim; }
+            _cast.Agents.Add(sim.Agents[0] with { X = bed.UseX, Z = bed.UseZ, Story = 0, Action = "use", Clip = "sleep", Verb = "sleep", ObjectId = bed.Id, Stage = "hold", StageTime = 20, Posture = null, Attention = null, Speaking = false, PartnerId = null, HandsObjectId = null, HandsClip = null, ReactKind = null, Held = null });
+            return _cast;
+        }
         if (Now is not { } stop || !stop.Name.StartsWith("sit-") || sim.Agents.Count == 0) return sim;
         _cast.Agents.Clear();
         _cast.Objects.Clear();

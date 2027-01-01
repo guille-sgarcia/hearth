@@ -128,7 +128,7 @@ def bed():
         x, z = a * .548, -.335 + t * 1.095
         side, end = max(0, (abs(a) - .87) / .13), max(0, (t - .93) / .07)
         channel = (.5 + .5 * cos(6 * pi * a)) ** 3
-        y = .552 + .006 * sin(12 * x + 3 * z) + .004 * sin(21 * z + 5 * x) - .007 * channel - max(.115 * side ** 2, .070 * end ** 2)
+        y = .552 + .006 * sin(12 * x + 3 * z) + .004 * sin(21 * z + 5 * x) - .007 * channel - max(.115 * side ** 2, .038 * end ** 2)
         return x, y, z
     drape(p, cover, 'b4604c', lie, 24, 14,
           lambda a, t: max(.62, .99 - .12 * (.5 + .5 * cos(6 * pi * a)) ** 3 - .8 * max(0, abs(a) - .86)), (1.1, 1.3))
@@ -142,7 +142,8 @@ def bed():
     # A knitted throw across the foot, two ribs to its border.
     def knit(a, t):
         x, y, z = lie(a * .99, .665 + t * .225)
-        return x, y + .012 + .0045 * cos(2 * pi * 5 * t), z
+        # (The ribs run out towards the sides, or the hem would be a saw.)
+        return x, y + .012 + .0045 * min(1, 4 * (1 - abs(a))) * cos(2 * pi * 5 * t), z
     drape(p, throw, 'cdbf9f', knit, 12, 10, lambda a, t: .88 + .11 * cos(2 * pi * 5 * t), (1.3, .5))
     for t in (0, 1):
         p.tube(throw, 'e4d8bc', [knit(-1 + i / 9, t) for i in range(19)], .008, 5)
