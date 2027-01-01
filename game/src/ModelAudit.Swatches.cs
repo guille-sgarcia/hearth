@@ -142,6 +142,12 @@ public partial class ModelAudit
         if (apart > Near) errors.Add($"{who} in {swatch.Label}: {before[main.First()].Name} comes out #{tone.ToHtml(false)}, {apart:0} levels from #{Color.FromHtml(swatch.Hex).ToHtml(false)}");
         foreach (var i in painted)
             if (after[i].Tone.R > 1 || after[i].Tone.G > 1 || after[i].Tone.B > 1) errors.Add($"{who} in {swatch.Label}: {before[i].Name} is lighter than white");
+        // (A lit shade that glows as cream as before hides a dark swatch altogether.)
+        static float Light(Color c) => .2126f * c.R + .7152f * c.G + .0722f * c.B;
+        foreach (var i in painted)
+            if (before[i].Material is BaseMaterial3D { EmissionEnabled: true } was && after[i].Material is BaseMaterial3D now &&
+                Light(now.Emission.SrgbToLinear()) > Light(was.Emission.SrgbToLinear()) * Math.Min(1.01f, 1.35f * MathF.Sqrt(Light(Color.FromHtml(swatch.Hex).SrgbToLinear()))))
+                errors.Add($"{who} in {swatch.Label}: {before[i].Name} still glows in its old colour");
         return apart;
     }
 
