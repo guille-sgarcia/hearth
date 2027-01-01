@@ -47,6 +47,11 @@ public static class WayOut
     }
     /// <summary>The code of a game whose end hung and was cut short. Nothing of the player's is lost by it, but it is no good end, and nobody who counts ends may take it for one.</summary>
     public const int CUT_SHORT = 86;
+    /// <summary>The code of a game the system told to end and whose day could not be saved: nobody could be asked, and nobody may think that all went well.</summary>
+    public const int NOT_SAVED = 87;
+    /// <summary>The save the game was told to go with: null once it is on the disk, else what went wrong.</summary>
+    public static System.Threading.Tasks.Task<string?>? LastSave;
+
     /// <summary>A test's: the end hangs, as an engine that waits for ever (<c>--hang-at-end</c>).</summary>
     public static bool Hang;
 
@@ -157,81 +162,6 @@ public static class WayOut
     }
     [System.Runtime.InteropServices.DllImport("user32")] static extern bool ShowWindow(nint window, int how);
 
-    /// <summary>How long the shaders still being made are waited for, in milliseconds. (What is not in the file is made again at the next start.)</summary>
-    const int KEEP_FOR = 3000;
-
-    /// <summary>
-    /// What the driver made of the shaders is kept in a file for the next start (Vulkan only). The engine writes it whenever it has grown by three megabytes, and what came after
-    /// that at its own end, which does not come here. So it is made to write now: it looks at every pipeline that is made, so one is, of a shader that does nothing, while the
-    /// setting says that any growth is enough. Its worker writes over the old file: nobody ends the process in the middle of that, as half a file is no file to the next start.
-    /// </summary>
-    public static void KeepShaders()
-    {
-        if (Full > 0) return;
-        if (RenderingServer.GetRenderingDevice() is not { } device || RenderingServer.GetCurrentRenderingDriverName() != "vulkan") return;
-        const string GROWN = "rendering/rendering_device/pipeline_cache/save_chunk_size_mb";
-        var folder = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "vulkan");
-        try
-        {
-            var clock = Stopwatch.StartNew();
-            var before = Files(folder);
-            var normal = ProjectSettings.GetSetting(GROWN);
-            using var code = device.ShaderCompileSpirVFromSource(new RDShaderSource { SourceCompute = "#version 450\nlayout(local_size_x = 1) in;\nvoid main() {}\n" });
-            var shader = device.ShaderCreateFromSpirV(code);
-            ProjectSettings.SetSetting(GROWN, 0.000001);
-            device.ComputePipelineCreate(shader);
-            ProjectSettings.SetSetting(GROWN, normal);
-            // The writing is a task of the engine's, and those are begun in turn: once ours has been, it is written, or is being written, or there was nothing new.
-            var turn = false;
-            WorkerThreadPool.AddTask(Callable.From(() => Volatile.Write(ref turn, true)), false, "Hearth is the last in the queue");
-            long turned = -1;
-            while (clock.ElapsedMilliseconds < KEEP_FOR)
-            {
-                RenderingServer.ForceSync();
-                Thread.Sleep(2);
-                if (turned < 0 && Volatile.Read(ref turn)) turned = clock.ElapsedMilliseconds;
-                if (turned < 0) continue;
-                var now = Files(folder);
-                if (now != before ? Whole(folder) : clock.ElapsedMilliseconds - turned > 150) break;
-            }
-            // (Begun late, on a slow disk: seldom, and never for ever. One nobody is writing any more was cut another time: the engine throws it away.)
-            var (last, still) = ("", Stopwatch.StartNew());
-            while (!Whole(folder) && still.ElapsedMilliseconds < 1000 && clock.ElapsedMilliseconds < 8000)
-            {
-                Thread.Sleep(5);
-                if (Files(folder) is var now && now != last) { last = now; still.Restart(); }
-            }
-            if (OS.IsStdOutVerbose() || clock.ElapsedMilliseconds > 500)
-                GD.Print(FormattableString.Invariant($"Way out: the shaders' file {(Files(folder) == before ? "had nothing new" : "is written")}{(turned < 0 ? ", with more still in the making" : "")}, {clock.ElapsedMilliseconds / 1000.0:0.00} s"));
-        }
-        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException) { /* (Then the next start makes some shaders again.) */ }
-    }
-
-    static string Files(string folder)
-    {
-        if (!System.IO.Directory.Exists(folder)) return "";
-        var text = new System.Text.StringBuilder();
-        foreach (var file in new System.IO.DirectoryInfo(folder).GetFiles("*.cache")) text.Append(file.Name).Append(' ').Append(file.Length).Append(' ').Append(file.LastWriteTimeUtc.Ticks).Append(';');
-        return text.ToString();
-    }
-
-    /// <summary>Whether each of the files is as long as it says it is.</summary>
-    static bool Whole(string folder)
-    {
-        if (!System.IO.Directory.Exists(folder)) return true;
-        foreach (var path in System.IO.Directory.GetFiles(folder, "*.cache"))
-        {
-            try
-            {
-                // (The engine may have it open for writing.)
-                using var file = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete);
-                if (!Core.View.ShaderFile.Whole(file)) return false;
-            }
-            catch (System.IO.IOException) { return false; }
-        }
-        return true;
-    }
-
     /// <summary>The textures all surfaces share are kept by the code, not by the scene: hand them back before the renderer counts what is left.</summary>
     public static void HandBack()
     {
@@ -243,6 +173,7 @@ public static class WayOut
         People.Surfaces.SurfaceMaps.Drop();
         People.SkinRelief.Drop();
         People.Parts.Drop();
+        View.ShaderKeep.Drop();
         // (What C# has let go of but not yet collected still holds its own textures.)
         GC.Collect();
         GC.WaitForPendingFinalizers();
