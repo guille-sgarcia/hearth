@@ -43,6 +43,8 @@ public partial class PeopleView : Node3D
         public bool Fresh;
         /// <summary>It has gone on from the figure they had, just as that stood: it is not to be stood anywhere first.</summary>
         public bool Took;
+        /// <summary>Sat out on a shaped lawn (<see cref="SoleHeight"/>).</summary>
+        public bool OnGrass;
         /// <summary>The figure there is of someone in the world before this one, who looked otherwise: nobody is shown until theirs is there.</summary>
         public bool Stale;
         public float Floor;
@@ -534,7 +536,8 @@ public partial class PeopleView : Node3D
             person.Name = done.Id;
             uint own = 2166136261; foreach (char c in done.Id) own = (own ^ c) * 16777619; // (the same every time the game is opened)
             person.Manner = (int)((own ^ own >> 13) % 4);
-            person.Ground = (_, _) => rig.Floor;
+            person.Ground = (x, z) => SoleHeight(rig, x, z);
+            person.Slope = (x, z) => SoleSlope(rig, x, z);
             var id = done.Id;
             person.Footfall += (_, at) => Footfall?.Invoke(id, at);
             rig.Person = person;
@@ -619,6 +622,10 @@ public partial class PeopleView : Node3D
             story = 0;
         }
         var standing = place.Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk or PoseKind.Work;
+        // Sat out on a shaped lawn: the seat where its piece stands, each foot on its own grass.
+        rig.OnGrass = (place.Kind == PoseKind.Sit && !place.OnBed || OnFloor.GetValueOrDefault(rig.Id)) && story == 0 && Occupy.WalkField().Terrain.Count > 0 &&
+            Hearth.Core.Sim.Layout.InsideClosedHouse(place.X, place.Z) == null;
+        if (rig.OnGrass) place.Floor = (float)Occupy.SeatGround(place.X, place.Z);
         float floor;
         if (place.Floor is { } given) floor = given;
         else
@@ -671,6 +678,7 @@ public partial class PeopleView : Node3D
         (x, z) = (x + rig.Give.X, z + rig.Give.Y);
         CoverUp(rig, person, made, place.OnBed);
         rig.Floor = floor;
+        person.Puppet.SeatFloor = rig.OnGrass ? floor : null;
         person.SeatHeight = place.Seat;
         if (place.Kind == PoseKind.Sit && !place.OnBed) person.Puppet.Posing.LegsUp = 0;
         if (place.OnBed && Beds?.Of(agent.ObjectId ?? "") is { } under)
@@ -941,11 +949,36 @@ public partial class PeopleView : Node3D
         return rig.Glance is { } id2 && _rigs.TryGetValue(id2, out var r2) && r2.Person is { } p2 ? p2.HeadWorld : null;
     }
 
+    /// <summary>Whether this foot stands on the shaped lawn, and how high that is there.</summary>
+    static bool OnLawn(Rig rig, float x, float z, out float height)
+    {
+        height = 0;
+        // (Not looked for yet, just after another game is opened: what they stood on is all there is.)
+        if (rig.FloorAt.Story != 0 || !rig.OnGrass && float.IsNaN(rig.FloorAt.X) || Occupy.WalkField().Terrain.Count == 0) return false;
+        height = (float)Occupy.TerrainHeight(x, z);
+        if (rig.OnGrass) return true;
+        // A tread or porch caught by the ray carries the whole stance.
+        var centre = Occupy.TerrainHeight(rig.FloorAt.X, rig.FloorAt.Z);
+        if (rig.Floor > centre + .005 || height == 0 && centre == 0) return false;
+        return Hearth.Core.Sim.Layout.InsideClosedHouse(x, z) == null;
+    }
+
+    static float SoleHeight(Rig rig, float x, float z) => OnLawn(rig, x, z, out var height) ? height : rig.Floor;
+
+    static Vector2 SoleSlope(Rig rig, float x, float z)
+    {
+        if (!OnLawn(rig, x, z, out _)) return Vector2.Zero;
+        // Over the length of a shoe.
+        const double e = .09;
+        return new Vector2((float)((Occupy.TerrainHeight(x + e, z) - Occupy.TerrainHeight(x - e, z)) / (2 * e)),
+            (float)((Occupy.TerrainHeight(x, z + e) - Occupy.TerrainHeight(x, z - e)) / (2 * e)));
+    }
+
     /// <summary>The finished floor a story stands on here, before looking.</summary>
     static float FloorEstimate(float x, float z, float story)
     {
         if (story > 0) return (float)Stories.FinishedFloorY(story, AshLoft.ASH_WALL_TOP);
-        return Hearth.Core.Sim.Layout.InsideClosedHouse(x, z) != null ? (float)Stories.FINISHED_FLOOR : 0;
+        return Hearth.Core.Sim.Layout.InsideClosedHouse(x, z) != null ? (float)Stories.FINISHED_FLOOR : (float)Occupy.TerrainHeight(x, z);
     }
 
     /// <summary>
@@ -970,6 +1003,9 @@ public partial class PeopleView : Node3D
         using var hit = space.IntersectRay(_ray);
         if (hit.Count == 0) return guess;
         var y = ((Vector3)hit[HitAt]).Y;
+        // Reject the old level sheet through a hollow, and any buried tread.
+        if (story == 0 && guess != 0 && Occupy.WalkField().Terrain.Count > 0 &&
+            (y < guess || MathF.Abs(y) < .05f) && Occupy.TerrainHeight(x, z) != 0) return guess;
         // (A table top or a sill under the point is no floor.)
         return y > guess + 0.62f ? guess : y;
     }

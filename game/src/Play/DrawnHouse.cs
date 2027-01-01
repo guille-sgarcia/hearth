@@ -52,6 +52,8 @@ public sealed partial class DrawnHouse
     }
 
     public bool Bath { get; set; }
+    /// <summary>The neighbours' ground it was drawn on (<see cref="YardGround.Others"/>).</summary>
+    public string Others { get; set; } = "";
 
     // Keep the shell and its live door angles, cutaway and physics on a
     // furnishing edit. A changed lane fixture may also replace loft scenery.
@@ -88,7 +90,8 @@ public sealed partial class DrawnHouse
                 var item = model.Furniture.First(p => p.Id == id);
                 var stem = HouseholdView.StemOf(item.Kind, item.Catalog);
                 var shape = Shapes.GetValueOrDefault(stem) ?? (_shopStem == stem ? _shopShape : null);
-                if (item.Join == null && shape != null)
+                // (On a slope it has a shape of its own.)
+                if (item.Join == null && shape != null && !HouseholdView.Shaped(node))
                     node.AddChild(Body(shape, LaneCollision.WorldLayer));
                 else CollidePiece(node);
             }
@@ -125,7 +128,7 @@ public sealed partial class DrawnHouse
                         piece.Finish != was.Finish || piece.Catalog != was.Catalog || piece.Join != was.Join ||
                         piece.Footprint.Width != was.Footprint.Width || piece.Footprint.Depth != was.Footprint.Depth) continue;
                     int level = (int)(piece.Story ?? 0);
-                    if (HouseholdView.FloorAt(_model, level, piece.Position) != HouseholdView.FloorAt(model, level, piece.Position)) continue;
+                    if (!_house.StandsTheSame(_model, model, piece) || HouseholdView.FloorAt(_model, level, piece.Position) != HouseholdView.FloorAt(model, level, piece.Position)) continue;
                     if (Catalog.MountOf(piece) == "top" && Catalog.TopUnder(_model, piece.Position, level) != Catalog.TopUnder(model, piece.Position, level)) continue;
                     keep.Add(old);
                 }
