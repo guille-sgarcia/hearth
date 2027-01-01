@@ -84,6 +84,26 @@ public static class Decisions
         return !Rhythm.On(world) || !Actions.CafeShut(world, obj);
     }
 
+    /// <summary>
+    /// Nobody goes out to an evening hungry while there is time for a bite at home: a promised meeting lasts for hours and has no table.
+    /// </summary>
+    static Intent? MealBefore(World world, Agent agent, TownEvent promised)
+    {
+        if (!Rhythm.On(world) || agent.Needs.Hunger >= 40 || !Commute.AtHome(agent)) return null;
+        var spare = promised.StartsAt - Life.Now(world) - WalkMinutes(agent, promised.X, promised.Z);
+        if (spare < 5) return null;
+        var meal = Usable(world, agent, FOOD)
+            .Where((o) => o.ChunkId == agent.HomeChunkId && o.Fixture != "bookcase")
+            .OrderBy((o) => Dist(agent, o.UseX, o.UseZ))
+            .Select((o) => Intent.Use("eat", o.Id))
+            .FirstOrDefault((one) => !Headway.Avoids(world, agent, one));
+        if (meal != null || spare < 20) return meal;
+        // (Somebody else is at the cupboard: there is time to let them finish.)
+        return world.Objects.Any((o) => o.ChunkId == agent.HomeChunkId && Array.IndexOf(FOOD, o.Kind) >= 0 && o.Fixture != "bookcase" &&
+                o.Unreachable != true && o.Servings is not <= 0 && ObjectActions.ReservedBy(world, o.Id, agent.Id))
+            ? new Intent { Type = "eat", OfferId = Actions.WAIT_FOR_KITCHEN } : null;
+    }
+
     static bool MayUse(World world, Agent agent, SimObject obj) => Households.MayEnter(world, agent, obj);
 
     internal static bool FoodAvailable(World world, Agent agent)
@@ -359,6 +379,7 @@ public static class Decisions
         }
         if (SocialStories.Appointment(world, agent) is { } appointment)
         {
+            if (MealBefore(world, agent, appointment) is { } meal) return meal;
             var going = new Intent { Type = "event", EventId = appointment.Id };
             if (!Headway.Avoids(world, agent, going))
             {

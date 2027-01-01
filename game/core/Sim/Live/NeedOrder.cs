@@ -46,8 +46,8 @@ public static class NeedOrder
     /// <summary>What it is lasts, so an order for afterwards waits for its end.</summary>
     internal static bool Keeps(string bound) => bound is "work" or "school" or "event";
 
-    /// <summary>One way to see to a need. <see cref="Rate"/>: points a minute, all told.</summary>
-    public sealed record Way(string TargetId, string OfferId, string Label, double Rate, bool Person = false);
+    /// <summary>One way to see to a need. <see cref="Rate"/>: points a minute, all told. <see cref="Waits"/>: the bathroom is somebody's for now.</summary>
+    public sealed record Way(string TargetId, string OfferId, string Label, double Rate, bool Person = false, bool Waits = false);
 
     /// <summary>What a use gives of a need, a minute. (Food out of the fridge is eaten at the table: Needs counts it there.)</summary>
     static double Gain(string? verb, string? clip, string need) =>
@@ -80,7 +80,9 @@ public static class NeedOrder
                 var rate = Rate(lacks, gain, offer.UntilRested == true ? 600 : offer.Hold, Walk(agent, obj.UseX, obj.UseZ, obj.Story) + (offer.Clip == "snack" ? 3 : 0));
                 if (best == null || rate > best.Rate) best = new Way(obj.Id, offer.Id, offer.Label, rate);
             }
-            if (best != null && !ObjectActions.ReservedBy(world, obj.Id, agent.Id)) found.Add(best);
+            if (best == null || ObjectActions.PieceTaken(world, obj.Id, agent.Id)) continue;
+            // (A free piece of a bathroom somebody washes in is waited for outside, as when it is chosen by hand: Washroom. What is free at once comes first.)
+            found.Add(ObjectActions.ReservedBy(world, obj.Id, agent.Id) ? best with { Waits = true } : best);
         }
         if (need == "social")
             foreach (var other in world.Agents)
@@ -92,7 +94,7 @@ public static class NeedOrder
                 if (liked < 8 && other.HouseholdId != agent.HouseholdId) continue;
                 found.Add(new Way(other.Id, "chat", $"Talk with {Life.First(other)}", Rate(lacks, TALK_GAIN * (1 + liked / 200), TALK_MINUTES, Walk(agent, other.X, other.Z, other.Story)), true));
             }
-        return found.OrderByDescending((way) => way.Rate).ThenBy((way) => way.TargetId, StringComparer.Ordinal).ToList();
+        return found.OrderBy((way) => way.Waits).ThenByDescending((way) => way.Rate).ThenBy((way) => way.TargetId, StringComparer.Ordinal).ToList();
     }
 
     /// <summary>Whether it is seen to already: "now", "listed", or empty.</summary>

@@ -570,6 +570,13 @@ public static partial class Actions
             PromoteQueue(world, agent);
             return;
         }
+        // (A light switched is no work done, and nothing to remember.)
+        if (obj != null && ObjectActions.FixtureOf(obj) == "lamp")
+        {
+            Commit(world, agent, finished, null);
+            PromoteQueue(world, agent);
+            return;
+        }
         Decisions.NoteUsed(world, agent, objectId);
         var kind = FinishedKind(verb, clip);
         var gain = Needs.UseGain(verb, clip);
@@ -1152,6 +1159,8 @@ public static partial class Actions
             {
                 action.Stage = "hold";
                 action.StageTime = 0;
+                // (The hand is at the switch.)
+                if (ObjectActions.Switched(FindObject(world, action.ObjectId), action.Label)) { action.Stage = "exit"; action.Remaining = 0; }
                 if (clip == "call") BeginAnswer(world, agent, action.ObjectId!);
             }
             return;
@@ -1164,7 +1173,7 @@ public static partial class Actions
         }
         var before = agent.Needs.Energy;
         // The last fast-forward step may cover more than the remaining wash.
-        if (clip == "bathe") simMinutes = Math.Min(simMinutes, Math.Max(0, action.Remaining ?? 0));
+        if (clip == "bathe" || clip == "soak" && Rhythm.On(world)) simMinutes = Math.Min(simMinutes, Math.Max(0, action.Remaining ?? 0));
         Needs.ApplyUseNeeds(agent, action.Verb!, clip, simMinutes, InPublic(world, action.ObjectId!));
         HomePurse.Boost(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);
         Upkeep.Hamper(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);

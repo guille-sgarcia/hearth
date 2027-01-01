@@ -188,6 +188,56 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # One person does everything their home offers, in the running game: no body sinks below a seat or goes back to front.
+  # By hand or for one push, ACTS_ROUNDS asks for more rounds: the memory is printed after each act.
+  acts:
+    name: Every act at home
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/swarm/') || startsWith(github.ref, 'refs/heads/probe/acts')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GODOT_VERSION: 4.7.2-stable
+      ACTS_ROUNDS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Godot
+        run: |
+          set -euo pipefail
+          name="Godot_v${GODOT_VERSION}_mono_linux_x86_64"
+          from="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION"
+          cd "$RUNNER_TEMP"
+          for file in SHA512-SUMS.txt "$name.zip"; do curl -fsSL --retry 5 -O "$from/$file"; done
+          grep -F -e "  $name.zip" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$name.zip"
+          echo "GODOT=$(ls "$RUNNER_TEMP/$name"/Godot_v*.x86_64)" >> "$GITHUB_ENV"
+      - name: The imported art, from the last run
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            game/.godot/imported
+            game/.godot/uid_cache.bin
+            game/models
+          key: art-${{ env.GODOT_VERSION }}-${{ hashFiles('public/models/**', 'src/building/assets/**', 'game/ui/**', 'game/audio/**', 'game/project.godot') }}
+          restore-keys: art-${{ env.GODOT_VERSION }}-
+      - name: Build and import
+        run: |
+          set -euo pipefail
+          game/tools/sync-models.sh
+          dotnet build game/Hearth.csproj --nologo -v quiet -clp:ErrorsOnly
+          "$GODOT" --headless --path game --import
+      - name: Do everything once
+        run: |
+          set -euo pipefail
+          { echo "wait 40"; echo "alone mira"; echo "wait 60"; for i in $(seq "$ACTS_ROUNDS"); do echo "every mira"; done; } > "$RUNNER_TEMP/acts.txt"
+          XDG_DATA_HOME="$RUNNER_TEMP/acts-world" timeout 2400 "$GODOT" --headless --path game -- \
+            --new --day=7 --hour=11 --picture=low --max-people=6 --faces=mira \
+            --passers=off --hud=off --weather=clear --script="$RUNNER_TEMP/acts.txt" > "$RUNNER_TEMP/acts.log" 2>&1 || code=$?
+          grep -aE '^(Every|PASS|FAIL|Script|Binding)|ERROR|Exception' "$RUNNER_TEMP/acts.log" | head -200
+          exit "${code:-0}"
+
   windows:
     name: Start it on Windows
     needs: exports

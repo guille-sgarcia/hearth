@@ -1,0 +1,13 @@
+{
+  "class": "accessory",
+  "source": "art/fittings/chores.py",
+  "contacts": {
+    "grip": [
+      0,
+      0,
+      0
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "acts/sprigs"
+}

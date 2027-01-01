@@ -91,6 +91,12 @@ public sealed class Puppet
     /// <summary>A small child's own way of getting about and carrying on (null: anyone else).</summary>
     public Little? Little;
     public bool PlantFeet = true;
+    /// <summary>What they do moves them about (over the rim of a bath): they do not walk for it.</summary>
+    public bool Carried;
+    /// <summary>They step up onto something, once, rather than climb a stair: the body goes up with the feet instead of easing after them (which over one high step is a crouch).</summary>
+    public bool StepsUp;
+    /// <summary>The cabin they stand in, whose sides no arm goes through (null: none).</summary>
+    public Cabin? Within;
     public PoseKind Kind = PoseKind.Idle;
     public Vector3? LookTarget;
 
@@ -118,6 +124,31 @@ public sealed class Puppet
         Anim = anim;
     }
 
+    /// <summary>Go on where another body of the same person is, as it is moving; that one is kept, to go back to (<see cref="Person.CarryOnFrom"/>).</summary>
+    public void CarryOnFrom(Puppet other)
+    {
+        var (mine, theirs) = (Anim, other.Anim);
+        theirs.Into(Posing, Plan); mine.Into(other.Posing, other.Plan);
+        Wear(Posing, Plan, theirs); other.Wear(other.Posing, other.Plan, mine);
+        Motion.CopyFrom(other.Motion);
+        Same(other);
+    }
+
+    /// <summary>All there is to a body but its motion and its animator: where it stands and how, what bears it, the touch it is at.</summary>
+    void Same(Puppet old)
+    {
+        (Kind, Ground, Slope, Space, Root, Lift) = (old.Kind, old.Ground, old.Slope, old.Space, old.Root, old.Lift);
+        (StillWalkSpeed, SeatFloor, SeatHeight, BedHeight, PlantFeet, LookTarget, Little, Grown) = (old.StillWalkSpeed, old.SeatFloor, old.SeatHeight, old.BedHeight, old.PlantFeet, old.LookTarget, old.Little, old.Grown);
+        (Carried, StepsUp, Within) = (old.Carried, old.StepsUp, old.Within);
+        (_yaw, _wantYaw, _aimYaw, _visualY, _turn, _base, _lift) = (old._yaw, old._wantYaw, old._aimYaw, old._visualY, old._turn, old._base, old._lift);
+        _came = old._came;
+        (_placed, _target, _standing, _treads, _still, _bed, _over) = (old._placed, old._target, old._standing, old._treads, old._still, old._bed, old._over);
+        Array.Copy(old._feet, _feet, _feet.Length);
+        Posing.TakeFrom(old.Posing);
+        _unbroken.TakeFrom(old._unbroken); (_was, _seen, _cuts, _shift, _shiftYaw, _shiftAt, _shiftLong, _beside, _apart) = (old._was, old._seen, old._cuts, old._shift, old._shiftYaw, old._shiftAt, old._shiftLong, old._beside, old._apart);
+        old.Touch?.TakeOver(old, this);
+    }
+
     public void SetPose(PoseKind kind, float t)
     {
         if (kind == Kind) return;
@@ -132,16 +163,9 @@ public sealed class Puppet
     /// </summary>
     public void TakeFrom(Puppet old)
     {
-        (Motion, Kind, Ground, Slope, Space, Root, Lift) = (old.Motion, old.Kind, old.Ground, old.Slope, old.Space, old.Root, old.Lift);
-        (StillWalkSpeed, SeatFloor, SeatHeight, BedHeight, PlantFeet, LookTarget, Little, Grown) = (old.StillWalkSpeed, old.SeatFloor, old.SeatHeight, old.BedHeight, old.PlantFeet, old.LookTarget, old.Little, old.Grown);
-        (_yaw, _wantYaw, _aimYaw, _visualY, _turn, _base, _lift) = (old._yaw, old._wantYaw, old._aimYaw, old._visualY, old._turn, old._base, old._lift);
-        _came = old._came;
-        (_placed, _target, _standing, _treads, _still, _bed, _over) = (old._placed, old._target, old._standing, old._treads, old._still, old._bed, old._over);
-        Array.Copy(old._feet, _feet, _feet.Length);
-        Posing.TakeFrom(old.Posing);
+        Motion = old.Motion;
         Anim.TakeFrom(old.Anim);
-        _unbroken.TakeFrom(old._unbroken); (_was, _seen, _cuts, _shift, _shiftYaw, _shiftAt, _shiftLong, _beside, _apart) = (old._was, old._seen, old._cuts, old._shift, old._shiftYaw, old._shiftAt, old._shiftLong, old._beside, old._apart);
-        old.Touch?.TakeOver(old, this);
+        Same(old);
     }
 
     readonly Unbroken _unbroken = new();
@@ -187,14 +211,15 @@ public sealed class Puppet
         Motion.Track(_target.X, _target.Y, dt);
         // (Put somewhere else, not walked there: everything that eases starts again where it is now.)
         if (from.DistanceTo(new Vector2(Motion.X, Motion.Z)) > Motion.TrackSnap) { _yaw = _wantYaw; _visualY = Ground(Motion.X, Motion.Z); Replant(); _unbroken.Forget(); _seen = Now; }
-        float speed = Motion.Speed;
+        // (On a belt the ground goes by under them.)
+        float speed = MathF.Max(Motion.Speed, Anim.Acts.Belt);
         // Idle and walk are the body's own choice, from how fast it is going.
         // (A step or two to someone, or back from them, is taken by the feet themselves: <see cref="Tread"/>.)
         if (Touch is { Act.Lifts: false } && Kind == PoseKind.Walk) SetPose(PoseKind.Idle, 0.25f);
         else if (Kind is PoseKind.Idle or PoseKind.Walk && Touch is null or { Act.Lifts: true })
         {
             // (Not while getting up: they are carried forward onto their feet, and walk from there.)
-            var walkOrStand = Kind == PoseKind.Idle && Anim.Seated > 0.03f ? PoseKind.Idle : speed < Clips.WalkFrom + (Kind == PoseKind.Walk ? 0 : 0.08f) ? PoseKind.Idle : PoseKind.Walk;
+            var walkOrStand = Carried || Kind == PoseKind.Idle && Anim.Seated > 0.03f ? PoseKind.Idle : speed < Clips.WalkFrom + (Kind == PoseKind.Walk ? 0 : 0.08f) ? PoseKind.Idle : PoseKind.Walk;
             if (walkOrStand != Kind) SetPose(walkOrStand, walkOrStand == PoseKind.Walk ? 0.22f : 0.35f);
         }
         if (dt > 0)
@@ -222,6 +247,8 @@ public sealed class Puppet
         (_seen, _cuts) = (Now, Touch?.Cuts ?? 0);
         // (Seated too the feet are on a floor: told to sit while down on their heels for a child, the legs swung out from under the hips that were still on their way.)
         _unbroken.Step(Posing, Touch is not null, Kind is PoseKind.Idle or PoseKind.Talk or PoseKind.Walk or PoseKind.Sit, Kind == PoseKind.Walk, dt);
+        // (Last: whatever eases above, no arm goes through the sides of a cabin.)
+        Posing.KeepIn(Within, Skeleton, dt);
         Stand(dt);
         OverTheBed();
     }
@@ -320,13 +347,14 @@ public sealed class Puppet
             if (e.State.Kind == PoseKind.Walk) walk += e.Weight;
         }
         if (sum > 0) { up /= sum; bed /= sum; walk /= sum; }
+        up *= 1 - Posing.Borne;
 
         // The ground under each foot, a swinging foot's looked for a little ahead of it.
         var flat = Space * Root;
         Span<Vector3> ankle = stackalloc Vector3[2];
         Span<float> sole = stackalloc float[2];
         for (int f = 0; f < 2; f++) { ankle[f] = flat * Ankle(f == 0 ? 1 : -1); sole[f] = LowestSole(f == 0 ? 1 : -1); }
-        float speed = Motion.Speed, lower = MathF.Min(sole[0], sole[1]);
+        float belt = Anim.Acts.Belt, speed = MathF.Max(Motion.Speed, belt), lower = MathF.Min(sole[0], sole[1]);
         var ahead = speed > 0.2f ? new Vector2(Motion.Vx, Motion.Vz) / speed * MathF.Min(0.16f, speed * 0.12f) : Vector2.Zero;
         var toe = new Vector2(MathF.Sin(_yaw), MathF.Cos(_yaw)) * (0.15f * s);
         for (int f = 0; f < 2; f++)
@@ -369,7 +397,7 @@ public sealed class Puppet
         var here = new Vector2(Motion.X, Motion.Z);
         if (_standing && PlantFeet) _base.Value += (_feet[0].Slope + _feet[1].Slope).Dot(here - _came) / 2 * up;
         _came = here;
-        _visualY = _standing ? _base.Step(ground, 0.07f, dt) : (_base = new Spring(ground)).Value;
+        _visualY = _standing ? _base.Step(ground, StepsUp ? 0.02f : 0.07f, dt) : (_base = new Spring(ground)).Value;
         float stood = Root.Origin.Y;
         Root = new Transform3D(Root.Basis, new Vector3(Root.Origin.X, _visualY, Root.Origin.Z));
         float want = -lower * up;
@@ -388,6 +416,8 @@ public sealed class Puppet
         _treads = treads;
         int stands = treads || walk <= 0.5f || speed < 0.1f || Little is { OnFours: > 0.3f } ? -1 : sole[0] < sole[1] - 0.004f ? 0 : sole[1] < sole[0] - 0.004f ? 1 : _feet[1].Stands ? 1 : 0;
         var inv = (Space * Root * new Transform3D(Basis.Identity, new Vector3(0, Lift, 0))).AffineInverse();
+        // The belt carries a foot that is down back with it.
+        var going = new Vector2(MathF.Sin(_yaw), MathF.Cos(_yaw)) * -belt;
         for (int f = 0; f < 2; f++)
         {
             ref var foot = ref _feet[f];
@@ -404,7 +434,7 @@ public sealed class Puppet
                 {
                     foot.Slip *= MathF.Exp(-dt / Mathf.Lerp(0.025f, 0.015f, Math.Clamp(speed - 1.2f, 0, 1)));
                     var held = foot.Held;
-                    foot.Held += foot.At - at + foot.Slip * dt;
+                    foot.Held += foot.At - at + (foot.Slip + going) * dt;
                     foot.Go = (foot.Held - held) / dt;
                 }
                 foot.Stands = true;
@@ -420,7 +450,7 @@ public sealed class Puppet
                 foot.Held = new Vector2(x.Step(0, 0.05f, dt), z.Step(0, 0.05f, dt));
                 foot.Go = new Vector2(x.Velocity, z.Velocity);
                 if (foot.Held.LengthSquared() < 1e-8f && foot.Go.LengthSquared() < 1e-6f) foot.Held = foot.Go = Vector2.Zero;
-                foot.Slip = first || dt <= 0 ? Vector2.Zero : (at + foot.Held - drawn) / dt;
+                foot.Slip = first || dt <= 0 ? Vector2.Zero : (at + foot.Held - drawn) / dt - going;
             }
             foot.At = at;
             float rise = PlantFeet ? foot.Under.Value - _visualY : 0;

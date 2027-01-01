@@ -58,6 +58,7 @@ public sealed class BuildKit
 
     PackedScene? Scene(string stem)
     {
+        People.MainThread.Only(stem);
         if (_scenes.TryGetValue(stem, out var found)) return found;
         var path = PathOf(stem);
         // (One that is still being read is waited for: whoever needs it now cannot do without.)

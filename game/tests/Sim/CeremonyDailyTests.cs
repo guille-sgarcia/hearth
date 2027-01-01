@@ -57,6 +57,44 @@ public class CeremonyDailyTests
     }
 
     [Theory]
+    [InlineData(1012, true, false)]
+    [InlineData(1012, true, true)]
+    [InlineData(1050, false, false)]
+    public void NobodyGoesOutToAnEveningHungryWithTimeToEat(double minute, bool time, bool taken)
+    {
+        var w = Lane(9101);
+        var (a, _, e) = Book(w);
+        w.Clock.Minute = minute;
+        var food = w.Objects.First(o => o.ChunkId == a.HomeChunkId && o.Kind is "fridge" or "cupboard" && o.ChunkId == a.HomeChunkId && o.Fixture != "bookcase");
+        (a.X, a.Z, a.Story) = (food.UseX, food.UseZ, food.Story ?? 0);
+        a.Needs = SimulateTests.N(34, 90, 80, 80);
+        // (Somebody is at the cupboard already: there is time to let them finish.)
+        Agent? other = null;
+        if (taken)
+        {
+            other = w.Agents.First(p => p.HomeChunkId == a.HomeChunkId && p != a);
+            (other.X, other.Z, other.Story) = (food.UseX, food.UseZ, food.Story ?? 0);
+            (a.X, other.Needs) = (a.X + 1.2, SimulateTests.N(50, 90, 80, 80));
+            Assert.True(Actions.QueueUse(w, other, food.Id, ObjectActions.OffersFor(food)[0].Id).Ok);
+        }
+        Assert.Same(e, SocialStories.Appointment(w, a));
+        var choice = Decisions.ChooseIntent(w, a);
+        Assert.Equal(time ? "eat" : "event", choice.Type);
+        if (!time) return;
+        Assert.Equal(taken, choice.ObjectId == null);
+        SimLoop.Simulate(w, 5 / 9.0);
+        if (other != null)
+        {
+            Assert.NotEqual("go", a.Action?.Type);
+            Actions.CancelAction(w, other);
+            (other.X, other.Z) = (30, 20);
+        }
+        SimLoop.Simulate(w, (1080 + 20 - minute) / 9.0);
+        Assert.True(a.Needs.Hunger > 45, $"still hungry at the wedding ({a.Needs.Hunger:0})");
+        Assert.Equal(e.Id, a.Action?.EventId);
+    }
+
+    [Theory]
     [InlineData(9101)]
     [InlineData(9102)]
     [InlineData(9103)]

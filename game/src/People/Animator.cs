@@ -20,14 +20,13 @@ public sealed class Animator
 {
     public readonly record struct State(PoseKind Kind, int Variant);
 
-    readonly Posing P;
+    Posing P;
     public Mixer<State> Mix { get; private set; }
     public OneShots Shots { get; private set; } = new();
     readonly PoseDelta _d = new(), _layer = new();
     readonly Quaternion[] _acc = new Quaternion[Bone.Count];
     readonly Random _rng;
-    readonly float _thigh, _shank;
-    float _idleOffset;
+    float _thigh, _shank, _idleOffset;
     readonly Dictionary<int, (float Length, float Left, float Right)> _gaits = new();
 
     /// <summary>Walk cycles played so far (unwrapped; the fraction is where in the cycle the legs are).</summary>
@@ -60,19 +59,27 @@ public sealed class Animator
 
     public Animator(Posing posing, BodyPlan plan, int seed)
     {
-        P = posing;
+        P = null!;
+        Into(posing, plan);
         _rng = new Random(seed);
         Acts = new ActPlayer(seed ^ 0x5ac7);
         _turn = Apply;
+        _idleOffset = (float)_rng.NextDouble();
+        Mix = new Mixer<State>(new State(PoseKind.Idle, 0));
+        for (int b = 0; b < Bone.Count; b++) _acc[b] = Quaternion.Identity;
+        float Habit(int n) => MathF.Sin((seed % 9973) * 12.9898f * n + n * 4.1f);
+        _own = new(Habit(1), Habit(2), Habit(3));
+    }
+
+    /// <summary>Pose this body from now on (the same person's, cut in other clothes).</summary>
+    public void Into(Posing posing, BodyPlan plan)
+    {
+        P = posing;
         var j = plan.Joints;
         float s = plan.Marks.Scale;
         _thigh = (j[Bone.ShinL] - j[Bone.LegL]).Length() * s;
         _shank = (j[Bone.FootL] - j[Bone.ShinL]).Length() * s;
-        _idleOffset = (float)_rng.NextDouble();
-        float Habit(int n) => MathF.Sin((seed % 9973) * 12.9898f * n + n * 4.1f);
-        _own = new(Habit(1), Habit(2), Habit(3));
-        Mix = new Mixer<State>(new State(PoseKind.Idle, 0));
-        for (int b = 0; b < Bone.Count; b++) _acc[b] = Quaternion.Identity;
+        _gaits.Clear();
     }
 
     /// <summary>
@@ -123,7 +130,7 @@ public sealed class Animator
         _kind = kind;
         if (kind == PoseKind.Idle) _variant = Manner;
         // A gesture made standing does not carry into a walk or a bed.
-        if (kind is PoseKind.Walk or PoseKind.Sleep or PoseKind.Lie) Shots.Cancel(0.25f);
+        if (kind == PoseKind.Walk && !Acts.OnBelt || kind is PoseKind.Sleep or PoseKind.Lie) Shots.Cancel(0.25f);
         Mix.Play(new State(kind, kind == PoseKind.Idle ? _variant : 0), seconds);
     }
 
@@ -163,7 +170,7 @@ public sealed class Animator
         }
         _exertion += (Math.Clamp((speed - 0.5f) / 3f, 0, 1) - _exertion) * MathF.Min(1, dt * (speed > 0.5f ? 0.15f : 0.05f));
         // (An act waits until the body has stopped and settled at it.)
-        bool there = !Hold && walkW < 0.05f && _kind is not (PoseKind.Walk or PoseKind.Sleep or PoseKind.Lie) && Mix.Current.Kind != PoseKind.Walk && (_kind == PoseKind.Sit) == (Seated > 0.5f);
+        bool there = !Hold && Acts.OnBelt || !Hold && walkW < 0.05f && _kind is not (PoseKind.Walk or PoseKind.Sleep or PoseKind.Lie) && Mix.Current.Kind != PoseKind.Walk && (_kind == PoseKind.Sit) == (Seated > 0.5f);
         Acts.Step(dt, Shots, there, Talking);
         Behave(dt);
 
@@ -200,6 +207,7 @@ public sealed class Animator
         Together?.Invoke(_layer);
         P.StandUpTo(_layer);
         P.Over(_layer, !lying, _turn);
+        P.BearUp(_layer);
         for (int i = 0; i < 2; i++)
         {
             int side = i == 0 ? 1 : -1;

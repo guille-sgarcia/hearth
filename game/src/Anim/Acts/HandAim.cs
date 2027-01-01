@@ -14,6 +14,10 @@ public enum Space
     Chest,
     /// <summary>From the middle of the body on the floor: y over the top being worked at (<c>Posing.Top</c>: a counter, a table, a bed), in metres of the world. Keeps still while the body leans and breathes.</summary>
     Top,
+    /// <summary>From the middle of where the body stands, up from the floor there, in metres of the world: a rail, a bar, a pedal's place on a machine.</summary>
+    Floor,
+    /// <summary>The same, but lengths go with the body's size: the hands on a mat.</summary>
+    Mat,
     /// <summary>From that side's knee joint, in the body's upright frame (body metres).</summary>
     Knee,
     /// <summary>From the lips, turning with the head (body metres).</summary>
@@ -102,7 +106,7 @@ public sealed class HandTrack
     /// <summary>How far the hand has gone to its place at <paramref name="t"/>.</summary>
     public float Weight(float t, bool loop) => loop ? 1 : MathF.Min(Mixer<int>.Smooth(t / MathF.Max(1e-3f, In)), Mixer<int>.Smooth((1 - t) / MathF.Max(1e-3f, 1 - Out)));
 
-    public HandAim At(float t, bool loop, float weight)
+    public HandAim At(float t, bool loop, float weight, bool held)
     {
         var c = _curves ??= Curves();
         Vector3 Three(int i) => new(c[i].Sample(t, loop), c[i + 1].Sample(t, loop), c[i + 2].Sample(t, loop));
@@ -112,7 +116,7 @@ public sealed class HandTrack
         foreach (var s in Stops) if (s.T <= u) shape = s.Hold.Shape;
         return new HandAim
         {
-            W = Weight(t, loop) * weight, Side = Side, Space = Space, Shape = shape,
+            W = Weight(t, held) * weight, Side = Side, Space = Space, Shape = shape,
             At = Three(0), Fingers = Vector3.Normalize(Three(3)), Palm = Vector3.Normalize(Three(6)), Elbow = Three(9),
         };
     }

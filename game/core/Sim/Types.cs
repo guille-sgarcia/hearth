@@ -130,6 +130,8 @@ public sealed class QueuedUse : JsObject
     public FloorPoint? To { get; set; }
     /// <summary>Waits until this is over: "work", "school" or "event" (<see cref="NeedOrder.Bound"/>). Absent: until they are free.</summary>
     public string? After { get; set; }
+    /// <summary>The sim minute they began to wait outside a bathroom for this (<see cref="Washroom"/>); null otherwise.</summary>
+    public double? Since { get; set; }
 }
 
 /// <summary>`{ place: "work", workplaceId } | { place: "home" }`.</summary>
