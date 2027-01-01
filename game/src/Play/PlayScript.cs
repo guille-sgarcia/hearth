@@ -1067,7 +1067,7 @@ public partial class PlayScript : Node
     /// person's head · <c>card NAME</c>, the card's title · <c>near ID</c>, the camera on that person · <c>doing ID WHAT</c>
     /// (a verb, clip or piece; nothing) · <c>listed WHAT</c> in the action list · <c>pace N</c> · <c>build on|off</c> ·
     /// <c>built KIND [N]</c>, pieces of this kind the house holds that were put there (in build mode, and back in play) · <c>piece ID</c>, a piece of the
-    /// sim by the start of its id · <c>saved</c>, a save in the slot · <c>upstairs ID</c> · <c>hour H</c>, the clock past it today · <c>playing ID</c> · <c>picture ID</c>, their portrait is made · <c>reaction A B</c>, A just did something on seeing B · <c>clear A B</c>, two showing nodes that do not overlap · <c>reach</c>, every button showing can be got to from the focus by the four directions · <c>focus NAME</c>, the focus is on that part.
+    /// sim by the start of its id · <c>begun</c>, the last day opened had all it needs when it was shown (<see cref="Hearth.Menu.Readiness"/>) · <c>saved</c>, a save in the slot · <c>upstairs ID</c> · <c>hour H</c>, the clock past it today · <c>playing ID</c> · <c>picture ID</c>, their portrait is made · <c>reaction A B</c>, A just did something on seeing B · <c>clear A B</c>, two showing nodes that do not overlap · <c>reach</c>, every button showing can be got to from the focus by the four directions · <c>focus NAME</c>, the focus is on that part.
     /// </summary>
     string? Holds(string what)
     {
@@ -1140,6 +1140,7 @@ public partial class PlayScript : Node
             case "listed": return state.Queue.Exists((q) => q.Label.Contains(arg, StringComparison.OrdinalIgnoreCase) || q.Place.Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : $"list: {string.Join(", ", state.Queue.Select((q) => q.Label))}";
             case "named": return _hud.Named == arg ? null : $"the pointer names {(_hud.Named.Length > 0 ? _hud.Named : "nobody")}";
             case "bound": return state.Bound == arg ? null : $"they are bound by \"{state.Bound}\"";
+            case "begun": return GetParent<Main>().Ready is var ready && ready.Took == 0 ? "no day was waited for" : ready.Lacked == "" ? null : $"it was shown without {ready.Lacked}";
             case "held": return _hud.Held ? null : "time runs";
             case "warm": return _hud.Warmed ? null : "the letters are still being cut";
             case "camera": return _camera.TargetDistance <= Num(arg) ? null : $"it is {_camera.TargetDistance:0.0} off";

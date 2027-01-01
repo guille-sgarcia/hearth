@@ -124,7 +124,9 @@ public sealed partial class Warm : Control
             foreach (var method in type.GetMethods(all))
             {
                 if (method.IsAbstract || method.ContainsGenericParameters) continue;
-                System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(method.MethodHandle);
+                // (It is only ahead of time: one that cannot be is compiled when it runs. And an error on this thread would end the game.)
+                try { System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(method.MethodHandle); }
+                catch (Exception error) { GD.PushWarning($"Not compiled ahead: {type.Name}.{method.Name}: {error.Message}"); }
                 if (clock.ElapsedMilliseconds < 4) continue;
                 System.Threading.Thread.Sleep(8);
                 clock.Restart();

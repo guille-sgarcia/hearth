@@ -362,7 +362,7 @@ public sealed class ActionCard
     /// </summary>
     internal bool Prepare()
     {
-        if (readied > 5 || shown != null || hud.State == null) return readied <= 5;
+        if (readied > 5 || shown != null || hud.State == null) return false;
         List<HudCardItem> items = [new("chat", "Chat", false, ""), new("joke", "Joke", false, ""), new("gift", "Gift · 4 marks", false, ""), new("insult", "Insult", true, "Not now")];
         var c = new HudCard("", "person", "Somebody", "Sitting", items, 0, 0, 0, 0, 0, 0) { Stage = "Friend" };
         Control? made = null;

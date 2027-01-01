@@ -32,6 +32,8 @@ public sealed partial class GameMenus : Node, IMenuHost
         public required Action<PictureSettings> Picture { get; init; }
         /// <summary>Done when the played person of a day just put in stands there and has their picture: the menu stays over it until then.</summary>
         public Func<Task>? Shown { get; init; }
+        /// <summary>How far that is, 0 to 1; null while no day is being opened.</summary>
+        public Func<float?>? Share { get; init; }
         /// <summary>The lane a new game begins on.</summary>
         public double Seed { get; init; } = 7;
         /// <summary>Real seconds between autosaves instead of the player's setting (a check's); 0: never. Null: the setting.</summary>
@@ -59,6 +61,7 @@ public sealed partial class GameMenus : Node, IMenuHost
     string _initialHomeId = "ash";
     string? _stagedHomeId, _stagedLeadId;
     double pace = 1;
+    ulong chosen;
     /// <summary>The picture for a save, on its way or there.</summary>
     Task<byte[]?> picture = Task.FromResult<byte[]?>(null);
     bool opening, onTitle, leaving, closing, played;
@@ -336,6 +339,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         Session.Sim.Pace = 1;
         Session.CaptureHud();
         clock.Restart();
+        GD.Print($"Start: {(Godot.Time.GetTicksMsec() - chosen) / 1000.0:0.0} s from the choice to the day, at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");
         SayRest();
     }
 
@@ -370,6 +374,7 @@ public sealed partial class GameMenus : Node, IMenuHost
     {
         // (What it has to say, an older save opened for a damaged one, waits for the HUD to be there.)
         var said = new List<string>();
+        chosen = Godot.Time.GetTicksMsec();
         if (await Session.OpenSlot(slot, said.Add) is { } wrong) return wrong;
         await Settle();
         Enter();
@@ -388,6 +393,7 @@ public sealed partial class GameMenus : Node, IMenuHost
 
     public async Task<string?> Begin(string householdId, string agentId, bool makeOver)
     {
+        chosen = Godot.Time.GetTicksMsec();
         var chance = Random.Shared.NextDouble();
         var world = await Task.Run(() => NewGames.Begin(on.Seed, householdId, agentId, chance));
         GD.Print("Opened: a new game");
@@ -401,6 +407,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         return null;
     }
 
+    public float? Opening => on.Share?.Invoke();
     public string? News { get; private set; }
     /// <summary>Waits for the HUD to be back.</summary>
     readonly List<string> unsaid = new();
