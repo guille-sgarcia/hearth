@@ -432,6 +432,13 @@ public static class Happenings
         uint h = 2166136261;
         foreach (var ch in agent.Id + item.Id) h = unchecked((h ^ ch) * 16777619);
         var inner = item.Kind == "wedding" ? 2.1 : item.Kind is "bonfire" or "lanterns" && !item.Covered ? 1.7 : 0.9;
+        // Whoever plants, plants at a bed.
+        var places = OnTheGreen.Places(item);
+        for (var tries = 0; tries < places.Count; tries++)
+        {
+            var beside = places[(int)((h + (uint)tries) % (uint)places.Count)];
+            if (!Grid.BodyBlocked(beside.X, beside.Z, 0.32, 0) && !world.Agents.Any((other) => other.Id != agent.Id && JsMath.Hypot(other.X - beside.X, other.Z - beside.Z) < 0.7)) return beside;
+        }
         for (var tries = 0; tries < 16; tries++)
         {
             var k = h + (uint)tries * 7;
@@ -439,6 +446,7 @@ public static class Happenings
             var r = inner + (k / 360 % 100) / 100.0 * (item.Radius - inner);
             var x = item.X + Math.Cos(angle) * r;
             var z = item.Z + Math.Sin(angle) * r;
+            if (OnTheGreen.Takes(item, x, z)) continue;
             if (Grid.BodyBlocked(x, z, 0.32, 0)) continue;
             if (item.Venue == Club.ID && z > ClubPlan.LoungeZ - 0.5) continue;
             // Indoor music starts under the roof. Covered means weather moved an outdoor event there.
@@ -447,6 +455,6 @@ public static class Happenings
             if (crowded) continue;
             return new Spot(x, z);
         }
-        return new Spot(item.X + inner, item.Z);
+        return OnTheGreen.InFront(item, inner);
     }
 }

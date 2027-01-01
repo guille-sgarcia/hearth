@@ -39,6 +39,9 @@ public sealed record WalkField
     public List<SolidSpan> Solids { get; init; } = new();
     /// <summary>The solids that are walls (no furniture, no rails): what stops a look as well as a step.</summary>
     public List<SolidSpan> Walls { get; init; } = new();
+    /// <summary>What a happening has on the Green now (<see cref="Hearth.Core.Sim.OnTheGreen"/>), and the ground it takes. Not among the solids: those belong to houses, and lift whoever is near onto a foundation.</summary>
+    public List<Hearth.Core.Sim.Standing> Standing { get; init; } = new();
+    public List<SolidSpan> StandingSolids { get; init; } = new();
     public List<FloorPlate> Floors { get; init; } = new();
     public List<StairPortal> Stairs { get; init; } = new();
     public List<FieldTerrain> Terrain { get; init; } = new();
@@ -133,6 +136,10 @@ public static class Occupy
     }
 
     public static void SetWalkField(WalkField? next) => published = WithAshLoft(next ?? new WalkField());
+
+    /// <summary>The same ground with these things on it. A new field, so that every answer kept about the old one goes.</summary>
+    internal static void PutUp(List<Hearth.Core.Sim.Standing> standing, List<SolidSpan> solids) =>
+        published = published with { Standing = standing, StandingSolids = solids };
 
     public static WalkField WalkField() => field;
 
@@ -410,7 +417,9 @@ public static class Occupy
             if (span.Story != story) continue;
             if (HitsSpan(span, point, radius)) return true;
         }
-        return field.Club && story == 0 && Hearth.Core.Sim.ClubPlan.Blocks(point, radius);
+        if (story != 0) return false;
+        foreach (var span in field.StandingSolids) if (HitsSpan(span, point, radius)) return true;
+        return field.Club && Hearth.Core.Sim.ClubPlan.Blocks(point, radius);
     }
 
     public static double TerrainHeight(double x, double z)
