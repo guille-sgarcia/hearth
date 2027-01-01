@@ -179,7 +179,10 @@ static class Headroom
         var plot = Sample.CreateHousehold("headroom", "headroom");
         var small = Room(plot, "small", 40, -22, 44, -18);
         var wide = Room(plot, "wide", 40, -26, 52, -16);
-        var bent = Room(Room(plot, "long", 40, -26, 52, -20), "wing", 40, -20, 46, -14);
+        // A wing leaning on the long side of a house: three walls more.
+        var bent = Room(plot, "long", 40, -26, 52, -20);
+        foreach (var (id, a, b) in new[] { ("wing-west", new Vec2(40, -20), new Vec2(40, -14)), ("wing-north", new Vec2(40, -14), new Vec2(46, -14)), ("wing-east", new Vec2(46, -14), new Vec2(46, -20)) })
+            bent = Stories.CoverClosedRooms(Must(Validate.TryAddWall(bent, new WallSegment { Id = id, A = a, B = b, Thickness = 0.22, Height = 2.4, Exterior = "clapboard", Interior = "plaster", Story = 0 })));
         foreach (var form in new[] { "gable", "shed", "hip", "flat" })
         {
             yield return ($"built 4 x 4 m, {form}", Must(Validate.TrySetStoryRoofForm(small, 0, form)));

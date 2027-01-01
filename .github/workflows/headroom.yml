@@ -22,4 +22,4 @@ jobs:
           timeout 1500 "$GODOT" --headless --import > /dev/null 2>&1 || echo "import: exit $?"
           echo "wait 60" > "$RUNNER_TEMP/s.txt"
           timeout -k 5 600 "$GODOT" --headless --path . -- --new --day=7 --hour=11 --picture=low --max-people=10 --passers=off --hud=off --weather=clear --check-headroom --script="$RUNNER_TEMP/s.txt" > log 2>&1 || echo "exit $?"
-          tail -n 120 log | cut -c1-260
+          grep -aE "HEADROOM|PASS|FAIL|WARNING: Could|xception|ERROR|House:" log | cut -c1-900 | head -150
