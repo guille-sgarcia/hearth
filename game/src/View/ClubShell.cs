@@ -62,7 +62,9 @@ public static class ClubShell
             switch (part[0])
             {
                 case "w":
-                    Mark(mesh, "wall", part[1], true);
+                    // (The sign hangs above the street wall and goes at once when it does: shrinking with it, its letters were a white line in the air.)
+                    if (part[1] == "s" && part[2] is "sign" or "mark") Mark(mesh, "trim");
+                    else Mark(mesh, "wall", part[1], true);
                     // (The plaster, with the same openings, throws the wall's shadow: the boards outside it would only throw it again, in
                     // thousands of corners. And what hangs a hand's breadth off it at most throws none worth drawing.)
                     if (part[2] is "base" or "upper" or "pictures" or "clock" or "towels" or "mirror" or "mirrorframe" or "mark") mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;

@@ -162,6 +162,22 @@ and one wide one without (the gym). Closed up and further than 38 m off, only it
 the desk. Nearer by the rooms are drawn, since they show through the panes, but their pieces throw no shadow until it stands open.
 Step time before the last changes: 0.173 ms without, 0.177 ms with the club.
 
+Then it was furnished. The same laptop, in pairs on one power plan: before (55acf7f7) and after. Two runs each on Medium (four for the last row); on Low
+only where given.
+
+| | Medium | Low |
+| --- | --- | --- |
+| The street, noon | 5.37, 5.37 | |
+| The lane at night | 5.92, 5.95 | |
+| In front of it, noon | 5.81, 5.74 | |
+| In front of it, evening | 6.51, 6.45 | 5.52, 5.45 |
+| Looking into it, noon | 5.39, 5.37 | 4.25, 4.26 |
+| Looking into it, evening | 6.07, 6.09 | 5.61, 5.63 |
+
+What paid for the furniture: further off, all that nobody can move in a room is one mesh that also throws the shadow (looking in: draws
+149 to 134, shadow draws 202 to 146), the boards and what hangs on the walls throw none beside the plaster's, and the clear shower
+glass is drawn only close by.
+
 A visit to train takes about two hours: two or three sets, a drink and a shower.
 
 Known and older than the club: in a save from before the furnished houses a resident can get into the gap between the yard bench and
