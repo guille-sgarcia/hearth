@@ -19,6 +19,7 @@ public partial class Atmosphere : Node3D
     public Environment Env => _env;
     Environment _env = null!;
     LaneSky _sky = null!;
+    DirectionalLight3D _skySun = null!;
 
     /// <summary>Hour of day, 0 to 24.</summary>
     public float Hour { get; set; } = 10.5f;
@@ -115,8 +116,14 @@ public partial class Atmosphere : Node3D
             ShadowBlur = 1.2f,
             LightAngularDistance = 0.6f,
             LightEnergy = 1.6f,
+            SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly,
         };
         AddChild(Sun);
+        // The haze over the sky glows about the sun. Each step of a light the sky knows of has its light filtered anew, so it
+        // is given one of its own, which moves only when that is done anyway. It lights nothing.
+        // (Not eased between physics ticks: the same step told over two frames is filtered twice.)
+        _skySun = new DirectionalLight3D { Name = "SkySun", SkyMode = DirectionalLight3D.SkyModeEnum.SkyOnly, PhysicsInterpolationMode = PhysicsInterpolationModeEnum.Off };
+        AddChild(_skySun);
         Moon = new DirectionalLight3D
         {
             Name = "Moon",
@@ -227,7 +234,11 @@ public partial class Atmosphere : Node3D
         if (Moon.DirectionalShadowMode != moonMode) Moon.DirectionalShadowMode = moonMode;
         (Moon.ShadowBias, Moon.ShadowNormalBias) = (Sun.ShadowBias, Sun.ShadowNormalBias);
 
-        _sky.Update(light, toSun.Y > -0.05f ? leaning with { Y = toSun.Y * 0.8f } : toSun, toMoon, Weather, dt);
+        if (_sky.Update(light, toSun.Y > -0.05f ? leaning with { Y = toSun.Y * 0.8f } : toSun, toMoon, Weather, dt) || _skySun.Visible != Sun.Visible)
+        {
+            _skySun.Basis = Sun.Basis;
+            (_skySun.LightEnergy, _skySun.LightColor, _skySun.Visible) = (Sun.LightEnergy, Sun.LightColor, Sun.Visible);
+        }
         _env.AmbientLightEnergy = light.Ambient * PictureSettings.AmbientScale;
         _env.VolumetricFogDensity = _mist + low * (1f - grey) * 0.0022f + light.Night * 0.0016f;
         _env.VolumetricFogAlbedo = new Color(0.92f, 0.94f, 0.97f);
