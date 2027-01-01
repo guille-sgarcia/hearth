@@ -24,6 +24,7 @@ namespace Hearth.Hud;
 /// <item><c>--tour=FILE --into=DIR</c> many stills from one run: a line each of NAME WIDTHxHEIGHT and flags (<c>tools/hud-tour.txt</c>).</item>
 /// <item><c>--family[=ask]</c> a family for the played person, for <c>--open=family</c>; <c>=ask</c> a partner asking for a child.</item>
 /// <item><c>--menu=title|pause|new|load|save|settings:PAGE</c> the menus over it instead of the HUD (<c>+title</c> on the end: from the title screen); <c>--ask</c> with a question open; <c>--no-saves</c>; <c>--text=1.3</c> the words' size.</item>
+/// <item><c>--menu-rows</c> check that no button of the title or the pause menu comes, goes or moves when the saves are read late (<see cref="Menu.MenuRows"/>); the exit code tells.</item>
 /// <item><c>--write-theme</c> save <see cref="HudTheme.Build"/> to <c>res://ui/hearth.theme</c> and quit.</item>
 /// </list>
 /// </summary>
@@ -64,6 +65,13 @@ public partial class HudPreview : Node
         under.AddChild(backdrop);
         AddChild(under);
 
+        if (args.ContainsKey("menu-rows"))
+        {
+            Menu.Prefs.Apart(ProjectSettings.GlobalizePath("user://preview"));
+            SetProcess(false);
+            AddChild(new Menu.MenuRows(new FakeHudSession(1)));
+            return;
+        }
         if (args.TryGetValue("tour", out var tour))
         {
             foreach (var line in System.IO.File.ReadAllLines(tour)) if (line.Trim().Length > 0) stops.Enqueue(line.Trim());
