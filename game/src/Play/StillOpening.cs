@@ -21,6 +21,7 @@ public static class StillOpening
     /// <summary>
     /// The street is not all there yet. Once it stands the title is up, but its first pictures wait for shaders, and the menus' way out would need several of them. As long as no
     /// day was put in from there (<see cref="Entered"/>) there is nothing to save, and a game closed then goes the short way (<see cref="Leave"/>).
+    /// (A day opened from the command line has no title before it: it is the player's as soon as the street stands, and the menus ask and save.)
     /// </summary>
     public static bool Now => _tree != null || _done != null;
 
