@@ -212,6 +212,17 @@ public static class Grid
         }
     }
 
+    /// <summary>A pocket this large is a room of its own, not a gap in the grid.</summary>
+    const int POCKET = 40;
+
+    /// <summary>The few cells someone here can get to, when the half-metre grid knows no way out of them; null in the open.</summary>
+    internal static HashSet<(int Ix, int Iz)>? PocketAt(double x, double z, double story)
+    {
+        var cells = new HashSet<(int, int)>();
+        Flood(new Spot(x, z), story, (ix, iz) => cells.Count > POCKET || cells.Contains((ix, iz)), (ix, iz) => cells.Add((ix, iz)));
+        return cells.Count is > 0 and <= POCKET ? cells : null;
+    }
+
     static FieldCache CacheFor(double story)
     {
         var current = Occupy.WalkField();
