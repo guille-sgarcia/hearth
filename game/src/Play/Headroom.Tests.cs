@@ -72,6 +72,14 @@ static class Headroom
                 var shell = new DrawnHouse(view, new LaneState(), house);
                 shell.Show(model);
                 var lids = Own(shell);
+                if (name.StartsWith("built 12 x 10"))
+                    foreach (var part in shell.Overhead().Where(part => part.Kind == "roof"))
+                        foreach (var mesh in BuildKit.Meshes(part.Node).Where(mesh => mesh.Mesh != null && !System.Text.RegularExpressions.Regex.IsMatch(mesh.Name.ToString(), "_[1-9][0-9]*(_under)?$")))
+                        {
+                            var box = LaneIndex.WorldBox(mesh);
+                            GD.Print($"HEADROOM part {name} {mesh.Name} visible {mesh.Visible} y {box.Position.Y:0.00}..{box.End.Y:0.00} z {box.Position.Z:0.00}..{box.End.Z:0.00} tris {mesh.Mesh.GetFaces().Length / 3}");
+                            if (mesh.Name.ToString().EndsWith("_under")) GD.Print("HEADROOM corners " + string.Join(" ", mesh.Mesh.GetFaces().Select(at => mesh.GlobalTransform * at).Select(at => $"({at.Y:0.00},{at.Z:0.00})")));
+                        }
                 var own = Occupy.FieldFromModel(model);
                 if (own.Floors.Count == 0) throw new Exception($"{name} has no floor to stand on");
                 foreach (var floor in own.Floors)
