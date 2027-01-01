@@ -228,6 +228,9 @@ public sealed class LaneIndex
         name.StartsWith("WindowBox") ||
         System.Text.RegularExpressions.Regex.IsMatch(name, @"_curtain_[a-z]_\d+(_rod)?$|_corner_\d+$|_downspout$");
 
+    /// <summary>A workplace's own sign and what is painted on it ("bakery_sign", "bakery_signloaf").</summary>
+    public static bool IsShopSign(string name) => System.Text.RegularExpressions.Regex.IsMatch(name, "_sign(loaf|apple)?$");
+
     /// <summary>Porch roofs and posts, awnings, canopies and bay caps.</summary>
     public static bool IsCanopyName(string name) =>
         System.Text.RegularExpressions.Regex.IsMatch(name, "porch ?(roof|posts)|awning|canopy|bay ?(cap|roof)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);

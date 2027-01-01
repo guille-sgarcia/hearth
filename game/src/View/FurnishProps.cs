@@ -49,6 +49,8 @@ public static class FurnishProps
         node.SetMeta("extras", new Godot.Collections.Dictionary { ["hearth_id"] = piece.Id, ["hearth_kind"] = "prop", ["hearth_structure"] = piece.ChunkId });
         parent.AddChild(node);
         var floor = lane.Structures.TryGetValue(piece.ChunkId, out var s) && s.FloorTop > 0.05f ? s.FloorTop : (float)Steps.HOUSE_FLOOR;
+        // (The Bellows' boards lie a finger over its slab: a rug would be under them.)
+        if (piece.ChunkId == Club.ID && piece.Kind == "still" && piece.Sx == 0) floor += 0.016f;
         node.GlobalPosition = new Vector3((float)piece.X, floor, (float)piece.Z);
         node.Rotation = new Vector3(0, (float)piece.Yaw, 0);
         if (piece.Kind == "desk") DrawUp(node);

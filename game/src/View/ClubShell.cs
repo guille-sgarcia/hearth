@@ -61,7 +61,12 @@ public static class ClubShell
             var part = name.Split('_');
             switch (part[0])
             {
-                case "w": Mark(mesh, "wall", part[1], true); break;
+                case "w":
+                    Mark(mesh, "wall", part[1], true);
+                    // (The plaster, with the same openings, throws the wall's shadow: the boards outside it would only throw it again, in
+                    // thousands of corners. And what hangs a hand's breadth off it at most throws none worth drawing.)
+                    if (part[2] is "base" or "upper" or "pictures" or "clock" or "towels" or "mirror" or "mirrorframe" or "mark") mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                    break;
                 case "p": Mark(mesh, "wall"); break;
                 case "roof": Mark(mesh, "roof"); break;
                 case "ceiling": Mark(mesh, "ceiling"); break;

@@ -48,7 +48,7 @@ public static class HomeCopies
         ResourceName = "fitting_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = false, Roughness = .7f
     };
 
-    static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
+    internal static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
 
     public static bool Has(string stem) => stem.StartsWith("home/") || stem is "phone" or "kitchen/sink" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
         or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub"
@@ -57,7 +57,7 @@ public static class HomeCopies
         or "living/table-lamp" or "living/floor-lamp" or "living/side-table" or "living/loveseat"
         or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table"
         or "table" or "dining/dining-chair" or "television" or "living/television"
-        or "club/bar" or "club/bike" or "club/desk" or "club/dumbbells" or "club/lockers" or "club/mat"
+        or "club/bar" or "club/bike" or "club/board" or "club/cooler" or "club/desk" or "club/dumbbells" or "club/lockers" or "club/mat"
         or "club/press" or "club/pullup" or "club/punchbag" or "club/shower" or "club/sofa" or "club/treadmill"
         or "shells/bellows-club";
 

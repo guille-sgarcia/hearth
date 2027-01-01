@@ -226,6 +226,66 @@ public class ClubTests
     }
 
     [Fact]
+    public void ASaveFromBeforeTheArmchairsGetsThemAndNobodyStandsInOne()
+    {
+        try
+        {
+            string[] later = ["club-armchair-1", "club-armchair-2", "club-stool-1", "club-stool-2", "club-board", "club-cooler"];
+            var world = Lane();
+            var mira = world.Agents.First((a) => a.Id == "mira");
+            var other = world.Agents.First((a) => a.Role != "player");
+            Put(other, 45.6, 5.5);
+            Fresh(other);
+            Assert.True(Actions.QueueUse(world, other, "club-bike", "cycle").Ok);
+            Assert.True(Until(world, () => other.Action?.ObjectId == "club-bike" && other.Action.Type == "use"));
+            var chair = ClubPlan.PIECES.Single((p) => p.Id == later[0]);
+            Put(mira, chair.X, chair.Z);
+            var save = JsonNode.Parse(SaveFormat.SaveWorld(world))!;
+            var objects = save["world"]!["objects"]!.AsArray();
+            foreach (var item in objects.Where((o) => later.Contains((string?)o!["id"])).ToList()) objects.Remove(item);
+            BuildLife.ResetPublished();
+            var loaded = SaveFormat.LoadWorld(save.ToJsonString());
+            BuildLife.PublishHousehold(loaded);
+            Assert.Equal(ClubPlan.PIECES.Count, loaded.Objects.Count(Club.Is));
+            mira = loaded.Agents.First((a) => a.Id == "mira");
+            Assert.False(Grid.BodyBlocked(mira.X, mira.Z));
+            // (Whoever is at something goes on with it.)
+            Assert.Equal("club-bike", loaded.Agents.First((a) => a.Id == other.Id).Action?.ObjectId);
+            Fresh(mira);
+            Assert.True(Actions.QueueUse(loaded, mira, later[0], "sit").Ok);
+            Assert.True(Until(loaded, () => mira.Action?.Type == "use" && mira.Action.ObjectId == later[0]));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void TheBoardTellsWhatIsOnAndKeepsOtherPeoplesEveningsToThemselves()
+    {
+        try
+        {
+            var world = Lane();
+            var mira = world.Agents.First((a) => a.Id == "mira");
+            Put(mira, 45.6, 5.5);
+            Fresh(mira);
+            world.Town!.Events.Clear();
+            Assert.Equal("Nothing new on the board", Club.Notices(world, mira));
+            var evening = Enumerable.Range(3, 7).Select((day) => Club.EveningOn(world, day)).First((e) => e != null)!;
+            evening.Id = "ev901";
+            world.Town.Events.Add(evening);
+            world.Town.Events.Add(new TownEvent { Id = "ev900", Kind = "gathering", Title = "Somebody's gathering", Day = 2, Start = 1100, End = 1200, Invited = new List<string>() });
+            Actions.TakeNotices(world);
+            Assert.True(Actions.QueueUse(world, mira, "club-board", "club-notices").Ok);
+            Assert.True(Until(world, () => mira.Action?.ObjectId == "club-board" && mira.Action.Type == "use"));
+            Assert.True(Until(world, () => mira.Action?.ObjectId != "club-board"));
+            // (The lane plans things of its own meanwhile.)
+            var told = Assert.Single(Actions.TakeNotices(world), (line) => line.StartsWith("On the board: ", StringComparison.Ordinal));
+            Assert.Contains($"Club evening {Happenings.When(world, evening)}", told);
+            Assert.DoesNotContain("Somebody's", told);
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
     public void AFriendAskedAlongComesAndTrains()
     {
         try

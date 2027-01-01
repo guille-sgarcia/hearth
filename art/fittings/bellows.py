@@ -7,6 +7,7 @@ import json
 import struct
 from math import cos, sin, atan2, hypot, tau
 from random import Random
+import bellows_sheet
 from kit import ROOT, Piece, unit
 
 p = Piece('floor_slab')
@@ -16,11 +17,16 @@ TRIM = p.material('club_trim', .5, base='efe7d3')
 PLASTER = p.material('club_plaster', .92, base='e8dfca')
 OAK = p.material('club_oak', .5, relief='oak')
 GLASS = p.material('club_glass', .07, 0, .3)
-MIRROR = p.material('club_mirror', .08, .3, base='c3d0d4')
+# (Nothing is mirrored in it: a silvering with the light lying across it is painted on, one picture to a panel.)
+MIRROR = p.material('club_mirror', .1, .25)
+p.diffuse[MIRROR] = bellows_sheet.silver()
 SLAB = p.material('club_slab', .92, base='a39d92')
 RUBBER = p.material('club_rubber', .9, base='4a5154')
 TILE = p.material('club_tile', .32, base='c9dbd4')
 SHINGLE = p.material('club_shingle', .78, base='656d74')
+# What hangs on the walls shares one painted sheet (bellows_sheet.py), so all of it is one draw more, and goes with its wall.
+DECOR = p.material('club_decor', .78)
+p.diffuse[DECOR] = bellows_sheet.png()
 CREAM, WALL = 'efe7d3', 'e8dfca'
 rng = Random(17)
 moving = []
@@ -154,11 +160,114 @@ for face, ends in (('w',8.21),('e',8.21),('n',3.93),('s',3.93)):
     else:
         for z in (-8.14, 8.14): on(face, TRIM, CREAM, z-.075, z+.075, .05, 3.2, .06, .14, .012)
 
+def pane(wall, x, z0, z1):
+    """A sheet of silvered glass looking toward -X, its edges ground."""
+    put(MIRROR, 'ffffff', x, x+.016, .45, 2.25, z0, z1, .003)
+    rows = p.group[MIRROR][0]
+    for i in range(len(rows)-6*16, len(rows)):
+        q, n, _, shade = rows[i]
+        rows[i] = (q, n, ((q[2]-z0)/(z1-z0), (2.25-q[1])/1.8), shade)
+
+
 node('w_e_mirror')
-for i in range(5): put(MIRROR, 'dbe3e6', 3.868, 3.884, .45, 2.25, -1.4+i*1.12, -1.4+i*1.12+1.1, .003)
+for i in range(5): pane('e', 3.868, -1.4+i*1.12, -1.4+i*1.12+1.1)
 node('w_e_mirrorframe')
 for y in (.41, 2.25): put(OAK, 'a5724a', 3.855, 3.892, y, y+.045, -1.45, 4.23, .008)
 for z in (-1.45, 4.19): put(OAK, 'a5724a', 3.855, 3.892, .41, 2.295, z, z+.045, .008)
+
+# ---- what hangs on the walls inside
+def dab(colour, make, *a, **k):
+    """Made in one colour of the sheet."""
+    had = len(p.group.get(DECOR, ([], []))[0])
+    make(*a, **k)
+    at, rows = bellows_sheet.dab(colour), p.group[DECOR][0]
+    for i in range(had, len(rows)): rows[i] = (*rows[i][:2], at, rows[i][3])
+
+
+def hang(face, colour, u0, u1, v0, v1, w0, w1, r=0):
+    """As `on`, but w counts from the plaster into the room."""
+    dab(colour, on, face, DECOR, 'ffffff', u0, u1, v0, v1, -.109-w1, -.109-w0, r)
+
+
+def sheet(face, name, u0, u1, v0, v1, w):
+    """A picture from the sheet, flat, looking into the room."""
+    x, left, n = (-3.891+w, u1, (1,0,0)) if face == 'w' else (3.891-w, u0, (-1,0,0))
+    right = u0+u1-left
+    a, b, c, d = bellows_sheet.part(name)
+    p.grid(DECOR, 'ffffff', [[((x,v1,left),n,(a,c),1), ((x,v1,right),n,(b,c),1)], [((x,v0,left),n,(a,d),1), ((x,v0,right),n,(b,d),1)]], True)
+
+
+def framed(face, name, u, v, wide, high, colour='7d5231', edge=.035):
+    u0, u1, v0, v1 = u-wide/2, u+wide/2, v-high/2, v+high/2
+    hang(face, 'efe7d3', u0, u1, v0, v1, 0, .012)
+    for a, b in ((u0-edge, u0), (u1, u1+edge)): hang(face, colour, a, b, v0-edge, v1+edge, 0, .03, .007)
+    for a, b in ((v0-edge, v0), (v1, v1+edge)): hang(face, colour, u0, u1, a, b, 0, .03, .007)
+    sheet(face, name, u0, u1, v0, v1, .0135)
+
+
+def pennants(face, u0, u1, count):
+    """A sagging string of little flags over the windows."""
+    s, n = (-1, (1,0,0)) if face == 'w' else (1, (-1,0,0))
+    def line(t): return 2.99-.10*(1-(2*(t*3 % 1)-1)**2)
+    def at(t, drop=0, out=.022): return (s*(3.891-out), line(t)-drop, u0+(u1-u0)*t)
+    dab('6b4327', p.tube, DECOR, 'ffffff', [at(k/36) for k in range(37)], .005, 5)
+    for i in range(count):
+        a, b = (i+.12)/count, (i+.88)/count
+        corners = [at(a, 0, .026), at(b, 0, .026), at((a+b)/2, .2, .032)]
+        if face == 'e': corners.reverse()
+        uv = bellows_sheet.dab(('b9503a','efe7d3','3f7476','d9a441')[i % 4])
+        rows, index = p.group[DECOR]
+        index.extend(len(rows)+k for k in range(3))
+        rows.extend((q, n, uv, (1,1,1)) for q in corners)
+
+
+node('w_e_pictures')
+framed('e', 'harbour', -6.78, 1.33, .76, .5)
+framed('e', 'orchard', -5.86, 1.33, .76, .5)
+framed('e', 'bellows', -2.13, 1.96, .46, .58, '3b4146')
+# A shelf of cups, jars and bottles behind the counter.
+for v in (1.16, 1.46):
+    hang('e', '8a5c37', -4.98, -3.12, v-.025, v, 0, .17, .006)
+    for u in (-4.9, -4.05, -3.2): hang('e', '6b4327', u-.014, u+.014, v-.11, v-.025, 0, .12, .005)
+for k in range(13):
+    u, colour = -4.88+k*.1385, ('b9503a','efe7d3','3f7476','d9a441','efe7d3')[k*3 % 5]
+    if k % 4 == 3: dab(colour, p.turn, DECOR, 'ffffff', 3.805, 1.46, u, [(0,0),(.034,0),(.036,.1),(.013,.14),(.013,.185),(0,.187)], 10, True)
+    else: dab(colour, p.turn, DECOR, 'ffffff', 3.805, 1.46, u, [(0,0),(.03,0),(.037,.075),(.032,.075),(.027,.01),(0,.01)], 10, True)
+    dab(('8a9d8b','d9a441','b9503a')[k % 3], p.turn, DECOR, 'ffffff', 3.8, 1.16, u, [(0,0),(.042,0),(.045,.01),(.045,.12),(.036,.135),(0,.135)], 10, True)
+    dab('6b4327', p.turn, DECOR, 'ffffff', 3.8, 1.295, u, [(.034,0),(.034,.02),(0,.02)], 10, True)
+pennants('e', -7.75, -1.95, 27)
+node('w_e_clock')
+hang('e', '3b4146', 1.39-.04, 1.39+.04, 2.68, 2.76, 0, .03)
+for a, b, colour, w in ((.27, .222, '3f7476', .045), (.222, 0, 'efe7d3', .03)):
+    # (A ring, and a face within it.)
+    rows = [[((3.891-w, 2.72+q*cos(-k*tau/32), 1.39+q*sin(-k*tau/32)), (-1,0,0), (0,0), 1) for k in range(33)] for q in ((a, b) if b else (a, .001))]
+    dab(colour, p.grid, DECOR, 'ffffff', rows)
+rows = [[((3.891-w, 2.72+.27*cos(-k*tau/32), 1.39+.27*sin(-k*tau/32)), (0,cos(-k*tau/32),sin(-k*tau/32)), (0,0), 1) for k in range(33)] for w in (0, .045)]
+dab('3b4146', p.grid, DECOR, 'ffffff', rows)
+for k in range(12):
+    a = k*tau/12
+    dab('3b4146', p.box, DECOR, 'ffffff', 3.859, 2.72+.185*cos(a), 1.39+.185*sin(a), .004, .035 if k % 3 == 0 else .018, .03 if k % 3 == 0 else .014)
+def hand(a, long, wide, x):
+    c, s = cos(a), sin(a)
+    q = [(x, 2.72+u*c-v*s, 1.39+u*s+v*c) for u, v in ((long,-wide*.5),(long,wide*.5),(-.03,-wide),(-.03,wide))]
+    dab('b9503a' if wide < .007 else '2b2f33', p.grid, DECOR, 'ffffff', [[(q[0],(-1,0,0),(0,0),1),(q[1],(-1,0,0),(0,0),1)],[(q[2],(-1,0,0),(0,0),1),(q[3],(-1,0,0),(0,0),1)]], True)
+hand(10.15/12*tau, .11, .012, 3.8565); hand(9/60*tau, .165, .009, 3.855)
+node('w_w_pictures')
+framed('w', 'lane', -2.13, 1.62, .46, .58, '3b4146')
+framed('w', 'sail', -7.64, 1.74, .42, .53, '8a5c37')
+pennants('w', -7.75, -1.95, 27)
+framed('w', 'lift', 4.13, 1.52, .5, .72, '3b4146', .022)
+framed('w', 'rest', 4.77, 1.52, .5, .72, '3b4146', .022)
+# Towels to take, at the way in to the machines.
+node('w_w_towels')
+for u in (-1.57, -1.07): hang('w', '8a5c37', u-.012, u+.012, .86, 1.98, 0, .25, .006)
+for v in (.9, 1.25, 1.6, 1.96): hang('w', 'a5724a', -1.56, -1.08, v-.012, v+.012, 0, .25, .006)
+for row, v in enumerate((.912, 1.262, 1.612)):
+    for side in range(2):
+        for k in range(4-(row+side) % 2):
+            a = -1.545+side*.235
+            hang('w', ('efe7d3','b9503a','efe7d3','3f7476')[(k+row+side) % 4], a+.003*(k % 2), a+.215, v+k*.062, v+k*.062+.058, .02, .235-.006*(k % 2), .02)
+hang('w', '3f7476', -1.56, -1.08, 1.985, 2.07, .1, .112, .003)
 
 # ---- the sign: the name in cream on oak, the board's whole width (a small picture beside it could not be made out)
 node('w_s_sign')
@@ -199,7 +308,7 @@ for x in (.31, 1.79): put(TRIM, CREAM, x-.04, x+.04, .07, 2.34, 4.36, 4.64, .01)
 node('p_change_lintel')
 put(TRIM, CREAM, .24, 1.86, 2.26, 2.35, 4.35, 4.65, .012)
 node('p_mats_mirror')
-for i in range(3): put(MIRROR, 'dbe3e6', -.236, -.213, .45, 2.25, 4.7+i*1.1, 4.7+i*1.1+1.08, .003)
+for i in range(3): pane('change', -.236, 4.7+i*1.1, 4.7+i*1.1+1.08)
 
 # ---- over it
 node('ceiling_slab')

@@ -49,6 +49,9 @@ public sealed class WallCutaway
     readonly List<(MeshInstance3D Mesh, List<MeshInstance3D> Walls)> _dressings = new();
     readonly List<(MeshInstance3D Mesh, Aabb Box)> _canopies = new();
     readonly List<(MeshInstance3D Mesh, string Structure)> _roofs = new();
+    /// <summary>What hangs on a workplace's street wall and goes with it: its awning, its sign, the trim of its windows.</summary>
+    readonly List<(MeshInstance3D Mesh, string Workplace)> _hung = new();
+    public IEnumerable<MeshInstance3D> Hung { get { foreach (var (mesh, _) in _hung) yield return mesh; } }
     /// <summary>The largest piece of each workplace's street wall: its door and the lamps by it go when that does.</summary>
     readonly Dictionary<string, MeshInstance3D> _fronts = new();
 
@@ -69,6 +72,21 @@ public sealed class WallCutaway
                 var rest = RestOf(wall);
                 var size = rest.Span * (rest.Top - rest.Base);
                 if (rest.Exterior && rest.Face == "s" && size > most) (_fronts[structure.Id], most) = (wall, size);
+            }
+        }
+        foreach (var (mesh, kind) in lane.Meshes)
+        {
+            var canopy = lane.Canopies.Contains(mesh);
+            if (!canopy && kind != "trim" && !LaneIndex.IsShopSign(mesh.Name.ToString())) continue;
+            // (By where it is: the loaf on the bakery's sign says nowhere whose it is.)
+            var box = LaneIndex.WorldBox(mesh);
+            var at = box.GetCenter();
+            foreach (var (id, wall) in _fronts)
+            {
+                var plan = lane.Structures[id].Plan;
+                if (at.X < plan.Position.X || at.X > plan.End.X || Mathf.Abs(at.Z - RestOf(wall).Centre.Z) > (canopy ? 1.2f : .35f)) continue;
+                if (box.Position.Y > .25f && !lane.Structures[id].Jambs.Contains(mesh)) _hung.Add((mesh, id));
+                break;
             }
         }
         // Window boxes, curtains and trims, each with the exterior walls it hangs on.
@@ -314,6 +332,10 @@ public sealed class WallCutaway
             foreach (var wall in walls) if (Lowered(wall, _surrounds.Contains(mesh))) { shown = false; break; }
             Put(mesh, shown);
         }
+
+        foreach (var (mesh, workplace) in _hung)
+            if (FrontDown(workplace)) Put(mesh, false);
+            else if (!_lane.Canopies.Contains(mesh)) Put(mesh, true);
 
         return viewed?.Id;
     }

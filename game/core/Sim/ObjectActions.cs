@@ -106,6 +106,9 @@ public static class ObjectActions
         ["clubbar"] = new[] { Still("club-water", Club.WATER, 2), Still("club-drink", Club.DRINK, 5), Still("club-snack", Club.SNACK, 6) },
         ["clublocker"] = new[] { Still("club-change", Club.CHANGE, 2) },
         ["clubchair"] = new[] { new ObjectOffer("club-draughts", Club.DRAUGHTS, "sit", "sit", 16) },
+        ["clubstool"] = new[] { new ObjectOffer("club-perch", Club.PERCH, "sit", "sit", 9) },
+        ["clubboard"] = new[] { Still("club-notices", Club.NOTICES, 2.5) },
+        ["clubcooler"] = new[] { Still("club-water", Club.WATER, 2) },
         ["clubfloor"] = new[] { new ObjectOffer("club-dance", Club.DANCE, "work", "dance", 8) },
         ["mat"] = new[] { new ObjectOffer("exercise", Crafts.EXERCISE, "work", "exercise", 14) },
     };

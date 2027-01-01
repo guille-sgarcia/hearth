@@ -42,6 +42,13 @@ public static class ClubPlan
         new("club-sofa-2", "sofa", "Club sofa", 41.68, 5.45, 42.62, 5.45, 0.92, 1, "club/sofa.glb") { As = "lounge" },
         new("club-chair-1", "clubchair", "Draughts table", 42.35, 7.2, 41.62, 7.2, 0.46, 0.46, "home/chair-good.glb"),
         new("club-chair-2", "clubchair", "Draughts table", 43.65, 7.2, 44.4, 7.2, 0.46, 0.46, "home/chair-good.glb"),
+        // (A table between them and the sofas; the way from the door to the gym passes behind.)
+        new("club-armchair-1", "sofa", "Club armchair", 44.75, 4.95, 43.87, 4.95, 0.87, 0.9, "living/armchair.glb") { As = "lounge" },
+        new("club-armchair-2", "sofa", "Club armchair", 44.75, 5.9, 43.87, 5.9, 0.87, 0.9, "living/armchair.glb") { As = "lounge" },
+        new("club-stool-1", "clubstool", "Counter stool", 46.75, 6.55, 46.1, 6.55, 0.45, 0.45, "dining/counter-stool.glb"),
+        new("club-stool-2", "clubstool", "Counter stool", 46.75, 7.85, 46.1, 7.85, 0.45, 0.45, "dining/counter-stool.glb"),
+        new("club-board", "clubboard", "Notice board", 47.7, 9.24, 47.7, 8.6, 1.16, 0.36, "club/board.glb"),
+        new("club-cooler", "clubcooler", "Water cooler", 44.98, 15.48, 44.98, 14.85, 0.36, 0.36, "club/cooler.glb"),
         new("club-floor-1", "clubfloor", "Dance floor", 42.6, 9.1, 42.6, 8.55, 0, 0, ""),
         new("club-floor-2", "clubfloor", "Dance floor", 43.8, 9.1, 43.8, 8.55, 0, 0, ""),
         new("club-treadmill-1", "treadmill", "Treadmill", 42.35, 10.8, 43.77, 10.8, 1.9, 0.85, "club/treadmill.glb"),
@@ -65,6 +72,14 @@ public static class ClubPlan
     {
         new("club-game", "still", "Draughts table", 43, 7.2, 43, 8, 0.66, 0.66, "home/chess-table.glb"),
         new("club-music", "still", "Record player", 41.4, 9.25, 41.4, 8.4, 0.5, 0.42, "home/record-player.glb"),
+        new("club-table", "still", "Side table", 43.25, 5.1, 43.25, 6, 0.48, 0.48, "living/side-table.glb"),
+        new("club-rug", "still", "Rug", 43.4, 5.2, 43.4, 6, 0, 0, "home/rug-woven.glb"),
+        new("club-runner", "still", "Rug", 45.5, 7.7, 46.5, 7.7, 0, 0, "home/rug-woven.glb"),
+        new("club-rug-round", "still", "Rug", 43, 7.2, 43, 8, 0, 0, "home/rug-round.glb"),
+        new("club-palm", "still", "Palm", 41.55, 3.72, 41.55, 4.5, 0.4, 0.4, "home/plant-palm.glb"),
+        new("club-planter", "still", "Planter", 48.3, 3.62, 48.3, 4.5, 1, 0.4, "home/planter.glb"),
+        new("club-snake", "still", "Snake plant", 48.6, 9.22, 48.6, 8.4, 0.3, 0.3, "home/plant-snake.glb"),
+        new("club-snake-2", "still", "Snake plant", 41.38, 16.2, 42.2, 16.2, 0.3, 0.3, "home/plant-snake.glb"),
     };
 
     static SolidSpan Wall(double ax, double az, double bx, double bz) => new(0, new Vec2(ax, az), new Vec2(bx, bz), Thick);

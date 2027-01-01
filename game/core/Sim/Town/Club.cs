@@ -59,7 +59,7 @@ public static class Club
     public const string ID = "bellows-club", NAME = "the Bellows";
     public const string GO = "To the Bellows", GO_ID = "club-go", WAIT = "Wait for a free machine", WAIT_ID = "club-wait", OUT = "Out of the Bellows", ASK = "club";
     public const string PAY = "Pay for the day", JOIN = "Join the Bellows", WATER = "Drink some water", DRINK = "Have a drink", SNACK = "Have a snack",
-        CHANGE = "Get changed", DRAUGHTS = "Play draughts", DANCE = "Dance to the records";
+        CHANGE = "Get changed", DRAUGHTS = "Play draughts", DANCE = "Dance to the records", PERCH = "Sit at the counter", NOTICES = "Read the notice board";
     /// <summary>Whoever minds the desk: drawn there, not one of the residents.</summary>
     public const string MINDER = "Dilys";
     public const double DAY_MARKS = 3, WEEK_MARKS = 10, DRINK_MARKS = 1, SNACK_MARKS = 2, MEMBER_DAYS = 7;
@@ -107,7 +107,11 @@ public static class Club
         Clean(world, club);
         var have = world.Objects.Where(Is).Select((obj) => obj.Id).ToHashSet();
         foreach (var piece in ClubPlan.PIECES) if (!have.Contains(piece.Id)) world.Objects.Add(ClubPlan.ObjectOf(piece));
-        if (!fresh) return;
+        if (!fresh)
+        {
+            if (have.Count < ClubPlan.PIECES.Count) MakeRoom(world);
+            return;
+        }
         for (var day = Math.Floor(world.Clock.Day); day <= town.PlannedThrough; day++)
             if (EveningOn(world, day) is { } evening && world.Clock.Day * 1440 + world.Clock.Minute < evening.StartsAt) Happenings.Add(world, evening);
         // Whoever stood on the grass here, or was crossing it, starts from the pavement.
@@ -119,6 +123,19 @@ public static class Club
             if (!inside && !Crosses(agent)) continue;
             Actions.CancelAction(world, agent);
             if (inside) (agent.X, agent.Z) = (ClubPlan.Outside.X - 3 + slot++ * 0.9, ClubPlan.Outside.Z);
+        }
+    }
+
+    /// <summary>More has been set down in it since this was saved: whoever stands where it is now, or was on their way through, starts from the door.</summary>
+    static void MakeRoom(World world)
+    {
+        foreach (var agent in world.Agents)
+        {
+            if ((agent.Story ?? 0) > 0 || !ClubPlan.Within(agent.X, agent.Z) && !Crosses(agent)) continue;
+            if (agent.Channels?.Posture is { Type: "go" }) Actions.CancelAction(world, agent);
+            if (!ClubPlan.Blocks(new Vec2(agent.X, agent.Z), Grid.PINCH_RADIUS) || agent.Action?.Type == "use") continue;
+            Actions.CancelAction(world, agent);
+            (agent.X, agent.Z) = (ClubPlan.Inside.X, ClubPlan.Inside.Z);
         }
     }
 
@@ -423,10 +440,16 @@ public static class Club
                 else consider(118, new Intent { Type = "fun", OfferId = WAIT_ID });
                 return;
             }
-            if (visit.Done >= 1 && !visit.Drank && free.FirstOrDefault((obj) => obj.Kind == "clubbar") is { } bar)
+            if (visit.Done >= 1 && !visit.Drank)
             {
-                consider(122, Intent.Use("fun", bar.Id, agent.Needs.Hunger < 55 && Upkeep.Purse(world, agent.HouseholdId) >= 30 ? "club-snack" : "club-water"));
-                return;
+                var snack = agent.Needs.Hunger < 55 && Upkeep.Purse(world, agent.HouseholdId) >= 30;
+                // (Water is at hand beside the machines too.)
+                var drink = snack ? null : free.FirstOrDefault((obj) => obj.Kind == "clubcooler");
+                if ((drink ?? free.FirstOrDefault((obj) => obj.Kind == "clubbar")) is { } at)
+                {
+                    consider(122, Intent.Use("fun", at.Id, snack ? "club-snack" : "club-water"));
+                    return;
+                }
             }
             // The one they like best today of those free and not done yet, beside a friend if there is one.
             var set = Workouts.ALL.Where((row) => !visit.On.Contains(row.Fixture))
@@ -475,10 +498,13 @@ public static class Club
                 "sofa" => ObjectActions.OffersFor(obj).FirstOrDefault((offer) => offer.Verb == "sit")?.Id,
                 "clubchair" => "club-draughts",
                 "clubfloor" => "club-dance",
+                "clubstool" => "club-perch",
+                "clubboard" => "club-notices",
                 "clubbar" => purse < 30 ? "club-water" : agent.Needs.Hunger < 62 ? "club-snack" : "club-drink",
                 _ => null,
             };
-            if (id != null) consider(score + Life.Hash(world, agent.Id, id, world.Clock.Day) * 14 - Decisions.Staleness(world, agent, obj.Id), Intent.Use("fun", obj.Id, id));
+            // (Nobody comes in for the board alone: it is read in passing, on a day when little else calls.)
+            if (id != null) consider((id == "club-notices" ? score - 8 : score) + Life.Hash(world, agent.Id, id, world.Clock.Day) * 14 - Decisions.Staleness(world, agent, obj.Id), Intent.Use("fun", obj.Id, id));
         }
         foreach (var other in world.Agents)
         {
@@ -499,7 +525,8 @@ public static class Club
             "club-change" => "Changing before the first set",
             "club-water" => "Thirsty",
             "club-snack" => "Peckish",
-            "club-drink" or "club-draughts" or "club-dance" => "Staying a while in good company",
+            "club-notices" => "Seeing what is on this week",
+            "club-drink" or "club-draughts" or "club-dance" or "club-perch" => "Staying a while in good company",
             _ => piece!.Kind switch { "shower" => "Washing off the workout", "sofa" => "Catching their breath", _ => VisitOf(world, agent)?.Why ?? "Feels like moving" },
         };
     }
@@ -513,6 +540,7 @@ public static class Club
     /// <summary>A use of one of its pieces is over (a set's own effect is <see cref="Workouts.Done"/>).</summary>
     internal static void Finished(World world, Agent agent, SimObject obj, string clip, string? label)
     {
+        if (label == NOTICES && agent.Role == "player") Actions.Notify(world, Notices(world, agent));
         if (!On(world) || VisitOf(world, agent) is not { } visit)
         {
             if (label == JOIN) Join(world, agent);
@@ -548,6 +576,9 @@ public static class Club
                 if (label == SNACK && Link.SpendPurse(world, agent, SNACK_MARKS, ID, "club-snack")) agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + 16);
                 visit.Lounged |= visit.Done > 0 && (label != WATER || visit.Done >= visit.Goal) || visit.Goal == 0;
                 break;
+            case PERCH or NOTICES:
+                visit.Lounged = true;
+                break;
             case DRAUGHTS or DANCE:
                 visit.Lounged = true;
                 Alongside(world, agent, visit);
@@ -557,6 +588,16 @@ public static class Club
                 if (obj.Kind == "sofa") visit.Lounged = true;
                 break;
         }
+    }
+
+    /// <summary>What the board has to say: what is on in the days to come, for anybody or for them.</summary>
+    internal static string Notices(World world, Agent agent)
+    {
+        var now = world.Clock.Day * 1440 + world.Clock.Minute;
+        var on = world.Town!.Events.Where((item) => item.State is "planned" or "on" && item.Day < world.Clock.Day + 7 && item.Day * 1440 + item.End > now &&
+                (item.Invited == null || item.HostId == agent.Id || item.Invited.Contains(agent.Id)))
+            .OrderBy((item) => item.StartsAt).Take(3).Select((item) => item.State == "on" ? $"{item.Title}, on now" : $"{item.Title} {Happenings.When(world, item)}").ToList();
+        return on.Count > 0 ? "On the board: " + string.Join("; ", on) : "Nothing new on the board";
     }
 
     /// <summary>Those at it close by, get to know each other: a little each set, and a memory the first time.</summary>

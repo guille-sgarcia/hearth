@@ -5,6 +5,7 @@ The parts that move are nodes of their own: Belt, Crank with PedalL and PedalR o
 import json
 import struct
 from math import cos, sin, tau, pi, radians
+from random import Random
 from kit import ROOT, Piece, tile, unit
 
 IRON, RUBBER, STEEL = '3b4146', '2a2d30', 'b9c0c4'
@@ -585,6 +586,83 @@ def sofa():
     write(p, 'props/club/sofa', {'floor': [0,0,0], 'seat': [0,.445,.05]})
 
 
+def board():
+    """The week's notices: cork in an oak frame on two feet, a tray for pencils and leaflets."""
+    p = Piece('NoticeBoard')
+    oak = p.material('gym_wood', .5, relief='oak')
+    cork = p.material('GymCork', .95)
+    paper = p.material('GymPaper', .82)
+    brass = p.material('GymBrass', .27, .75)
+    for s in (-1, 1):
+        p.box(oak, '7d5231', s*.52, .035, .0, .07, .07, .36, .016)
+        p.box(oak, '8a5c37', s*.52, .88, -.02, .055, 1.66, .055, .012)
+        p.tube(oak, '7d5231', [(s*.52,.07,.14),(s*.52,.2,.06),(s*.52,.34,.0)], .016, 8)
+        p.turn(oak, 'a5724a', s*.52, 1.705, -.02, [(0,0),(.03,0),(.034,.008),(.02,.02),(.032,.042),(.03,.062),(.014,.076),(0,.08)], 16, True)
+    p.box(cork, 'bd8e5c', 0, 1.13, -.012, 1.0, .78, .026, .004)
+    rng = Random(5)
+    for _ in range(90): p.box(cork, rng.choice(('a87846','c99c68','946536')), rng.uniform(-.47,.47), rng.uniform(.77,1.49), .0012, .014, .010, .0016)
+    for y in (.735, 1.525): p.box(oak, 'a5724a', 0, y, -.008, 1.0, .05, .05, .011)
+    p.box(oak, '6b4327', 0, 1.605, -.008, .98, .11, .034, .01)
+    for k, (a, w) in enumerate(((-.3,.1),(-.17,.12),(-.02,.14),(.14,.14),(.29,.12))): p.box(paper, 'f2e6c8', a, 1.605, .0105, w, .012 if k % 2 else .03, .004, .0015)
+    p.box(oak, 'a5724a', 0, .70, .05, 1.0, .02, .12, .006)
+    p.box(oak, '8a5c37', 0, .722, .108, 1.0, .036, .014, .005)
+    # The notices: (x, y, wide, high, tilt, paper, heading), a pin at the head of each.
+    for x, y, w, h, tilt, colour, head in ((-.27,1.22,.34,.44,0,'f4ecd8','b9503a'), (.06,1.34,.2,.26,-.05,'e9c877','3f4a55'), (.32,1.33,.22,.28,.06,'f4ecd8','3f7476'),
+                                           (.05,1.0,.24,.3,.04,'cfe0da','3f7476'), (.33,.98,.2,.32,-.04,'e8b79c','7a3a2c'), (-.34,.87,.17,.15,.07,'e9c877','7a3a2c'), (-.14,.865,.15,.13,-.06,'f4ecd8','3f4a55')):
+        c, s = cos(tilt), sin(tilt)
+        def at(u, v): return x+u*c-v*s, y+u*s+v*c
+        def curl(a, b, z): return (a, b, z+.014*max(0, -b/h-.25)), 1
+        p.box(paper, colour, x, y, .006, w, h, .0025, 0, tilt, curl)
+        a, b = at(0, h*.34); p.box(paper, head, a, b, .0085, w*.74, h*.11, .0014, 0, tilt)
+        for k in range(max(2, int(h/.05))-1):
+            a, b = at(-w*.06*(k % 2), h*.17-k*.042)
+            if b > y-h*.36: p.box(paper, '8d8a80', a, b, .0085, w*(.74-.12*(k % 2)), .007, .0012, 0, tilt)
+        a, b = at(0, h*.45); p.turn(brass, 'd6ab63', a, b, .007, [(0,0),(.009,0),(.011,.004),(.008,.011),(0,.013)], 12)
+    # The week down the big sheet, the Thursday ringed: that is the club evening.
+    for k in range(7): p.box(paper, 'b9503a' if k == 3 else '3f4a55', -.395, 1.31-k*.036, .0098, .03, .016, .002)
+    p.tube(paper, 'c9432f', [(-.27+.155*cos(k*tau/24), 1.202+.021*sin(k*tau/24), .0105) for k in range(25)], .0026, 5)
+    for k in range(4): p.tube(paper, ('c9543f','e0b55c','5a8a86','3f4a55')[k], [(.2+k*.03,.713,.05+.01*(k % 2)),(.34+k*.03,.713,.06+.012*(k % 3))], .0042, 6)
+    for k in range(6): p.box(paper, ('f4ecd8','e9c877')[k // 3], -.3+k*.002, .7125+k*.004, .05, .16, .0032, .1, .001)
+    write(p, 'props/club/board', {'floor': [0,0,0], 'notices': [0,1.13,.01]})
+
+
+def cooler():
+    """An enamel cabinet with a glass bottle on its head, a tap, a tray and a sleeve of cups."""
+    p = Piece('WaterCooler')
+    paint = p.material('GymShell', .36)
+    steel = p.material('GymSteel', .22, .85)
+    rubber = p.material('GymRubber', .86)
+    glass = p.material('GymGlass', .07, 0, .42)
+    paper = p.material('GymPaper', .8)
+    for x in (-.12, .12):
+        for z in (-.12, .12): p.turn(rubber, RUBBER, x, 0, z, [(0,0),(.018,0),(.022,.006),(.022,.03),(0,.03)], 12, True)
+    p.box(paint, '3f7476', 0, .25, -.005, .33, .44, .32, .026)
+    p.box(paint, 'efe7d3', 0, .71, -.005, .33, .48, .32, .026)
+    p.box(steel, STEEL, 0, .47, -.005, .334, .014, .324, .005)
+    p.box(paint, '4f8a88', 0, .25, .158, .27, .36, .012, .005)
+    p.turn(steel, STEEL, .1, .25, .163, [(0,0),(.014,0),(.016,.004),(.016,.016),(.011,.022),(0,.022)], 16)
+    for k in range(5): p.box(rubber, '2b5558', 0, .12+k*.018, .1645, .18, .006, .002)
+    p.box(rubber, '2f3438', 0, .70, .156, .2, .22, .008, .003)
+    p.box(steel, '9aa1a4', 0, .60, .185, .17, .014, .075, .005)
+    for k in range(6): p.box(rubber, RUBBER, -.06+k*.024, .608, .186, .008, .003, .055, .001)
+    for s, c in ((-1, '4f8fb0'), (1, 'efe7d3')):
+        p.tube(steel, STEEL, [(s*.045,.765,.155),(s*.045,.765,.19),(s*.045,.742,.197)], .009, 10)
+        p.turn(steel, STEEL, s*.045, .775, .182, [(0,0),(.006,0),(.006,.014),(0,.014)], 8, True)
+        p.box(paint, c, s*.045, .795, .188, .024, .012, .042, .005)
+    # The collar, and the bottle upside down in it with the water standing to two thirds.
+    p.turn(paint, '3f7476', 0, .945, -.005, [(0,0),(.125,0),(.132,.008),(.132,.028),(.12,.038),(.07,.04),(.062,.03),(0,.03)], 32, True)
+    wall = [(.045,.0),(.05,.03),(.075,.06),(.122,.085),(.134,.105)]
+    for k in range(4): wall += [(.134,.13+k*.06),(.128,.14+k*.06),(.128,.15+k*.06),(.134,.16+k*.06)]
+    wall += [(.134,.365),(.126,.385),(.1,.395),(0,.395)]
+    p.turn(glass, 'cfe8ee', 0, .975, -.005, wall, 32, True)
+    p.turn(glass, '8fc4d6', 0, .98, -.005, [(0,.0),(.04,.0),(.045,.03),(.07,.063),(.117,.09),(.126,.11),(.126,.27),(0,.27)], 28, True)
+    for x, y, z, r in ((.05,1.1,.06,.012),(-.04,1.16,.08,.009),(.02,1.2,.09,.007)): p.turn(glass, 'f2fbfd', x, y, z, [(r*sin(k*pi/5), r-r*cos(k*pi/5)) for k in range(6)], 8, True)
+    # Cups in a sleeve at the side, one over the other.
+    p.tube(steel, STEEL, [(.165,.62,.02),(.2,.62,.02),(.2,.9,.02),(.165,.9,.02)], .005, 8)
+    for k in range(9): p.turn(paper, 'f4ecd8', .205, .63+k*.022, .02, [(.022,0),(.032,.062),(.034,.064),(.034,.067),(.030,.066),(.02,.004)], 16, True)
+    write(p, 'props/club/cooler', {'floor': [0,0,0], 'tap': [-.045,.742,.197], 'cups': [.205,.84,.02]})
+
+
 def mat(path, wide, long, thick, body, edge, mark, grade):
     p = Piece('ExerciseMat')
     foam = p.material('gym_mat_cloth', .92, relief='linen')
@@ -632,6 +710,7 @@ def everything():
     press('props/home/weights-plain', 1.58, '4d5a60', '55595a', 0)
     press('props/home/weights-good', 1.72, '3f5f77', RUBBER, 1)
     press('props/home/weights-fine', 1.88, '7a3a2c', '2f4a45', 2)
+    board(); cooler()
     bike(); dumbbells(); pullup(); punchbag(); desk(); bar(); lockers(); shower(); sofa()
     mat('props/club/mat', .66, 1.8, .02, '3f7a77', '2b5558', 'e2c79a', 0)
     mat('props/home/mat-good', .84, 1.76, .02, 'b28d62', '4f7056', 'f0e2c4', 1)

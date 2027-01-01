@@ -15,8 +15,8 @@ It is 35 to 90 sim minutes on foot from the homes, and on the way back from ever
 
 | Part | x | z | What stands there |
 | --- | --- | --- | --- |
-| Entrance and lounge | 41 to 49 | 3.2 to 9.6 | Desk, drinks and snack counter behind the same attendant, a sofa for two, a draughts table with two chairs, a record player, floor to dance on |
-| Gym floor | 41 to 49 | 9.6 to 15.8 | Two treadmills and a bike at the west glass, bench with weights, dumbbells and pull-up bar along the east mirrors, a punch bag |
+| Entrance and lounge | 41 to 49 | 3.2 to 9.6 | Desk, drinks and snack counter behind the same attendant with two stools before it, two sofas and two armchairs round a low table, a draughts table with two chairs, a record player, floor to dance on, a notice board; rugs, plants, pictures and pennants |
+| Gym floor | 41 to 49 | 9.6 to 15.8 | Two treadmills and a bike at the west glass, bench with weights, dumbbells and pull-up bar along the east mirrors, a punch bag, a water cooler; a towel shelf, a clock and two posters on the walls |
 | Mats | 41 to 44.9 | 15.8 to 19.4 | Three mats, open to the gym |
 | Changing room | 44.9 to 49 | 15.8 to 19.4 | Two showers, lockers |
 
@@ -58,6 +58,21 @@ friends hold each other there. Nobody is charged twice in a day.
 - Club objects are left out of every general search for food, fun or a sink. Only `Club.Offer` proposes them.
 - Every roll is a hash, so the club takes nothing from the world's random numbers.
 
+## What one can do in the lounge
+
+| Piece (`Fixture`) | Offer | Body |
+| --- | --- | --- |
+| sofas, armchairs (`lounge`) | Sit, Nap | as on any sofa |
+| `clubchair` | Play draughts | seated at the table |
+| `clubstool` | Sit at the counter | seat at 0.82, feet on the ring, facing the counter |
+| `clubfloor` | Dance to the records | dancing |
+| `clubbar` | Drink some water, Have a drink, Have a snack | standing with a cup |
+| `clubcooler` (gym) | Drink some water | the same, free |
+| `clubboard` | Read the notice board | standing; the player is told up to three things on in the next seven days that are open to them |
+
+There is no darts or other standing game: no model and no act for one exists yet. A save from before a piece was added gets it on
+loading (`Club.Ensure`), and whoever stood where it is now starts from the door.
+
 ## Machines
 
 Metres. Origin: middle of the footprint, on the floor. **Forward** is the way the person faces (on the bench: from the feet to the
@@ -97,8 +112,8 @@ the offer and for the machine alone (`Acts.ForUse("exercise", "press")`), and no
 | Building, pieces, walls | `game/core/Sim/Town/ClubPlan.cs` (lane only; the layout does not know it) |
 | Rules, visits, money | `game/core/Sim/Town/Club.cs`, state in `TownState.Club` |
 | Ways of training | `game/core/Sim/Live/Workouts.cs` |
-| Drawing | `game/src/View/ClubShell.cs`, pieces through `FurnishProps` |
-| Models | `art/fittings/bellows.py` (building), `art/fittings/gym.py` (pieces, the home ones too); each has a `.model.json` beside it |
+| Drawing | `game/src/View/ClubShell.cs`, pieces through `FurnishProps`; joined room by room and wall by wall in `LaneBatches.Club.cs` |
+| Models | `art/fittings/bellows.py` (building; what hangs on its walls is painted in `bellows_sheet.py`, one texture, and goes with its wall), `art/fittings/gym.py` (pieces, the home ones too); each has a `.model.json` beside it |
 | Moving parts | Nodes `Belt` (treadmill), `Crank` with `PedalL` and `PedalR` (bike), `Bag` (punch bag), `Bar` (press, on the rack: hide it while the bar is in hand) |
 
 ## At home
