@@ -335,8 +335,10 @@ public partial class Main : Node3D
         ApplyPicture(picture);
         bool Loading() => !_view.Batches.Done || _view.Materials.Flora is { Done: false } || PeopleView.Pending > 0 || _people.BuildQueue > 0;
         _hud.Loading = Loading;
+        _hud.Unseen = () => _opening || IsInstanceValid(_cover) && !_cover.Lifting;
         // (A still and the bench want the same picture every time.)
         if (_shot == null && bench == null) AddChild(new FrameKeeper { Loading = Loading });
+        if (PeopleView.Timings) AddChild(new LongFrames());
         // (Nothing kept and nothing asked for: the card itself is asked.)
         if (_shot == null && bench == null && _script == null && !pictureChanged && picture.WantsTest(GetViewport())) AddChild(new FirstPicture(picture, () => _view.Batches.Done && _view.Materials.Flora is not { Done: false }, ApplyPicture));
         // A still's --picture is for that still: it does not change the player's saved choice.
@@ -357,7 +359,7 @@ public partial class Main : Node3D
         if (_shot != null || _script != null) _session.Sim.Pace = 0;
         _session.Start();
         // (Nobody is there yet, and no face in the hoop: a cover over it until they are.)
-        if (!title && _shot == null && bench == null && !_hudOff) AddChild(_cover = new StartCover(Met));
+        if (!title && _shot == null && bench == null && !_hudOff) AddChild(_cover = new StartCover(Opened));
         if (opened != null) _menus.Tell(opened);
         Faults.Listen(OnFault);
         if (memEvery > 0 || _census) CallDeferred(nameof(PrintCensus));
@@ -418,11 +420,11 @@ public partial class Main : Node3D
 
     StartCover? _cover;
 
-    /// <summary>The played person stands in the lane and their picture is made.</summary>
+    /// <summary>The played person is in the lane (out of sight at work too: nobody waits for them to come home) and their picture is made.</summary>
     bool Met()
     {
         if (_session.ControlledId is not { } id) return false;
-        bool face = _faces.Settled(id), there = _people.FaceAt(id) != null;
+        bool face = _faces.Settled(id), there = _people.Has(id);
         if (face && !_metFace) GD.Print($"Start: the face at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");
         if (there && !_metThere) GD.Print($"Start: the person at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");
         (_metFace, _metThere) = (face, there);
@@ -430,12 +432,32 @@ public partial class Main : Node3D
     }
     bool _metFace, _metThere;
 
+    /// <summary>
+    /// They are there and the neighbours too, the HUD has been drawn and its panels are ready, and a few frames in a row were short: the
+    /// first long ones are over before anybody sees them. (Not waited for longer than <see cref="Rests"/>: on a slow machine frames are long while the neighbours come in.)
+    /// </summary>
+    bool Opened()
+    {
+        if (!Met()) { _met = 0; return false; }
+        var now = Godot.Time.GetTicksMsec();
+        if (_met == 0) (_met, _short) = (now, 0);
+        _short = now - _openedAt < 50 ? _short + 1 : 0;
+        _openedAt = now;
+        return _hud.Prepared && _people.BuildQueue == 0 && _people.Built >= _people.Agents && _short >= 4 || now - _met > Rests;
+    }
+    const ulong Rests = 4000;
+    ulong _met, _openedAt;
+    int _short;
+    bool _opening;
+
     async System.Threading.Tasks.Task Shown()
     {
         _faces.Forget();
+        (_opening, _met) = (true, 0);
         var until = Godot.Time.GetTicksMsec() + (ulong)(StartCover.Most * 1000);
         // (The new day's snapshot comes with the next frame or two.)
-        for (var i = 0; i < 3 || !Met() && Godot.Time.GetTicksMsec() < until; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        for (var i = 0; i < 3 || !Opened() && Godot.Time.GetTicksMsec() < until; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _opening = false;
     }
 
     void ApplyPicture(PictureSettings settings)

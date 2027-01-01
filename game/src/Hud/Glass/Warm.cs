@@ -112,14 +112,25 @@ public sealed partial class Warm : Control
         }
     }
 
-    /// <summary>Has the code of these types compiled on another thread, so that its first use on a frame does not wait for it.</summary>
-    public static void Compile(params Type[] types) => System.Threading.Tasks.Task.Run(() =>
+    /// <summary>
+    /// Has the code of these types compiled on a thread of its own, a little at a time, so that its first use on
+    /// a frame does not wait for it. (Not on a thread that gives way to all others: a frame that wants what it is in the middle of would wait as long.)
+    /// </summary>
+    public static void Compile(params Type[] types) => new System.Threading.Thread(() =>
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly;
         foreach (var type in types.SelectMany((t) => t.GetNestedTypes(all).Prepend(t)).Where((t) => !t.ContainsGenericParameters))
             foreach (var method in type.GetMethods(all))
-                if (!method.IsAbstract && !method.ContainsGenericParameters) System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(method.MethodHandle);
-    });
+            {
+                if (method.IsAbstract || method.ContainsGenericParameters) continue;
+                System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(method.MethodHandle);
+                if (clock.ElapsedMilliseconds < 4) continue;
+                System.Threading.Thread.Sleep(8);
+                clock.Restart();
+            }
+        if (OS.IsDebugBuild()) GD.Print($"Kit: the code of {types.Length} parts ready {Time.GetTicksMsec() / 1000.0:0.0} s after the start");
+    }) { IsBackground = true, Name = "Hearth code ahead" }.Start();
 
     public override void _Draw()
     {
