@@ -126,7 +126,7 @@ def finish(p, stem, contacts, model_class='garden'):
 def park_bench(stem):
     """Cast ends and oak slats. The seat and the back are where the old bench had them."""
     p = GardenPiece('Bench', 41)
-    wood, iron = p.wood('BenchWood'), p.material('BenchDark', .46, .5, base_color=IRON)
+    wood, iron = p.wood('BenchWood'), p.material('BenchDark', .46, .5, base_color='121415')
     board = p.board
     for x in (-.50, .50):
         # One casting: the back leg runs up into the back, the front leg curls into the arm.
@@ -280,7 +280,7 @@ def mailbox(stem):
 def curb_bin(stem):
     """A wheeled bin of moulded plastic: lid lip, ribs, grip and axle. Its colours are in its corners, so it is one draw and its tyres another."""
     p = GardenPiece('CurbBin', 71)
-    rubber = p.material('Rubber', .8, base_color='222625')
+    rubber = p.material('Rubber', .8, base_color='0b0c0c')
     m = p.paint('Plastic', .52)
     green, deep, black = '2f6247', '244c38', '222625'
     worn = lambda q: .74 + .26 * min(1, max(0, q[1] - .05) / .30)

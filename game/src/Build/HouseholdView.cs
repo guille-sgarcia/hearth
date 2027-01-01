@@ -554,6 +554,9 @@ void fragment() {
 
     static readonly Dictionary<(ulong, string), Material> Tinted = new();
 
+    /// <summary>Rubber whose dark is its base colour: a swatch mixed into that would turn it pale. Where the dark is in the corners it is tinted as the rest.</summary>
+    static bool DarkRubber(BaseMaterial3D material) => material.ResourceName is "Gasket" or "Seal" && !material.AlbedoColor.IsEqualApprox(Colors.White);
+
     /// <summary>Lerp every surface (but glass) toward the finish colour, as tintPiece does.</summary>
     public static void TintPiece(Node3D root, string? finish)
     {
@@ -565,7 +568,7 @@ void fragment() {
             for (var i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
             {
                 if (mesh.Mesh.SurfaceGetMaterial(i) is not BaseMaterial3D source) continue;
-                if (source.ResourceName is "Nickel" or "Paper") continue;
+                if (source.ResourceName is "Nickel" or "Paper" or "OvenWindow" or "Smoked port" or "Porthole" || DarkRubber(source)) continue;
                 var key = (source.GetInstanceId(), finish);
                 if (!Tinted.TryGetValue(key, out var copy))
                 {
@@ -580,7 +583,7 @@ void fragment() {
 
     static readonly string[] WoodWords = { "wood", "oak", "walnut", "mahogany", "frame", "timber", "shelf", "plank", "board", "spruce", "cherry", "console", "side_", "coffee_" };
     static readonly string[] FabricWords = { "cloth", "linen", "fabric", "rug", "runner", "fringe", "cushion", "shade", "welt", "upholst", "throw", "pillow", "blanket", "duvet", "sage", "sofa_", "loveseat_" };
-    static readonly string[] KeepWords = { "glass", "glow", "bulb", "brass", "metal", "nickel", "paper", "leaf", "soil", "stem", "page", "cover", "screen", "bezel", "print", "paint", "terracotta", "pot", "marble", "ceramic", "liner", "book", "dish", "bowl" };
+    static readonly string[] KeepWords = { "glass", "glow", "bulb", "brass", "metal", "nickel", "paper", "leaf", "soil", "stem", "page", "cover", "screen", "bezel", "print", "paint", "terracotta", "pot", "marble", "ceramic", "liner", "book", "dish", "bowl", "window", "smoked", "porthole" };
 
     static bool NameHas(string name, string[] words)
     {
@@ -610,7 +613,7 @@ void fragment() {
                 if (mesh.Mesh.SurfaceGetMaterial(i) is not BaseMaterial3D source) continue;
                 var name = Name(source);
                 var hit = any ? NameHas(name, words) : !NameHas(name, KeepWords);
-                if (!hit) continue;
+                if (!hit || DarkRubber(source)) continue;
                 var key = (source.GetInstanceId(), "prop:" + swatch.Id);
                 if (!Tinted.TryGetValue(key, out var copy))
                 {

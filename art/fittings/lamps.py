@@ -60,7 +60,7 @@ def decor_floor_lamp():
 
     path = 'public/models/props/decor/floor-lamp.glb'
     p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='decor', hearth_piece='floor-lamp'),
-           model_class='accessory')
+           model_class='accessory', lead=brass)
     write_contract(
         path, 'art/fittings/lamps.py', 'accessory', 'decor/floor-lamp',
         contacts={'floor': [0, 0, 0], 'switch': [0.046, 1.22, 0.026], 'light': [0, 1.3615, 0]},
@@ -130,7 +130,7 @@ def living_arc_lamp():
                  r_bot=0.184, r_top=0.148, h=0.215, wall=0.008, count=48, pleats=24)
 
     path = 'public/models/props/living/floor-lamp.glb'
-    p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='living', hearth_piece='floor-lamp'))
+    p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='living', hearth_piece='floor-lamp'), lead=marble)
     write_contract(
         path, 'art/fittings/lamps.py', 'furniture', 'living/floor-lamp',
         contacts={'floor': [0, 0, -0.32], 'switch': [0.038, 1.145, 0.32]},
@@ -183,7 +183,7 @@ def bedroom_floor_lamp():
 
     path = 'public/models/props/bedroom/floor-lamp.glb'
     p.save(path, dict(hearth_status='stylized', hearth_kind='bedroom_prop', hearth_id='floor-lamp'),
-           model_class='accessory')
+           model_class='accessory', lead=brass)
     write_contract(
         path, 'art/fittings/lamps.py', 'accessory', 'bedroom/floor-lamp',
         contacts={'floor': [0, 0, 0], 'switch': [0.048, 1.195, 0.028]},

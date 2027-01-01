@@ -100,9 +100,14 @@ def main():
                 continue
             if row==3 and side==1:
                 p.turn(pottery,'4c9190',.30,0,.02,[(0,base),(.048,base),(.068,1.48),(.032,1.54),(.038,1.58),(.027,1.58),(.022,1.54),(0,1.47)],24,True)
+                # The sprig is in the books' matte paint, on a plain spot of their tile: the vase alone is one tone, and
+                # can be the surface without corner colours (Piece.settle).
+                start = len(p.group[books][0])
                 for j in range(5):
-                    p.tube(pottery,'63895a',[(.3,1.54,.02),(.3+.024*(j-2),1.635+.009*j,.02+.021*sin(j))],.006,7)
-                    b(pottery,'789c61',.3+.027*(j-2),1.638+j*.009,.02+.021*sin(j),.045,.069,.032,.015,j*.65)
+                    p.tube(books,'63895a',[(.3,1.54,.02),(.3+.024*(j-2),1.635+.009*j,.02+.021*sin(j))],.006,7)
+                    b(books,'789c61',.3+.027*(j-2),1.638+j*.009,.02+.021*sin(j),.045,.069,.032,.015,j*.65)
+                leaves = p.group[books][0]
+                leaves[start:] = [(pos,n,(32/128,4/128),color) for pos,n,_,color in leaves[start:]]
             left = x-.2
             limit = x+(.2 if row!=3 or side!=1 else -.057)
             slot = -1
