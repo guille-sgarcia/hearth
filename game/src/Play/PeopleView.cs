@@ -911,15 +911,14 @@ public partial class PeopleView : Node3D
             var use = id + " " + clip;
             if (use != rig.Using) { rig.Using = use; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; rig.Away = 0; }
             // (A chore is begun as soon as they stand there.)
-            bool early = agent.Stage == "enter" && rig.Training != null && (clip is "snack" or "wash" or "dry") && agent.StageTime > Begun * ObjectActions.ENTER_SECONDS[clip];
+            bool early = agent.Stage == "enter" && rig.Training != null && AtDoors(id, clip) && agent.StageTime > Begun * ObjectActions.ENTER_SECONDS[clip];
             if (rig.Bath is { } bath) { if (bath.Move == "") return null; }
             else if (rig.Visit is { } visit) { if (!visit.Acts) return null; }
             else if (agent.Stage is not (null or "hold") && !early && rig.Wears != Costume.Lowered || rig.Shower is { Washing: false } || rig.Toilet is { Stands: true }) return null;
             if (rig.BedAt != null && rig.BedOn < 0.95f) return null;
             if (rig.Top == null && clip == "eat") rig.Away = Beyond(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
             rig.Top ??= obj.Fixture == "chess" ? 0.73f : clip == "cook" && obj.Fixture == "grill" ? (Lidded(id) ? 0.88f : 0.85f) : clip == "rinse" && rig.Roll >= 0.5 && TapOf(obj) is { } tap ? tap.Tip.Y - rig.Floor - 0.22f : TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
-            var act = FilmAct != null && rig.Training != null ? Acts.ById(FilmAct) : Acts.ForUse(clip, obj.Fixture, agent.UseLabel, rig.Roll);
-            if (act.Id == "grill" && !Lidded(id)) act = Acts.ById("grill, open");
+            var act = FilmAct != null && rig.Training != null ? Acts.ById(FilmAct) : ForPiece(id, clip, obj, agent, rig.Roll);
             if (act.Id == "toilet" && rig.Wears == Costume.Lowered) return Acts.ById("toilet, undone");
             // (Free hands on a seat go by the mood.)
             if (act.Id == "sit") return IdleOf(person, agent, snap);

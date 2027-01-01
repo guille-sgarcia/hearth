@@ -27,17 +27,31 @@ public partial class PeopleView
     /// <summary>What a piece in use is at, and which way whoever is at it has it (for a script).</summary>
     public string AtWork(string id) => $"{_fittings?.Say(id) ?? "nothing at work"}; used from {(_objects.TryGetValue(id, out var piece) ? $"{piece.UseX:0.00},{piece.UseZ:0.00}" : "nowhere")}";
 
-    readonly Dictionary<string, (ulong Node, bool Lid, Vector3? Screen)> _drawnAs = new();
+    readonly Dictionary<string, (ulong Node, bool Lid, bool Door, Vector3? Screen)> _drawnAs = new();
 
-    (ulong Node, bool Lid, Vector3? Screen) DrawnAs(string id)
+    (ulong Node, bool Lid, bool Door, Vector3? Screen) DrawnAs(string id)
     {
         if (Beds?.Drawn(id) is not { } node) return default;
         if (_drawnAs.TryGetValue(id, out var had) && had.Node == node.GetInstanceId()) return had;
-        return _drawnAs[id] = (node.GetInstanceId(), node.FindChild("Lid", true, false) != null, node.FindChild("TelevisionView", true, false) is Node3D view ? node.GlobalTransform.AffineInverse() * view.GlobalPosition : null);
+        return _drawnAs[id] = (node.GetInstanceId(), node.FindChild("Lid", true, false) != null, node.FindChild("DoorLow", true, false) != null, node.FindChild("TelevisionView", true, false) is Node3D view ? node.GlobalTransform.AffineInverse() * view.GlobalPosition : null);
     }
 
     /// <summary>A grill with a lid to lift (one of brick has none).</summary>
     bool Lidded(string id) => DrawnAs(id).Lid;
+
+    /// <summary>The act for a use of that piece, as its model lets it be done: a grill of brick has no lid to lift, and not every cupboard a door.</summary>
+    Act ForPiece(string id, string clip, in ObjectSnapshot piece, in AgentSnapshot agent, double roll)
+    {
+        var act = Acts.ForUse(clip, piece.Fixture, agent.UseLabel, roll);
+        if (act.Id == "grill" && !Lidded(id)) return Acts.ById("grill, open");
+        return act.Id == "eat standing" && Doored(id, clip) ? Acts.ById("dish from the cupboard") : act;
+    }
+
+    /// <summary>A cupboard a dish is taken from behind a door of.</summary>
+    bool Doored(string id, string? clip) => clip == "dish" && DrawnAs(id).Door;
+
+    /// <summary>Work at a piece with doors: stood at as a machine is, in whatever they have on.</summary>
+    bool AtDoors(string? id, string? clip) => clip is "snack" or "wash" or "dry" || id != null && Doored(id, clip);
 
     /// <summary>The middle of a television's picture (world): where its model has it, as <see cref="View.TelevisionView"/> found it.</summary>
     Vector3? ScreenOf(string id) => DrawnAs(id).Screen is { } at && Beds?.Drawn(id) is { } node ? node.GlobalTransform * at : null;
