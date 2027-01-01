@@ -1,42 +1,16 @@
 name: terrain-sheets
 on:
   push:
-    branches: [sheets/terrain-2]
+    branches: [sheets/view]
 permissions:
   contents: read
 env:
   TREE: 30482d0ba18b939c70363cbd34b13b70e4d76f73
   BASE: 19c70bb02336caaafb7f756b475c699dfb3ed784
 jobs:
-  stone:
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix: {side: [BASE, TREE]}
-    steps:
-      - uses: actions/checkout@v4
-        with: {fetch-depth: 0}
-      - uses: actions/setup-dotnet@v4
-        with: {dotnet-version: '8.0.x'}
-      - shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq; sudo apt-get install -y -qq mesa-vulkan-drivers xvfb xauth
-          n=Godot_v4.7.2-stable_mono_linux_x86_64
-          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$n.zip" -o "$RUNNER_TEMP/godot.zip"; unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          export GODOT="$RUNNER_TEMP/$n/Godot_v4.7.2-stable_mono_linux.x86_64" SHOTS="$RUNNER_TEMP/shots"; mkdir -p "$SHOTS"
-          side=$RUNNER_TEMP/side; git worktree add --detach "$side" "${${{ matrix.side }}}"
-          python3 .github/probe/patch.py "$side"
-          P="$PWD/.github/probe/pictures.sh"; cd "$side/game"; bash tools/sync-models.sh; dotnet build Hearth.csproj -v q -p:WarningLevel=0
-          timeout 1500 "$GODOT" --headless --import > "$SHOTS/import.log" 2>&1 || echo "import: exit $?"
-          bash "$P" stone; ls "$SHOTS"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: 'terrain-stone-${{ matrix.side }}', path: '${{ runner.temp }}/shots'}
   mac:
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
@@ -46,9 +20,26 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_mono_macos.universal.zip -o "$RUNNER_TEMP/godot.zip"; ditto -x -k "$RUNNER_TEMP/godot.zip" "$RUNNER_TEMP"
-          export GODOT="$RUNNER_TEMP/Godot_mono.app/Contents/MacOS/Godot"
-          QUIET=200 bash .github/probe/air.sh $TREE $BASE "$RUNNER_TEMP/air" || echo "SCRIPT FAILED $?"
-          mkdir -p "$RUNNER_TEMP/shots"; cp "$RUNNER_TEMP"/air/*.{log,txt,png} "$RUNNER_TEMP/shots" || true
+          GODOT="$RUNNER_TEMP/Godot_mono.app/Contents/MacOS/Godot"; export HEARTH_SHOTS="$RUNNER_TEMP/shots"; mkdir -p "$HEARTH_SHOTS"
+          for one in whole=19c70bb0 apart=19c70bb0; do
+            n=${one%%=*}; git worktree add --detach "$RUNNER_TEMP/$n" "${one#*=}"; cd "$RUNNER_TEMP/$n/game"
+            N=$n python3 - <<'P'
+          import os
+          p='src/Play/PlayScript.cs'; s=open(p).read()
+          i=s.index('async Task<string?> See('); a='        await Frames(6);\n        return null;\n'; j=s.index(a,i)
+          s=s[:j]+'        var was = Godot.Time.GetTicksUsec(); var took = new List<double>(); for (var f = 0; f < 60; f++) { await Frames(1); var now = Godot.Time.GetTicksUsec(); took.Add((now - was) / 1000.0); was = now; }\n        GD.Print($"SEE {kind} worst {took.Max():0.0} mean {took.Average():0.0} draws {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} : {string.Join(" ", took.Take(14).Select((t) => t.ToString("0")))}");\n        return null;\n'+s[j+len(a):]
+          open(p,'w').write(s)
+          if os.environ['N']=='apart':
+              p='src/View/LaneBatches.cs'; s=open(p).read(); a='        if (!_begun && Frames() > 1) Begin();\n'; assert s.count(a)==1
+              open(p,'w').write(s.replace(a,a+'        if (_begun) return;\n'))
+          P
+            bash tools/sync-models.sh; dotnet build Hearth.csproj --no-incremental -v q -p:WarningLevel=0
+            "$GODOT" --headless --import > "$HEARTH_SHOTS/import-$n.log" 2>&1 || echo "import: exit $?"
+          done
+          { echo "wait 900"; for k in 1 2 3; do echo "see 10,27,0.2,0.9,42"; echo "wait 100"; echo "see 10,28,0.2,0.35,16"; echo "wait 100"; done; } > "$HEARTH_SHOTS/view.txt"
+          for k in whole1 apart1 apart2 whole2; do cd "$RUNNER_TEMP/${k%?}/game"
+            "$GODOT" --path . --disable-vsync --audio-driver Dummy --resolution 1280x720 -- --script="$HEARTH_SHOTS/view.txt" --new --hour=10 --weather=clear --picture=medium --hud=off > "$HEARTH_SHOTS/$k.log" 2>&1 || echo "exit $?"
+            echo "== $k"; grep -aE "^SEE|^Lane batches" "$HEARTH_SHOTS/$k.log"; done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: terrain-mac, path: '${{ runner.temp }}/shots'}
+        with: {name: play-mac, path: '${{ runner.temp }}/shots'}
