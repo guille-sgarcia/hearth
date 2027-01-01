@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Hearth.Core.Building;
 using Hearth.Core.Sim;
 using Xunit;
+using Layout = Hearth.Core.Sim.Layout;
 
 namespace Hearth.Core.Tests.Sim;
 
@@ -111,6 +112,169 @@ public class ClubTests
                 Assert.True(mira.Needs.Energy < energy - set.Tires, piece.Id);
                 Assert.Equal(1, Club.VisitOf(world, mira)!.Done);
             }
+        }
+        finally { Done(); }
+    }
+
+    static void Take(World world, Agent agent, string id, string offer)
+    {
+        var said = Actions.QueueUse(world, agent, id, offer);
+        Assert.True(said.Ok, $"{id} {offer}: {said.Reason}");
+        Assert.True(Until(world, () => agent.Action?.Type == "use" && agent.Action.ObjectId == id), $"{id} {offer}");
+        Assert.True(Until(world, () => agent.Action?.ObjectId != id), $"{id} {offer}");
+    }
+
+    [Fact]
+    public void EveryOfferOfEveryPieceDoesSomething()
+    {
+        try
+        {
+            var idle = new List<string>();
+            foreach (var piece in ClubPlan.PIECES)
+                foreach (var offer in ObjectActions.OffersFor(ClubPlan.ObjectOf(piece)))
+                {
+                    var world = Lane();
+                    var mira = world.Agents.First((a) => a.Id == "mira");
+                    Put(mira, 45.6, 5.5);
+                    Fresh(mira);
+                    if (offer.Id == "club-back") Take(world, mira, "club-lockers", "club-change");
+                    (mira.Needs.Hunger, mira.Needs.Energy, mira.Motives) = (60, 60, new Motives { Fun = 50, Hygiene = 50, Comfort = 50 });
+                    double Marks() => world.Economy.Households.Single((h) => h.Id == mira.HouseholdId).Marks;
+                    var (marks, fitness, worn, paidBefore) = (Marks(), Skills.Points(mira, "fitness"), mira.Wearing.Occasion, Club.VisitOf(world, mira) != null);
+                    Take(world, mira, piece.Id, offer.Id);
+                    var trains = offer.Clip == "exercise";
+                    // (Needs only run down by themselves: one that stands higher was met here.)
+                    var side = mira.Motives!;
+                    var met = mira.Needs.Hunger > 60 || mira.Needs.Energy > 60 || side.Fun > 50 || side.Hygiene > 50 || side.Comfort > 50;
+                    var done = piece.Kind switch
+                    {
+                        "clubdesk" => Marks() < marks,
+                        "clublocker" => mira.Wearing.Occasion != worn,
+                        "clubboard" => true,
+                        _ => trains ? Skills.Points(mira, "fitness") > fitness && mira.Needs.Energy < 60 && Club.VisitOf(world, mira)!.Done == 1 : met,
+                    };
+                    if (!done) idle.Add($"{piece.Id} {offer.Id}");
+                }
+            Assert.True(idle.Count == 0, string.Join(", ", idle));
+        }
+        finally { Done(); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WhoeverChangedThereGoesBackIntoExactlyWhatTheyCameIn(bool atTheLocker)
+    {
+        try
+        {
+            var world = Lane();
+            var mira = world.Agents.First((a) => a.Id == "mira");
+            Fresh(mira);
+            // (The player's own choice, the last of the list and not the one she has on.)
+            var pick = mira.Look.Outfits["everyday"].Last((o) => o.Id != mira.Wearing.Outfit || mira.Look.Outfits["everyday"].Count == 1).Id;
+            Dress.ChangeInto(world, mira, "everyday", "player", pick);
+            var (locked, came) = (mira.DressLock, mira.Wearing);
+            Assert.Equal(pick, came.Outfit);
+            Put(mira, 45.6, 5.5);
+            Take(world, mira, "club-lockers", "club-change");
+            Assert.Equal("active", mira.Wearing.Occasion);
+            Assert.False(Actions.QueueUse(world, mira, "club-lockers", "club-change").Ok);
+            foreach (var (id, offer) in new[] { ("club-bike", "cycle"), ("club-treadmill-1", "tread-walk"), ("club-shower-1", "wash-up") })
+            {
+                Take(world, mira, id, offer);
+                Assert.Equal("active", mira.Wearing.Occasion);
+            }
+            if (atTheLocker) Take(world, mira, "club-lockers", "club-back");
+            else
+            {
+                // Called away as they are, and the town is saved on the way.
+                BuildLife.ResetPublished();
+                world = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world));
+                BuildLife.PublishHousehold(world);
+                mira = world.Agents.First((a) => a.Id == "mira");
+                Assert.True(Actions.QueueWalk(world, mira, 45.4, 1.5).Ok);
+                Assert.True(Until(world, () => !ClubPlan.Within(mira.X, mira.Z)));
+                Assert.Equal("active", mira.Wearing.Occasion);
+                Put(mira, 7.1, 10.05);
+                Assert.True(Commute.AtHome(mira));
+                Assert.True(Until(world, () => mira.Wearing.Occasion != "active", 400));
+            }
+            Assert.Equal((came.Occasion, came.Outfit), (mira.Wearing.Occasion, mira.Wearing.Outfit));
+            Assert.Equal(locked, mira.DressLock);
+            Assert.Empty(world.Town!.Club!.Kit);
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void WhenManyComeAtOnceEverybodyTrainsOrIsNotCharged()
+    {
+        try
+        {
+            var world = Lane(day: 1, minute: 17 * 60);
+            var people = world.Agents.Where((a) => a.Role != "player" && LifeStages.StageOf(a) != "child").ToList();
+            var (trained, changes) = (new HashSet<string>(), new Dictionary<string, int>());
+            foreach (var (agent, i) in people.Select((a, i) => (a, i)))
+            {
+                Put(agent, 45.2 + i % 3 * 0.6, 4.4 + i / 3 * 0.7);
+                Fresh(agent);
+                Club.Arrived(world, agent);
+                Club.VisitOf(world, agent)!.Goal = 2;
+            }
+            var paid = people.Where((a) => Club.VisitOf(world, a)!.Paid).Select((a) => a.Id).ToHashSet();
+            var at = new Dictionary<string, string?>();
+            for (var step = 0; step < 12000 && world.Town!.Club!.In.Count > 0; step++)
+            {
+                SimLoop.Simulate(world, Time.SUBSTEP);
+                foreach (var agent in people)
+                {
+                    if (Club.VisitOf(world, agent) is { Done: > 0 }) trained.Add(agent.Id);
+                    var label = agent.Action?.Type == "use" ? agent.Action.Label : null;
+                    if (label == Club.CHANGE && at.GetValueOrDefault(agent.Id) != label) changes[agent.Id] = changes.GetValueOrDefault(agent.Id) + 1;
+                    at[agent.Id] = label;
+                }
+            }
+            Assert.True(trained.Count >= people.Count - 1, $"{trained.Count} of {people.Count} trained");
+            foreach (var agent in people.Where((a) => paid.Contains(a.Id) && !trained.Contains(a.Id)))
+                Assert.False(world.Town!.Club!.Paid.ContainsKey(agent.Id), agent.Id + " paid for nothing");
+            Assert.All(changes, (row) => Assert.Equal(1, row.Value));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void TheOfferSaysWhatIsNotForThemAndWhy()
+    {
+        try
+        {
+            var world = Lane();
+            var mira = world.Agents.First((a) => a.Id == "mira");
+            Put(mira, 45.6, 5.5);
+            Fresh(mira);
+            string? Why(string id, string label) => Club.WhyNot(world, mira, world.Objects.Single((o) => o.Id == id), label);
+            void Marks(double marks) => world.Economy = world.Economy with { Households = world.Economy.Households.Select((h) =>
+                h.Id == mira.HouseholdId ? h with { Marks = marks, Envelopes = Hearth.Core.Economy.Money.Allocate(marks, h.BudgetShares) } : h).ToList() };
+            Marks(5);
+            Assert.Contains("10 marks", Why("club-desk", Club.JOIN));
+            Assert.Contains("10 marks", Actions.QueueUse(world, mira, "club-desk", "club-join").Reason);
+            Assert.Null(Why("club-desk", Club.PAY));
+            Marks(3);
+            Assert.Contains("costs", Why("club-bar", Club.DRINK));
+            Assert.Null(Why("club-bar", Club.WATER));
+            Marks(200);
+            Assert.Null(Why("club-desk", Club.JOIN));
+            mira.Life!.Expecting = Life.Now(world);
+            foreach (var row in Workouts.ALL)
+            {
+                var piece = ClubPlan.PIECES.First((p) => p.Fixture == row.Fixture);
+                Assert.Equal(row.OfferId is "tread-walk" or "cycle" or "yoga" or "stretch", Why(piece.Id, row.Label) == null);
+            }
+            mira.Life.Expecting = null;
+            mira.Life.Stage = "child";
+            mira.AgeYears = 12;
+            Assert.Null(Why("club-bike", "Ride the exercise bike"));
+            mira.AgeYears = 11;
+            Assert.Contains("twelve", Why("club-bike", "Ride the exercise bike"));
         }
         finally { Done(); }
     }
@@ -254,6 +418,68 @@ public class ClubTests
             Fresh(mira);
             Assert.True(Actions.QueueUse(loaded, mira, later[0], "sit").Ok);
             Assert.True(Until(loaded, () => mira.Action?.Type == "use" && mira.Action.ObjectId == later[0]));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void TheStreetTreeStandsClearOfItsFrontAndNobodyFromAnOlderSaveIsInIt()
+    {
+        try
+        {
+            var (was, now) = (Layout.TREES[Layout.MOVED_TREE], Layout.MOVED_TO);
+            Occupy.SetWalkField(null);
+            Assert.True(Grid.BodyBlocked(was.X, was.Z));
+            Assert.False(Grid.BodyBlocked(now.X, now.Z));
+            var world = Lane();
+            Assert.False(Grid.BodyBlocked(was.X, was.Z));
+            Assert.True(Grid.BodyBlocked(now.X, now.Z));
+            var (ix, iz) = Grid.CellOf(now.X, now.Z);
+            Assert.True(Grid.CellBlocked(ix, iz));
+            // No trunk or crown before the building.
+            foreach (var tree in new Hearth.Core.View.Flora.FloraPlan().StreetTrees.Where((t) => t.Z < ClubPlan.MinZ))
+                Assert.False(tree.X + tree.Crown > ClubPlan.MinX + 0.5 && tree.X - tree.Crown < ClubPlan.MaxX - 0.5, $"a tree before the front at {tree.X:0.0}");
+            // One who stood where it is now, and one on the way through.
+            var mira = world.Agents.First((a) => a.Id == "mira");
+            var other = world.Agents.First((a) => a.Role != "player");
+            Put(mira, now.X, now.Z);
+            Put(other, now.X - 3, now.Z);
+            Fresh(other);
+            Assert.True(Actions.QueueWalk(world, other, now.X + 3, now.Z).Ok);
+            other.Channels!.Posture!.Waypoints = new List<Waypoint> { new(now.X + 3, now.Z) };
+            BuildLife.ResetPublished();
+            var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world));
+            BuildLife.PublishHousehold(loaded);
+            foreach (var id in new[] { mira.Id, other.Id })
+            {
+                var agent = loaded.Agents.First((a) => a.Id == id);
+                Assert.False(Grid.BodyBlocked(agent.X, agent.Z), id);
+                Assert.True(Grid.FindPath(agent.X, agent.Z, ClubPlan.Inside.X, ClubPlan.Inside.Z) is { Count: > 0 }, id);
+            }
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void WhoeverComesToTheClubEveningStandsClearOfTheDraughtsPlayers()
+    {
+        try
+        {
+            var day = Enumerable.Range(0, 7).First((d) => Calendar.WeekdayIndex(d) == 3);
+            var world = Lane(day: day, minute: 19 * 60);
+            var evening = Club.EveningOn(world, day)!;
+            evening.Id = "club-evening";
+            foreach (var agent in world.Agents) Put(agent, 10, 1.5);
+            var spots = new List<Spot>();
+            foreach (var agent in world.Agents.Take(8))
+            {
+                var spot = Happenings.SpotFor(world, evening, agent);
+                Assert.False(ClubPlan.ByTheGame(spot.X, spot.Z), $"{agent.Id} at {spot.X:0.0},{spot.Z:0.0}");
+                Assert.False(Grid.BodyBlocked(spot.X, spot.Z), agent.Id);
+                Assert.All(spots, (s) => Assert.True(Math.Abs(s.X - spot.X) + Math.Abs(s.Z - spot.Z) > 0.5, agent.Id + " where somebody stands"));
+                spots.Add(spot);
+                Put(agent, spot.X, spot.Z);
+            }
         }
         finally { Done(); }
     }

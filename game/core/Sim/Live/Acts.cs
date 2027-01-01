@@ -158,7 +158,7 @@ public static class Acts
             switch (label)
             {
                 case Club.WATER: case Club.DRINK: case Club.SNACK: return BY_ID["picnic"];
-                case Club.CHANGE: return BY_ID["fold clothes"];
+                case Club.CHANGE: case Club.BACK: return BY_ID["fold clothes"];
                 case Club.PAY: case Club.JOIN: return BY_ID["write"];
                 case LiveOffers.COOK_ANGRY: return BY_ID["cook angrily"];
                 case LiveOffers.COOK_FAMILY: case LiveOffers.COOK_MEAL: return BY_ID["cook with care"];

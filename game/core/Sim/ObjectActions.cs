@@ -104,7 +104,7 @@ public static class ObjectActions
         // The Bellows (Club).
         ["clubdesk"] = new[] { Still("club-day", Club.PAY, 1.5), Still("club-join", Club.JOIN, 2) },
         ["clubbar"] = new[] { Still("club-water", Club.WATER, 2), Still("club-drink", Club.DRINK, 5), Still("club-snack", Club.SNACK, 6) },
-        ["clublocker"] = new[] { Still("club-change", Club.CHANGE, 2) },
+        ["clublocker"] = new[] { Still("club-change", Club.CHANGE, 2), Still("club-back", Club.BACK, 2) },
         ["clubchair"] = new[] { new ObjectOffer("club-draughts", Club.DRAUGHTS, "sit", "sit", 16) },
         ["clubstool"] = new[] { new ObjectOffer("club-perch", Club.PERCH, "sit", "sit", 9) },
         ["clubboard"] = new[] { Still("club-notices", Club.NOTICES, 2.5) },

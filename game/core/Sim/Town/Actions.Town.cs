@@ -58,6 +58,7 @@ public static partial class Actions
         if (!item.Came.Contains(agent.Id))
         {
             item.Came.Add(agent.Id);
+            if (item.Venue == Club.ID) Club.PutDown(agent);
             world.Town!.Revision++;
             if (item.Kind == "school" || Happenings.Private(item)) return;
             var others = Happenings.There(world, item).Where((other) => other.Id != agent.Id).Select((other) => other.Id).Take(3).ToList();

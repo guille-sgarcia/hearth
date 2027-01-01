@@ -70,11 +70,11 @@ public class FloraTests
     public void TheLanesTreesStandWhereTheSimHasThem()
     {
         var street = Plan.StreetTrees.ToList();
-        Assert.Equal(Layout.TREES.Count, street.Count);
+        Assert.Equal(Layout.LANE_TREES.Count, street.Count);
         for (var i = 0; i < street.Count; i++)
         {
-            Assert.Equal(Layout.TREES[i].X, street[i].X);
-            Assert.Equal(Layout.TREES[i].Z, street[i].Z);
+            Assert.Equal(Layout.LANE_TREES[i].X, street[i].X);
+            Assert.Equal(Layout.LANE_TREES[i].Z, street[i].Z);
             // The crown keeps out of the houses, and is still a tree.
             // (One stands in a gap between houses 1.6 m wide: it is kept narrow, and low for it.)
             Assert.InRange(street[i].Crown, 0.6, 3);

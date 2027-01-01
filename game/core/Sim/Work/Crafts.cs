@@ -125,6 +125,7 @@ public static class Crafts
         if (Workouts.Of(label) is { } workout) Workouts.Done(world, agent, obj, workout);
         if (Club.Is(obj))
         {
+            if (label == EXERCISE) Exercised(world, agent);
             Club.Finished(world, agent, obj, clip, label);
             return;
         }
@@ -185,9 +186,7 @@ public static class Crafts
                 Say(world, agent, $"{Selling.Word(jar)[..1].ToUpperInvariant()}{Selling.Word(jar)[1..]} preserves, put up in jars");
                 return;
             case EXERCISE:
-                Learn(world, agent, "fitness", 3);
-                agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy - 6);
-                Life.AddMoodlet(world, agent, "exercised", "Good and stretched", 2 + Skills.Level(agent, "fitness"), "happy", 360);
+                Exercised(world, agent);
                 return;
             case ACCOUNTS:
                 Works.Note(world, "accounts:" + agent.HouseholdId);
@@ -197,6 +196,13 @@ public static class Crafts
         }
         if (clip == "water") Learn(world, agent, "gardening", 1.5);
         Upkeep.Used(world, agent, obj);
+    }
+
+    static void Exercised(World world, Agent agent)
+    {
+        Learn(world, agent, "fitness", 3);
+        agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy - 6);
+        Life.AddMoodlet(world, agent, "exercised", "Good and stretched", 2 + Skills.Level(agent, "fitness"), "happy", 360);
     }
 
     static void Wrote(World world, Agent agent)

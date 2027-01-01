@@ -82,6 +82,9 @@ public static class ClubPlan
         new("club-snake-2", "still", "Snake plant", 41.38, 16.2, 42.2, 16.2, 0.3, 0.3, "home/plant-snake.glb"),
     };
 
+    /// <summary>Close to the draughts table, where whoever stands is in the players' way.</summary>
+    public static bool ByTheGame(double x, double z) => Math.Pow(x - 43, 2) + Math.Pow(z - 7.2, 2) < 2.1 * 2.1;
+
     static SolidSpan Wall(double ax, double az, double bx, double bz) => new(0, new Vec2(ax, az), new Vec2(bx, bz), Thick);
 
     public static readonly IReadOnlyList<SolidSpan> WALLS = new SolidSpan[]
