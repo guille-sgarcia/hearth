@@ -6,9 +6,9 @@ using Hearth.Play;
 namespace Hearth.Menu;
 
 /// <summary>
-/// What is seen while there is nothing to play yet: a pale sky, and on it one sheet with the game's name, a bar and what is being done. It looks like the interface's glass and is
-/// none: flat shapes only, because nothing behind it is drawn, and a shader of its own would have to wait in one line with all the others.
-/// The engine's own first picture (<c>ui/boot/hearth.png</c>) is a still of it, so that the game's first page follows without a step.
+/// What is seen while there is nothing to play yet: a picture of Cinder Lane, and on it a sheet with the game's name, a bar and what is being done. Picture, sheet and name are
+/// one file, <c>ui/boot/hearth.png</c>, which the engine shows by itself before any of our code runs: so this page follows without a step. The sheet looks like the interface's
+/// glass and is painted (<c>tools/boot-picture.py</c>): a shader of its own would have to wait in one line with all the others.
 /// <para>
 /// Use: <see cref="Up"/>, then <see cref="Far"/> and <see cref="Say"/> as the work goes on, and <see cref="Lift"/> at the end, which waits until what is behind it can be looked at.
 /// Between two pictures it moves by itself. Work that holds the main thread for long calls <see cref="Between"/> between its pieces: that draws the page and listens to the window.
@@ -19,13 +19,13 @@ namespace Hearth.Menu;
 /// </summary>
 public sealed partial class LoadingPage : CanvasLayer
 {
-    // (The colours of Hud/Glass: Kit's Ink, Soft, Clear and White, and its Bar's.)
-    static readonly Color Ink = Color.FromHtml("#17324d"), Soft = Color.FromHtml("#35506a"), Clear = Color.FromHtml("#f4f9fe"), White = Color.FromHtml("#ffffff"),
-        Green = Color.FromHtml("#62c553"), Groove = Color.FromHtml("#c4cbd3"), SkyTop = Color.FromHtml("#b9daf4"), SkyFoot = Color.FromHtml("#eef6fc");
-    /// <summary>The sheet, and the bar on it.</summary>
-    const float Wide = 640, High = 264, Track = 520, Thick = 16;
-    /// <summary>The window its measures are for; the engine's first picture has this size.</summary>
+    // (The colours of Hud/Glass: Kit's Ink, Soft and White, and its Bar's.)
+    static readonly Color Ink = Color.FromHtml("#17324d"), Soft = Color.FromHtml("#35506a"), White = Color.FromHtml("#ffffff"), Green = Color.FromHtml("#62c553");
+    /// <summary>The picture, and its size: what the measures here are for.</summary>
+    const string PICTURE = "res://ui/boot/hearth.png";
     static readonly Vector2 Full = new(1920, 1080);
+    /// <summary>The sheet in it, how far its middle is under the picture's, and the groove of the bar, its top from the sheet's middle. (tools/boot-picture.py has the same numbers.)</summary>
+    const float Wide = 640, Down = 136, Track = 520, Thick = 16, Bar0 = 36;
 
     /// <summary>The page's own layer: as long as nothing behind it is ready only this is drawn, and no menu back there waits for a shader of its own.</summary>
     const uint PAGE = 1u << 19;
@@ -36,7 +36,7 @@ public sealed partial class LoadingPage : CanvasLayer
     public (ulong For, double At) Still { get; private set; }
 
     readonly Node2D _all = new();
-    readonly Piece _sky, _sheet, _words, _bar;
+    readonly Piece _back, _line, _words, _bar;
     string _say, _note;
     double _shown, _clock;
     ulong _up, _drawn;
@@ -68,7 +68,7 @@ public sealed partial class LoadingPage : CanvasLayer
         Name = "LoadingPage";
         Layer = 120;
         ProcessMode = ProcessModeEnum.Always;
-        (_sky, _sheet, _words, _bar) = (new(Sky), new(Sheet), new(Words), new(Bar));
+        (_back, _line, _words, _bar) = (new(Back), new(Note), new(Words), new(Bar));
     }
 
     /// <summary>Put it up and show it at once.</summary>
@@ -85,7 +85,7 @@ public sealed partial class LoadingPage : CanvasLayer
     public override void _Ready()
     {
         AddChild(_all);
-        foreach (var piece in new[] { _sky, _sheet, _words, _bar })
+        foreach (var piece in new[] { _back, _line, _words, _bar })
         {
             piece.VisibilityLayer = PAGE;
             _all.AddChild(piece);
@@ -177,24 +177,22 @@ public sealed partial class LoadingPage : CanvasLayer
         _bar.Now();
     }
 
-    /// <summary>As the engine lays its first picture: covering the window, whatever its shape. The sheet always fits.</summary>
+    /// <summary>As the engine lays its first picture: covering the window, whatever its shape, and cut off evenly on both sides.</summary>
     void Lay()
     {
         var window = GetViewport().GetVisibleRect().Size;
-        var scale = Math.Min(Math.Max(window.X / Full.X, window.Y / Full.Y), window.X / (Wide + 60));
-        (Scale, Offset) = (new Vector2(scale, scale), window / 2);
+        var scale = Math.Max(window.X / Full.X, window.Y / Full.Y);
+        (Scale, Offset) = (new Vector2(scale, scale), window / 2 + new Vector2(0, Down * scale));
         Letters.Sharpen(scale);
-        foreach (var piece in new[] { _sky, _sheet, _words, _bar }) piece.Now();
+        foreach (var piece in new[] { _back, _line, _words, _bar }) piece.Now();
     }
 
-    // ---- What is on it, around the middle of the window
+    // ---- What is on it, around the middle of the sheet
 
-    void Sky(Rid on)
-    {
-        var half = GetViewport().GetVisibleRect().Size / Scale / 2;
-        // (The corners each have their colour: no texture, which would be there a picture later.)
-        RenderingServer.CanvasItemAddPolygon(on, [new(-half.X, -half.Y), new(half.X, -half.Y), new(half.X, half.Y), new(-half.X, half.Y)], [SkyTop, SkyTop, SkyFoot, SkyFoot]);
-    }
+    /// <summary>The file itself, not what the editor made of it: it is in the build as it is, for the engine.</summary>
+    readonly ImageTexture _picture = ImageTexture.CreateFromImage(Image.LoadFromFile(PICTURE));
+
+    void Back(Rid on) => RenderingServer.CanvasItemAddTextureRect(on, new Rect2(-Full / 2 - new Vector2(0, Down), Full), _picture.GetRid());
 
     static StyleBoxFlat Box(Color ground, float round)
     {
@@ -203,19 +201,7 @@ public sealed partial class LoadingPage : CanvasLayer
         return box;
     }
 
-    void Sheet(Rid on)
-    {
-        var box = Box(Clear, 26);
-        (box.BorderColor, box.ShadowColor, box.ShadowSize, box.ShadowOffset) = (White, new Color(Ink, 0.16f), 26, new Vector2(0, 8));
-        box.SetBorderWidthAll(2);
-        box.Draw(on, new Rect2(-Wide / 2, -High / 2, Wide, High));
-        Line(on, "Hearth", -42, 58, 690, Ink);
-        Line(on, _note.Length > 0 ? _note : "A life on Cinder Lane", 4, 21, 560, Soft);
-        Box(Groove, Thick / 2).Draw(on, new Rect2(-Track / 2, Bar0, Track, Thick));
-    }
-
-    /// <summary>The top of the bar.</summary>
-    const float Bar0 = 36;
+    void Note(Rid on) => Line(on, _note.Length > 0 ? _note : "A life on Cinder Lane", 4, 21, 560, Soft);
 
     void Words(Rid on) => Line(on, _say, 88, 21, 560, Ink);
 
@@ -232,14 +218,14 @@ public sealed partial class LoadingPage : CanvasLayer
     }
 
     static void Line(Rid on, string text, float foot, int size, int weight, Color colour) =>
-        Letters.Of(weight, size >= 38 ? -1 : 0).DrawString(on, new Vector2(-Wide / 2, foot), text, HorizontalAlignment.Center, Wide, size, colour);
+        Letters.Of(weight).DrawString(on, new Vector2(-Wide / 2, foot), text, HorizontalAlignment.Center, Wide, size, colour);
 
     /// <summary>Outfit, cut at the size it is seen in.</summary>
     static class Letters
     {
         static FontFile? _face;
         static float _sharp = 1;
-        static readonly System.Collections.Generic.Dictionary<(int, int), FontVariation> _had = new();
+        static readonly System.Collections.Generic.Dictionary<int, FontVariation> _had = new();
 
         public static void Sharpen(float scale)
         {
@@ -247,15 +233,15 @@ public sealed partial class LoadingPage : CanvasLayer
             if (_face != null) _face.Oversampling = scale;
         }
 
-        public static FontVariation Of(int weight, int apart)
+        public static FontVariation Of(int weight)
         {
-            if (_had.TryGetValue((weight, apart), out var had)) return had;
+            if (_had.TryGetValue(weight, out var had)) return had;
             if (_face == null)
             {
                 _face = (FontFile)ResourceLoader.Load<FontFile>("res://ui/fonts/Outfit.woff2").Duplicate();
                 (_face.Hinting, _face.SubpixelPositioning, _face.Oversampling) = (TextServer.Hinting.None, TextServer.SubpixelPositioning.OneHalf, _sharp);
             }
-            return _had[(weight, apart)] = new FontVariation { BaseFont = _face, SpacingGlyph = apart, VariationOpentype = new Godot.Collections.Dictionary { { TextServerManager.GetPrimaryInterface().NameToTag("wght"), weight } } };
+            return _had[weight] = new FontVariation { BaseFont = _face, VariationOpentype = new Godot.Collections.Dictionary { { TextServerManager.GetPrimaryInterface().NameToTag("wght"), weight } } };
         }
     }
 }

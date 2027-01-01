@@ -70,6 +70,7 @@ public sealed partial class Preparing : Node
         if (_building) Broken();
         // (Nobody has played yet: there is no day to save.)
         if (WayOut.Told) StillOpening.Leave();
+        StillOpening.Heard();
     }
 
     /// <summary>Never a page that promises a street which is not coming.</summary>
