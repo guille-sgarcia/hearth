@@ -1,0 +1,94 @@
+# Temporary, for the re-check of swarm/crime. Goes with this branch.
+name: review-crime-4
+on:
+  push:
+    branches: [review/crime-7faf01e9]
+permissions:
+  contents: read
+env:
+  DOTNET_NOLOGO: 1
+jobs:
+  trial:
+    if: contains(github.event.head_commit.message, '[trial]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [new, old, mends, merge, norule]
+        from: [981001, 981061, 981121, 981181, 981241, 981301]
+        include:
+          - {what: new, from: 998001}
+          - {what: new, from: 998061}
+          - {what: new, from: 998121}
+          - {what: new, from: 998181}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          cp game/tests/Review/ReviewTrial.cs game/tests/Review/ReviewKit.cs /tmp/
+          case ${{ matrix.what }} in
+            new) git checkout -q 7faf01e9bd7c44f875a8ad402aa1527e4ad37a91 ;;
+            old) git checkout -q b8c33f74479843afab1e52e5b83054574911a1a2 ;;
+            mends) git checkout -q origin/review/crime-var-mends ;;
+            merge) git checkout -q origin/review/crime-var-merge ;;
+            norule) git checkout -q origin/review/crime-var-norule ;;
+          esac
+          git log -1 --oneline
+          cp /tmp/ReviewTrial.cs /tmp/ReviewKit.cs game/tests/Review/
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+          [ ${{ matrix.what }} = new ] || [ ${{ matrix.what }} = old ] || export REVIEW_ASK=0
+          for n in $(seq 0 4 59); do echo "$((${{ matrix.from }}+n)) 4 14"; done |
+            xargs -P4 -I{} sh -c 'F=$(echo "{}" | tr " " _); REVIEW_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ReviewTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth" > part-$F.txt; true'
+          cat part-*.txt > trial.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: 'trial-${{ matrix.what }}-${{ matrix.from }}', path: trial.txt}
+  lanes:
+    if: contains(github.event.head_commit.message, '[lanes]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: REVIEW_PLANT, test: AFalseTrace, from: 981001, step: 10}
+          - {name: REVIEW_PLANT, test: AFalseTrace, from: 981041, step: 10}
+          - {name: REVIEW_PLANT, test: AFalseTrace, from: 981081, step: 10}
+          - {name: REVIEW_PLANT, test: AFalseTrace, from: 981121, step: 10}
+          - {name: REVIEW_PLANT, test: AFalseTrace, from: 981161, step: 10, rule: 'off'}
+          - {name: REVIEW_PLANT, test: AFalseTrace, from: 981001, step: 10, rule: 'off'}
+          - {name: REVIEW_PLANT, test: AFalseTrace, from: 981041, step: 10, rule: 'off'}
+          - {name: REVIEW_PLANT, test: AFalseTrace, from: 981161, step: 10}
+          - {name: REVIEW_DAILY, test: AnOrdinaryWeek, from: 997101, step: 3}
+          - {name: REVIEW_SECRETS, test: ReviewSecrets, from: 997201, step: 4}
+          - {name: REVIEW_SECRETS, test: ReviewSecrets, from: 997221, step: 4}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          if [ "${{ matrix.rule }}" = off ]; then git checkout origin/review/crime-var-norule -- game/core/Sim/Crime/Law.cs; fi
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+          for n in 0 1 2 3; do echo "$((${{ matrix.from }}+n*${{ matrix.step }})) ${{ matrix.step }}"; done |
+            xargs -P4 -I{} sh -c 'F=$(echo "{}" | tr " " _); ${{ matrix.name }}="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~${{ matrix.test }} --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth" > part-$F.txt; true'
+          cat part-*.txt > lane.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: 'lane-${{ matrix.name }}-${{ matrix.from }}${{ matrix.rule }}', path: lane.txt}
+  tests:
+    if: contains(github.event.head_commit.message, '[tests]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+          for c in ReviewFourthTests ReviewThirdTests ReviewSecondTests ReviewEarlierTests ReviewFoundTests; do echo $c; done |
+            xargs -P4 -I{} sh -c 'dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~{} --logger "console;verbosity=detailed" > part-{}.txt 2>&1; true'
+          cat part-*.txt > tests.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: tests, path: tests.txt}
