@@ -155,4 +155,40 @@ public class ReviewThirdTests : IDisposable
         Kit.Out($"SHOES at a house: the one who did it {doer.Count((kind) => kind == "trace")} of {doer.Count}, others {others.Count((kind) => kind == "trace")} of {others.Count}");
         Assert.True(doer.Count((kind) => kind == "trace") < 3 || others.Contains("trace"), $"shoe prints at a house: the one who did it {doer.Count((kind) => kind == "trace")}, others none of {others.Count} prints");
     }
+
+    /// <summary>Everybody is asked what they saw. Whoever tells of anything at all is never the one who did it, so each answer strikes a name.</summary>
+    [Fact]
+    public void WhoTellsWhatTheySawMayStillBeTheOne()
+    {
+        var (doer, told, others, tell) = (0, 0, 0, 0);
+        for (var seed = 993201; seed < 993241; seed++)
+        {
+            BuildLife.ResetPublished();
+            if (NaturalCases.Natural(seed, 1).FirstOrDefault() is not { } real) continue;
+            var world = SaveFormat.LoadWorld(real.Save);
+            foreach (var agent in world.Agents.Where((agent) => Grown.Is(agent) && agent.Id != real.Victim).ToList())
+            {
+                if (Detecting.Ask(world, real.CaseId, agent.Id, Crime.TOWN, "saw", "calm", 0.5).Statement is not { } said) continue;
+                if (agent.Id == real.Doer) { doer++; if (said.Clues.Count > 0) told++; }
+                else { others++; if (said.Clues.Count > 0) tell++; }
+            }
+        }
+        Kit.Out($"TELLS the one who did it {told} of {doer}, others {tell} of {others}");
+        Assert.True(told > 0 || tell * 10 < others, $"told of something they saw: the one who did it {told} of {doer}, others {tell} of {others}");
+    }
+
+    /// <summary>A minute after somebody of the house is killed, and nobody knows, the household list says of them what it says of anybody.</summary>
+    [Fact]
+    public void TheHouseholdListDoesNotAnnounceIt()
+    {
+        var world = CrimeSample.NewGame(991012);
+        var me = world.Agents.First((agent) => agent.Role == "player");
+        var victim = world.Agents.First((agent) => agent != me && Grown.Is(agent) && !Plots.OnlyCarer(world, agent));
+        if (victim.HouseholdId != me.HouseholdId) Life.Relocate(world, victim, me.HouseholdId);
+        string Says() { HudCapture.Invalidate(world); return string.Join("; ", HudCapture.Capture(world, me.Id)!.Members.Select((member) => $"{member.Name}: {member.Missing ?? "as ever"}")); }
+        var before = Says();
+        var item = Crime.Happened(world, "killing", victim.HomeChunkId, victim.X, victim.Z, 0, victim.Id, world.Agents.First((agent) => agent != me && agent != victim && Grown.Is(agent)).Id);
+        Aftermath.Killed(world, Crime.StateOf(world), item, victim, Life.Now(world));
+        Assert.Equal(before, Says());
+    }
 }
