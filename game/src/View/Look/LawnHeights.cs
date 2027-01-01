@@ -6,7 +6,7 @@ using Hearth.Core.Building;
 
 namespace Hearth.View;
 
-/// <summary>Sample the walking surface once per edit. The mesh, its normals
+/// <summary>Sample the walking surface once per edit (on any thread). The mesh, its normals
 /// and the moving tufts all use these same samples. A border of level texels
 /// lets the grass shader read beyond the edit without stretching the edge.</summary>
 public sealed class LawnHeights
@@ -15,11 +15,12 @@ public sealed class LawnHeights
     readonly Vector2 _start;
     public readonly IReadOnlyList<FieldTerrain> Patches;
     readonly float[] Samples;
-    public readonly ImageTexture Texture;
+    /// <summary>For the shaders of what grows; null until it is handed over (<see cref="Upload"/>).</summary>
+    public ImageTexture? Texture { get; private set; }
     public static void Bind(ShaderMaterial material, LawnHeights? lawn)
     {
         material.SetShaderParameter("bounds", lawn?.Bounds ?? Vector4.Zero);
-        material.SetShaderParameter("elevation", lawn == null ? default(Variant) : lawn.Texture);
+        material.SetShaderParameter("elevation", lawn?.Texture is { } texture ? texture : default(Variant));
     }
 
     public readonly int Width, Depth;
@@ -73,6 +74,12 @@ public sealed class LawnHeights
                     Samples[at] = (float)Occupy.TerrainHeight(local, _start.X + i * Step, _start.Y + j * Step);
                 }
         }
+    }
+
+    /// <summary>The main thread's part.</summary>
+    public void Upload()
+    {
+        if (Texture != null) return;
         var data = System.Runtime.InteropServices.MemoryMarshal.AsBytes(Samples.AsSpan()).ToArray();
         using var image = Image.CreateFromData(Width, Depth, false, Image.Format.Rf, data);
         Texture = ImageTexture.CreateFromImage(image);

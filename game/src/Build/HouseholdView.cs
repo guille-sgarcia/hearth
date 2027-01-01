@@ -217,10 +217,31 @@ void fragment() {
             keep = new();
             foreach (var piece in model.Furniture)
                 if (piece.Kind != "food_storage" && Pieces.TryGetValue(piece.Id, out var node) &&
-                    YardGround.Of(before, piece, _lawn) == YardGround.Of(model, piece, lawn))
+                    StandsTheSame(before, model, piece, lawn))
                     keep.Add(node);
         }
         Sync(model, keep);
+    }
+
+    /// <summary>Only the ground has another shape: the yard is laid anew, and what stands or lies differently on it is stood up again.</summary>
+    public void SyncGround(HouseholdModel model)
+    {
+        if (_drawn is not { } before) { Sync(model); return; }
+        var lawn = LawnOf(model);
+        var moved = model.Furniture.Where(piece => Pieces.ContainsKey(piece.Id) && !StandsTheSame(before, model, piece, lawn)).ToList();
+        _drawn = model;
+        _lawn = lawn;
+        foreach (var piece in moved)
+        {
+            StandUp(Pieces[piece.Id], model, piece, (int)Stories.StoryOf(piece.Story));
+            Rest[piece.Id] = Pieces[piece.Id].Position.Y;
+        }
+        if (GetNodeOrNull("Yard") is { } yard)
+        {
+            RemoveChild(yard);
+            yard.QueueFree();
+        }
+        AddChild(PlaceYard(model));
     }
 
     /// <summary>Rebuild the household from the model. The node moves to the model's city anchor.</summary>
@@ -1137,9 +1158,6 @@ void fragment() {
         node.Rotation = new Vector3(0, WallYaw(a, b), 0);
     }
 
-    /// <summary>A path's top over the grass. Feet stand on the grass's height: any more and the shoes are in the stone.</summary>
-    const float PathTop = 0.025f;
-
     Node3D PlaceYard(HouseholdModel model)
     {
         var yard = new Node3D { Name = "Yard" };
@@ -1164,13 +1182,13 @@ void fragment() {
             if (Shaped(model, path.A, path.B, path.Width))
             {
                 var paving = new Laid(model, _lawn);
-                paving.Add(path.A, path.B, path.Width, PathTop, Plain("path", Color.FromHtml("#c2b5a4"), 0.9f));
+                paving.Add(path.A, path.B, path.Width, _ => YardGround.PathTop, Plain("path", Color.FromHtml("#c2b5a4"), 0.9f));
                 yard.AddChild(new MeshInstance3D { Name = $"Path_{path.Id}", Mesh = paving.Commit() });
                 continue;
             }
             var length = (float)Geom.Dist(path.A, path.B);
             var node = new MeshInstance3D { Name = $"Path_{path.Id}", Mesh = new BoxMesh { Size = new Vector3(1, 0.04f, 1) }, MaterialOverride = Plain("path", Color.FromHtml("#c2b5a4"), 0.9f) };
-            Lay(node, path.A, path.B, YardHeight(model, path.A, null) + PathTop - 0.02f);
+            Lay(node, path.A, path.B, YardHeight(model, path.A, null) + (float)YardGround.PathTop - 0.02f);
             node.Scale = new Vector3(Mathf.Max(0.1f, length), 1, (float)path.Width);
             yard.AddChild(node);
         }
@@ -1196,10 +1214,11 @@ void fragment() {
             if (Shaped(model, west, east, 3))
             {
                 var bed = new Laid(model, _lawn);
-                bed.Add(west, east, 6, 0.045f, green);
+                var walk = YardGround.FrontWalk(model);
+                bed.Add(west, east, 6, p => Draped.PlantingOver(model.Yard, walk, p), green);
                 node = new MeshInstance3D { Mesh = bed.Commit() };
             }
-            else node = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(6, 0.05f, 6) }, MaterialOverride = green, Position = new Vector3((float)center.X, YardHeight(model, center, null) + 0.02f, (float)center.Z) };
+            else node = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(6, 0.05f, 6) }, MaterialOverride = green, Position = new Vector3((float)center.X, YardHeight(model, center, null) + (float)YardGround.PlantingTop - 0.025f, (float)center.Z) };
             node.Name = $"Plant_{plant}";
             yard.AddChild(node);
         }

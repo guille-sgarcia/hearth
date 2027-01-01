@@ -120,7 +120,7 @@ public static class Cards
             "walls" => WallHeights.Concat(WallSkins).ToList(),
             "openings" => Shelf.Where(c => c.Tool is "door" or "window").ToList(),
             "cover" => Pick("roof").Concat(Roofs).ToList(),
-            "yard" => Pick("path", "rail", "picket", "wood-fence", "hedge", "plant", "garden-bench"),
+            "yard" => Pick(Catalog.YARD_SHELF.ToArray()),
             "lane" => Pick("address"),
             "furnish" => HomeShelf.DECOR.Select((e) => e.Id).Concat(Catalog.FURNISH_SHELF.Where((e) => e.Catalog?.StartsWith("home/") != true).Select((e) => e.Id))
                 .Select((id) => Shelf.First((c) => c.Id == id)).ToList(),

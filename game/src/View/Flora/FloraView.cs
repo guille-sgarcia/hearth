@@ -119,7 +119,7 @@ public sealed partial class FloraView : Node3D
         {
             if (t.Backdrop)
             {
-                if (heights[t.Index] > -0.3f) afar.Add(trees[((int)t.Kind, 0)].Far, Stood(t, heights[t.Index] - 0.1f), (float)(t.Yaw / Math.Tau), Vector4.Zero);
+                if (heights[t.Index] > -0.3f) afar.Add(trees[((int)t.Kind, 0)].Far, Stood(t, heights[t.Index] - 0.1f), (float)(t.Yaw / Math.Tau), new Vector4((float)t.X, 0, (float)t.Z, .25f));
                 continue;
             }
             var shape = trees[Shape(t)];

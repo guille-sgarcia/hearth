@@ -9,38 +9,57 @@ public static class TerrainGrid
 {
     public const double Step = 0.125;
 
-    /// <summary>First crossing of the edited lawn along a descending unit ray.
-    /// March only between the highest possible crest and deepest hollow.</summary>
-    public static Vec3 Pick(IReadOnlyList<FieldTerrain> patches, Vec3 origin, Vec3 direction)
+    /// <summary>
+    /// Where a ray (its direction a unit long) first meets ground that is raised or hollowed, and how far along it that is.
+    /// Null: it meets none, or level lawn first. It may also look up, as a low camera does at a hill.
+    /// </summary>
+    public static (Vec3 At, double Far)? Meet(IReadOnlyList<FieldTerrain> patches, Vec3 origin, Vec3 direction, double reach = 120)
     {
-        if (direction.Y >= -0.001) throw new ArgumentOutOfRangeException(nameof(direction));
-        Vec3 At(double t) => new(origin.X + direction.X * t, origin.Y + direction.Y * t, origin.Z + direction.Z * t);
-        double high = 0, low = 0;
+        if (patches.Count == 0) return null;
+        double high = 0, low = 0, left = double.MaxValue, top = double.MaxValue, right = double.MinValue, bottom = double.MinValue;
         foreach (var p in patches)
         {
             if (p.Height > 0) high += p.Height;
             else low += p.Height;
+            left = Math.Min(left, p.X - p.Radius); right = Math.Max(right, p.X + p.Radius);
+            top = Math.Min(top, p.Z - p.Radius); bottom = Math.Max(bottom, p.Z + p.Radius);
         }
-        // A ground pick cannot be farther away than the diagonal of the
-        // playable lane. Bound the march even with a near-horizontal camera.
-        var from = Math.Max(0, (high - origin.Y) / direction.Y);
-        var flat = -origin.Y / direction.Y;
-        if (flat > 256 || from > 256) return At(flat);
-        var end = Math.Min(256, (low - origin.Y) / direction.Y);
+        (high, low) = (high + .01, low - .01);
+        double from = 0, to = reach;
+        // Only through the box that holds all of it.
+        bool Clip(double start, double go, double min, double max)
+        {
+            if (Math.Abs(go) < 1e-12) return start >= min && start <= max;
+            double a = (min - start) / go, b = (max - start) / go;
+            from = Math.Max(from, Math.Min(a, b));
+            to = Math.Min(to, Math.Max(a, b));
+            return from <= to;
+        }
+        if (!Clip(origin.X, direction.X, left, right) || !Clip(origin.Z, direction.Z, top, bottom) || !Clip(origin.Y, direction.Y, low, high)) return null;
+        Vec3 At(double t) => new(origin.X + direction.X * t, origin.Y + direction.Y * t, origin.Z + direction.Z * t);
         bool Above(double t)
         {
             var point = At(t);
             return point.Y > Occupy.TerrainHeight(patches, point.X, point.Z);
         }
-        while (from < end && Above(from)) from += Step / 2;
-        var before = Math.Max(0, from - Step / 2);
-        for (int i = 0; i < 12; i++)
+        // (In from the side and under the street: it went through level lawn to get there. Or the eye itself is in a hill.)
+        if (!Above(from)) return null;
+        var before = from;
+        var next = from;
+        while (Above(next))
         {
-            var mid = (before + from) / 2;
-            if (Above(mid)) before = mid;
-            else from = mid;
+            if (next >= to) return null;
+            before = next;
+            next = Math.Min(to, next + Step / 2);
         }
-        return At(from);
+        for (int i = 0; i < 16; i++)
+        {
+            var mid = (before + next) / 2;
+            if (Above(mid)) before = mid;
+            else next = mid;
+        }
+        var hit = At(next);
+        return Math.Abs(Occupy.TerrainHeight(patches, hit.X, hit.Z)) < 1e-4 ? null : (hit, next);
     }
 
     // Start with half-metre cells. Both faces of a shared edge ask exactly

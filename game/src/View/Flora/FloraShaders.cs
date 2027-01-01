@@ -88,7 +88,7 @@ void vertex() {
 	float own = UV2.y;
 	vec4 y = year[kind];
 	vec3 root = MODEL_MATRIX[3].xyz;
-	// One of many plants in one mesh: 1 and 2 a tree's lighter and plain copy, 3 and 4 a garden's.
+	// One of many plants in one mesh: 1 and 2 a tree's lighter and plain copy, 3 and 4 a garden's. (A quarter: one of the far wood, seen from anywhere.)
 	bool out_of_reach = false;
 	if (CUSTOM0.w > 0.5) {
 		root = vec3(CUSTOM0.x, 0.0, CUSTOM0.z);
@@ -121,9 +121,10 @@ void vertex() {
 	leaf_col = mix(base, gold * (0.85 + 0.3 * tree), turn);
 	other_col = mix(base * vec3(1.28, 1.16, 0.86), gold * vec3(0.72, 0.52, 0.6), turn);
 	shade = COLOR.b;
-	// A garden batch has one origin for a whole hedge. Its leaves follow
-	// the local grade. Tree crowns move rigidly with their trunk.
-	VERTEX.y += lawn_height(CUSTOM0.w > 2.5 || heart ? VERTEX.xz : root.xz);
+	// A tree goes up and down with its trunk. The bushes and hedges of a whole garden are one mesh (its origin is no plant's), near by
+	// as far off: each part goes by the ground under itself, leaves and dark heart alike. A climber hangs on its wall.
+	if (kind < 6) VERTEX.y += lawn_height(CUSTOM0.w > 0.0 ? CUSTOM0.xz : root.xz);
+	else if (kind < 10) VERTEX.y += lawn_height(VERTEX.xz);
 	VERTEX += sway(root, COLOR.r * 2.0, COLOR.g);
 	at = VERTEX;
 	if (gone > 0.5 || out_of_reach) VERTEX = root;

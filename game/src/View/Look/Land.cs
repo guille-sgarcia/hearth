@@ -283,7 +283,12 @@ void fragment() {
         _material = FinishShader.Keep(new ShaderMaterial { Shader = new Shader { Code = Code }, ResourceName = "Land" });
         _material.SetShaderParameter("paths", Paved);
         _material.SetShaderParameter("grain_slope", Grain.Slope);
-        Mesh = _level = Build(_material);
+        Mesh = _level = Build(true);
+        _country = Build(false);
+        _squares = Squares();
+        // (The lane stands still while a house is built, and that is when the ground is shaped.)
+        ProcessMode = ProcessModeEnum.Always;
+        SetProcess(false);
         foreach (var (mesh, _) in lane.Meshes)
         {
             // (And the lawns it lays round three houses: pale slabs with straight edges, now that there is grass everywhere.)
@@ -343,148 +348,48 @@ void fragment() {
         return lines.ToArray();
     }
 
-    readonly ArrayMesh _level;
-    // The countryside and coastline never move. Keep their vertices and
-    // triangles so shaping the yard never asks the hill noise again.
-    readonly List<Vector3> _country = new(), _normals = new();
-    readonly List<Vector2> _uv = new();
-    readonly List<int> _indices = new();
-
-    // Cache the tessellation by square. An edit only resamples
-    // squares it touches. Pack the cached triangles into the one lawn draw.
-    sealed class Tile
-    {
-        public readonly List<FieldTerrain> Patches = new();
-        public readonly List<Vec3> Corners = new();
-
-        public bool Matches(List<FieldTerrain> next)
-        {
-            if (Patches.Count != next.Count) return false;
-            for (int i = 0; i < next.Count; i++) if (!Patches[i].SameShape(next[i])) return false;
-            return true;
-        }
-    }
-
-    readonly Dictionary<(float, float), Tile> _tiles = new();
-    LawnHeights? _heights;
-    IReadOnlyList<FieldTerrain> _terrain = System.Array.Empty<FieldTerrain>();
+    /// <summary>All of it in one mesh, drawn while nothing is shaped; and the country without the lawn, drawn with the lawn's own parts once something is.</summary>
+    readonly ArrayMesh _level, _country;
 
     public void Shape(IReadOnlyList<FieldTerrain> patches, Tufts? tufts, Flora.FloraView? flora = null)
     {
-        if (ReferenceEquals(patches, _terrain)) return;
-        var changed = _terrain.Count != patches.Count;
-        for (int i = 0; !changed && i < patches.Count; i++) changed = !_terrain[i].SameShape(patches[i]);
-        _terrain = patches;
-        if (!changed) return;
-        if (patches.Count == 0) _tiles.Clear();
-        var lawn = _heights = patches.Count == 0 ? null : new LawnHeights(patches, _heights);
-        Mesh = lawn == null ? _level : Build(_material, lawn);
-        tufts?.Shape(lawn);
-        flora?.Shape(lawn);
+        (_tufts, _flora) = (tufts, flora);
+        if (ReferenceEquals(patches, _wanted) || Same(patches, _wanted)) return;
+        _wanted = patches;
+        if (patches.Count == 0) Flatten();
+        else SetProcess(true);
     }
 
-    ArrayMesh Build(Material material, LawnHeights? lawn = null)
+    ArrayMesh Build(bool lawn)
     {
         var xs = Lines(-520, MinX, MaxX, 700);
         var zs = Lines(-520, MinZ, MaxZ, 520);
-        var at = new List<Vector3>();
-        var normal = new List<Vector3>();
-        var uv = new List<Vector2>();
-        var index = new List<int>();
+        var made = new LawnMesh();
         var vertices = new Dictionary<(float, float), int>();
-        float Lift(float x, float z) => lawn?.At(x, z) ?? 0;
-        int Vertex(float x, float z, float lift = 0)
+        int Vertex(float x, float z)
         {
             if (vertices.TryGetValue((x, z), out int id)) return id;
-            vertices[(x, z)] = id = at.Count;
+            const float e = 1.5f;
             var height = HeightAt(x, z);
-            at.Add(new Vector3(x, Mathf.Max(height, Sea) + lift, z));
-            // UV carries the coastline. A hollow in the lawn is still grass.
-            uv.Add(new Vector2(height, 0));
-            const float e = 1.5f, step = (float)TerrainGrid.Step;
-            var n = new Vector3(HeightAt(x - e, z) - HeightAt(x + e, z), 2 * e, HeightAt(x, z - e) - HeightAt(x, z + e));
-            n.X += (Lift(x - step, z) - Lift(x + step, z)) * e / step;
-            n.Z += (Lift(x, z - step) - Lift(x, z + step)) * e / step;
-            normal.Add(n.Normalized());
-            return id;
+            return vertices[(x, z)] = made.Add(new Vector3(x, Mathf.Max(height, Sea), z),
+                new Vector3(HeightAt(x - e, z) - HeightAt(x + e, z), 2 * e, HeightAt(x, z - e) - HeightAt(x, z + e)).Normalized(), height);
         }
-        void Quad(double left, double top, double right, double bottom)
-        {
-            int a = Vertex((float)left, (float)top), b = Vertex((float)right, (float)top);
-            int c = Vertex((float)right, (float)bottom), d = Vertex((float)left, (float)bottom);
-            index.Add(a); index.Add(b); index.Add(c);
-            index.Add(a); index.Add(c); index.Add(d);
-        }
-        bool Lawn(int i, int j) => xs[i - 1] >= MinX && xs[i] <= MaxX && zs[j - 1] >= MinZ && zs[j] <= MaxZ;
-        if (lawn == null)
-        {
-            for (int j = 1; j < zs.Length; j++)
-                for (int i = 1; i < xs.Length; i++)
-                    if (!Lawn(i, j)) Quad(xs[i - 1], zs[j - 1], xs[i], zs[j]);
-            _country.AddRange(at); _normals.AddRange(normal); _uv.AddRange(uv); _indices.AddRange(index);
-        }
-        else
-        {
-            at.AddRange(_country); normal.AddRange(_normals); uv.AddRange(_uv); index.AddRange(_indices);
-        }
-        if (lawn == null)
-        {
-            for (int j = 1; j < zs.Length; j++)
-                for (int i = 1; i < xs.Length; i++)
-                    if (Lawn(i, j)) Quad(xs[i - 1], zs[j - 1], xs[i], zs[j]);
-        }
-        else
-        {
-            // The same squares as the level lawn has where nothing is shaped, quarters of them where something is.
-            const float side = 12.5f;
-            var local = new List<FieldTerrain>();
-            bool Touched(float x, float z, float right, float bottom)
-            {
-                local.Clear();
-                foreach (var p in lawn.Patches)
-                    if (p.X + p.Radius > x && p.X - p.Radius < right && p.Z + p.Radius > z && p.Z - p.Radius < bottom) local.Add(p);
-                return local.Count > 0;
-            }
-            for (int j = 1; j < zs.Length; j++)
-                for (int i = 1; i < xs.Length; i++)
-                {
-                    if (!Lawn(i, j)) continue;
-                    var whole = !Touched(xs[i - 1], zs[j - 1], xs[i], zs[j]);
-                    float wide = whole ? xs[i] - xs[i - 1] : side, deep = whole ? zs[j] - zs[j - 1] : side;
-                    for (var x = xs[i - 1]; x < xs[i]; x += wide)
-                        for (var z = zs[j - 1]; z < zs[j]; z += deep)
-                        {
-                            float right = Mathf.Min(x + wide, xs[i]), bottom = Mathf.Min(z + deep, zs[j]);
-                            if (whole || !Touched(x, z, right, bottom))
-                            {
-                                _tiles.Remove((x, z));
-                                Quad(x, z, right, bottom);
-                                continue;
-                            }
-                            if (!_tiles.TryGetValue((x, z), out var tile) || !tile.Matches(local))
-                            {
-                                _tiles[(x, z)] = tile = new Tile();
-                                tile.Patches.AddRange(local);
-                                TerrainGrid.Surface(local, x, z, right, bottom, (a, b, c) =>
-                                {
-                                    tile.Corners.Add(a);
-                                    tile.Corners.Add(b);
-                                    tile.Corners.Add(c);
-                                });
-                            }
-                            foreach (var point in tile.Corners) index.Add(Vertex((float)point.X, (float)point.Z, (float)point.Y));
-                        }
-                }
-        }
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = at.ToArray();
-        arrays[(int)Mesh.ArrayType.Normal] = normal.ToArray();
-        arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray();
-        arrays[(int)Mesh.ArrayType.Index] = index.ToArray();
-        var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        mesh.SurfaceSetMaterial(0, material);
-        return mesh;
+        for (int j = 1; j < zs.Length; j++)
+            for (int i = 1; i < xs.Length; i++)
+                if (lawn || !(xs[i - 1] >= MinX && xs[i] <= MaxX && zs[j - 1] >= MinZ && zs[j] <= MaxZ))
+                    made.Quad(Vertex(xs[i - 1], zs[j - 1]), Vertex(xs[i], zs[j - 1]), Vertex(xs[i], zs[j]), Vertex(xs[i - 1], zs[j]));
+        return made.Commit(_material);
+    }
+
+    /// <summary>The lawn's squares as <see cref="Lines"/> cuts it.</summary>
+    static List<(float X, float Z, float Right, float Bottom)> Squares()
+    {
+        var xs = Lines(-520, MinX, MaxX, 700);
+        var zs = Lines(-520, MinZ, MaxZ, 520);
+        var all = new List<(float, float, float, float)>();
+        for (int j = 1; j < zs.Length; j++)
+            for (int i = 1; i < xs.Length; i++)
+                if (xs[i - 1] >= MinX && xs[i] <= MaxX && zs[j - 1] >= MinZ && zs[j] <= MaxZ) all.Add((xs[i - 1], zs[j - 1], xs[i], zs[j]));
+        return all;
     }
 }

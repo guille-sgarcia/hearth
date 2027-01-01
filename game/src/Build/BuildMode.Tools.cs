@@ -275,7 +275,7 @@ public partial class BuildMode
             case "window":
             {
                 var door = card.Tool == "door";
-                if (Edit.HitWall(model, ray, _level) is not { } hit) return null;
+                if (WallUnder(ray, _level) is not { } hit) return null;
                 var opening = Joinery.Card(card.Id).Make(NextId(card.Tool, peek), hit.WallId, hit.Along);
                 return new Proposal(Validate.TryAddOpening(model, opening), Cost.OpeningPrice(opening.Kind), card.Label, door ? "Door placed" : "Window placed", opening.Id);
             }
@@ -345,11 +345,11 @@ public partial class BuildMode
     void Place(Card card, Vec2 point, BuildRay ray)
     {
         var model = _session.Model;
-        var wallHit = Edit.HitWall(model, ray);
+        var wallHit = WallUnder(ray);
         if (card.Tool == "wall-height")
         {
             if (card.RunHeight is { } h) _runHeight = h;
-            if (Edit.HitWall(model, ray, _level) is not { } onStory)
+            if (WallUnder(ray, _level) is not { } onStory)
             {
                 Toast("Click a wall on this story");
                 return;
@@ -573,7 +573,7 @@ public partial class BuildMode
     void BeginMove(Vec2 point, BuildRay ray)
     {
         var model = _session.Model;
-        var wallHit = Edit.HitWall(model, ray, _level);
+        var wallHit = WallUnder(ray, _level);
         if (wallHit != null && Edit.OpeningAt(model, wallHit.WallId, wallHit.Along) is { } opening)
         {
             var origin = Model.CloneModel(model);
@@ -705,13 +705,13 @@ public partial class BuildMode
 
     // ---- Sample and finish -------------------------------------------------------------------
 
-    static Sample? ReadSample(HouseholdModel model, BuildRay ray, Vec2 point, double level)
+    Sample? ReadSample(HouseholdModel model, BuildRay ray, Vec2 point, double level)
     {
         Color Tone(string finish, string fallback) => Color.FromHtml(Cards.FinishColor.GetValueOrDefault(finish, fallback));
         var piece = Edit.FurnitureAt(model, point, level);
         if (piece?.Finish is { } pf) return new Sample("piece", pf, pf, Tone(pf, "#c4a574"));
         var room = Edit.RoomAt(model, point);
-        var wallHit = Edit.HitWall(model, ray);
+        var wallHit = WallUnder(ray);
         if (wallHit != null && wallHit.Y > 0.4)
         {
             var wall = model.Walls.FirstOrDefault((item) => item.Id == wallHit.WallId);
@@ -736,7 +736,7 @@ public partial class BuildMode
             return;
         }
         var model = _session.Model;
-        var wallHit = Edit.HitWall(model, ray);
+        var wallHit = WallUnder(ray);
         switch (_sample.Kind)
         {
             case "floor":

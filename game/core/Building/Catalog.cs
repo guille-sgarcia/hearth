@@ -69,6 +69,9 @@ public static class Catalog
         S("erase", "Erase", "erase", 0),
     }.Concat(Joinery.All.Select(d => S(d.Id, d.Label, d.Kind, Cost.OpeningPrice(d.Kind)))).ToList();
 
+    /// <summary>What the yard's shelf holds, in its order (and the garden bench, which is a piece).</summary>
+    public static readonly IReadOnlyList<string> YARD_SHELF = new[] { "path", "rail", "picket", "wood-fence", "hedge", "plant", "terrain", "garden-bench" };
+
     const string ANY = "wood+fabric+paint";
 
     public static readonly IReadOnlyList<ShelfEntry> KIT_SHELF = new[]

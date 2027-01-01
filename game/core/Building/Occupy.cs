@@ -76,6 +76,26 @@ public sealed record FieldTerrain(string Id, string Kind, double X, double Z, do
         foreach (var prop in Sim.Layout.PROP_TEMPLATES)
             if (prop.Block is { } block && (prop.Story ?? 0) == 0 && Sim.Layout.InsideClosedHouse(prop.X, prop.Z) == null &&
                 !models.Any(m => Sim.Builtins.Governed(m, prop.Id))) yield return Outline(prop.X, prop.Z, block.Sx, block.Sz);
+        foreach (var model in models) if (Steps(model) is { } steps) yield return steps;
+    }
+
+    /// <summary>How far the steps drawn before a plot's outside door reach from the sill, and half their width.</summary>
+    public const double StepsReach = .93, StepsHalf = 1.02;
+
+    /// <summary>The steps the game draws before the door somebody built on a plot (HouseholdView.Walk).</summary>
+    static List<Vec2>? Steps(HouseholdModel model)
+    {
+        if (Sim.HomePlots.Entrance(model) is not { } door) return null;
+        var inside = Geom.LocalToCity(model.CityAnchor, new(door.Inside.X, door.Inside.Z));
+        var outside = Geom.LocalToCity(model.CityAnchor, new(door.Outside.X, door.Outside.Z));
+        var length = Geom.Dist(inside, outside);
+        double ux = (outside.X - inside.X) / length, uz = (outside.Z - inside.Z) / length;
+        // (Inside is three quarters of a metre behind the sill.)
+        Vec2 At(double along, double across) => new(inside.X + ux * (.75 + along) - uz * across, inside.Z + uz * (.75 + along) + ux * across);
+        List<Vec2> corners = [At(0, -StepsHalf), At(StepsReach, -StepsHalf), At(StepsReach, StepsHalf), At(0, StepsHalf)];
+        if (Math.Abs(ux) > 1e-9 && Math.Abs(uz) > 1e-9) return corners;
+        double left = corners.Min(p => p.X), right = corners.Max(p => p.X), top = corners.Min(p => p.Z), bottom = corners.Max(p => p.Z);
+        return [new(left, top), new(right, top), new(right, bottom), new(left, bottom)];
     }
 
     public static List<FieldTerrain> All(IReadOnlyCollection<HouseholdModel> models, List<FloorPlate>? floors = null)
@@ -440,7 +460,7 @@ public static class Occupy
         if (next.Terrain.Count > 0)
             foreach (var lot in placed)
                 foreach (var piece in lot.Furniture)
-                    if (YardGround.Of(lot, piece, next.Terrain) is { } stand) next.Stands.Add(stand);
+                    if (Catalog.MountOf(piece) != "flat" && YardGround.Of(lot, piece, next.Terrain) is { } stand) next.Stands.Add(stand);
         foreach (var shell in placed)
             if (Hearth.Core.Sim.HomePlots.Entrance(shell) is { } entry) next.Entries[shell.ResidencePlaceId] = entry;
         if (openLawn) next = next with { OmitPieces = new HashSet<string>(next.OmitPieces ?? new HashSet<string>()) { Hearth.Core.Sim.Layout.UNDRAWN } };
@@ -537,10 +557,10 @@ public static class Occupy
 
     public static double TerrainHeight(double x, double z) => TerrainHeight(field.Terrain, x, z);
 
-    /// <summary>The ground a seat out in the yard is measured from: the plane its feet stand on, or the lawn.</summary>
+    /// <summary>The ground a seat out in the yard is measured from: the level its piece stands on, or the lawn.</summary>
     public static double SeatGround(double x, double z)
     {
-        foreach (var stand in field.Stands) if (stand.Holds(new(x, z))) return stand.HeightAt(new(x, z));
+        foreach (var stand in field.Stands) if (stand.Holds(new(x, z))) return stand.Rise;
         return TerrainHeight(x, z);
     }
 

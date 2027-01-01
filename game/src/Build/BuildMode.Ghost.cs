@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Core.Building;
@@ -29,6 +30,9 @@ public partial class BuildMode
         return ok ? _okMaterial ??= Make(new Color(0.36f, 0.78f, 0.5f, 0.45f)) : _badMaterial ??= Make(new Color(0.9f, 0.32f, 0.24f, 0.5f));
     }
 
+    /// <summary>What the ghost of a piece was last stood up for.</summary>
+    (Node3D, HouseholdModel, IReadOnlyList<FieldTerrain>, Vec2, double, int, Card)? _ghostSpot;
+
     void ClearGhost()
     {
         if (_ghost != null && GodotObject.IsInstanceValid(_ghost))
@@ -40,6 +44,7 @@ public partial class BuildMode
         _checkedPiece = null;
         _recheckAfter = null;
         _ghost = null;
+        _ghostSpot = null;
         _ghostKey = "";
         _checks?.Cancel();
         _hud?.Tip(null, true);
@@ -91,13 +96,16 @@ public partial class BuildMode
             var stem = HouseholdView.StemOf(card.Kind, card.Catalog);
             var node = Ghost("piece:" + stem, () => BuildKit.Shared.Make(stem) ?? BuildKit.Shared.Make("table"));
             if (node == null) return;
-            node.Rotation = new Vector3(0, (float)_yaw, 0);
-            var depth = card.Footprint?.Depth ?? 0.6;
-            var stand = YardGround.Of(model, new FurniturePiece { Id = "ghost", Kind = card.Kind, Catalog = card.Catalog, Position = point, Rotation = _yaw, Story = _level,
-                Footprint = card.Footprint ?? new() { Width = 0.6, Depth = 0.6 } }, _patches);
-            HouseholdView.Lean(node, null);
-            node.Position = HouseholdView.RestOf(node, card.Kind, card.Catalog, depth, _yaw, point.X, point.Z, _level, model, _patches, stand);
-            HouseholdView.Lean(node, stand);
+            // (The pointer moves far more often than the spot it snaps to, and a rug is bent to the ground anew.)
+            var spot = (node, model, (IReadOnlyList<FieldTerrain>)_patches, point, _yaw, _level, card);
+            if (!spot.Equals(_ghostSpot))
+            {
+                _ghostSpot = spot;
+                node.Rotation = new Vector3(0, (float)_yaw, 0);
+                HouseholdView.StandUp(node, model, new FurniturePiece { Id = "ghost", Kind = card.Kind, Catalog = card.Catalog, Position = point, Rotation = _yaw, Story = _level,
+                    Footprint = card.Footprint ?? new() { Width = 0.6, Depth = 0.6 } }, _level, _patches);
+            }
+            Paint(node, _ghostOk);
         }
         else if (card.Tool == "stairs")
         {
@@ -113,7 +121,7 @@ public partial class BuildMode
         }
         else if (card.Tool is "door" or "window")
         {
-            if (Edit.HitWall(model, r, _level) is not { } hit || model.Walls.FirstOrDefault((w) => w.Id == hit.WallId) is not { } wall)
+            if (WallUnder(r, _level) is not { } hit || model.Walls.FirstOrDefault((w) => w.Id == hit.WallId) is not { } wall)
             {
                 ClearGhost();
                 _hud.Tip("Point at a wall on this story", false);

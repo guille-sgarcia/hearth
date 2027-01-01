@@ -90,8 +90,8 @@ public sealed partial class DrawnHouse
                 var item = model.Furniture.First(p => p.Id == id);
                 var stem = HouseholdView.StemOf(item.Kind, item.Catalog);
                 var shape = Shapes.GetValueOrDefault(stem) ?? (_shopStem == stem ? _shopShape : null);
-                // (One that leans on a slope has a shape of its own.)
-                if (item.Join == null && shape != null && !HouseholdView.Leans(node))
+                // (On a slope it has a shape of its own.)
+                if (item.Join == null && shape != null && !HouseholdView.Shaped(node))
                     node.AddChild(Body(shape, LaneCollision.WorldLayer));
                 else CollidePiece(node);
             }
