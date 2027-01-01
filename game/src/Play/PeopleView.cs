@@ -673,12 +673,13 @@ public partial class PeopleView : Node3D
             if ((rig.Tray != null || rig.Training != null || rig.Bath != null || rig.Toilet != null) && agent.ObjectId is { } tray && _objects.TryGetValue(tray, out var bath))
             {
                 floor = rig.TrayFloor ??= FloorUnder((float)bath.UseX, (float)bath.UseZ, story, rig.Floor, true, false);
-                // (Out on a shaped lawn: on a machine, the level it stands on; before a grill or a plant, the grass where they stand themselves.)
-                if (rig.Training is { } at2 && OnBareLawn(bath, story, floor))
+                // (Out on a shaped lawn: in a tub or on a machine, the level it stands on; before a grill or a plant, the grass where they stand themselves.)
+                if (OnBareLawn(bath, story, floor))
                 {
-                    floor = (float)(at2.Station.Up > 0 ? Occupy.SeatGround(bath.X, bath.Z) : Occupy.TerrainHeight(fx, fz));
+                    bool before = rig.Training is { Station.Up: <= 0 };
+                    floor = (float)(before ? Occupy.TerrainHeight(fx, fz) : Occupy.SeatGround(bath.X, bath.Z));
                     rig.FloorAt = (fx, fz, story, standing);
-                    rig.OnDeck = at2.Station.Up > 0;
+                    rig.OnDeck = rig.Training is { Station.Up: > 0 };
                 }
             }
             else if (at.Story == story && at.Standing == standing && MathF.Abs(at.X - fx) + MathF.Abs(at.Z - fz) < 0.01f && _clock - rig.FloorTime < 0.5) floor = rig.Floor;
