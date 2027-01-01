@@ -1,0 +1,45 @@
+name: black-why
+on:
+  push:
+    branches: [sheets/black-why]
+permissions:
+  contents: read
+jobs:
+  why:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - shell: bash
+        run: |
+          set -euo pipefail
+          U=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          if [ "$RUNNER_OS" = macOS ]; then
+            curl -fsSL --retry 3 $U/Godot_v4.7.2-stable_mono_macos.universal.zip -o "$RUNNER_TEMP/godot.zip"; ditto -x -k "$RUNNER_TEMP/godot.zip" "$RUNNER_TEMP"
+            export GODOT="$RUNNER_TEMP/Godot_mono.app/Contents/MacOS/Godot"
+          else
+            sudo apt-get update -qq; sudo apt-get install -y -qq mesa-vulkan-drivers xvfb xauth
+            n=Godot_v4.7.2-stable_mono_linux_x86_64; curl -fsSL --retry 3 $U/$n.zip -o "$RUNNER_TEMP/godot.zip"; unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+            export GODOT="$RUNNER_TEMP/$n/Godot_v4.7.2-stable_mono_linux.x86_64"
+          fi
+          P="$PWD/.github/probe"; mkdir -p "$RUNNER_TEMP/w/shots"
+          git worktree add --detach "$RUNNER_TEMP/w/tree" e4c9b680; cd "$RUNNER_TEMP/w/tree"
+          python3 "$P/station.py" .
+          cp "$P/TmpScenes.cs.txt" game/tests/Sim/TmpScenes.cs
+          dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~TmpScenes' | tail -5; rm game/tests/Sim/TmpScenes.cs; ls /tmp/hh/saves0 | grep uniform
+          cd game; bash tools/sync-models.sh; dotnet build Hearth.csproj -c Debug -v q -p:WarningLevel=0
+          "$GODOT" --headless --import > "$RUNNER_TEMP/w/shots/import.log" 2>&1 || echo "import: exit $?"
+          bash "$P/why.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: why-${{ matrix.os }}
+          path: ${{ runner.temp }}/w/shots
+          retention-days: 7

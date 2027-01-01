@@ -19,3 +19,16 @@ s=s[:j]+'''        if (System.Environment.GetEnvironmentVariable("STATIONPROBE")
         }
 '''+s[j:]
 open(p,'w').write(s)
+# With ROOFDYN set, the station's closed shell stays out of the stored bounced light, as LaneIndex does with the other roofs.
+p=sys.argv[1]+'/game/src/View/StationShell.cs'; s=open(p).read()
+a='        (rooms, facade, frontage, wallArt) = Prepare(shell, Lane.Materials);\n'; assert s.count(a)==1
+s=s.replace(a,a+'''        if (System.Environment.GetEnvironmentVariable("ROOFDYN") is { Length: > 0 })
+        {
+            foreach (var part in new Node[] { facade, frontage })
+                foreach (var node in part.FindChildren("*", "GeometryInstance3D", true, false).Append(part))
+                    if (node is GeometryInstance3D drawn) drawn.GIMode = GeometryInstance3D.GIModeEnum.Dynamic;
+            GD.Print("ROOFDYN on");
+        }
+''')
+if 'using System.Linq;' not in s: s='using System.Linq;\n'+s
+open(p,'w').write(s)
