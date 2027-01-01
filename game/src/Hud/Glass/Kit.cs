@@ -161,6 +161,8 @@ public static class Kit
     internal static string Style(int size, int weight, bool figures = false)
     {
         var name = $"Kit{size}w{weight}{(figures ? "n" : "")}";
+        // (The theme first: it brings every style of the list, else the very first word would pass for one that is not in it.)
+        if (theme == null) Theme();
         if (sizes.TryAdd(name, size))
         {
             var t = Theme();

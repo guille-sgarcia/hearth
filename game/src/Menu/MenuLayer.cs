@@ -72,6 +72,8 @@ public sealed partial class MenuLayer : CanvasLayer
         titleBar.Close.Visible = pauseBar.Close.Visible = false;
         choices = Kit.Column(10);
         columnScroll = Fields.Scroll(choices, 0, 8);
+        // (The bar's room is kept whether it is there or not: nothing gets narrower when it comes.)
+        columnScroll.VerticalScrollMode = ScrollContainer.ScrollMode.Reserve;
         lines.AddChild(columnScroll);
 
         sheet = new GlassSheet(14) { Name = "Page", Visible = false };
@@ -87,6 +89,7 @@ public sealed partial class MenuLayer : CanvasLayer
         body = Kit.Column(10);
         scroll = Fields.Scroll(body, 0);
         scroll.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        scroll.VerticalScrollMode = ScrollContainer.ScrollMode.Reserve;
         inner.AddChild(scroll);
         status = Kit.Words("", 18, 560, Kit.Soft, wrap: true, most: 760);
         inner.AddChild(status);
@@ -115,21 +118,21 @@ public sealed partial class MenuLayer : CanvasLayer
 
         PadActions();
         foreach (var part in new Control[] { choices, body, status, askBody }) part.MinimumSizeChanged += Settle;
-        GetViewport().SizeChanged += Relayout;
+        GetViewport().SizeChanged += Anew;
         Prefs.Changed += OnPrefsChanged;
         Relayout();
     }
 
     public override void _ExitTree()
     {
-        GetViewport().SizeChanged -= Relayout;
+        GetViewport().SizeChanged -= Anew;
         Prefs.Changed -= OnPrefsChanged;
     }
 
     void OnPrefsChanged()
     {
         Kit.Theme();
-        Relayout();
+        Anew();
     }
 
     static void PadActions()
@@ -184,6 +187,7 @@ public sealed partial class MenuLayer : CanvasLayer
         SnapHide(sheet);
         ShutAsk();
         HudParts.Clear(choices);
+        top = null;
         (titleBar.Visible, pauseBar.Visible) = (title, !title);
         fill();
         Relayout();
@@ -191,8 +195,7 @@ public sealed partial class MenuLayer : CanvasLayer
         shade.Dim(title ? 0f : 0.42f);
         SnapHide(column);
         Kit.Show(column, true, new Vector2(-18, 0));
-        // (While the saves are being read Continue is not there yet, and the next one must not take its place under the player's thumb: Shelved.)
-        if (!title || shelf != null) FocusFirst(choices);
+        FocusFirst(choices);
     }
 
     public void Shut()
@@ -257,13 +260,16 @@ public sealed partial class MenuLayer : CanvasLayer
         shade.Dim(title ? 0f : 0.42f);
         MarkPageButtons();
         if (title && was == "new") host.FocusHome("", null);
-        if (Nav.On) (choices.GetChildren().OfType<Control>().FirstOrDefault((c) => c is not BaseButton { Disabled: true } && c.HasMeta("page") && c.GetMeta("page").AsString() == was) ?? HudParts.FirstFocus(choices))?.GrabFocus();
+        if (Nav.On) (choices.GetChildren().OfType<Control>().FirstOrDefault((c) => c.FocusMode == Control.FocusModeEnum.All && c.HasMeta("page") && c.GetMeta("page").AsString() == was) ?? First(choices))?.GrabFocus();
     }
 
-    static void FocusFirst(Control inside)
+    void FocusFirst(Control inside)
     {
-        if (Nav.On) Callable.From(() => { if (IsInstanceValid(inside)) Nav.Into(inside); }).CallDeferred();
+        if (Nav.On) Callable.From(() => { if (IsInstanceValid(inside)) First(inside)?.GrabFocus(); }).CallDeferred();
     }
+
+    /// <summary>Where keys and pad begin in there. On the title that is Continue, also as long as the saves are read and it is not known whether there is anything to go on with.</summary>
+    Control? First(Control inside) => inside == choices && title && Reading ? Offered("Continue") : HudParts.FirstFocus(inside);
 
     void Say(string line)
     {
@@ -363,7 +369,7 @@ public sealed partial class MenuLayer : CanvasLayer
         SnapHide(ask);
         asks.Visible = askShade.Visible = false;
         askShade.Dim(0);
-        if (Nav.On && before != null && IsInstanceValid(before) && before.IsVisibleInTree()) before.GrabFocus();
+        if (Nav.On && before != null && IsInstanceValid(before) && before.IsVisibleInTree() && before.FocusMode == Control.FocusModeEnum.All) before.GrabFocus();
         else GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
     }
 
@@ -396,7 +402,7 @@ public sealed partial class MenuLayer : CanvasLayer
             var held = GetViewport().GuiGetFocusOwner();
             if (held == null || !held.IsVisibleInTree() || !root.IsAncestorOf(held))
             {
-                (asks.Visible ? HudParts.FirstFocus(askBody) : !column.Visible ? null : page.Length > 0 ? HudParts.FirstFocus(body) ?? HudParts.FirstFocus(sheet) : HudParts.FirstFocus(choices))?.GrabFocus();
+                (asks.Visible ? HudParts.FirstFocus(askBody) : !column.Visible ? null : page.Length > 0 ? HudParts.FirstFocus(body) ?? HudParts.FirstFocus(sheet) : First(choices))?.GrabFocus();
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -454,13 +460,26 @@ public sealed partial class MenuLayer : CanvasLayer
         Callable.From(() => { placing = false; if (IsInstanceValid(root)) Place(root.Size); }).CallDeferred();
     }
 
+    /// <summary>Where the column's top stays, once something has come late: what is added then goes under what is there. Null: it stands in the middle.</summary>
+    float? top;
+
+    void Stay() { if (Active) top ??= column.Position.Y; }
+
+    /// <summary>Another window, or other sizes: everything finds its place again.</summary>
+    void Anew()
+    {
+        top = null;
+        Relayout();
+    }
+
     void Place(Vector2 size)
     {
         var tall = size.Y - Edge * 2;
         var wide = Mathf.Min(ColumnWidth * (float)Math.Sqrt(Prefs.Now.TextSize), size.X * 0.34f);
-        Room(columnScroll, column, tall);
+        var held = top is { } stays ? Mathf.Clamp(stays, Edge, size.Y / 2) : Edge;
+        Room(columnScroll, column, size.Y - Edge - held);
         column.Size = new Vector2(wide, column.GetCombinedMinimumSize().Y);
-        column.Position = new Vector2(Edge, (size.Y - column.Size.Y) / 2).Round();
+        column.Position = new Vector2(Edge, top == null ? (size.Y - column.Size.Y) / 2 : held).Round();
 
         var x = Edge + wide + Gap;
         var baseSheetW = page == "new" ? 640f : SheetWidth;

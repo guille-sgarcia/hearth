@@ -1,0 +1,88 @@
+# The creator by keyboard: nothing that is made anew loses the focus, a menu and a question keep it, and what nobody sees marked is not pressed.
+# godot --path game -- --script=game/scripts/hud-creator.txt --new --hour=11 --picture=low --max-people=3 --faces=mira --passers=off
+click hud MoreButton
+click hud Make over
+expect open Household
+wait 90
+# Tab begins at the rail.
+key Tab
+expect focus Body
+# What puts a section back stands still beside the dice, and keeps the focus when there is nothing more to put back.
+click hud SectionDice
+given focus PutBack
+key Enter
+expect focus PutBack
+# A question has the keyboard to itself, and gives it back.
+click hud SectionDice
+given focus SectionLock
+key Escape
+expect open Dialog
+expect focus Discard changes
+key Tab
+expect focus Dialog
+key Tab
+expect focus Dialog
+key Tab
+expect focus Dialog
+key Tab
+expect focus Dialog
+key Escape
+expect not open Dialog
+expect focus SectionLock
+# After the mouse, Enter presses nothing that is not marked.
+click hud Cancel
+expect open Dialog
+hover hud Keep editing
+key Enter
+expect open Dialog
+key Tab
+expect focus Dialog
+key Escape
+expect not open Dialog
+# The parts to shuffle: a tick stays where it is.
+click hud ShufflePill/Shuffle
+expect open Menu
+key Tab
+key Tab
+expect focus Body
+key Space
+expect focus Body
+key Space
+expect focus Body
+expect focus Menu
+key Escape
+expect not open Menu
+# The poses and the filters.
+click hud Walk
+expect focus Walk
+click hud Stand
+expect focus Stand
+click hud Hair
+wait 30
+click hud FilterSearch
+expect focus FilterSearch
+key Tab
+expect focus FilterToggle
+key Space
+expect focus FilterToggle
+wait 30
+shot creator-filters.png
+key Space
+expect focus FilterToggle
+# The x of the search leaves the cursor in it: the next letter is a letter.
+click hud FilterSearch
+key B
+key O
+click hud Walk
+click hud FilterSearch/Clear
+expect focus FilterSearch
+key R
+expect focus FilterSearch
+# (The first Escape ends the typing, the second asks.)
+key Escape
+# And out again, without a change.
+key Escape
+expect open Dialog
+click hud Discard changes
+expect not open Household
+expect open MoreButton

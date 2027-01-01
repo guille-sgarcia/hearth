@@ -26,7 +26,7 @@ public abstract partial class KitButton : TextureButton
         MouseDefaultCursorShape = CursorShape.PointingHand;
         Face = new FaceOf(this) { MouseFilter = MouseFilterEnum.Ignore };
         AddChild(Face);
-        ButtonUp += () => { if (!Nav.On) ReleaseFocus(); };
+        ButtonUp += () => { if (!Nav.On && IsInsideTree()) ReleaseFocus(); };
     }
 
     /// <summary>The glass it is made of in the state it is in; null: none, and <see cref="Paint"/> draws what there is.</summary>
