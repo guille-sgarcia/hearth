@@ -240,7 +240,11 @@ jobs:
         shell: bash
         env:
           LOADS_LIMIT: 1300
-        run: game/tools/loads.sh 30 windows/Hearth.exe
+        run: |
+          # (First that it notices a game that stands still, and at which step: this one is made to.)
+          if LOADS_STALL=1 LOADS_QUIET=30 game/tools/loads.sh 1 windows/Hearth.exe > made.txt 2>&1; then echo "loads.sh passes a game that stands still"; exit 1; fi
+          grep '^It stood still.*: stall 900$' made.txt || { cat made.txt; exit 1; }
+          game/tools/loads.sh 30 windows/Hearth.exe
       # Files another program holds open are only in the way here.
       - uses: actions/setup-dotnet@v4
         with:
@@ -345,7 +349,11 @@ jobs:
         shell: bash
         env:
           LOADS_LIMIT: 1300
-        run: game/tools/loads.sh 30 unpacked/Hearth.app/Contents/MacOS/Hearth
+        run: |
+          # (First that it notices a game that stands still, and at which step: this one is made to.)
+          if LOADS_STALL=1 LOADS_QUIET=30 game/tools/loads.sh 1 unpacked/Hearth.app/Contents/MacOS/Hearth > made.txt 2>&1; then echo "loads.sh passes a game that stands still"; exit 1; fi
+          grep '^It stood still.*: stall 900$' made.txt || { cat made.txt; exit 1; }
+          game/tools/loads.sh 30 unpacked/Hearth.app/Contents/MacOS/Hearth
       # The game ends its own process and leaves the engine no end. Godot 4.7.2's own end breaks here about every other time while shaders are still being made: it keeps its Metal libraries
       # in a list without a lock and looks at a freed one as the window closes. This only says whether it still does, and fails nothing.
       - name: The engine's own end, only looked at
