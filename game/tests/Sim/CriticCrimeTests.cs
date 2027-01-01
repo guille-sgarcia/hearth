@@ -943,7 +943,7 @@ public class CriticCrimeTests : IDisposable
             foreach (var spot in Detecting.Around(w, otherItem, house.Id))
             {
                 bool blocked = Grid.BodyBlocked(spot.X, spot.Z, Grid.BODY_RADIUS, spot.Story);
-                var route = PoliceTravel.Route(officer, new Waypoint(spot.X, spot.Z, spot.Story));
+                var route = PoliceTravel.Route(w, officer, new Waypoint(spot.X, spot.Z, spot.Story));
                 double endDist = route is { Count: > 0 } ? double.Hypot(route[^1].X - spot.X, route[^1].Z - spot.Z) : double.PositiveInfinity;
                 if (blocked || route == null || endDist > 2.0)
                     problems.Add($"Unreachable/blocked spot {spot.Id} ({spot.Label}) at ({spot.X:F2},{spot.Z:F2},s={spot.Story}): blocked={blocked} route={route != null} endDist={endDist:F2}");
@@ -956,7 +956,7 @@ public class CriticCrimeTests : IDisposable
             foreach (var spot in Detecting.Around(w, otherItem, place))
             {
                 bool blocked = Grid.BodyBlocked(spot.X, spot.Z, Grid.BODY_RADIUS, spot.Story);
-                var route = PoliceTravel.Route(officer, new Waypoint(spot.X, spot.Z, spot.Story));
+                var route = PoliceTravel.Route(w, officer, new Waypoint(spot.X, spot.Z, spot.Story));
                 double endDist = route is { Count: > 0 } ? double.Hypot(route[^1].X - spot.X, route[^1].Z - spot.Z) : double.PositiveInfinity;
                 if (blocked || route == null || endDist > 2.0)
                     problems.Add($"Public spot {spot.Id} ({spot.Label}) at ({spot.X:F2},{spot.Z:F2}): blocked={blocked} route={route != null} endDist={endDist:F2}");

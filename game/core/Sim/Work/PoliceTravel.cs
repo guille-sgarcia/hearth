@@ -11,7 +11,7 @@ internal static class PoliceTravel
 {
     // All of it on foot. Cars claim their piece of the road (Road/Actions.Rides), and an officer's own drive along the middle of the lane knew nothing of
     // that: it went through cabs, and cabs through it. The patrol car comes back as a ride like the others', from kerb to kerb (docs/swarm/crime-contract.md).
-    internal static List<Waypoint>? Route(Agent a, Waypoint goal)
+    internal static List<Waypoint>? Route(World w, Agent a, Waypoint goal)
     {
         var (x, z, floor) = (a.X, a.Z, a.Story ?? 0);
         var to = goal.Story ?? 0;
@@ -24,14 +24,14 @@ internal static class PoliceTravel
                 .OrderBy(s => double.Hypot(s.Position.X - (up ? goal.X : x), s.Position.Z - (up ? goal.Z : z))).FirstOrDefault();
             if (stair == null || climbs > 3) return null;
             var enter = Actions.StairEnd(stair, up ? stair.Foot : stair.Land, floor);
-            if (Actions.DutyPath(x, z, enter.X, enter.Z, floor) is not { } walk) return null;
+            if (Actions.DutyPath(w, a, x, z, enter.X, enter.Z, floor) is not { } walk) return null;
             route.AddRange(walk);
             floor = up ? stair.ToStory : stair.FromStory;
             var leave = Actions.StairEnd(stair, up ? stair.Land : stair.Foot, floor);
             route.Add(new(leave.X, leave.Z, floor));
             (x, z) = (leave.X, leave.Z);
         }
-        if (Actions.DutyPath(x, z, goal.X, goal.Z, floor) is not { } last) return null;
+        if (Actions.DutyPath(w, a, x, z, goal.X, goal.Z, floor) is not { } last) return null;
         route.AddRange(last);
         return route;
     }
@@ -46,10 +46,10 @@ internal static class PoliceTravel
 
 public static partial class Actions
 {
-    internal static List<Waypoint>? DutyPath(double x, double z, double u, double v, double story)
+    internal static List<Waypoint>? DutyPath(World w, Agent a, double x, double z, double u, double v, double story)
     {
         var path = Roomy(Grid.FindPath(x, z, u, v, story, lived: true), story, true);
-        return path is { Count: > 0 } ? SmoothWaypoints(path.Select(p => new Waypoint(p.X, p.Z, story)).ToList()) : null;
+        return path is { Count: > 0 } ? SmoothWaypoints(w, a, path.Select(p => new Waypoint(p.X, p.Z, story)).ToList()) : null;
     }
 
     internal static void DutyStep(World w, Agent a, Action shift, Waypoint p, double distance, double seconds)

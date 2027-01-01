@@ -176,7 +176,7 @@ public static class Investigation
         }
         if ((goal.Story ?? 0) != (a.Story ?? 0) || double.Hypot(goal.X - a.X, goal.Z - a.Z) > 1.6)
         {
-            var path = PoliceTravel.Route(a, goal);
+            var path = PoliceTravel.Route(w, a, goal);
             if (path == null) return "There is no clear way there";
             shift.Waypoints = path;
             if (shift.Waypoints.Count == 0) shift.Waypoints = null;
@@ -231,7 +231,7 @@ public static class Investigation
             var news = here == o.Address ? $"Moved within {here}" : $"Left {o.Address}. Seen at {here}";
             o.Address = here;
             if (++o.Misses < 2 &&
-                PoliceTravel.Route(a, new(person.X, person.Z, person.Story)) is { Count: > 0 } path)
+                PoliceTravel.Route(w, a, new(person.X, person.Z, person.Story)) is { Count: > 0 } path)
             {
                 shift.Label = news;
                 shift.Waypoints = path;

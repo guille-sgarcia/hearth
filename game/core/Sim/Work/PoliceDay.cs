@@ -198,7 +198,7 @@ public static class PoliceDay
             case PoliceDuty.Desk:
                 if (double.Hypot(a.X - Station.Site.UseX, a.Z - Station.Site.UseZ) > 1.4)
                 {
-                    var pathHome = PoliceTravel.Route(a, new(Station.Site.UseX, Station.Site.UseZ, 0));
+                    var pathHome = PoliceTravel.Route(w, a, new(Station.Site.UseX, Station.Site.UseZ, 0));
                     if (pathHome is not { Count: > 0 }) return false;
                     shift.Waypoints = pathHome;
                     shift.Label = "Returning to the desk";

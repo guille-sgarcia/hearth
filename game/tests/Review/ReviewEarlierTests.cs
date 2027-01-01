@@ -373,7 +373,7 @@ public class ReviewEarlierTests : IDisposable
                 {
                     counted++;
                     (me.X, me.Z, me.Story) = (76, -16.5, 0);
-                    if (PoliceTravel.Route(me, new Waypoint(row.X, row.Z, row.Story)) is not { } way) { if (!row.Id.EndsWith("/ground", StringComparison.Ordinal)) bad.Add($"{row.Id} {row.X:0.0},{row.Z:0.0},{row.Story} no way"); }
+                    if (PoliceTravel.Route(world, me, new Waypoint(row.X, row.Z, row.Story)) is not { } way) { if (!row.Id.EndsWith("/ground", StringComparison.Ordinal)) bad.Add($"{row.Id} {row.X:0.0},{row.Z:0.0},{row.Story} no way"); }
                     else if (way.Count > 0 && double.Hypot(way[^1].X - row.X, way[^1].Z - row.Z) > 2) bad.Add($"{row.Id} ends {double.Hypot(way[^1].X - row.X, way[^1].Z - row.Z):0.0} off");
                 }
             }
