@@ -156,7 +156,7 @@ public partial class Main
             else if (what.StartsWith("lamp="))
             {
                 // (Every lamp with a switch within seven metres of what is looked at.)
-                var (x, z, on) = (_lookAt.X, _lookAt.Z, arg == "on");
+                var (x, z, on) = (_lookAt!.Value.X, _lookAt.Value.Z, arg == "on");
                 _ = _session.Sim.Ask((world) => { foreach (var o in world.Objects) if (o.Lit != null && Math.Abs(o.X - x) < 7 && Math.Abs(o.Z - z) < 7) o.Lit = on; return true; });
             }
             else if (what == "save") _session.QuickSave();
