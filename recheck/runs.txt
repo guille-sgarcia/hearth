@@ -1,0 +1,15 @@
+variants1 https://github.com/guille-sgarcia/hearth/actions/runs/53097126876
+variants2 https://github.com/guille-sgarcia/hearth/actions/runs/53097131793
+variants3 https://github.com/guille-sgarcia/hearth/actions/runs/53097136996
+winter https://github.com/guille-sgarcia/hearth/actions/runs/53097402532
+days1 https://github.com/guille-sgarcia/hearth/actions/runs/53097407715
+days3 https://github.com/guille-sgarcia/hearth/actions/runs/53097412969
+storm https://github.com/guille-sgarcia/hearth/actions/runs/53097418237
+talk https://github.com/guille-sgarcia/hearth/actions/runs/53097423137
+saves https://github.com/guille-sgarcia/hearth/actions/runs/53097428228
+size https://github.com/guille-sgarcia/hearth/actions/runs/53097433134
+trace https://github.com/guille-sgarcia/hearth/actions/runs/53098083898
+saves https://github.com/guille-sgarcia/hearth/actions/runs/53099766592
+speed https://github.com/guille-sgarcia/hearth/actions/runs/53099794194
+full https://github.com/guille-sgarcia/hearth/actions/runs/53096787818
+variants0 https://github.com/guille-sgarcia/hearth/actions/runs/53096794091
