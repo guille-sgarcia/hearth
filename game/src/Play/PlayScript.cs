@@ -38,6 +38,7 @@ namespace Hearth.Play;
 /// play N                N real minutes of the day at its highest speed, going from person to person and saving now and then; a line on the memory each minute (game/tools/memory.sh)
 /// turn N NAME           the camera turns slowly, and each of N frames is saved: what shimmers shows only in motion (with --fixed-fps 60)
 /// inspect ID            open this person's live refusal drawer; inspect bottom checks the pinned heading, inspect close to dismiss
+/// gather FOLDER         write down the shaders of all that stands in the scene (<see cref="ShaderGather"/>), for the export to compile ahead
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
 /// </summary>
@@ -189,6 +190,10 @@ public partial class PlayScript : Node
             }
             case "wait": await Frames((int)Num(kind)); return null;
             case "stall": System.Threading.Thread.Sleep((int)(Num(kind) * 1000)); return null;
+            case "gather":
+                if (DisplayServer.GetName() == "headless") return "without a screen no material has a shader";
+                GD.Print($"Shaders: {ShaderGather.Into(kind, GetTree().Root)} new in {kind}");
+                return null;
             case "see": return await See(kind, rest);
             case "elsewhere":
             {
@@ -248,6 +253,12 @@ public partial class PlayScript : Node
                 var file = System.IO.Path.Combine(folder, kind);
                 System.IO.File.Delete(file);
                 _snap(file);
+                // (Said, no failure: the game draws it all the same, only a first start is longer. The workflow makes a warning of it.)
+                if (ShaderGather.Missing(GetTree().Root) is { } ungathered)
+                {
+                    foreach (var one in ungathered.Distinct()) GD.Print($"Shaders: not in game/warm: {one}");
+                    if (ungathered.Count == 0) GD.Print("Shaders: all of these are in game/warm");
+                }
                 return System.IO.File.Exists(file) ? null : "no picture was made";
             }
             case "turn":

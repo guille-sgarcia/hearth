@@ -114,6 +114,9 @@ public sealed class PictureSettings
     public static bool TryParse(string text, out PictureQuality quality) =>
         System.Enum.TryParse(text.Trim(), true, out quality);
 
+    /// <summary>Tell the engine what is coming, before the first mesh is loaded (<see cref="PictureRecipe.Announce"/>).</summary>
+    public void Announce() => PictureRecipe.Of(Quality).Announce();
+
     /// <summary>Put the preset on the picture.</summary>
     public void Apply(Viewport viewport, Environment env, DirectionalLight3D? sun)
     {

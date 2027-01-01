@@ -71,6 +71,7 @@ public static class StillOpening
             // (Its pictures and meshes are handed to the graphics card on this thread.)
             RenderingServer.ForceSync();
             Hear();
+            Preparing.Between();
             System.Threading.Thread.Sleep(1);
         }
         return ResourceLoader.LoadThreadedGet(path) as T ?? GD.Load<T>(path);

@@ -79,7 +79,8 @@ public partial class Main : Node3D
     /// <summary>A still's sim pace while it settles (slow, so the moment asked for holds).</summary>
     double _shotPace = 0.25;
 
-    public override void _Ready()
+    /// <summary>All of it is put together behind a page that says what is being done (<see cref="Preparing"/>).</summary>
+    public override async void _Ready()
     {
         // (Without a screen the window is a stamp: the checks that aim at the screen need one of a size.)
         if (DisplayServer.GetName() == "headless") GetTree().Root.Size = new Vector2I(1280, 720);
@@ -210,6 +211,8 @@ public partial class Main : Node3D
             pictureChanged = false;
         }
 
+        picture.Announce();
+
         // The sim first: the world it opens decides the hour the sky starts at.
         var saves = ProjectSettings.GlobalizePath("user://");
         // (A scripted player saves too: beside the player's own day, not over it.)
@@ -217,6 +220,8 @@ public partial class Main : Node3D
         // (And neither it nor a still or the bench goes by the player's own interface settings, or changes them.)
         if (_script != null || _shot != null || bench != null) Prefs.Apart(System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "scripted"));
         else MenuLayer.ApplyWindow();
+        // (From here on the player sees what is being done. A still and the bench have nobody to tell.)
+        var preparing = Preparing.Needed || Preparing.Screen && _shot == null && bench == null ? new Preparing(this) : null;
         string? opened = null;
         void Warn(string line) => GD.PushWarning(opened = line);
         var world = title || slot != null ? OpenSlot(new Hearth.Core.Menu.SaveSlots(saves), slot, Warn) : null;
@@ -254,29 +259,43 @@ public partial class Main : Node3D
         _air.Hour = _state.Hour;
         _air.Weather = _state.Weather;
         AddChild(_air);
+        if (preparing != null)
+        {
+            // (Nothing here runs until there is a street to run on.)
+            SetProcess(false);
+            if (Preparing.Needed) picture.Apply(GetViewport(), _air.Env, _air.Sun);
+            try { await preparing.Make(_air); }
+            catch (System.Exception error) { GD.PushError($"The graphics could not be prepared: {error}"); }
+            _preparing = preparing;
+        }
 
         // Fewer distinct material shaders, so fewer pipelines to compile and keep (MaterialVariants).
         MaterialVariants.Watch(GetTree());
         var city = StillOpening.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         city.Name = "CinderLane";
         AddChild(city);
+        Preparing.Step();
         // The clinic and the reading room stand past the end of the baked lane.
         var shells = new Node3D { Name = "WorkplaceShells" };
         AddChild(shells);
         WorkplaceShells.Place(shells);
+        Preparing.Step();
 
         _camera = new OrbitCamera { Name = "Camera" };
         _view = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };
         AddChild(_view);
+        Preparing.Step();
         _view.Batches.Also(shells);
         AddChild(_camera);
         _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
         _people.Faces.UnionWith(faces);
         _people.Beds = new BedFinder(_view.Lane, GetTree().Root);
         AddChild(_people);
+        Preparing.Step();
         AddChild(_little = new LittleOnes { Grown = _people });
         _sound = new Soundscape { Name = "Sound" };
         AddChild(_sound);
+        Preparing.Step();
         _people.Footfall += (id, at) => _sound.Step(at, SurfaceAt(at), id == _session.ControlledId);
         LaneDoors.Moved += OnDoor;
         _session.Notice += (_) => _sound.Notice();
@@ -300,15 +319,18 @@ public partial class Main : Node3D
         AddChild(_faces);
         Hearth.Hud.Cloth.Faces.Source = _faces;
         AddHud(picture);
+        Preparing.Step();
         if (_hudOff) _hud.Visible = false;
         // Build mode (B, or the HUD's Build): the sim holds and play's input, HUD and camera rest.
         _build = new PlayBuild(_session, _view, _camera, () => new Node[] { _input, _hud, _camera });
         AddChild(_build);
+        Preparing.Step();
         // The household's house as build mode left it, drawn over the lane's.
         AddChild(new PlayHouse(_session, _view, _build, _state));
         // The living street: seasons, snow, cabs, happenings, passers-by.
         _street = new TownLife(_session, _view, _state) { Passers = passers, MaxPassers = maxPassers, ForceCover = snowCover };
         AddChild(_street);
+        Preparing.Step();
 
         _menus = new GameMenus(new GameMenus.Hooks
         {
@@ -316,6 +338,7 @@ public partial class Main : Node3D
             AutosaveSeconds = autosave ?? (_script != null || _shot != null || bench != null ? 0 : null),
         });
         AddChild(_menus);
+        Preparing.Step();
 
         var focus = _lookAt ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : Vector3.Zero);
         _camera.Focus = focus + new Vector3(0, LaneView.LifeHeight, 0);
@@ -334,15 +357,16 @@ public partial class Main : Node3D
         if (_shot == null && bench == null)
             AddChild(new FrameKeeper
             {
-                Loading = () => !_view.Batches.Done || _view.Materials.Flora is { Done: false }
+                Loading = () => _preparing != null || !_view.Batches.Done || _view.Materials.Flora is { Done: false }
                     || PeopleView.Pending > 0 || _people.BuildQueue > 0,
             });
         // (Nothing kept and nothing asked for: the card itself is asked.)
-        if (_shot == null && bench == null && _script == null && !pictureChanged && picture.WantsTest(GetViewport())) AddChild(new FirstPicture(picture, () => _view.Batches.Done && _view.Materials.Flora is not { Done: false }, ApplyPicture));
+        if (_shot == null && bench == null && _script == null && !pictureChanged && picture.WantsTest(GetViewport())) AddChild(new FirstPicture(picture, () => _preparing == null && _view.Batches.Done && _view.Materials.Flora is not { Done: false }, ApplyPicture));
         // A still's --picture is for that still: it does not change the player's saved choice.
         if (pictureChanged && _shot == null) picture.Save();
 
         _people.Sync(Drawn, _session.ControlledId, focus, _state);
+        Preparing.Step();
         // A still holds the day until its figures are cut (see _Process).
         if (_shot != null || _script != null) _session.Sim.Pace = 0;
         _session.Start();
@@ -352,6 +376,17 @@ public partial class Main : Node3D
         if (memEvery > 0 || _census) CallDeferred(nameof(PrintCensus));
         GD.Print($"Binding: {Binding()}");
         GD.Print($"Sim: {_session.Snapshot.Agents.Count} agents, day {_session.Snapshot.Day}, {_session.Snapshot.Minute / 60:0.00} h, playing {_session.Controlled?.Name ?? "nobody"}");
+        if (_preparing is { } done)
+        {
+            SetProcess(true);
+            // (The first pictures of the street are the slow ones: the bar's page stays until they are through, and the day waits for the player.)
+            var pace = _session.Sim.Pace;
+            _session.Sim.Pace = 0;
+            await done.Look(() => _view.Batches.Done && _people.BuildQueue == 0 && _people.Built >= _people.Agents, () => title || _session.ControlledId is not { } id || _people.DrawnAt(id) != null);
+            if (_session.Sim.Pace == 0 && !WayOut.Told) _session.Sim.Pace = pace;
+            done.Leave();
+            _preparing = null;
+        }
     }
 
     public override void _Notification(int what)
@@ -450,6 +485,7 @@ public partial class Main : Node3D
         settings.Apply(GetViewport(), _air.Env, _air.Sun);
     }
 
+    Preparing? _preparing;
     Bench? _bench;
     /// <summary>The people drawn: the sim's snapshot, or the bench's cast.</summary>
     SimSnapshot Drawn => _bench?.People(_session.Snapshot) ?? _session.Snapshot;
@@ -582,8 +618,8 @@ public partial class Main : Node3D
 
     public override void _Process(double delta)
     {
-        // (Play runs: whatever became of the start, from here on there is a day.)
-        if (StillOpening.Building) StillOpening.Stands(() => _people.BuildQueue == 0 && _people.Built >= _people.Agents);
+        // (Play runs, and nothing is behind a page: whatever became of the start, from here on there is a day.)
+        if (StillOpening.Building && _preparing == null) StillOpening.Stands(() => _people.BuildQueue == 0 && _people.Built >= _people.Agents);
         StillOpening.Look();
         var eye = _camera.GlobalPosition;
         _session.Refresh(delta, eye.X, eye.Z);
@@ -609,7 +645,7 @@ public partial class Main : Node3D
             _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
 
         // --script: a scripted player takes over once everyone is drawn (PlayScript).
-        if (_script is { } script && _people.BuildQueue == 0 && _people.Built >= _people.Agents)
+        if (_script is { } script && _preparing == null && _people.BuildQueue == 0 && _people.Built >= _people.Agents)
         {
             _script = null;
             _session.Sim.Pace = 1;
@@ -852,7 +888,7 @@ public partial class Main : Node3D
         WayOut.Begin();
         WayOut.Hide();
         _session?.Dispose();
-        WayOut.Settle(() => PeopleView.Idle);
+        WayOut.Settle(() => PeopleView.Idle && Preparing.Idle);
         PeopleView.DropWaiting();
         WayOut.HandBack();
         Faults.End();

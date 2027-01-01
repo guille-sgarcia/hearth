@@ -6,6 +6,9 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 app="${1:?which app}"
+# (macOS goes by this key when it refuses an app that needs a newer one, with words of its own. Godot writes only the kind for each processor, which
+# macOS 26 does not heed: such an app was started, and on a Mac too old for its shaders it would end there without a word.)
+plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist" > /dev/null 2>&1 || { echo "The app does not say which macOS it needs: LSMinimumSystemVersion in export_presets.cfg"; exit 1; }
 # What lies inside first: the app's own signature seals it.
 count=0
 while IFS= read -r -d '' file; do

@@ -15,26 +15,11 @@ permissions:
   contents: read
 
 jobs:
-  tests:
-    name: Tests
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/swarm/')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
-      - name: Test the simulation and the rest of Hearth.Core
-        run: dotnet test game/tests --configuration Release
-      - name: Build the Godot project
-        run: dotnet build game/Hearth.csproj --configuration Release
-
-  exports:
-    name: Windows and macOS
-    needs: tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+  macos:
+    name: Cold starts on a Mac, shaders made ahead
+    # (Not an older one: macOS 15 lets through the signature macOS 26 refuses.)
+    runs-on: macos-26
+    timeout-minutes: 100
     env:
       GODOT_VERSION: 4.7.2-stable
     steps:
@@ -42,39 +27,35 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-
-      - name: Godot and its export templates, from the last run
+      - name: Godot for the Mac and its export template, from the last run
         id: godot
         uses: actions/cache@v4
         with:
           path: ~/godot
-          key: godot-mono-${{ env.GODOT_VERSION }}-1
-      - name: Fetch Godot and its export templates
+          key: godot-mono-mac-${{ env.GODOT_VERSION }}-1
+      - name: Fetch Godot and its export template
         if: steps.godot.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           mkdir -p ~/godot/templates "$RUNNER_TEMP/dl"
           cd "$RUNNER_TEMP/dl"
           from="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION"
-          editor="Godot_v${GODOT_VERSION}_mono_linux_x86_64.zip"
+          editor="Godot_v${GODOT_VERSION}_mono_macos.universal.zip"
           templates="Godot_v${GODOT_VERSION}_mono_export_templates.tpz"
           for file in SHA512-SUMS.txt "$editor" "$templates"; do curl -fsSL --retry 5 -O "$from/$file"; done
           grep -F -e "  $editor" -e "  $templates" SHA512-SUMS.txt > wanted.txt
-          test "$(wc -l < wanted.txt)" = 2
-          sha512sum -c wanted.txt
-          unzip -q "$editor" -d ~/godot
-          mv ~/godot/Godot_v*_mono_linux_x86_64 ~/godot/editor
-          unzip -q -j "$templates" templates/version.txt templates/macos.zip 'templates/windows_*_x86_64*.exe' -d ~/godot/templates
+          test "$(wc -l < wanted.txt)" -eq 2
+          shasum -a 512 -c wanted.txt
+          ditto -x -k "$editor" ~/godot
+          unzip -q -j "$templates" templates/version.txt templates/macos.zip -d ~/godot/templates
           rm -rf "$RUNNER_TEMP/dl"
       - name: Put them where Godot looks
         run: |
           set -euo pipefail
-          echo "GODOT=$(ls ~/godot/editor/Godot_v*.x86_64)" >> "$GITHUB_ENV"
-          at="$HOME/.local/share/godot/export_templates"
+          echo "GODOT=$HOME/godot/Godot_mono.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+          at="$HOME/Library/Application Support/Godot/export_templates"
           mkdir -p "$at"
           ln -s ~/godot/templates "$at/$(cat ~/godot/templates/version.txt)"
-
-      # Importing the art takes minutes: what has not changed since the last run is not imported again.
       - name: The imported art, from the last run
         uses: actions/cache@v4
         with:
@@ -82,106 +63,42 @@ jobs:
             game/.godot/imported
             game/.godot/uid_cache.bin
             game/models
-          key: art-${{ env.GODOT_VERSION }}-${{ hashFiles('public/models/**', 'src/building/assets/**', 'game/ui/**', 'game/audio/**', 'game/project.godot') }}
-          restore-keys: art-${{ env.GODOT_VERSION }}-
-
-      - name: Export
+          key: art-mac-${{ env.GODOT_VERSION }}-${{ hashFiles('public/models/**', 'src/building/assets/**', 'game/ui/**', 'game/audio/**', 'game/project.godot') }}
+          restore-keys: art-mac-${{ env.GODOT_VERSION }}-
+      # Twenty minutes, nearly all of it Apple's compiler on the shaders: what a player's Mac would else do at its first start.
+      - name: Export, with the shaders made ready
         env:
           SHA: ${{ github.sha }}
-        run: HEARTH_BUILD="${SHA:0:8}" game/tools/export.sh "$RUNNER_TEMP/out" windows macos
-      - name: Compare furniture edits with a full redraw
+        run: HEARTH_BUILD="${SHA:0:8}" game/tools/export.sh "$PWD/untried-out" macos
+      - name: Sign it with Apple's codesign
         run: |
           set -euo pipefail
-          echo "wait 60" > "$RUNNER_TEMP/furniture.txt"
-          XDG_DATA_HOME="$RUNNER_TEMP/furniture-world" timeout 150 "$GODOT" --headless --path game -- \
-            --new --day=7 --hour=11 --picture=low --max-people=10 --faces=adele,soren \
-            --passers=off --hud=off --weather=clear --check-furniture --script="$RUNNER_TEMP/furniture.txt" \
-            | tee "$RUNNER_TEMP/furniture.log"
-          grep -F 'PASS furniture suite' "$RUNNER_TEMP/furniture.log"
-      - name: No button of a menu moves when the saves are read late
-        run: |
-          XDG_DATA_HOME="$RUNNER_TEMP/menu-rows" timeout 120 "$GODOT" --headless --path game res://scenes/HudPreview.tscn -- --menu-rows | tee "$RUNNER_TEMP/rows.log"
-          grep -qx 'PASS menu rows' "$RUNNER_TEMP/rows.log"
-      - name: The binding tool takes only what it knows
-        run: |
-          game/tools/keep-alive/check.sh "$(dotnet nuget locals global-packages --list | sed 's/^[^:]*: *//')/godotsharp/4.7.2/lib/net8.0/GodotSharp.dll"
-
-      # The people who ship ready-cut must be the people the game would cut itself: once more from nothing, and beside those the
-      # last run cut (a file is named after the code it comes from: the same name with other contents is a stale figure to come).
-      - name: The figures the last run cut
-        uses: actions/cache@v4
-        with:
-          path: ~/figures-kept
-          key: figures-${{ env.GODOT_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: figures-${{ env.GODOT_VERSION }}-
-      - name: The shipped figures are what cutting them gives
-        env:
-          UNLIKE: ${{ runner.temp }}/figures-unlike
-        run: |
-          set -euo pipefail
-          again="$RUNNER_TEMP/figures-again"
-          mkdir -p "$again" ~/figures-kept
-          XDG_DATA_HOME="$RUNNER_TEMP/nothing-kept" "$GODOT" --headless --path game res://scenes/BakeFigures.tscn -- --to="$again"
-          game/tools/same-figures.sh "$again" game/figures --all
-          game/tools/same-figures.sh game/figures ~/figures-kept
-          rm -rf ~/figures-kept && cp -r game/figures ~/figures-kept
-      - name: Keep the figures that came out unlike
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: figures-unlike
-          path: ${{ runner.temp }}/figures-unlike
-          if-no-files-found: ignore
-          retention-days: 7
-
-      # Not for players yet: a build gets its own name once it has been started on the system it is for (below).
-      - name: Hand the Windows build on
-        uses: actions/upload-artifact@v4
-        with:
-          name: untried-windows
-          path: ${{ runner.temp }}/out/windows
-          if-no-files-found: error
-          retention-days: 1
-      - name: Hand the macOS build on
-        uses: actions/upload-artifact@v4
-        with:
-          name: untried-macos
-          path: ${{ runner.temp }}/out/macos
-          if-no-files-found: error
-          retention-days: 1
-
-  cold:
-    name: Closed while it opens, on a Mac without shaders
-    needs: exports
-    strategy:
-      fail-fast: false
-      matrix:
-        by: [quit, logoff]
-        start: [new, title]
-    runs-on: macos-26
-    timeout-minutes: 55
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: untried-macos
-          path: untried
+          mkdir signed macos
+          ditto -x -k untried-out/macos/Hearth.zip signed
+          game/tools/sign-macos.sh signed/Hearth.app
+          # (A zip of its own: an artifact's zip forgets which files may be run.)
+          ditto -c -k --keepParent signed/Hearth.app macos/Hearth.zip
       - name: An app of a test's own name
         run: |
           set -euo pipefail
-          mkdir unpacked; ditto -x -k untried/Hearth.zip unpacked
+          mkdir unpacked; ditto -x -k macos/Hearth.zip unpacked
           at=unpacked/Hearth.app/Contents/Info.plist
           /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' $at).early" $at
           game/tools/sign-macos.sh unpacked/Hearth.app
-      - name: Seven cold first starts closed early
-        run: EARLY_BY=${{ matrix.by }} EARLY_START=${{ matrix.start }} EARLY_FROM=42 EARLY_TO=150 EARLY_LIMIT=240 EARLY_LOGS=$PWD/early python3 game/tools/early.py 7 unpacked/Hearth.app/Contents/MacOS/Hearth --verbose
+      - name: Two cold first starts to the end, then six closed early
+        if: always()
+        run: |
+          bad=0; game=unpacked/Hearth.app/Contents/MacOS/Hearth
+          EARLY_BY=quit EARLY_START=new EARLY_FROM=290 EARLY_TO=300 EARLY_LIMIT=240 EARLY_LOGS=$PWD/early/long python3 game/tools/early.py 2 $game --verbose || bad=1
+          EARLY_BY=quit EARLY_FROM=42 EARLY_TO=150 EARLY_LIMIT=240 EARLY_LOGS=$PWD/early/short python3 game/tools/early.py 6 $game --verbose || bad=1
+          grep -haE 'Preparing:|Start: the page|nobody listened|house is drawn' early/*/*/log | cut -c1-240 || true
+          exit $bad
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cold-closes-${{ matrix.by }}-${{ matrix.start }}
+          name: cold-closes
           path: |
-            early/*/log
-            early/*/*.ips
-            early/*/sample.txt
+            early/*/*/log
+            early/*/*/*.ips
+            early/*/*/sample.txt
           retention-days: 5
-

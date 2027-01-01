@@ -79,7 +79,7 @@ void fragment() {
         Name = "Tufts";
         CastShadow = ShadowCastingSetting.Off;
         GIMode = GIModeEnum.Disabled;
-        _material = FinishShader.Keep(new ShaderMaterial { Shader = new Shader { Code = Code }, ResourceName = "Tufts" });
+        _material = FinishShader.Keep(new ShaderMaterial { Shader = Hearth.View.OneShader.Of(Code), ResourceName = "Tufts" });
         _material.SetShaderParameter("bare", Bare(lane));
         _material.SetShaderParameter("plan", new Vector4(Plan.Position.X, Plan.Position.Y, Plan.Size.X, Plan.Size.Y));
         MaterialOverride = _material;

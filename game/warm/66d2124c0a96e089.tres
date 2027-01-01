@@ -1,0 +1,130 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_hoqrf"]
+code = "shader_type spatial;
+uniform float radius = 0.012;
+uniform vec3 iris_color = vec3(0.1, 0.06, 0.03);
+uniform float pupil = 0.34;
+// How far from life it is drawn (Style): a clearer white, a brighter iris, a bigger glint.
+uniform float drawn = 0.0;
+uniform float turn = 0.0;
+// How far the lid shades the upper half of the iris.
+uniform float hood = 0.0;
+// 1 the person's left eye, -1 the right.
+uniform float side = 1.0;
+// Turned across and up (radians), under lids that do not turn: their edges as a + b x + c x², x outward from the eye's middle.
+uniform vec2 gaze = vec2(0.0);
+uniform vec3 upper = vec3(0.004, 0.0, 0.0);
+uniform vec3 lower = vec3(-0.004, 0.0, 0.0);
+uniform vec2 corners = vec2(-0.014, 0.014);
+uniform sampler2D eye_map : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
+// The iris's radius as a share of the ball's (a real one: about 6 of 12 mm).
+uniform float iris = 0.5;
+varying vec3 at;
+varying vec3 look;
+varying vec3 iris_n;
+varying float clear_;
+varying float wet;
+
+float hearth_gloss(float ndh, float ndv, float ndl, float r) {
+	float a = max(r * r, 0.002), q = ndh * ndh * (a * a - 1.0) + 1.0;
+	return a * a / (PI * q * q) * 0.5 / max(mix(2.0 * ndl * ndv, ndl + ndv, a), 0.02);
+}
+float hearth_glance(float f0, float vdh) { return f0 + (1.0 - f0) * pow(1.0 - clamp(vdh, 0.0, 1.0), 5.0); }
+
+void vertex() {
+	at = VERTEX / radius;
+	look = (inverse(MODELVIEW_MATRIX) * vec4(0.0, 0.0, 0.0, 1.0)).xyz / radius - at;
+}
+void fragment() {
+	vec3 d = normalize(at), v = normalize(look);
+	float rho = d.z > 0.0 ? length(d.xy) : 1.0;
+	// The cornea is a tighter ball than the eye: its sides turn away sooner.
+	float dome = 1.0 - smoothstep(iris * 0.75, iris * 1.2, rho);
+	vec3 n = normalize(vec3(d.xy * (1.0 + 0.55 * dome), d.z));
+
+	// ---- where a look through the cornea lands on the iris, a disc behind it
+	vec3 into = refract(-v, n, 1.0 / 1.336);
+	float back = sqrt(1.0 - iris * iris) - 0.05, deep = max(at.z - back, 0.0) / max(-into.z, 0.25);
+	vec2 q = (at.xy + into.xy * deep) / iris;
+	float r = length(q);
+	float ct = cos(turn), st = sin(turn);
+	vec2 uv = mat2(vec2(ct, st), vec2(-st, ct)) * q;
+	vec4 map = texture(eye_map, uv * 0.5 + 0.5);
+	vec3 c = iris_color * (0.20 + 0.95 * map.r) * (1.0 - 0.6 * map.g);
+	// Paler and warmer about the pupil, out to the ragged ring; darker again toward the edge.
+	float inner = 1.0 - smoothstep(0.42, 0.58, r + (map.r - 0.5) * 0.08);
+	c = mix(c, c * vec3(1.35, 1.08, 0.72) + vec3(0.018, 0.010, 0.002), inner * 0.75);
+	c += iris_color * map.a * 0.35;
+	c *= mix(1.0, 0.16, smoothstep(0.74, 1.0, r));
+	c *= smoothstep(pupil - 0.025, pupil + 0.035, r + (map.r - 0.5) * 0.02);
+	c = c * (1.0 + 0.7 * drawn) * mix(1.0, mix(1.35, 0.42, smoothstep(-0.75, 0.75, q.y)), hood) + vec3(0.0015);
+
+	// ---- the white: warm, pinker toward the corners, its veins gathered there
+	float outward = smoothstep(0.55, 0.98, rho);
+	vec3 white = mix(vec3(0.60, 0.545, 0.50), vec3(0.48, 0.30, 0.26), outward * 0.6);
+	white = mix(white, vec3(0.80, 0.77, 0.74), 0.75 * drawn);
+	float veins = texture(eye_map, d.xy * vec2(0.8, 0.55) + 0.31).b;
+	white = mix(white, vec3(0.46, 0.10, 0.08), veins * (0.05 + 0.4 * outward) * (1.0 - drawn));
+	// (The ring: iris and white run into each other over half a millimetre.)
+	float edge = smoothstep(0.93, 1.05, r) * step(0.0, d.z);
+	edge = d.z > 0.0 ? max(edge, smoothstep(iris * 1.02, iris * 1.14, rho)) : 1.0;
+	white *= mix(vec3(0.55, 0.60, 0.68), vec3(1.0), smoothstep(iris * 0.98, iris * 1.32, rho));
+	c = mix(c, white, edge);
+	clear_ = 1.0 - edge;
+
+	// ---- the lids over it
+	vec3 p = at * radius;
+	float cy = cos(-gaze.y), sy = sin(-gaze.y), cx = cos(gaze.x), sx = sin(gaze.x);
+	p = vec3(p.x, cy * p.y - sy * p.z, sy * p.y + cy * p.z);
+	p = vec3(cx * p.x + sx * p.z, p.y, cx * p.z - sx * p.x);
+	float x = p.x * side, up = upper.x + upper.y * x + upper.z * x * x - p.y, down = p.y - lower.x - lower.y * x - lower.z * x * x;
+	float s = radius / 0.012;
+	float shade = mix(0.16, 1.0, smoothstep(-0.0006 * s, 0.0044 * s, up)) * mix(0.55, 1.0, smoothstep(-0.0004 * s, 0.0016 * s, down));
+	shade *= smoothstep(-0.001, 0.0045 * s, x - corners.x) * 0.45 + 0.55;
+	shade *= smoothstep(-0.001, 0.0055 * s, corners.y - x) * 0.5 + 0.5;
+	shade = mix(shade, 1.0, 0.45 * drawn);
+	c *= pow(vec3(shade), vec3(0.86, 1.0, 1.06));
+	// Tears stand along the lower lid.
+	float tear = (1.0 - smoothstep(0.0, 0.0007 * s, abs(down - 0.0004 * s))) * (1.0 - 0.9 * drawn);
+	wet = smoothstep(0.0, 0.0012 * s, up);
+	ALBEDO = c;
+	vec3 lean = normalize(n + vec3(0.0, 0.9, 0.35) * tear * 0.8);
+	mat3 turned = MODEL_NORMAL_MATRIX;
+	NORMAL = normalize((VIEW_MATRIX * vec4(turned * lean, 0.0)).xyz);
+	// The iris is a shallow bowl: light from one side gathers on the other.
+	iris_n = normalize((VIEW_MATRIX * vec4(turned * normalize(vec3(-q * 0.55, 1.0)), 0.0)).xyz);
+	ROUGHNESS = mix(0.07, 0.22, edge * (1.0 - tear));
+	SPECULAR = 0.42 * mix(0.3, 1.0, wet) * shade;
+	AO = shade * 0.8;
+	AO_LIGHT_AFFECT = 0.45;
+}
+void light() {
+	float ndl = dot(NORMAL, LIGHT), open_ = mix(ATTENUATION, 1.0, LIGHT_IS_DIRECTIONAL ? 0.45 * drawn : 0.0);
+	float white = pow(clamp((ndl + 0.35) / 1.35, 0.0, 1.0), 1.3), bowl = clamp((dot(iris_n, LIGHT) + 0.2) / 1.2, 0.0, 1.0);
+	DIFFUSE_LIGHT += mix(white, bowl * 1.25, clear_) * open_ * LIGHT_COLOR / PI;
+	vec3 h = normalize(LIGHT + VIEW);
+	float ndh = max(dot(NORMAL, h), 0.0), ndv = max(dot(NORMAL, VIEW), 0.001), lit = max(ndl, 0.0);
+	// The light mirrored in the wet: a small soft disc, as a lamp or a window has a size.
+	// (A high sun would mirror behind the upper lid and leave the eye dull: its image is drawn down toward the middle.)
+	vec3 low = normalize(normalize(LIGHT + VIEW * 0.7) + VIEW);
+	float disc = smoothstep(0.9955 - 0.006 * drawn, 0.9984 - 0.003 * drawn, max(dot(NORMAL, low), 0.0)) * smoothstep(0.0, 0.1, ndl) * (0.55 + 0.5 * drawn) + hearth_glance(0.025, dot(VIEW, h)) * hearth_gloss(ndh, ndv, lit, 0.24) * lit * 0.7;
+	SPECULAR_LIGHT += disc * open_ * LIGHT_COLOR * SPECULAR_AMOUNT * mix(0.15, 1.0, wet) * mix(0.35, 1.0, clear_);
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_hoqrf")
+shader_parameter/radius = 0.012
+shader_parameter/iris_color = Vector3(0.1, 0.06, 0.03)
+shader_parameter/pupil = 0.34
+shader_parameter/drawn = 0.0
+shader_parameter/turn = 0.0
+shader_parameter/hood = 0.0
+shader_parameter/side = 1.0
+shader_parameter/gaze = Vector2(0, 0)
+shader_parameter/upper = Vector3(0.004, 0, 0)
+shader_parameter/lower = Vector3(-0.004, 0, 0)
+shader_parameter/corners = Vector2(-0.014, 0.014)
+shader_parameter/iris = 0.5
