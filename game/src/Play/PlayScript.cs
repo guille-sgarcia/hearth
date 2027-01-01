@@ -879,6 +879,14 @@ public partial class PlayScript : Node
         var w = what.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         // given touch jonah mira high five: the two bodies at it now, whatever the sim has them at
         if (w[0] == "touch") return _people.Stage(w[1], w[2], string.Join(' ', w[3..])) ? null : "one of them is not there, there is no such touch, or it is not for their ages";
+        // given focus PutBack: the keyboard is there, as after many a Tab
+        if (w[0] == "focus")
+        {
+            if (Find(string.Join(' ', w[1..])) is not { } part) return "no such control on screen";
+            Hearth.Hud.Glass.Nav.On = true;
+            part.GrabFocus();
+            return part.HasFocus() ? null : "it does not take the keyboard";
+        }
         // given face mira sad: how they feel, held for the look of it
         if (w[0] == "face") { _people.Felt[w[1]] = w[2]; return null; }
         // given style 2: how people are drawn, as the picture settings change it
