@@ -28,5 +28,5 @@ void fragment() {
 [resource]
 render_priority = 0
 shader = SubResource("Shader_pcdf0")
-shader_parameter/hairs = 76.0
-shader_parameter/lash_color = Vector3(0.012, 0.008, 0.006)
+shader_parameter/hairs = null
+shader_parameter/lash_color = null

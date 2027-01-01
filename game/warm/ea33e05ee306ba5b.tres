@@ -60,6 +60,6 @@ void fragment() {
 [resource]
 render_priority = 0
 shader = SubResource("Shader_m0fcb")
-shader_parameter/pattern = 0
-shader_parameter/base_color = Color(0.93, 0.88, 0.78, 1)
-shader_parameter/line_color = Color(0.8, 0.72, 0.6, 1)
+shader_parameter/pattern = null
+shader_parameter/base_color = null
+shader_parameter/line_color = null

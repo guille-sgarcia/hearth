@@ -37,4 +37,4 @@ void fragment() {
 [resource]
 render_priority = 0
 shader = SubResource("Shader_s6p6t")
-shader_parameter/clock = 0.0
+shader_parameter/clock = null

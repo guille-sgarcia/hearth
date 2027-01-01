@@ -1,4 +1,4 @@
-[gd_resource type="ShaderMaterial" format=4]
+[gd_resource type="ShaderMaterial" format=3]
 
 [sub_resource type="Shader" id="Shader_mtg47"]
 code = "
@@ -130,18 +130,18 @@ void fragment() {
 [resource]
 render_priority = 0
 shader = SubResource("Shader_mtg47")
-shader_parameter/wind = Vector2(0, 0)
-shader_parameter/clock = 0.0
-shader_parameter/snow = 0.0
-shader_parameter/wet = 0.0
-shader_parameter/eye = Vector3(0, 1000, 0)
-shader_parameter/subject = Vector3(0, 1000, 0)
-shader_parameter/tube = 0.0
-shader_parameter/year = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-shader_parameter/green = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-shader_parameter/turned_to = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-shader_parameter/petal = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-shader_parameter/bark = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-shader_parameter/cells = PackedInt32Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-shader_parameter/blossom_cells = PackedInt32Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-shader_parameter/reach = Vector4(16, 46, 22, 48)
+shader_parameter/wind = null
+shader_parameter/clock = null
+shader_parameter/snow = null
+shader_parameter/wet = null
+shader_parameter/eye = null
+shader_parameter/subject = null
+shader_parameter/tube = null
+shader_parameter/year = null
+shader_parameter/green = null
+shader_parameter/turned_to = null
+shader_parameter/petal = null
+shader_parameter/bark = null
+shader_parameter/cells = null
+shader_parameter/blossom_cells = null
+shader_parameter/reach = null

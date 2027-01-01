@@ -49,6 +49,6 @@ void fragment() {
 [resource]
 render_priority = 0
 shader = SubResource("Shader_ncv7c")
-shader_parameter/pattern = 0
-shader_parameter/a = Color(0, 0, 0, 1)
-shader_parameter/b = Color(0, 0, 0, 1)
+shader_parameter/pattern = null
+shader_parameter/a = null
+shader_parameter/b = null

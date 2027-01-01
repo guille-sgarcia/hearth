@@ -32,5 +32,5 @@ void fragment() {
 [resource]
 render_priority = 0
 shader = SubResource("Shader_y54cd")
-shader_parameter/clock = 0.0
-shader_parameter/about = 0.0
+shader_parameter/clock = null
+shader_parameter/about = null

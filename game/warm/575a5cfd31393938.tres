@@ -74,11 +74,11 @@ void fragment() {
 [resource]
 render_priority = 0
 shader = SubResource("Shader_eef3h")
-shader_parameter/wind = Vector2(0, 0)
-shader_parameter/clock = 0.0
-shader_parameter/snow = 0.0
-shader_parameter/wet = 0.0
-shader_parameter/eye = Vector3(0, 1000, 0)
-shader_parameter/subject = Vector3(0, 1000, 0)
-shader_parameter/tube = 0.0
-shader_parameter/bark = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/wind = null
+shader_parameter/clock = null
+shader_parameter/snow = null
+shader_parameter/wet = null
+shader_parameter/eye = null
+shader_parameter/subject = null
+shader_parameter/tube = null
+shader_parameter/bark = null

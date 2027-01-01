@@ -102,12 +102,12 @@ void fragment() {
 [resource]
 render_priority = 0
 shader = SubResource("Shader_0w1v8")
-shader_parameter/grain_mean = Vector4(0.5, 0.5, 0.5, 0.5)
-shader_parameter/detail = 2.0
-shader_parameter/wet = 0.0
-shader_parameter/plan = Vector4(0, 0, 0, 0)
-shader_parameter/lawn_tint = Vector3(1, 1, 1)
-shader_parameter/snow = 0.0
-shader_parameter/reach = 15.0
-shader_parameter/wind = Vector2(0, 0)
-shader_parameter/middle = Vector3(0, 0, 0)
+shader_parameter/grain_mean = null
+shader_parameter/detail = null
+shader_parameter/wet = null
+shader_parameter/plan = null
+shader_parameter/lawn_tint = null
+shader_parameter/snow = null
+shader_parameter/reach = null
+shader_parameter/wind = null
+shader_parameter/middle = null

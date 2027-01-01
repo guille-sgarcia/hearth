@@ -89,7 +89,6 @@ public sealed class LaneMaterials
                     _seen[mat] = surface;
                     // The file's plain colours were written down as linear light but picked as they look on a screen, so a
                     // bottle-green door came out sea-foam and every wood was pale: read them as they were picked.
-                    Play.Preparing.Keep(mat);
                     if (mat.AlbedoTexture is null) mat.AlbedoColor = mat.AlbedoColor.SrgbToLinear();
                     Tune(mat, surface);
                     MaterialVariants.Normalize(mat, force: true);
