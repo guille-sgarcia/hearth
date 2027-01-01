@@ -198,6 +198,8 @@ public class ReviewTrial : IDisposable
         if (how == "prompt" && charges.FirstOrDefault(Enough) is { } now) return now;
         // Somebody's tone, once opened, is answered calmly; what is nearest first.
         if (lines.FirstOrDefault((line) => line.Id.StartsWith("compare|", StringComparison.Ordinal) && line.Label.Trim() == "Calmly") is { } calm) return calm;
+        // (Ours: where somebody was, once more, is one press and no choice of tone.)
+        if (lines.FirstOrDefault((line) => line.Id.StartsWith("compare|", StringComparison.Ordinal) && line.Label.EndsWith("once more where they were", StringComparison.Ordinal)) is { } again) return again;
         if (Of("statement", "follow", "search", "tone") is { } more) return more;
         if (lines.FirstOrDefault((line) => line.Id.StartsWith("more|", StringComparison.Ordinal) && line.Label.StartsWith("Ask further", StringComparison.Ordinal)) is { } far) return far;
         // Nothing left to ask or to look through: the one with the most against them, if it is enough; and where another is close behind, a day's sleep on it first.
