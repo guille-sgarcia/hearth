@@ -76,6 +76,10 @@ void fragment() {
 ";
 
     readonly ShaderMaterial _material;
+    /// <summary>The plan of the bare ground as the lane has it, and as the card has it: with what stands on the lawn now.</summary>
+    readonly byte[] _plan;
+    readonly ImageTexture _bare;
+    int _stones;
     float _reach = -1;
 
     public Tufts(LaneIndex lane)
@@ -84,10 +88,40 @@ void fragment() {
         CastShadow = ShadowCastingSetting.Off;
         GIMode = GIModeEnum.Disabled;
         _material = FinishShader.Keep(new ShaderMaterial { Shader = new Shader { Code = Code }, ResourceName = "Tufts" });
-        _material.SetShaderParameter("bare", Bare(lane));
+        _plan = Bare(lane);
+        _bare = ImageTexture.CreateFromImage(Picture(_plan));
+        _material.SetShaderParameter("bare", _bare);
         _material.SetShaderParameter("plan", new Vector4(Plan.Position.X, Plan.Position.Y, Plan.Size.X, Plan.Size.Y));
         MaterialOverride = _material;
+        // (The lane stands still while a house is built, and that is when footings are laid.)
+        ProcessMode = ProcessModeEnum.Always;
         Reach(0);
+    }
+
+    static Image Picture(byte[] plan) => Image.CreateFromData((int)Plan.Size.X * Fine, (int)Plan.Size.Y * Fine, false, Image.Format.L8, plan);
+
+    /// <summary>No blades on the stone under a bench on a slope, nor leaning in over it.</summary>
+    public override void _Process(double delta)
+    {
+        if (_stones == Footstone.Changes || !Visible || Multimesh == null) return;
+        _stones = Footstone.Changes;
+        var plan = (byte[])_plan.Clone();
+        int w = (int)Plan.Size.X * Fine, h = (int)Plan.Size.Y * Fine;
+        foreach (var stone in Footstone.All)
+        {
+            var stand = stone.Stand;
+            float x = (float)stand.At.X, z = (float)stand.At.Z, halfW = (float)stand.Width / 2 + .1f, halfD = (float)stand.Depth / 2 + .1f;
+            float c = Mathf.Cos((float)stand.Yaw), s = Mathf.Sin((float)stand.Yaw), reach = Mathf.Sqrt(halfW * halfW + halfD * halfD);
+            int Px(float at, float from, int most) => Mathf.Clamp(Mathf.FloorToInt((at - from) * Fine), 0, most - 1);
+            for (int j = Px(z - reach, Plan.Position.Y, h); j <= Px(z + reach, Plan.Position.Y, h); j++)
+                for (int i = Px(x - reach, Plan.Position.X, w); i <= Px(x + reach, Plan.Position.X, w); i++)
+                {
+                    float dx = Plan.Position.X + (i + .5f) / Fine - x, dz = Plan.Position.Y + (j + .5f) / Fine - z;
+                    if (Mathf.Abs(dx * c - dz * s) <= halfW && Mathf.Abs(dx * s + dz * c) <= halfD) plan[j * w + i] = 255;
+                }
+        }
+        using var image = Picture(plan);
+        _bare.Update(image);
     }
 
     public void Shape(LawnHeights? lawn)
@@ -170,7 +204,7 @@ void fragment() {
     }
 
     /// <summary>Where no grass stands, drawn once from the lane's own floors, slabs and paths.</summary>
-    static ImageTexture Bare(LaneIndex lane)
+    static byte[] Bare(LaneIndex lane)
     {
         var (w, h) = ((int)Plan.Size.X * Fine, (int)Plan.Size.Y * Fine);
         var data = new byte[w * h];
@@ -191,6 +225,6 @@ void fragment() {
             var box = LaneIndex.WorldBox(mesh);
             if (box.Size.X < 20) Fill(box.Position.X, box.Position.Z, box.End.X, box.End.Z);
         }
-        return ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.L8, data));
+        return data;
     }
 }

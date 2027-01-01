@@ -287,10 +287,10 @@ public class TerrainTests
                                 most = Math.Max(most, ground);
                                 least = Math.Min(least, ground);
                             }
-                        // (Its ground is asked every 20 cm: between those a crest may be a little higher, most on a bank no tool makes. The footing goes 5 cm further down.)
-                        var slack = Math.Abs(height) == 2.2 && radius < 4 ? .05 : .025;
-                        Assert.InRange(most - stand.Rise, -1e-9, slack);
-                        Assert.InRange(stand.Low - least, -1e-9, slack);
+                        // (The flagstone is three centimetres wider all round, and lies as high as the ground at its own edge, on banks far steeper than a tool makes as well.
+                        // The footing goes 5 cm further down.)
+                        Assert.InRange(most - stand.Rise, -.1, .00501);
+                        Assert.InRange(stand.Low - least, -.1, .03);
                         Assert.Equal(stand.Rise - stand.Low > .02, stand.HasFooting);
                     }
         }
