@@ -1,6 +1,6 @@
 [gd_resource type="ShaderMaterial" format=3]
 
-[sub_resource type="Shader" id="Shader_q1nxc"]
+[sub_resource type="Shader" id="Shader_jo7cw"]
 code = "shader_type spatial;
 render_mode skip_vertex_transform, cull_disabled;
 uniform float roughness_base = 0.82;
@@ -226,6 +226,14 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.25;
 }
 void light() {
+	float calm = ATTENUATION;
+	{
+		vec2 odd = mod(floor(FRAGCOORD.xy), 2.0) * 2.0 - vec2(1.0);
+		calm -= 0.5 * dFdxFine(calm) * odd.x;
+		calm -= 0.5 * dFdyFine(calm) * odd.y;
+		calm = clamp(calm, 0.0, max(ATTENUATION, 1.0));
+	}
+
 	float ndl = dot(NORMAL, LIGHT), ndv = clamp(dot(NORMAL, VIEW), 0.001, 1.0), lambert = max(ndl, 0.0);
 
 	// Reciprocal clip w gives the perspective depth here in light().
@@ -238,12 +246,12 @@ void light() {
 	float return_ = LIGHT_IS_DIRECTIONAL ? smoothstep(0.0, 0.16, dot(LIGHT_COLOR, vec3(0.333))) : 0.0;
 	DIFFUSE_LIGHT += edge_tint * 0.048 * return_ * (1.0 - edge_light);
 	float cool = smoothstep(0.0, 0.18, LIGHT_COLOR.b - LIGHT_COLOR.r);
-	SPECULAR_LIGHT += edge_tint * 0.039 * return_ * (1.0 - ATTENUATION * (1.0 - cool)) * edge_light;
+	SPECULAR_LIGHT += edge_tint * 0.039 * return_ * (1.0 - calm * (1.0 - cool)) * edge_light;
 	SPECULAR_LIGHT += edge_tint * 0.064 * edge_light * edge_light
-		* (0.13 * return_ + (0.4 + 0.6 * max(dot(NORMAL, LIGHT), 0.0)) * ATTENUATION * LIGHT_COLOR / PI);
+		* (0.13 * return_ + (0.4 + 0.6 * max(dot(NORMAL, LIGHT), 0.0)) * calm * LIGHT_COLOR / PI);
 
 	float soft = 0.3 * nap, wrapped = clamp((ndl + soft) / (1.0 + soft), 0.0, 1.0);
-	vec3 light = ATTENUATION * LIGHT_COLOR;
+	vec3 light = calm * LIGHT_COLOR;
 	DIFFUSE_LIGHT += mix(lambert, wrapped, step(0.01, nap)) * light / PI;
 	vec3 h = normalize(LIGHT + VIEW);
 	float ndh = clamp(dot(NORMAL, h), 0.0, 1.0);
@@ -260,28 +268,28 @@ void light() {
 
 [resource]
 render_priority = 0
-shader = SubResource("Shader_q1nxc")
-shader_parameter/roughness_base = 0.82
-shader_parameter/band_lo = 0.0
-shader_parameter/band_hi = 0.0
-shader_parameter/band_skip = 0.0
-shader_parameter/band_color = Vector3(0, 0, 0)
-shader_parameter/band_roughness = 0.5
-shader_parameter/weave = 0
-shader_parameter/tile = 60.0
-shader_parameter/relief = 1.0
-shader_parameter/threads = 0.25
-shader_parameter/fuzz = 0.4
-shader_parameter/rumple = 0.08
-shader_parameter/cross_threads = 0.0
-shader_parameter/sewn = 0.0
-shader_parameter/hem_at = 0.0
-shader_parameter/hem_wide = 0.018
-shader_parameter/side_seam = Vector2(0, 0)
-shader_parameter/pal_top = Vector3(0.8, 0.8, 0.8)
-shader_parameter/pal_bottom = Vector3(0.3, 0.3, 0.3)
-shader_parameter/pal_accent = Vector3(0.8, 0.8, 0.8)
-shader_parameter/panel = Vector3(0, 0, 0)
-shader_parameter/cuff = Vector4(0, 0, 0, 0)
-shader_parameter/trim = Vector3(0, 0, 0)
-shader_parameter/motif = 0
+shader = SubResource("Shader_jo7cw")
+shader_parameter/roughness_base = null
+shader_parameter/band_lo = null
+shader_parameter/band_hi = null
+shader_parameter/band_skip = null
+shader_parameter/band_color = null
+shader_parameter/band_roughness = null
+shader_parameter/weave = null
+shader_parameter/tile = null
+shader_parameter/relief = null
+shader_parameter/threads = null
+shader_parameter/fuzz = null
+shader_parameter/rumple = null
+shader_parameter/cross_threads = null
+shader_parameter/sewn = null
+shader_parameter/hem_at = null
+shader_parameter/hem_wide = null
+shader_parameter/side_seam = null
+shader_parameter/pal_top = null
+shader_parameter/pal_bottom = null
+shader_parameter/pal_accent = null
+shader_parameter/panel = null
+shader_parameter/cuff = null
+shader_parameter/trim = null
+shader_parameter/motif = null

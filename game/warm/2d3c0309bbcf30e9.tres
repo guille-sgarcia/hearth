@@ -150,15 +150,15 @@ void sky() {
 
 [resource]
 shader = SubResource("Shader_7864f")
-shader_parameter/zenith = Vector3(0.1, 0.3, 0.7)
-shader_parameter/horizon = Vector3(0.6, 0.75, 0.9)
-shader_parameter/sunward = Vector3(0.9, 0.8, 0.7)
-shader_parameter/sun_color = Vector3(1, 0.96, 0.89)
-shader_parameter/sun_dir = Vector3(0, 1, 0)
-shader_parameter/moon_dir = Vector3(0, 1, 0)
-shader_parameter/cloud_lit = Vector3(1, 1, 1)
-shader_parameter/cloud_shade = Vector3(0.6, 0.6, 0.6)
-shader_parameter/night = 0.0
-shader_parameter/cloud = 0.25
-shader_parameter/detail = 2.0
-shader_parameter/drift = Vector2(0, 0)
+shader_parameter/zenith = null
+shader_parameter/horizon = null
+shader_parameter/sunward = null
+shader_parameter/sun_color = null
+shader_parameter/sun_dir = null
+shader_parameter/moon_dir = null
+shader_parameter/cloud_lit = null
+shader_parameter/cloud_shade = null
+shader_parameter/night = null
+shader_parameter/cloud = null
+shader_parameter/detail = null
+shader_parameter/drift = null

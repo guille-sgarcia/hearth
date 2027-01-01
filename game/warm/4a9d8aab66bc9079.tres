@@ -23,8 +23,8 @@ void fragment() {
 
 [resource]
 shader = SubResource("Shader_aux0f")
-shader_parameter/size = Vector2(1920, 1080)
-shader_parameter/dark = 0.0
-shader_parameter/corners = 0.31
-shader_parameter/hole_a = Vector4(0, 0, 0, 0)
-shader_parameter/hole_b = Vector4(0, 0, 0, 0)
+shader_parameter/size = null
+shader_parameter/dark = null
+shader_parameter/corners = null
+shader_parameter/hole_a = null
+shader_parameter/hole_b = null

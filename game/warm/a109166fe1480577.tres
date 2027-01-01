@@ -65,5 +65,5 @@ void fragment() {
 [resource]
 render_priority = 0
 shader = SubResource("Shader_34fc1")
-shader_parameter/cover = 0.0
-shader_parameter/hold = 1.0
+shader_parameter/cover = null
+shader_parameter/hold = null

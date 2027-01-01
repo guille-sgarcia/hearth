@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_rpfky"]
+code = "shader_type spatial;
+render_mode cull_disabled, shadows_disabled;
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.4;
+	SPECULAR = 0.25;
+	AO = 0.8;
+}
+void light() {
+	float facing = 0.5 + 0.5 * clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	DIFFUSE_LIGHT += facing * (LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION) * LIGHT_COLOR * vec3(1.0, 0.95, 0.86) / PI;
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_rpfky")

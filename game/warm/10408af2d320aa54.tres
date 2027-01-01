@@ -51,8 +51,8 @@ void fragment() {
 [resource]
 render_priority = 0
 shader = SubResource("Shader_1i70p")
-shader_parameter/falling = 0.0
-shader_parameter/lying = 0.0
-shader_parameter/wind = Vector2(0, 0)
-shader_parameter/clock = 0.0
-shader_parameter/snow = 0.0
+shader_parameter/falling = null
+shader_parameter/lying = null
+shader_parameter/wind = null
+shader_parameter/clock = null
+shader_parameter/snow = null
