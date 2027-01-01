@@ -303,6 +303,11 @@ public class TellsTests : IDisposable
         var state = Crime.StateOf(world);
         (state.SeenBy, state.LastSeen[victim.Id]) = (me.HouseholdId, Life.Now(world));
         var before = Words(world, me);
+        // (A few lines are worked out by the minute and not saved, of anybody: after a load it has to read as the same lane does with nobody killed.)
+        World Read(World from) { var back = SaveFormat.LoadWorld(SaveFormat.SaveWorld(from, "x")); foreach (var agent in back.Agents) Moods.Refresh(back, agent); return back; }
+        var alive = Read(world);
+        var loaded = Words(alive, alive.Agents.First((agent) => agent.Role == "player"));
+        BuildLife.PublishHousehold(world);
         var who = victim.Id;
         var item = Crime.Happened(world, "killing", victim.HomeChunkId, victim.X, victim.Z, 0, who, world.Agents.First((agent) => agent != me && agent != victim && Grown.Is(agent)).Id);
         Aftermath.Killed(world, state, item, victim, Life.Now(world));
@@ -313,9 +318,9 @@ public class TellsTests : IDisposable
         Assert.DoesNotContain(world.Society!.Feelings, (row) => row.From == who || row.To == who);
         Assert.DoesNotContain(world.Life!.Bonds, (row) => row.A == who || row.B == who);
         Assert.DoesNotContain(me.Life!.Wants, (want) => want.Target == who);
-        world = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world, "x"));
+        world = Read(world);
         me = world.Agents.First((agent) => agent.Role == "player");
-        Assert.Equal(before, Words(world, me));
+        Assert.Equal(loaded, Words(world, me));
         // Six hours on, and somebody living has been out of sight for as long.
         var living = world.Agents.First((agent) => agent != me && Grown.Is(agent) && Hearth.Core.Sim.Relationships.RelationshipsFor(world, me.Id).Any((row) => row.Other == agent));
         Crime.StateOf(world).LastSeen[living.Id] = Life.Now(world);
