@@ -1,141 +1,84 @@
 FIX FIRST
 
-Review of swarm/club at 55efa6a9d611561877d5dde845723acb05ff8c0a against swarm/next 141793cc. MacBook Air M4.
+Second look at the club: swarm/club-2 at 94a7831c139a2fdaf3a6666c3c26c954c1d520a7, against swarm/next 47e10992, against the first look (55efa6a9), and merged with the present swarm/next 2188ef71. MacBook Air M4.
 
-Two faults block. Both are small. The rest of the club holds: nobody was stuck, doubled or uncovered, saves are sound, and the street stays inside the speed limit.
+Two of the conditions set for this look are not met. Both are small. Everything else I would merge: the building reads from the street, the lounge is furnished, the crowd trains, speed is inside the limit on Medium and right at it on Low. With these two mended and a test for each, a third full look is not needed.
 
-## Faults, worst first
+## Blocks
 
-**1. BLOCKS. People stay in training things after the club; sometimes until bed. Seen.**
-Nothing changes anybody back. The shower marks the visit as washed, but the clothes only change at the *next* use of some piece, a shift, or bed.
+**1. The refund makes the lounge and the shower free. Seen.**
+At full and low autonomy (full is what a player starts with) somebody pays 3 marks, sits, plays draughts, dances, drinks water or showers, leaves without training, and gets the 3 marks back: 100, inside 97, outside 100. It works again each time. A snack or drink itself stays paid. At autonomy off it does not happen (100, 97, 97).
+No money can be gained: one payment, one refund.
+Why: whoever acts for themselves is given a goal of sets on entering, and the refund asks only "goal set, no set done, no drink after a set".
+Residents on their own do this hardly ever (1 refund in 24 towns of 14 days).
+Where: `game/core/Sim/Town/Club.cs`, `Left`: the line `visit is { Done: 0, Goal: > 0, Paid: true, Drank: false }`. Give it back only when nothing there was used.
 
-- **Player who has picked an outfit in the last 24 hours:** "Get changed" overrides the choice, then the choice's own lock refuses to change them back. At full autonomy they wore training things for 395 and 431 more minutes, until bed, with and without a shower.
-- **Player at autonomy off:** still in them 23 hours later when given nothing to use. Put out at closing time, still in them at 07:50.
-- **Everybody else:** walks home in them. Residents average about 18 minutes per visit. Nine times in 24 towns of 14 days it was over 90 minutes.
-- "Everyone changes back and goes home" (CLUB.md) is therefore not so. Picture 4: 21:27 in the changing room, 21:52 outside, 22:13 on the lane, same clothes.
+**2. Somebody expecting still runs and lifts weights at home. Seen.**
+In the club it is right: only a walk, the bike, yoga, a stretch (and the plain "Exercise" on the mat), by order and alone (24 towns, 5 days, six people each: nothing else). But the treadmill and weights this branch adds to the build shelf know nothing of it: the order is taken, and people do it by themselves. With everybody expecting and both machines in each home: 165 runs and 146 times lifting weights in 8 towns and 7 days.
+Where: `Club.WhyNot` returns at once for a piece that is not the club's; `Work/Crafts.cs`, `Offer`, proposes `tread-run` and `press` without asking.
 
-Again: pick an everyday outfit by hand, go to the club, Get changed, ride the bike, shower, leave.
-Where: `game/core/Sim/Town/Club.cs:540` (change, past the lock), `:556` (shower, no change back), `:606` (`SeeOut`), `:630` (`Left`); the lock is `game/core/Sim/Dress.cs:33`.
+## Does not block
 
-**2. BLOCKS. "Exercise" on the club's mats does nothing. Seen.**
-It is the first offer on all three mats. It takes 16 minutes and the 3 marks, and gives no fitness, no "Good and stretched" and no set done. The same offer on a mat at home teaches 3 points. Yoga and Stretch beside it should count, as they are in the table.
-Again: play anyone, click a club mat, Exercise; fitness stays where it was (+0.00 on each mat).
-Where: `game/core/Sim/Work/Crafts.cs:126` returns for club pieces before `case EXERCISE` at `:187`, and "Exercise" is not a row of `Workouts.ALL`. The test `EveryPieceCanBeUsedAndTrainingTiresAndTeaches` skips it (`if (set == null) continue`).
+**3. Plates are only half put down. Seen in the simulation.**
+An empty plate goes at the counter for whoever comes in to train or to the evening. Not put down:
+- a plate with food still on it: it goes along to the shower, the punch bag and the weights (177 minutes of showers with food in hand in 30 towns of 14 days). One guest in picture 3 holds theirs for about twenty minutes;
+- an empty plate of somebody who walks in only to talk to someone.
+Together 388 times in those 30 towns, about once a day in each.
+Where: `Club.PutDown` takes only `dish`, and is called only from `Enter` and the evening.
 
-**3. Does not block. When many come at once, most pay and never train. Seen, in a forced crowd.**
-Nine sent in together: 4 trained at normal speed and 3 at full speed. The others waited 12 minutes for one of two lockers, gave up and had paid, while machines stood free. The ten-minute patience is meant for machines but is used up at the lockers. In ordinary weeks there are rarely more than three people, so it will seldom show.
-Where: `Club.cs:412` and `:420-424`.
+**4. Clothes: mended, with two edges. Seen.**
+- Left standing out of doors at autonomy off, a person is still in training things 20 hours later, and now also after using something there (the bench on the Green). They change only at home or at the lockers. Once home they change at once. I can live with it: "Change back" is there, and it is the player who left them outside.
+- A save from 55efa6a9 made in training things has no note of what was worn: with a chosen outfit they stay in them until bed, at autonomy off longer. That version was never given to anybody, so it does not matter.
 
-**4. Does not block. The street tree stands in front of the door and the sign. Seen.**
-From the usual camera the sign cannot be read and the door is half hidden, by day and night (picture 1). From the other side one reads "THE BELL". A newcomer will not know what the building is.
+**5. Under twelve on the club evening.** They cannot use anything, but children of eight and ten still come in on Thursdays and stand about. If "eleven may not" means the door too, the evening has to ask as well.
 
-**5. Does not block. Joining with 3 to 9 marks fails without a word. Seen.**
-The person walks to the desk, goes through the motions, pays nothing and is no member. No message. Reading the code, a drink or snack that cannot be paid for is just as silent.
-Where: `Club.cs:166` only asks for the day price; `:216`.
+**6. The draughts table still has chess men on it.**
 
-**6. Does not block. "For those of twelve and up" turns twelve-year-olds away. Seen.**
-A child is anyone under 13 (`Life/Moods.cs:14`); the line is `Club.cs:170`.
+## The seven points
 
-**7. Does not block. Smaller things.**
-- The "draughts table" holds a chess board with chess men. Seen.
-- The lamps burn all night after closing. Seen at 22:30.
-- From an hour after closing nobody is put out (`Club.cs:601`). Inferred: somebody who walks in at 23:00 may stand there.
-- The minder wears the look of one of the passers-by (`TownLife.cs`, `looks[1]`), so a double can walk past. Inferred.
-- When the building is cut open the sign's board hangs in the air for under a second while the wall sinks (picture 5). Once it has settled, wall, door, sign and wall lamps are all gone, as claimed. Seen.
-- swarm/actions conflicts with this branch in `HomeCopies.cs` and `PeopleView.cs`. Check the towel and the changing back together after that merge.
-
-## Who may do what
-
-| | |
+| | Result |
 | --- | --- |
-| Under 13 | Refused at every piece, the lockers and the shower. They may come in on the free Thursday evening, and did; none trained, changed or showered (8 towns, 14 days, two children each) |
-| 13 and up | Everything |
-| 70 and 88 | Everything, as anyone else; no difference on the bench press |
-| Pregnant | Everything, bench press and punch bag too; nobody says a word. I would leave those two out |
-| Ill | The game has no illness |
-| No money | Refused below 3 marks, with the reason |
+| 1. Clothes | Whenever they changed, the very same outfit came back (30 ways tried: autonomy off, low and full; chosen or not; walk home, shower, lockers, closing time, the Green), or night things when they went straight to bed. A choice keeps its lock to the minute, and loses it only at bed, as anywhere. 8 saves made in training things went on exactly as without. In towns left to themselves: 0.7 minutes a visit outside in training things (17 before), one case over 90 minutes, none on shift |
+| 2. Exercise on the mats | Trains (+3.3) and counts a set, on all three |
+| 3. A crowd of nine or ten | All nine who came in trained and reached their goal, in all 16 tries (3 or 4 before). Two of them change, the rest train in what they have on. Where ten were sent, one stayed out. Refund: see fault 1 |
+| 4. No money | Joining, drink and snack are grey, and the price shows on pointing at them ("A week at the Bellows costs 10 marks"). Right for every purse from 0 to 13. If the money goes while they walk, nothing is charged |
+| 5. Twelve | 12.0 may, 11.9 may not |
+| 6. Pregnancy | Right in the club, not at home: fault 2 |
+| 7. Tree and mirror | Name and door read from the usual camera by day, at night and in rain, and from further off. Only from the west the tree is in front. No way blocked; cars pass; old saves open, also with somebody where the tree, the cooler, a stool, an armchair or the planter now stands. The mirror now reads as a mirror, by day and at night |
 
-Nobody is ever undressed: people shower in what they have on. With the plain poses this looks odd (jeans, jumper and boots under the water) but does no harm.
+## New things
 
-## A player's visit
+- **Water cooler:** good. Same shape, colours and bottle from 2 to 34 metres, by day and night; no jump that I could see in stills.
+- **Club evening:** looks like a party now. Up to eight inside, two at the draughts table, others on the sofas and at the counter; nobody stood in the players' way, nobody on top of another, all out by 21:54 (8 towns). Left to themselves two to seven come.
+- **The lounge:** rugs, armchairs, stools, board, plants, pictures, bunting. No longer bare. The gym floor is still a little empty.
 
-Every piece works from start to end at autonomy off, low and full. One person to a machine held: the second is told "Jonah is using the exercise bike". At closing time everybody leaves from every piece and from the shower. At the fastest speed a person led by hand is still walking to the door at 21:50, but gets out. In one week played at each level of autonomy the player's person never went by themselves (seed 31).
+## With the present swarm/next
 
-## Does it do anything for the town?
-
-24 towns (seeds 1 to 12 and 31 to 42), 14 days, nine people each, same seeds with and without.
-
-| | Base | Club | Error of the difference |
-| --- | --- | --- | --- |
-| Visits to the club | - | 17.0 (7 to 32) | 1.2 |
-| Visits to the Green | 123.1 | 126.5 (+2.7 %) | 4.2 |
-| Minutes on the Green | 5227 | 5434 | 212 |
-| Shifts worked / late / missed | 94 / 10.6 / 0 | 94 / 10.5 / 0 | 0.3 (late) |
-| Minutes slept | 64466 | 64280 | 160 |
-| Meals | 377.6 | 364.4 | 1.9 |
-| Minutes very hungry, all nine | 81 | 154 | 49 |
-| Mean fun | 66.4 | 66.2 | 0.3 |
-| Mean company | 79.6 | 79.4 | 0.5 |
-| Mood | 10.7 | 10.5 | 0.2 |
-| Mean friendship | 31.9 | 32.6 | 0.6 |
-| Fitness, all nine | 127.5 | 150.4 | 3.4 |
-| Money earned | 997 | 1001 | 11 |
-
-- **The Green:** the claim holds; it loses nobody.
-- **Work, sleep, money:** unchanged.
-- **Social life:** no gain I can measure in friendship, company, fun or mood. A visit itself is pleasant (a set gives 21 to 32 fun).
-- **Do people gather?** Seldom. Somebody is in for 5 % of the day and night; two or more for about 2 %. Nearly all of it is 16:00 to 21:00. Thursday brings 36 % of the time, Tuesday 27 %, Wednesday none. A player who drops in will mostly find it empty. As a *social* club this is the weak side. Fewer, fuller evenings would help more than more visits.
-- **Hunger:** hungry minutes went up, within chance (1.5 errors). Worth watching.
-- **Training strength:** about right. Six sets a day for a week gave 55.7 points (level 2) and cost 70 energy a day. A normal set gives 1.5 to 2.6 points and the daily limit holds.
-
-## Saves
-
-- Saved and loaded in the middle of seven uses (running, press, shower, lockers, draughts, yoga, sofa) at three moments each: 21 of 21 went on exactly as without.
-- Three towns for a week, saved up to 13 times with somebody in the club: identical to unbroken. Same seed twice: identical.
-- 13 saves from the base, four of them with somebody standing where the club now is: all open, nobody in a wall, 2 to 7 visits in the week after, nobody stuck.
-
-## The look (1920x1080, Medium)
-
-**Good:** the machines. Treadmill, bike, bench, dumbbell rack, punch bag and lockers have the detail of The Sims 4, some more. Sizes fit the people; nobody sinks or hovers on the machines. The evening light inside is warm, the building sits well on the lane, and one sees in through the windows.
-
-**Bare or cheap:**
-- **The lounge.** A large empty orange floor with a sofa, one small table, a record player and two counters along the edges. No rug, plants, pictures, lamps or bar stools.
-- **Walls.** Nothing on them anywhere but the mirror.
-- **The mirror.** Reads as a milky whiteboard with light spots; no person in it.
-- **The sofa.** Two identical single seats with a seam between, each with the same cushion and throw.
-- **The punch bag.** Hangs from a plate in mid-air when the building is open.
-- **The middle of the gym.** Empty.
-- **Poses.** As agreed not judged, but until the clips come people stand beside the bike and bag waving their arms.
-
-**I would add:** a rug and a second seating group, two or three stools at the counter, hanging lamps, a notice board and framed photographs, two big plants, a wall clock, a water fountain and towel shelf in the gym, a bracket for the bag, a darker mirror with a faked reflection. And move the tree or the door by two metres.
-
-## The code
-
-No resource is loaded on a thread of its own in the diff. What is kept per person is one small entry and is cleaned on load. Each sim minute looks at visitors only, and at everybody for the hour after closing. Each frame the view walks the batches it walked already; the rooms change only when the camera crosses a limit. Nothing there grows badly.
-Sim step: median 43.5 to 44.9 microseconds; mean 79 to 88.
+Merges without conflict. Club, way-out and flora tests: 60 of 60. My own checks give the same results. 24 towns of 14 days: nobody stuck, 11.8 visits a town. In the running game a player crossed the road and walked to the club's lounge; the cars kept to the road.
 
 ## Speed
 
-Base first then club, order turned each pair, four pairs, vsync off, debug build.
-At 1920x1080 this Mac sits at its 120 Hz limit (8.3 ms) at nearly every stop, so those pairs say little. I ran them again in a window of 2940x1722, where it does not. Median frame, ms:
+2940x1722, full resolution held, vsync off, the builds in turn with the order turned each round: four rounds on Medium, eight on Low (base in the first four). Median frame in ms; the percentage is the median of the rounds. "Over base" is against 47e10992, which has only grass there.
 
-| | Medium base | club | | Low base | club | |
-| --- | --- | --- | --- | --- | --- | --- |
-| Street, noon | 15.14 | 14.80 | -0.7 % | 9.18 | 9.29 | +1.5 % |
-| Lane at night | 16.23 | 16.13 | +0.4 % | 12.28 | 12.35 | -1.2 % |
-| In front, noon | 15.76 | 16.57 | +7.3 % | 11.22 | 11.34 | +3.3 % |
-| In front, evening | 16.83 | 18.21 | +10.7 % | 12.68 | 13.50 | +11.1 % |
-| Inside, evening | 14.24 | 16.23 | +15.3 % | 11.79 | 13.60 | +19.2 % |
+| | Medium, 55efa6a9 | new | change | over base | Low, 55efa6a9 | new | change | over base |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Street, noon | 50.1 | 50.7 | +0.1 % | -1.3 % | 53.4 | 53.3 | -0.3 % | -0.2 % |
+| Lane at night | 49.2 | 49.1 | +0.0 % | +0.5 % | 50.4 | 52.7 | +2.0 % | +2.5 % |
+| In front, noon | 54.6 | 56.1 | +1.9 % | +8.3 % | 56.9 | 59.4 | +2.8 % | +11.2 % |
+| In front, evening | 51.5 | 52.3 | +1.1 % | +8.7 % | 53.4 | 55.3 | +2.2 % | +9.4 % |
+| Inside, noon | 54.7 | 54.9 | +0.6 % | +12.1 % | 55.1 | 58.7 | +2.9 % | +16.8 % |
+| Inside, evening | 51.1 | 50.4 | +0.9 % | +11.3 % | 52.1 | 55.0 | +4.0 % | +13.7 % |
 
-(The percentage is the median of the four pairs.) The street is inside 3 %. Single pairs scatter by up to 7 %, so the maker's +1.3 and +1.5 % can be neither confirmed nor denied here. In front and inside, the base has only grass, so that is the price of a building.
-
-**Entering:** the first time the camera comes to this spot one frame takes 53, 78 and 107 ms with the club, and 42, 90 and 95 ms on the base's bare grass. Coming back: under 30 ms. So it is long, but not new. (Two further runs were disturbed by other work on the machine and are left out.)
+- **Medium:** inside the 3 % at every stop, with all the new furniture; draw calls in the open club fell by 11 %.
+- **Low:** at the limit, not shown to be over it. Inside in the evening reads +4.0 % over eight rounds, the other stops under 3 %. Two of the eight rounds were disturbed (new slower by 30 to 40 % even in the unchanged street). The first four rounds alone give +3.3 to +4.4 % at the club, the four fresh ones +1.9 to +2.9 %. Measured against the unchanged street of the same round, inside in the evening is +2.9 %. This Mac has no fan and scatters by several per cent, so I do not call it a fault; one run on the slow laptop would settle it.
+- The new branch also carries the newer swarm/next (lamps after dark among others), so not all of a difference is the club's.
+- At full resolution the graphics alone fill 50 ms here, so this weighs the drawing and hides the processor. Processor time for drawing did not rise clearly either.
+- The slowest frames in front in the evening on Medium were longer than before in all four rounds (99th in a hundred: 60 to 76 ms). With 250 frames a stop that is two or three frames; worth an eye, not a fault.
 
 ## Not checked
 
-- The full suite was not run here; GitHub run 53064052083 is green at this commit.
-- Windows, and any old PC. This Mac gives no separate graphics time.
-- The week was played through the simulation and by script, not with the mouse; I did not try every menu.
-- Film and pictures at Low. The home machines on the build shelf. Sound.
+- Windows and an old PC. The full suite here (GitHub run 53102733855 is green).
+- The cooler in motion, a played pregnancy on screen, and how a plate looks in the shower: known from the simulation only.
+- People on the road and cabs, as asked.
 
-Pictures: 1 outside, 2 inside, 3 people on the machines, 4 clothes on the way home (and the desk)., 5 the sign in mid-air as the wall goes down.
+Pictures: second-1 front (last one: merged), second-2 inside and mirror, second-3 club evening, second-4 grey offers and the mat (last one: merged), second-5 cooler from 2 to 34 m and at night. The first look is in first-look.md.
