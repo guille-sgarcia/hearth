@@ -161,12 +161,7 @@ public sealed partial class DrawnHouse
         Index(model);
         foreach (var piece in _pieces)
             if (piece is { Kind: "wall", WallId: { } wall } && down.TryGetValue(wall, out var high)) piece.Node.Scale = new Vector3(1, high, 1);
-        // (Now as well as after the first cut: put up after this frame's, it is drawn once before the next.)
-        if (_house.IsInsideTree()) _house.ResetPhysicsInterpolation();
-        _anew = true;
     }
-
-    bool _anew;
 
     /// <summary>In the picture and in physics, or neither.</summary>
     public void Present(bool on)
@@ -181,10 +176,6 @@ public sealed partial class DrawnHouse
         if (_model == null) return;
         Cut(dt);
         Swing(dt);
-        if (!_anew) return;
-        // (The engine draws between where a thing was and where it is: what was made this moment was nowhere else.)
-        _anew = false;
-        _house.ResetPhysicsInterpolation();
     }
 
     // ---- Collision and doors -----------------------------------------------------------------
