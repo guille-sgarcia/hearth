@@ -32,7 +32,7 @@ public static class Dress
         // From the Bellows in their training things: what they came in goes back on, at home, or before a shift or bed.
         if (occasion != "active" && Club.InKit(world, agent))
         {
-            if (occasion == "everyday" && !Commute.AtHome(agent)) return false;
+            if (occasion == "everyday" && agent.Action?.Type != "shift" && !Commute.AtHome(agent)) return false;
             Club.ChangeBack(world, agent);
             if (occasion == "everyday") return true;
         }

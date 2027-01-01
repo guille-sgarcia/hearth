@@ -82,6 +82,8 @@ public static class Club
     /// <summary>At closing time they get to the street before they think of anything else.</summary>
     const double OUT_FIRST = 12;
     const double GOOD_SESSION = 25;
+    /// <summary>How far from the middle of the lounge guests of the club evening stand, at most: ten find a place.</summary>
+    internal const double ROOMY = 2.7;
 
     public static bool On(World world) => world.Town?.Club != null && Rhythm.On(world);
     public static bool Is(SimObject? obj) => obj?.ChunkId == ID;
@@ -101,7 +103,7 @@ public static class Club
     /// <summary>The club evening, every Thursday: free to come in.</summary>
     public static TownEvent? EveningOn(World world, double day) => !On(world) || Calendar.WeekdayIndex(day) != 3 ? null : new TownEvent
     {
-        Kind = "club", Title = "Club evening", Place = NAME, Venue = ID, X = ClubPlan.Lounge.X, Z = ClubPlan.Lounge.Z, Radius = 2.2,
+        Kind = "club", Title = "Club evening", Place = NAME, Venue = ID, X = ClubPlan.Lounge.X, Z = ClubPlan.Lounge.Z, Radius = ROOMY,
         Day = day, Start = 18.5 * 60, End = 21 * 60, Indoors = true,
     };
 

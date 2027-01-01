@@ -195,6 +195,10 @@ public class ClubTests
                 Assert.True(Actions.QueueWalk(world, mira, 45.4, 1.5).Ok);
                 Assert.True(Until(world, () => !ClubPlan.Within(mira.X, mira.Z)));
                 Assert.Equal("active", mira.Wearing.Occasion);
+                // (Not on a bench on the way; at work, whatever is worn there.)
+                mira.Action = new Hearth.Core.Sim.Action { Type = "use", ObjectId = "green-bench", Verb = "sit", Clip = "sit" };
+                Assert.False(Dress.Redress(world, mira));
+                Assert.Equal("active", mira.Wearing.Occasion);
                 Put(mira, 7.1, 10.05);
                 Assert.True(Commute.AtHome(mira));
                 Assert.True(Until(world, () => mira.Wearing.Occasion != "active", 400));
@@ -475,7 +479,7 @@ public class ClubTests
             {
                 var spot = Happenings.SpotFor(world, evening, agent);
                 Assert.False(ClubPlan.ByTheGame(spot.X, spot.Z), $"{agent.Id} at {spot.X:0.0},{spot.Z:0.0}");
-                Assert.False(Grid.BodyBlocked(spot.X, spot.Z), agent.Id);
+                Assert.False(Grid.BodyBlocked(spot.X, spot.Z, 0.32), agent.Id);
                 Assert.All(spots, (s) => Assert.True(Math.Abs(s.X - spot.X) + Math.Abs(s.Z - spot.Z) > 0.5, agent.Id + " where somebody stands"));
                 spots.Add(spot);
                 Put(agent, spot.X, spot.Z);
