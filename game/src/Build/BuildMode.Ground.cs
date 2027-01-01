@@ -59,6 +59,11 @@ public partial class BuildMode
         var next = Model.CloneModel(model);
         next.Terrain = (next.Terrain ?? new()).Append(held).ToList();
         var ground = FieldTerrain.All(_world.Buildings.Values.Where((house) => house.ResidencePlaceId != model.ResidencePlaceId).Append(next).ToList());
+        return GroundGhostMesh(held, _patches, ground);
+    }
+
+    static (ArrayMesh Mesh, bool Below) GroundGhostMesh(TerrainPatch held, IReadOnlyList<FieldTerrain> before, IReadOnlyList<FieldTerrain> ground)
+    {
         const int Rings = 16, Around = 56;
         var rim = held.Radius + 0.12;
         var at = new Vector3[1 + Rings * Around];
@@ -66,7 +71,7 @@ public partial class BuildMode
         Vector3 At(double x, double z)
         {
             var y = Occupy.TerrainHeight(ground, x, z);
-            below |= y < Occupy.TerrainHeight(_patches, x, z) - 0.02;
+            below |= y < Occupy.TerrainHeight(before, x, z) - 0.02;
             return new Vector3((float)x, (float)y + 0.03f, (float)z);
         }
         at[0] = At(held.X, held.Z);
