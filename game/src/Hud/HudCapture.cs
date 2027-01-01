@@ -610,7 +610,7 @@ public static class HudCapture
     }
 
     public static HudCard? CardFor(World world, Agent player, string target) =>
-        target.StartsWith(PERSON, StringComparison.Ordinal) ? Believed.In(world, () => CardOf(world, player, target)) : CardOf(world, player, target);
+        target.StartsWith(SocialOffers.PERSON_TARGET, StringComparison.Ordinal) ? Believed.In(world, () => CardOf(world, player, target)) : CardOf(world, player, target);
 
     static HudCard? CardOf(World world, Agent player, string target)
     {
