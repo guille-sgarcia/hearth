@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Hearth.Core.Js;
+using Hearth.Core.Sim.Look;
 
 namespace Hearth.Core.Sim;
 
