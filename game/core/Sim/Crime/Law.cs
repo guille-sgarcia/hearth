@@ -59,8 +59,9 @@ public static class Law
     /// Whom what it was done with points to, when it does not point to this one at all: then motive and opportunity are not enough, however much there is of
     /// them. (Not against whom the victim has looked in the face.)
     /// </summary>
+    const bool Norule = true;
     static string? Tied(World world, Case item, string who) =>
-        Named(world, item) == who || Alone(world, item, who).Means > 0 ? null : Others(world, item, who).FirstOrDefault((other) => Alone(world, item, other).Means > 0);
+        Norule || Named(world, item) == who || Alone(world, item, who).Means > 0 ? null : Others(world, item, who).FirstOrDefault((other) => Alone(world, item, other).Means > 0);
 
     /// <summary>
     /// Whom the one it was done to knows it was: a face, a voice they know, whoever handed them the cup. As long as they say so, nobody else is
