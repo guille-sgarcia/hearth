@@ -11,6 +11,7 @@ namespace Hearth;
 // SPEED_FILM="SECONDS:WHAT;...": once everybody is drawn, do these things at these moments of a film and write down every frame.
 // WHAT: hour=H (the clock jumps) · weather=KIND · pace=0..3 · save · load · dolly=FROM,TO,SECONDS · end
 // Two balls before the lens are lit by no lamp and no sun, only by what the sky (and the bounce) lends: a matt one and a shiny one.
+// · recipe=CHANGES (PictureRecipe.With) · lamp=on|off: those near by
 // · lawn=PART+PART: the ground's shader without those parts (see Lawn), full for all of it
 // · jump=H,HOW: the clock jumps, and in the frame that shows it the bounced light is: plain, left alone · again, thrown away and begun anew ·
 //   five / ten, averaged over so few frames for the next forty · quick, sent round anew over five frames and left so
@@ -151,6 +152,13 @@ public partial class Main
                 _camera.Snap();
             }
             else if (what.StartsWith("lawn=")) Lawn(arg);
+            else if (what.StartsWith("recipe=")) PictureSettings.Put(PictureRecipe.Of(PictureSettings.Applied ?? PictureQuality.High).With(arg), GetViewport(), _air.World.Environment, _air.Sun);
+            else if (what.StartsWith("lamp="))
+            {
+                // (Every lamp with a switch within seven metres of what is looked at.)
+                var (x, z, on) = (_lookAt.X, _lookAt.Z, arg == "on");
+                _ = _session.Sim.Ask((world) => { foreach (var o in world.Objects) if (o.Lit != null && Math.Abs(o.X - x) < 7 && Math.Abs(o.Z - z) < 7) o.Lit = on; return true; });
+            }
             else if (what == "save") _session.QuickSave();
             else if (what == "load") _session.QuickLoad();
             else if (what.StartsWith("dolly="))
