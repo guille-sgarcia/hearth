@@ -352,7 +352,7 @@ public class ChannelsTests
         Assert.Null(Hearth.Hud.Pressed.On(mira, "posture", walk));
     }
 
-    /// <summary>Stop was pressed on a walk to the stove, from a housemate's card or the player's own strip, and a hug began before it got to the sim.</summary>
+    /// <summary>Stop was pressed on a walk to the bed, from a housemate's card or the player's own strip, and a hug began before it got to the sim.</summary>
     [Theory]
     [InlineData("resident", "")]
     [InlineData("player", "posture")]
@@ -362,9 +362,9 @@ public class ChannelsTests
         Life.Ensure(world);
         Actions.CancelAction(world, mira);
         mira.Role = role;
-        var stove = Obj(world, "ash-stove");
-        stove.OccupantId = mira.Id;
-        var walk = new SimAction { Type = "go", Waypoints = new List<Waypoint> { new() { X = mira.X + 3, Z = mira.Z } }, Next = new Followup { Type = "use", ObjectId = stove.Id, Verb = "cook" } };
+        var bed = Obj(world, "ash-bed");
+        bed.OccupantId = mira.Id;
+        var walk = new SimAction { Type = "go", Waypoints = new List<Waypoint> { new() { X = mira.X + 3, Z = mira.Z } }, Next = new Followup { Type = "use", ObjectId = bed.Id, Verb = "sleep" } };
         Channels.Place(Channels.EnsureChannels(mira), walk);
         Channels.Mirror(mira);
         mira.Queue = new List<QueuedUse> { new() { ObjectId = "ash-table", Verb = "eat", Label = "Eat" } };
@@ -377,7 +377,7 @@ public class ChannelsTests
         Assert.Empty(mira.Channels!.Paused);
         Assert.Same(hug, mira.Channels.Attention);
         Assert.Empty(mira.Queue);
-        Assert.Null(stove.OccupantId);
+        Assert.Null(bed.OccupantId);
         Assert.Null(mira.Life!.Told);
         Assert.Null(mira.Life.Aside);
     }
