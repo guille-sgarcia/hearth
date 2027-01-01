@@ -1,0 +1,41 @@
+# A name typed on the new-game page: the next click counts, whatever it is on, and the keyboard goes on from where it was.
+# godot --path game -- --title --script=game/scripts/typed-name.txt --picture=low --passers=off
+expect open Choices
+click hud Newgame
+click hud Page/Your own household
+expect text Add someone
+press hud Page/FirstName
+type Zoe
+expect focus FirstName
+# (The name is told elsewhere on the page as it is typed.)
+expect text Zoe
+press hud Page/Add someone
+expect open Own-1
+press hud Page/FamilyName
+type Q
+press hud Page/Trait-playful
+wait 10
+expect open Own-0
+# The keyboard, on the second person: past both names and on to what comes after them, not back to the top.
+press hud Page/FirstName
+key Tab
+expect focus FamilyName
+key Tab
+expect focus TakeOut
+key Tab
+expect focus Years-10
+key Enter
+wait 10
+expect focus Years-10
+# Another lane by its number, and the click after it is not lost either.
+press hud Page/LaneNumber
+key Ctrl+A
+type 4711
+press hud Page/Purse-150
+wait 60
+press hud Page/FirstName
+type x
+shot typed-1.png
+press hud Page/Begin
+expect not open Choices
+expect open Who

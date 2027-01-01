@@ -89,6 +89,18 @@ public static class JsMath
     /// <summary>`Array.prototype.sort` with a comparator: stable, unlike `List.Sort`.</summary>
     public static void StableSort<T>(List<T> list, Func<T, T, double> compare)
     {
+        // (Short lists, sorted every minute for everybody: put each in its place, after its equals, and nothing made for it.)
+        if (list.Count <= 32)
+        {
+            for (var i = 1; i < list.Count; i++)
+            {
+                var item = list[i];
+                var at = i;
+                while (at > 0 && compare(list[at - 1], item) > 0) { list[at] = list[at - 1]; at--; }
+                list[at] = item;
+            }
+            return;
+        }
         var sorted = list.Select((item, index) => (item, index)).ToList();
         sorted.Sort((left, right) =>
         {

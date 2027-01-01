@@ -247,7 +247,9 @@ public sealed partial class AsideColumn : VBoxContainer
         if (live.Count(a => told.Add(a.Id)) > 0) Alerted?.Invoke();
         var item = s.Town.Events.FirstOrDefault(e => e.State == "planned" && e.Id != passed && e.Id != s.Reminder?.EventId &&
             (e.Day - s.Day) * 1440 + e.Start - s.Minute is > 0 and <= 30);
-        var next = $"{s.AgentId}|{item?.Id}|{s.Question != null}|{s.Reminder}|{s.WorkReminder}|{string.Join("/", live.Select(a => a.Id + a.Text + (a.Id == "rent" ? $"{s.Marks:0}" : "")))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
+        // (Something that came up and was put by: it waits for its answer here.)
+        var waiting = hud.story.PutBy;
+        var next = $"{s.AgentId}|{waiting?.Id}|{waiting?.By}|{item?.Id}|{s.Question != null}|{s.Reminder}|{s.WorkReminder}|{string.Join("/", live.Select(a => a.Id + a.Text + (a.Id == "rent" ? $"{s.Marks:0}" : "")))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
         if (next == stamp)
         {
             return;
@@ -298,6 +300,12 @@ public sealed partial class AsideColumn : VBoxContainer
             later.Pressed += () => { passed = item.Id; Paint(hud.State!); };
             Card("Soon", Inside(Disc("music-notes"), item.Title, item.When, later,
                 Answer("Go", "person-simple-walk", () => hud.Post(new HudCommand.Walk(s.AgentId, item.X, item.Z, 0)), main: true)));
+        }
+        if (waiting != null)
+        {
+            var up = Answer("Answer it", "chat-circle-dots", hud.story.TakeUp, main: true);
+            up.Name = "StoryFolded";
+            Card("StoryWaits", Inside(Disc(waiting.Kind == "goal" ? "target" : "chat-circle-dots"), waiting.Title, waiting.By, null, up));
         }
         foreach (var h in s.Help)
         {

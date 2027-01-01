@@ -567,7 +567,10 @@ public static class Careers
         if (book.At == null || !WorkMoments.Known(book.Ask) || book.AskUntil is not double until || !double.IsFinite(until)) (book.Ask, book.AskUntil) = (null, null);
         if (book.Pace is double pace) book.Pace = book.At != null && double.IsFinite(pace) ? Math.Clamp(pace, 0, 1) : null;
         if (book.AskDay is double day && !double.IsFinite(day)) book.AskDay = null;
+        if (book.Carded is double carded && !double.IsFinite(carded)) book.Carded = null;
         if (!WorkMoments.Known(book.LastAsk)) book.LastAsk = null;
+        book.Asks = book.Asks?.Where(WorkMoments.Known).TakeLast(WorkMoments.REMEMBERED).ToList();
+        if (book.Asks?.Count == 0) book.Asks = null;
         book.Shifts = (book.Shifts ?? new()).Where((s) => s != null && Real(s.Career) && double.IsFinite(s.Day) && double.IsFinite(s.Score)).TakeLast(10).ToList();
         foreach (var shift in book.Shifts) shift.Score = Math.Clamp(shift.Score, 0, 1);
         var been = new OrderedMap<double>();

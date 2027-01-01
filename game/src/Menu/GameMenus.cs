@@ -397,14 +397,21 @@ public sealed partial class GameMenus : Node, IMenuHost
         return wrong;
     }
 
-    public Task<List<StartHome>> Homes() => Task.Run(() => NewGames.Homes(Worlds.CreateLane(on.Seed)));
+    // (The classic lane is the one this run was started on, unless it was asked for another.)
+    double SeedOf(string lane, double seed) => lane == NewGames.CLASSIC ? on.Seed : seed;
 
-    public async Task<string?> Begin(string householdId, string agentId, bool makeOver)
+    public Task<List<StartHome>> Homes(string lane, double seed) => Task.Run(() => NewGames.Homes(NewGames.Lane(lane, SeedOf(lane, seed))));
+
+    public Task<List<StartHouse>> Houses(string lane, double seed) => Task.Run(() => NewGames.Houses(NewGames.Lane(lane, SeedOf(lane, seed))));
+
+    public async Task<string?> Begin(NewGame game, bool makeOver)
     {
         chosen = Godot.Time.GetTicksMsec();
         var chance = Random.Shared.NextDouble();
-        var world = await Task.Run(() => NewGames.Begin(on.Seed, householdId, agentId, chance));
+        if (game.Own?.Problem() is { } wrong) return wrong;
+        var world = await Task.Run(() => NewGames.Begin(game with { Seed = SeedOf(game.Lane, game.Seed) }, chance));
         GD.Print("Opened: a new game");
+        var agentId = world.Agents.Find((agent) => agent.Role == "player")!.Id;
         await Session.Replace(world);
         await Settle();
         Enter();

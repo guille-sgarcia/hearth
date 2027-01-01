@@ -233,7 +233,9 @@ public static class Away
         // (With their walk set aside they look free: their list waits, or its next thing would take the walk's place each step.)
         var list = parked.Count > 0 ? agent.Queue : null;
         if (list != null) agent.Queue = new List<QueuedUse>();
-        if (CHANNELS.Any((id) => channels.Get(id) != null)) Actions.ProgressAction(world, agent, realSeconds, simMinutes);
+        // (Nothing in hand but something listed: it is looked at, as it is for whoever is in view, or it would wait for ever.)
+        var listed = Rhythm.On(world) && parked.Count == 0 && agent.Queue is { Count: > 0 };
+        if (listed || CHANNELS.Any((id) => channels.Get(id) != null)) Actions.ProgressAction(world, agent, realSeconds, simMinutes);
         if (list != null) agent.Queue = agent.Queue is { Count: > 0 } added ? added.Concat(list).ToList() : list;
         var live = agent.Channels ?? Channels.EmptyChannels();
         agent.Channels = live;

@@ -46,8 +46,6 @@ public sealed class WorkPanel : InfoPanel
         // (It waits for one of its two answers and there is no "not now" at work: so no x that would not close it.)
         Ask = new GlassPanel("At work", AskWidth) { Name = "WorkAsk", Visible = false, Stays = true };
         askBody = Ask.Body;
-        // (Wrapped words know their height only once they have been laid out.)
-        askBody.MinimumSizeChanged += () => { if (Kit.Shown(Ask)) Callable.From(hud.LayoutFixed).CallDeferred(); };
     }
 
     /// <summary>The page it is on.</summary>
@@ -79,7 +77,7 @@ public sealed class WorkPanel : InfoPanel
 
     public new void Paint(HudState s)
     {
-        PaintAsk(s, s.Work?.Ask);
+        PaintAsk(s, s.WorkAsk);
         base.Paint(s);
     }
 
@@ -90,21 +88,22 @@ public sealed class WorkPanel : InfoPanel
 
     void PaintAsk(HudState s, WorkAsk? ask)
     {
-        var key = ask == null ? "" : ask.Id + s.AgentId + s.Work!.Place;
+        var key = ask == null ? "" : $"{ask.Id}|{ask.Who}|{ask.Name}|{ask.Place}";
         if (key == asked) return;
         asked = key;
         if (ask == null) { Kit.Show(Ask, false); return; }
         HudParts.Clear(askBody);
-        Ask.Title = $"At the {ask.Place}";
-        askBody.AddChild(Kit.Words(ask.Text, 19, 560, Kit.Ink, wrap: true, most: AskWidth - 52));
+        Ask.Title = ask.Name.Length > 0 ? $"{ask.Name}, at the {ask.Place}" : $"At the {ask.Place}";
+        askBody.AddChild(StoryCardView.Words(ask.Text, 19, 560, Kit.Ink, AskWidth - 52));
         foreach (var (answer, which) in new[] { (ask.First, "first"), (ask.Second, "second") })
         {
             var pick = which;
             var face = Kit.Column(2);
-            face.AddChild(Kit.Words(answer.Label, 20, 700, Kit.Ink, wrap: true, most: AskWidth - 84));
-            face.AddChild(Kit.Words(answer.Hint, 18, 540, Kit.Soft, wrap: true, most: AskWidth - 84));
-            askBody.AddChild(new GlassCard(face, () => Send("answer", pick), answer.Hint) { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+            face.AddChild(StoryCardView.Words(answer.Label, 20, 700, Kit.Ink, AskWidth - 84));
+            face.AddChild(StoryCardView.Words(answer.Hint, 18, 540, Kit.Soft, AskWidth - 84));
+            askBody.AddChild(new GlassCard(face, () => hud.Post(new HudCommand.Work(ask.Who, "answer", pick)), answer.Hint) { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         }
+        if (ask.By.Length > 0) askBody.AddChild(StoryCardView.Words(ask.By, 18, 560, Kit.Soft, AskWidth - 52));
         Kit.Show(Ask, true);
         Place(frameSize, bottomLimit);
     }

@@ -184,7 +184,8 @@ public class LaneInteriorTests : IDisposable
         {
             var before = Travel(id, false);
             var after = Travel(id, true);
-            Assert.True(after <= before, $"{id} took {after:F1} minutes, was {before:F1}");
+            // (A cab comes every so often: a bed turned to have its head to a wall is a step further from the door, and may cost one.)
+            Assert.True(after <= before + 5, $"{id} took {after:F1} minutes, was {before:F1}");
         }
     }
 

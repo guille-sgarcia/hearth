@@ -52,8 +52,9 @@ public sealed class FakeMenuHost : IMenuHost
 
     public Task<string?> Load(SaveSlot slot) => Said($"load {slot.Id}");
     public Task<string?> Save(string id, string title, SaveSlot? over = null) => Said($"save {id} {title}");
-    public Task<List<StartHome>> Homes() => Task.Run(() => NewGames.Homes(Worlds.CreateLane(7)));
-    public Task<string?> Begin(string householdId, string agentId, bool makeOver) => Said($"begin {householdId} {agentId} {makeOver}");
+    public Task<List<StartHome>> Homes(string lane, double seed) => Task.Run(() => NewGames.Homes(NewGames.Lane(lane, seed)));
+    public Task<List<StartHouse>> Houses(string lane, double seed) => Task.Run(() => NewGames.Houses(NewGames.Lane(lane, seed)));
+    public Task<string?> Begin(NewGame game, bool makeOver) => Said($"begin {game} {makeOver}");
     public void Resume() => GD.Print("[menu] resume");
     public async Task<bool> Farewell(bool save, System.Action saving, Func<string?, Task<Parting>> ask)
     {

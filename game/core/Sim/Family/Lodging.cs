@@ -25,15 +25,21 @@ public static class Lodging
     /// <summary>How many more people a house has beds, or places for beds, for: counting the little ones and those on the way.</summary>
     public static int BedRoom(World world, string house)
     {
-        var beds = world.Objects.Count((obj) => obj.ChunkId == house && obj.Unreachable != true && ObjectActions.FixtureOf(obj) == "bed");
-        if (world.Buildings.TryGetValue(house, out var model) && model.Walls.Count > 0) beds += 1;
-        else beds += Furnish.SPARES.Count((piece) => piece.ChunkId == house && piece.Kind == "bed" && !world.Objects.Any((obj) => obj.Id == piece.Id));
         var home = world.Households.FirstOrDefault((item) => item.HomeChunkId == house);
-        if (home == null) return beds;
         var state = world.Life?.Family;
-        return beds - home.MemberIds.Count - (state?.Infants.Count((infant) => infant.HouseholdId == home.Id) ?? 0)
-            - (state?.Expecting.Count((row) => Find(world, row.A)?.HouseholdId == home.Id) ?? 0);
+        var heads = (home?.MemberIds.Count ?? 0) + (home == null ? 0 : (state?.Infants.Count((infant) => infant.HouseholdId == home.Id) ?? 0) + (state?.Expecting.Count((row) => Find(world, row.A)?.HouseholdId == home.Id) ?? 0));
+        // (In a house with walls of its own, as many as would still go in, found as Furnish would find the place.)
+        if (world.Buildings.TryGetValue(house, out var model) && model.Walls.Count > 0) return Furnish.BedsFor(world, house, heads + 1) - heads;
+        var beds = world.Objects.Count((obj) => obj.ChunkId == house && obj.Unreachable != true && ObjectActions.FixtureOf(obj) == "bed");
+        // (A house nobody lives in has not got all its own yet: Furnish.Ensure sees to that as somebody comes.)
+        beds += Furnish.PIECES.Concat(Furnish.SPARES).Count((piece) => piece.ChunkId == house && piece.Kind == "bed" && !world.Objects.Any((obj) => obj.Id == piece.Id));
+        return beds - heads;
     }
+
+    /// <summary>More of them than there are beds, and places for a bed. Whoever sleeps in a cot takes up none.</summary>
+    static bool Crowded(World world, Household home) => world.Buildings.TryGetValue(home.HomeChunkId, out var model) && model.Walls.Count > 0
+        ? Furnish.BedsFor(world, home.HomeChunkId, home.MemberIds.Count) < home.MemberIds.Count
+        : BedRoom(world, home.HomeChunkId) + (world.Life?.Family?.Infants.Count((infant) => infant.HouseholdId == home.Id) ?? 0) + (world.Life?.Family?.Expecting.Count((row) => Find(world, row.A)?.HouseholdId == home.Id) ?? 0) < 0;
 
     public static IEnumerable<string> EmptyHouses(World world) => HOUSES.Where((house) => world.Households.All((home) => home.HomeChunkId != house || home.MemberIds.Count == 0));
 
@@ -69,7 +75,8 @@ public static class Lodging
                 Life.Tell(world, $"{Life.First(agent)} has retired from the {Life.WorkName(job.CareerId)}", new List<string> { agent.Id }, true, "work", 74);
                 continue;
             }
-            if (years >= RETIRES || agent.Life.LostCareer != null || agent.Role == "player" || Family.InfantsAt(world, agent.HouseholdId).Any() && Family.GrownAt(world, agent.HouseholdId).Count > 1) continue;
+            // (Nobody is taken on to hang their coat up again the same week.)
+            if (years >= RETIRES - 4 || agent.Life.LostCareer != null || agent.Role == "player" || Family.InfantsAt(world, agent.HouseholdId).Any() && Family.GrownAt(world, agent.HouseholdId).Count > 1) continue;
             if (Life.Hash(world, agent.Id, "work", world.Clock.Day) > 0.3 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 0.4) continue;
             var open = OpenWork(world);
             if (open.Count == 0) continue;
@@ -89,6 +96,8 @@ public static class Lodging
         var site = Workplaces.WORK_SITES.First((item) => item.CareerId == careerId);
         Life.SetEmployment(world, agent.Id, (_, _) => (new Employment { CharacterId = agent.Id, CareerId = careerId, WorkplacePlaceId = site.Id, StepIndex = 0, BlocksOnStep = 0, BankedSimSeconds = 0 }, true));
         agent.Life!.Step = 0;
+        // (Taken on at midnight, in their sleep: when to get up is worked out again, or they slept till their old hour, three hours into a baker's day.)
+        if ((agent.Channels?.Posture ?? agent.Action) is { Verb: "sleep", UntilRested: false } sleep) sleep.UntilRested = true;
         Life.Remember(world, agent, "hired", $"Started at the {Life.WorkName(careerId)}", null, 0.6, 58);
         Life.AddMoodlet(world, agent, "hired", "A new job", 7, "happy", 1440);
         Life.Tell(world, $"{Life.First(agent)} has started at the {Life.WorkName(careerId)}", new List<string> { agent.Id }, true, "work", 66);
@@ -100,19 +109,24 @@ public static class Lodging
     {
         foreach (var agent in world.Agents.ToList())
         {
-            var years = Aging.YearsOf(agent);
-            if (agent.Role == "player" || agent.Life == null || years < 20 || years >= 60 || Expect.Of(world, agent.Id) != null) continue;
-            var home = Households.HouseholdById(world, agent.HouseholdId);
-            if (home == null || home.MemberIds.Count < 2) continue;
-            // They live with whoever raised them, and it is time; or the house is fuller than its beds.
-            var raised = home.MemberIds.Any((id) => Family.Relation(world, agent.Id, id) is "mother" or "father" or "grandmother" or "grandfather");
-            var crowded = BedRoom(world, home.HomeChunkId) < 0 && !Family.ChildrenOf(world, agent.Id).Any((child) => child.Died == null);
-            if (!raised && !crowded || Life.RomanceOf(world, agent.Id, Life.PartnerOf(world, agent.Id) ?? "") == "living") continue;
-            if (Life.Hash(world, agent.Id, "leave", world.Clock.Day) > (crowded ? 0.6 : 0.22)) continue;
+            if (agent.Role == "player" || Why(world, agent) is not { } why) continue;
+            if (Life.Hash(world, agent.Id, "leave", world.Clock.Day) > (why == "crowded" ? 0.6 : 0.22)) continue;
+            // (Out of the played household nobody goes, unless the player has said so: "own_place" asks.)
+            if (LifeGoals.Played(world, agent)) { Director.Start(world, "own_place", agent.Id); continue; }
             Settle(world, agent, empty[0], true);
             return true;
         }
         return false;
+    }
+
+    /// <summary>Why somebody might set up a home of their own: "raised" (they live with whoever raised them, and it is time), "crowded" (the house is fuller than its beds), or null.</summary>
+    internal static string? Why(World world, Agent agent)
+    {
+        var years = Aging.YearsOf(agent);
+        if (agent.Life == null || years < 20 || years >= 60 || Expect.Of(world, agent.Id) != null || Households.HouseholdById(world, agent.HouseholdId) is not { } home || home.MemberIds.Count < 2) return null;
+        if (Life.RomanceOf(world, agent.Id, Life.PartnerOf(world, agent.Id) ?? "") == "living") return null;
+        if (Crowded(world, home) && !Family.ChildrenOf(world, agent.Id).Any((child) => child.Died == null)) return "crowded";
+        return home.MemberIds.Any((id) => Family.Relation(world, agent.Id, id) is "mother" or "father" or "grandmother" or "grandfather") ? "raised" : null;
     }
 
     /// <summary>A person of the lane sets up a household in an empty house, their partner with them where there is one free to come.</summary>
@@ -247,10 +261,13 @@ public static class Lodging
         PlayWardrobe.Arriving(world.Agents, look, years, next);
         LookApply.SetLook(agent, look);
         LookApply.SetWearing(agent, new Wearing { Occasion = "everyday", Outfit = look.Outfits["everyday"][0].Id });
+        // (With what they want from the first minute, or a day saved just then would go on differently.)
+        agent.Goals ??= Goals.SeedGoals(agent, Life.Now(world));
         world.Agents.Add(agent);
         home.MemberIds.Add(id);
         if (world.Economy != null)
             world.Economy = world.Economy with { Households = world.Economy.Households.Select((item) => item.Id == home.Id && !item.MemberIds.Contains(id) ? item with { MemberIds = item.MemberIds.Append(id).ToList() } : item).ToList() };
+        agent.Money = world.Economy?.Households.FirstOrDefault((item) => item.Id == home.Id)?.Marks ?? 0;
         Link.AddBondPerson(world, agent);
         SocialModel.EnsureSociety(world);
         Family.LinkKin(world, id);

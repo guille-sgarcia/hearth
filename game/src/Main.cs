@@ -426,7 +426,8 @@ public partial class Main : Node3D
     }
 
     /// <summary>What someone's picture is made from: as they are drawn on the lane.</summary>
-    FaceStudio.Sitter? Sitter(string id) => _session.Agent(id) is { } agent ? new(agent.Appearance, agent.DrawnStage, agent.Emotion) : null;
+    FaceStudio.Sitter? Sitter(string id) => _session.Agent(id) is { } agent ? new(agent.Appearance, agent.DrawnStage, agent.Emotion)
+        : Hearth.Hud.Glass.Faces.GuestOf(id) is { } guest ? new(guest.Look, guest.Stage, "content", guest.Id) : null;
 
     StartCover? _cover;
     bool _atOnce;

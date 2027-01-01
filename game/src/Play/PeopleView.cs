@@ -354,19 +354,7 @@ public partial class PeopleView : Node3D
                 }
             }
         }
-        if (wanted != null)
-        {
-            wanted.Sort((a, b) => a.Item1.CompareTo(b.Item1));
-            foreach (var (_, rig, look) in wanted)
-            {
-                // (Whoever is played is always drawn.)
-                if (!rig.Counted && _cut >= MaxFigures && rig.Id != controlledId) continue;
-                if (!rig.Counted) _cut++;
-                rig.Counted = true;
-                Queue(rig, look);
-            }
-        }
-        // Gone from the world: gone from the street.
+        // Gone from the world: gone from the street. (Before the new are counted: with a limit to how many are drawn, a lane of other people found it full of those who had just gone.)
         List<string>? gone = null;
         foreach (var rig in _rigs.Values) if (!rig.Seen) (gone ??= new()).Add(rig.Id);
         if (gone != null)
@@ -377,6 +365,18 @@ public partial class PeopleView : Node3D
                 _rigs[id].Duvet?.Release();
                 _rigs[id].Person?.QueueFree();
                 _rigs.Remove(id);
+            }
+        }
+        if (wanted != null)
+        {
+            wanted.Sort((a, b) => a.Item1.CompareTo(b.Item1));
+            foreach (var (_, rig, look) in wanted)
+            {
+                // (Whoever is played is always drawn.)
+                if (!rig.Counted && _cut >= MaxFigures && rig.Id != controlledId) continue;
+                if (!rig.Counted) _cut++;
+                rig.Counted = true;
+                Queue(rig, look);
             }
         }
         TakeBuilt(snap);

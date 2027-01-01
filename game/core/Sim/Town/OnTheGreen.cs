@@ -31,6 +31,7 @@ public static class OnTheGreen
     const double ROOM = Grid.BODY_RADIUS;
 
     static readonly List<Standing> NONE = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<World, List<Standing>> TOLD = new();
 
     /// <summary>What is solid of what a happening puts up: its stalls, its beds, its hampers, its fire, its lantern posts.</summary>
     public static List<Standing> For(string kind, double x, double z, double radius, bool covered) => kind switch
@@ -174,16 +175,21 @@ public static class OnTheGreen
             foreach (var item in town.Events)
                 if (item.State == "on" && For(item) is { Count: > 0 } things) (up ??= new()).AddRange(things);
         up ??= NONE;
-        if (Occupy.WalkField().Standing.SequenceEqual(up)) return;
-        Occupy.PutUp(up, up.SelectMany(Solid).ToList());
-        if (up.Count > 0) Actions.StepOut(world, up);
+        if (!Occupy.WalkField().Standing.SequenceEqual(up)) Occupy.PutUp(up, up.SelectMany(Solid).ToList());
+        // (By what this lane has been told, and not by what stood on the ground before: a game loaded in the middle of a market finds the stalls up, as they were when it
+        // was saved. Its people had walked round them already, and nobody is sent another way for it, or the loaded game went on differently from the one that was saved.)
+        var known = TOLD.TryGetValue(world, out var was);
+        if (known && was!.SequenceEqual(up)) return;
+        TOLD.AddOrUpdate(world, up);
+        if (up.Count > 0) Actions.StepOut(world, up, walks: known);
     }
 }
 
 public static partial class Actions
 {
     /// <summary>Everybody in something that has just gone up moves to the nearest clear ground, and walks that led through one go round it.</summary>
-    internal static void StepOut(World world, List<Standing> up)
+    /// <param name="walks">Walks are sent round it too (not in a game just loaded: theirs were, when it went up).</param>
+    internal static void StepOut(World world, List<Standing> up, bool walks = true)
     {
         foreach (var agent in world.Agents)
         {
@@ -191,7 +197,7 @@ public static partial class Actions
             // (Nearer than this only if they were there first: a walk may brush past, and loading a save then must not move them.)
             if (up.Exists((thing) => OnTheGreen.Distance(thing, agent.X, agent.Z) < 0.2) && ClearSpot(world, agent, agent.X, agent.Z, 0) is { } clear)
                 (agent.X, agent.Z) = (clear.X, clear.Z);
-            if (PostureOf(agent) is not { Type: "go", Waypoints: { Count: > 0 } route } walk) continue;
+            if (!walks || PostureOf(agent) is not { Type: "go", Waypoints: { Count: > 0 } route } walk) continue;
             // Bound for a point inside one: aim beside it, or they press against it until they give up.
             var goal = route[^1];
             if ((goal.Story ?? 0) == 0 && up.Exists((thing) => OnTheGreen.Distance(thing, goal.X, goal.Z) < 0.2) && ClearSpot(world, agent, goal.X, goal.Z, 0) is { } beside)

@@ -218,6 +218,30 @@ public class SocialTests
         Assert.Equal(2, SocialModel.GroupOf(w, "mira")!.Slots.Count);
     }
 
+    /// <summary>"You join Mira" is told to the player when the player does it, and to nobody when a neighbour does.</summary>
+    [Fact]
+    public void OnlyThePlayersOwnJoiningIsToldAsYours()
+    {
+        var w = W();
+        Clear(w);
+        Agent Of(string id) => w.Agents.First((agent) => agent.Id == id);
+        var (mira, jonah, ren) = (Of("mira"), Of("jonah"), Of("ren"));
+        var played = w.Agents.Single((agent) => agent.Role == "player");
+        foreach (var how in new[] { "join", "leave" })
+        {
+            foreach (var who in new[] { ren, jonah })
+            {
+                var other = who == ren ? jonah : ren;
+                foreach (var agent in w.Agents) agent.Role = agent == who ? "player" : "resident";
+                SocialOffers.PerformSocial(w, mira, other, "chat");
+                if (how == "leave") SocialOffers.PerformSocial(w, ren, mira, "join");
+                Assert.Equal(who == ren, SocialOffers.PerformSocial(w, ren, mira, how).Tell);
+                w.Society.Groups.Clear();
+            }
+        }
+        foreach (var agent in w.Agents) agent.Role = agent == played ? "player" : "resident";
+    }
+
     [Fact]
     public void CarriesAFightToTheFamilyAndNotToAStranger()
     {

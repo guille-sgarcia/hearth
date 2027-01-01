@@ -199,7 +199,7 @@ public static class Chatter
         {
             "small_talk" => 0.3,
             "weather" => 0.2,
-            "work" => 0.1 + (diligent - 0.5) * 0.6 + (Jobs.JobFor(listener.Id)?.WorkplaceId is { } w && w == Jobs.JobFor(speaker.Id)?.WorkplaceId ? 0.4 : 0),
+            "work" => 0.1 + (diligent - 0.5) * 0.6 + (Careers.JobNow(world, listener.Id)?.WorkplaceId is { } w && w == Careers.JobNow(world, speaker.Id)?.WorkplaceId ? 0.4 : 0),
             "hobby" => topic.About != null && Topics.HobbiesOf(world, listener).Contains(topic.About) ? 0.85 : -0.15 + playful * 0.2,
             "event" => 0.25 + sociable * 0.3,
             "gossip" => GossipScore(world, listener, topic, sociable),

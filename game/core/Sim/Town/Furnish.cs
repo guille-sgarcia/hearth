@@ -88,6 +88,23 @@ public static class Furnish
         new("orchard-spare-bed-1", "bed", "orchard-house", "Orchard spare bed", 26.9, -21.85, 26.9, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
         new("orchard-spare-bed-2", "bed", "orchard-house", "Orchard guest bed", 25.2, -21.85, 25.2, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
         new("orchard-spare-bed-3", "bed", "orchard-house", "Orchard box-room bed", 21.15, -16.0, 23.0, -16.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        // The four big houses across the lane sleep eight at a pinch: a full household moves in with beds for all (core/Sim/Story/Casting).
+        new("maple-spare-bed-4", "bed", "maple-house", "Maple window bed", 11.91, -22.85, 11.91, -21.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("maple-spare-bed-5", "bed", "maple-house", "Maple corner bed", 5.14, -23.28, 7.0, -23.28, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("maple-spare-bed-6", "bed", "maple-house", "Maple back bed", 14.64, -23.28, 12.79, -23.28, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("maple-spare-bed-7", "bed", "maple-house", "Maple side bed", 5.14, -20.0, 7.0, -20.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-4", "bed", "willow-house", "Willow window bed", -15.19, -22.85, -15.19, -21.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-5", "bed", "willow-house", "Willow back bed", -7.89, -22.85, -7.89, -21.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-6", "bed", "willow-house", "Willow corner bed", -16.85, -20.0, -15.0, -20.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-7", "bed", "willow-house", "Willow side bed", -16.85, -18.5, -15.0, -18.5, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-4", "bed", "moss-house", "Moss window bed", -31.19, -21.85, -31.19, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-5", "bed", "moss-house", "Moss corner bed", -32.85, -19.0, -31.0, -19.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-6", "bed", "moss-house", "Moss side bed", -32.85, -17.6, -31.0, -17.6, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-7", "bed", "moss-house", "Moss back bed", -25.16, -17.3, -27.0, -17.3, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-4", "bed", "orchard-house", "Orchard window bed", 22.71, -21.85, 22.71, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-5", "bed", "orchard-house", "Orchard corner bed", 21.15, -19.0, 23.0, -19.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-6", "bed", "orchard-house", "Orchard side bed", 21.15, -17.6, 23.0, -17.6, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-7", "bed", "orchard-house", "Orchard front bed", 21.15, -14.7, 23.0, -14.7, 1.98, 1.12, "bedroom/single-bed.glb"),
     };
 
     /// <summary>Where a cot stands while a house has a baby or a toddler (core/Sim/Family): each clear of the walls, the doors, every other piece and where those are used from.</summary>
@@ -125,6 +142,18 @@ public static class Furnish
     {
         foreach (var piece in COMFORTS)
             if (world.Objects.All((obj) => obj.Id != piece.Id) && world.Households.Any((home) => home.HomeChunkId == piece.ChunkId && home.MemberIds.Count > 0)) world.Objects.Add(ObjectOf(piece));
+    }
+
+    /// <summary>
+    /// The house as the lane has it, with its people's comforts and without the beds and the cot set down for whoever moved in: they are to stand elsewhere, in a house
+    /// about to be fitted out for them (<see cref="LaneInteriors"/>). Ash House's second bed is part of its plan.
+    /// </summary>
+    internal static void Bare(World world, string house)
+    {
+        var objects = world.Objects.Where((obj) => obj.ChunkId != house || !IsSpare(obj.Id) && obj.Kind != "cot").ToList();
+        foreach (var piece in PIECES.Concat(COMFORTS).Concat(SPARES.Where((spare) => spare.Id == "ash-spare-bed-1")))
+            if (piece.ChunkId == house && objects.All((obj) => obj.Id != piece.Id)) objects.Add(ObjectOf(piece));
+        world.Objects = objects;
     }
 
     /// <summary>Put in any piece a lived-in house lacks (a house with nobody in it stays as it is).</summary>
@@ -230,8 +259,28 @@ public static class Furnish
         {
             foreach (var agent in world.Agents)
                 if (Channels.RunningActivities(agent).Any((action) => action.ObjectId == cot.Id || action.Next?.ObjectId == cot.Id)) Actions.CancelAction(world, agent);
+            foreach (var agent in world.Agents)
+            {
+                agent.Queue?.RemoveAll((use) => use.ObjectId == cot.Id);
+                agent.Channels?.Paused.RemoveAll((paused) => paused.Action.ObjectId == cot.Id);
+            }
             // (One stood there by build mode is a piece of the house, and stays.)
-            if (!cot.Id.StartsWith("raised-", StringComparison.Ordinal)) world.Objects = world.Objects.Where((obj) => obj.Id != cot.Id).ToList();
+            if (cot.Id.StartsWith("raised-", StringComparison.Ordinal))
+            {
+                // (Unless it came with the family, which nobody paid for.)
+                if (world.Buildings.TryGetValue(house, out var fitted) && fitted.Furniture.FirstOrDefault((item) => item.Id.StartsWith("newcomer-cot", StringComparison.Ordinal) && item.Paid == 0 && cot.Id.EndsWith(item.Id, StringComparison.Ordinal)) is { } brought)
+                {
+                    world.Buildings[house] = fitted with { Furniture = fitted.Furniture.Where((item) => item != brought).ToList() };
+                    world.BuildRevision += 1;
+                    BuildLife.PublishHousehold(world);
+                }
+                continue;
+            }
+            world.Objects = world.Objects.Where((obj) => obj.Id != cot.Id).ToList();
+            // (And out of the plan of an edited house, or it stood there again as soon as the house was next put up: but not in a loaded game.)
+            if (!world.Buildings.TryGetValue(house, out var model) || Builtins.Of(model.AdoptedStructureId).FirstOrDefault((def) => def.ObjectId == cot.Id) is not { } own || !model.Furniture.Any((item) => item.Builtin == own.Id)) continue;
+            world.Buildings[house] = model with { Furniture = model.Furniture.Where((item) => item.Builtin != own.Id).ToList() };
+            world.BuildRevision += 1;
         }
     }
 
@@ -264,6 +313,28 @@ public static class Furnish
         world.BuildRevision += 1;
         BuildLife.PublishHousehold(world);
         return true;
+    }
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> ROOM = new();
+
+    /// <summary>
+    /// How many beds this house will have for a household of so many, once they have moved in: those it has, and those <see cref="Bring"/>
+    /// would find a place for, found the same way. (Trying them out in a fitted house takes a moment, so what came of it is kept, by how the house stands.)
+    /// </summary>
+    internal static int BedsFor(World world, string house, int most)
+    {
+        var beds = world.Objects.Count((obj) => obj.ChunkId == house && obj.Unreachable != true && ObjectActions.FixtureOf(obj) == "bed");
+        if (!EditsHouse(world, house))
+            return Math.Max(beds, Math.Min(most, beds + PIECES.Concat(SPARES).Count((piece) => piece.ChunkId == house && piece.Kind == "bed" && !world.Objects.Any((obj) => obj.Id == piece.Id))));
+        if (beds >= most) return beds;
+        var model = world.Buildings[house];
+        var key = string.Join(";", model.Furniture.Select((piece) => $"{piece.Kind}{piece.Catalog}{piece.Position.X.Written("R")},{piece.Position.Z.Written("R")},{piece.Rotation.Written("R")},{(piece.Story ?? 0).Written()}").Concat(model.Walls.Select((wall) => $"{wall.A.X.Written("R")},{wall.A.Z.Written("R")},{wall.B.X.Written("R")},{wall.B.Z.Written("R")},{(wall.Story ?? 0).Written()}")).Concat(model.Openings.Select((gap) => $"{gap.WallId}{gap.Along.Written("R")}{gap.Kind}")).Prepend($"{house}{beds}/{most}"));
+        return ROOM.GetOrAdd(key, (_) =>
+        {
+            var found = beds;
+            for (var next = model; found < most && FreePlace(next, house, "bed") is { } placed; next = placed) found++;
+            return found;
+        });
     }
 
     /// <summary>What a newcomer brings to a shell: (piece kind, catalogue, footprint).</summary>
