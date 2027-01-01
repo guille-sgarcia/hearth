@@ -56,7 +56,7 @@ public static partial class WorkMoments
         }) { Later = later };
 
     static Moment Trade(string careerId, string id, string text, Answer first, Answer second, Func<Agent, bool> takesFirst, Func<World, Agent, WorkBook, bool>? fits = null, double weight = 1) =>
-        new($"{careerId}.{id}", weight, fits ?? ((_, _, _) => true), (_, _) => Say(text, careerId), first, second, (_, a) => takesFirst(a)) { At = careerId };
+        new($"{careerId}.{id}", weight, fits ?? ((_, _, _) => true), (_, _, me) => Say(text, careerId).Replace("{me}", me, StringComparison.Ordinal), first, second, (_, a) => takesFirst(a)) { At = careerId };
 
     /// <summary>What an answer costs and brings, with the names of the place in it.</summary>
     static string Hint(string careerId, string text) => Say(text, careerId);
@@ -76,7 +76,7 @@ public static partial class WorkMoments
                     new(2, 4, "{M} came in an hour early all week and did {me}'s trays as well, and never said what for", G(crew: 8, tire: -10), "{M} did my trays for me", 0.5)),
                 Way(C, "Tell Odile it was Pim's tray", Hint(C, "{B} will respect it. {M} will not"), "{B} said nothing to {M} until noon, and then said all of it", G(boss: 5, crew: -12)),
                 (a) => Soc(a) > 0.42),
-            Trade(C, "wedding", "A cake for a wedding on the Green: three tiers, by tomorrow. {B} has a bad wrist, and is looking at {M}, and then, longer, at them.",
+            Trade(C, "wedding", "A cake for a wedding on the Green: three tiers, by tomorrow. {B} has a bad wrist, and is looking at {M}, and then, longer, at {me}.",
                 Try(C, "Bake the wedding cake yourself", Hint(C, "Hard work, and extra pay if it goes well"), 0.4, "Three tiers, and level. {B} walked round it twice, and found one thing, and it was small", G(boss: 12, tire: 12, skill: 5, marks: 8), "It leaned. {B} turned it so that it leaned toward the bride", G(boss: -3, tire: 14, skill: 5),
                     new(3, 5, "Two people have stopped {me} on the lane to talk about the cake. One of them wept", G(boss: 5) with { Mood = "They are still talking about the cake", Felt = 6 }, "People stopped me about the cake", 0.55)),
                 Way(C, "Let Pim bake it, and help", Hint(C, "Easier, and good for the two of you"), "{M} did the roses. They are very nearly roses", G(crew: 7, boss: -1, tire: 4)),
@@ -163,7 +163,7 @@ public static partial class WorkMoments
                 Way(C, "Print the lies, in small type", Hint(C, "The shop is paid, and you may regret it"), "Fifty sheets, in six point, in a pale ink", G(marks: 9, boss: -1) with { Mood = "In a pale ink", Felt = -4 },
                     new(3, 6, "The sheets are all along the lane, and the name at the foot of them is the shop's. {B} has taken the sign in to be cleaned until it is over", G(boss: -10, crew: -5), "Our name was at the foot of it", -0.6)),
                 (a) => Dil(a) + Soc(a) > 0.7),
-            Trade(C, "apprentice", "{M} has set the whole front page mirror-fashion, by feel, without the stick, and faster than they could, and has not noticed that this is unusual.",
+            Trade(C, "apprentice", "{M} has set the whole front page mirror-fashion, by feel, without the stick, and faster than {me} could, and has not noticed that this is unusual.",
                 Way(C, "Tell Lorne how good the page is", Hint(C, "Good for the learner. {M} may be jealous"), "{B} came and looked for a long time, and gave {M} the front page to keep", G(crew: 13, boss: 3),
                     new(4, 7, "{M} has been written about in the trade paper, and has named {me}, and spelled it right, backwards", G(crew: 9, boss: 6) with { Mood = "In the trade paper", Felt = 6 }, "{M} thanked me in the trade paper", 0.6)),
                 Way(C, "Tell Wes to do it the usual way", Hint(C, "Everybody learns it the proper way"), "{M} used the stick. The page took until three", G(crew: -9, boss: 1)),
@@ -230,7 +230,7 @@ public static partial class WorkMoments
                     new(2, 5, "It was a boy. They have not called him after the ferry, but it was talked of, and {me} is to have the first slice at the christening", G(crew: 6, boss: 6) with { Mood = "Got the doctor over", Felt = 9 }, "Got the doctor across, and it was a boy", 0.8), "fitness"),
                 Way(C, "Wait until the river goes down", Hint(C, "Safe, but it could take an hour or two"), "{B} nodded. The doctor walked up and down. It was an hour and forty minutes", G(boss: 3, crew: -2) with { Mood = "An hour and forty minutes", Felt = -3 }),
                 (a) => Dil(a) > 0.5, (w, a, b) => Weathers.WeatherOf(w).Wet, 1.3),
-            Trade(C, "hat", "A passenger's hat is in the river. It is a very good hat, and it is making better time than they are. {M} has started to laugh, and cannot stop.",
+            Trade(C, "hat", "A passenger's hat is in the river. It is a very good hat, and it is making better time than {me} is. {M} has started to laugh, and cannot stop.",
                 Way(C, "Jump in after the hat", Hint(C, "You get soaked, and make somebody happy"), "They came up with the hat on. {M} had to be sat down", G(crew: 11, tire: 9, fun: 10, boss: -1),
                     new(4, 7, "The owner of the hat turns out to own the far landing. The far landing is to have a roof, and a bench, and {me} was asked what colour", G(boss: 14), "A bench on the far side, for a hat", 0.6)),
                 Way(C, "Write down whose hat it is", Hint(C, "You stay dry, and it may still turn up"), "Written down. {B} has pinned it up over the kettle", G(boss: 4, crew: 3)),
@@ -288,7 +288,7 @@ public static partial class WorkMoments
                 Way(C, "Sell him the secret for ten marks", Hint(C, "Ten marks for you, unless {B} finds out"), "He paid in new notes, and shook hands", G(marks: 10) with { Mood = "Ten new marks", Felt = -4 },
                     new(4, 7, "The green is in every window across the water, at half the price. {B} has turned out the vat and has not asked who. {B} has only looked round the room, once, and stopped at {me}", G(boss: -20, crew: -8), "The green was not mine to sell", -0.75)),
                 (a) => Dil(a) + Soc(a) > 0.55),
-            Trade(C, "own colour", "There is a vat over, at the end of the day, with a bit of everything in it. {B} says, not turning round, that somebody might as well see what they can do. {M} has moved back to give them room.",
+            Trade(C, "own colour", "There is a vat over, at the end of the day, with a bit of everything in it. {B} says, not turning round, that somebody might as well see what they can do. {M} has moved back to give {me} room.",
                 Try(C, "Stay late and dye something of your own", Hint(C, "A late evening, and you may make something new"), 0.45, "It is the colour of the sky just after the lamplighter has gone by. {B} has asked what went into it, and they do not entirely know", G(boss: 9, tire: 8, skill: 7, fun: 10), "It is brown. It is a very sincere brown", G(tire: 8, skill: 6, crew: 3),
                     new(4, 7, "{B} has hung a yard of {me}'s colour in the front window, with no price on it. People keep coming in to ask", G(boss: 8, marks: 6) with { Mood = "My colour, in the window", Felt = 8 }, "My colour is in the window", 0.7, 0.75, new(4, 7, "{M} has had a waistcoat made out of {me}'s brown, and wears it with great pride, and it is truly awful", G(crew: 7, fun: 6), "{M}'s brown waistcoat", 0.4))),
                 Way(C, "Go home, and leave the vat", Hint(C, "You keep your evening"), "{M} tipped it away. It was, for a moment, going down the drain, extraordinary", G(tire: -5)),
@@ -330,7 +330,7 @@ public static partial class WorkMoments
                 Way(C, "Steady Corin's hands for the cut", Hint(C, "{B} will be grateful, and gets to do it"), "It took two of them, and it was {B}'s. {B} blew {B}'s nose for some time afterwards", G(boss: 12, crew: 4),
                     new(8, 12, "There are two leaves on the pear from behind the mill. {B} has called it after {B}'s mother, with {me}'s name on the label, underneath, smaller", G(boss: 9) with { Mood = "Underneath, smaller", Felt = 9 }, "My name is on the label of a pear", 0.8)),
                 (a) => Dil(a) > Soc(a)),
-            Trade(C, "scrumpers", "Three small people are over the wall in the far corner, with a sack. {M} says that corner is all cookers anyway. {B} has asked what they are both looking at.",
+            Trade(C, "scrumpers", "Three small people are over the wall in the far corner, with a sack. {M} says that corner is all cookers anyway. {B} has asked what {M} and {me} are looking at.",
                 Way(C, "Say it is only a heron", Hint(C, "The children get away with it, and {B} may find out"), "{B} looked for it for quite a time. By then the sack was over the wall, and squeaking", G(crew: 9, fun: 7),
                     new(3, 6, "Somebody has left a pie on the orchard wall. It is made of cookers, with a good deal of pastry, and the letters T H R E E in the crust. {B} is wondering aloud, near {me}, how a heron makes pastry", G(boss: 3, crew: 4, fun: 6), "A pie, from three people and a heron", 0.6)),
                 Way(C, "Chase them back over the wall", Hint(C, "No more stolen fruit, and some angry children"), "They said they were only counting them. They had got to forty", G(boss: 6, crew: -2, tire: 4)),
@@ -363,7 +363,7 @@ public static partial class WorkMoments
                 Way(C, "Admit that the handle was bad", Hint(C, "Honest, and you may lose the sale"), "{B} turned the handle over and looked at the join. {M} looked at the join as well", G(boss: 4, crew: -8),
                     new(3, 6, "{M} has put on two hundred handles since, and swung on every one. {B} says that it was the making of {M}, and that somebody had to say it, and that it was {me}", G(boss: 6, crew: 9), "{M} swings on the handles now", 0.35)),
                 (a) => Soc(a) > 0.42),
-            Trade(C, "commission", "A plate, to be given at a leaving, with a likeness on it. {B} cannot do faces. {M}'s faces are all of them {M}. They are both looking at the brush, and then at them.",
+            Trade(C, "commission", "A plate, to be given at a leaving, with a likeness on it. {B} cannot do faces. {M}'s faces are all of them {M}. Both look at the brush, and then at {me}.",
                 Try(C, "Paint the face", Hint(C, "Everybody will see whether it looks like them"), 0.45, "It is them. It is them about to say something", G(boss: 11, skill: 5, marks: 6), "It has come out surprised. So, when they saw it, were they", G(boss: -2, skill: 4, crew: 5),
                     new(4, 7, "The plate has been held up at the leaving, and there was a silence, and then a noise. {B} was there, and has told {me} about the noise twice", G(boss: 6, crew: 4) with { Mood = "There was a noise", Felt = 7 }, "The plate, and the noise they made", 0.6), "painting"),
                 Way(C, "Paint the back of the head", Hint(C, "Easier, and nobody can say it is a bad likeness"), "Nobody could say it was not like", G(boss: 5, fun: 6)),
@@ -387,7 +387,7 @@ public static partial class WorkMoments
                     new(4, 7, "The man with nothing wrong has started winding the clinic's clock, and fetching the coal, at the same hour. {B} has put him on the list as staff. It was {me} who asked him where the key was", G(boss: 9, crew: 6), "He winds the clock now", 0.7)),
                 Way(C, "Tell him that nothing is wrong", Hint(C, "Quick, and he may not feel heard"), "He thanked them, very much, and did not get up for a moment", G(boss: 3, day: 0.02) with { Mood = "He did not get up for a moment", Felt = -4 }),
                 (a) => Soc(a) > 0.4),
-            Trade(C, "dose", "The label says two spoons. {M} wrote it. It ought, they are nearly sure, to say two drops. The patient left ten minutes ago, on a bicycle.",
+            Trade(C, "dose", "The label says two spoons. {M} wrote it. It ought, {me} is nearly sure, to say two drops. The patient left ten minutes ago, on a bicycle.",
                 Way(C, "Run after the patient", Hint(C, "Tiring, and it may prevent a mistake"), "They caught him at the pavilion, uncorking it", G(crew: 11, tire: 13, boss: 5) with { Mood = "He was uncorking it", Felt = 4 },
                     new(1, 3, "{M} has rewritten every label in the clinic, in red, and read each one aloud to {me}. {B} asked what had brought this on, and they both said \"spring\"", G(crew: 9, boss: 6), "Two drops. We said it was spring", 0.45)),
                 Way(C, "Tell Amsel about the label first", Hint(C, "By the rules, and it takes longer"), "{B} was out of the door before the end of the sentence, and is faster than {B} looks", G(boss: 4, crew: -8)),
@@ -407,7 +407,7 @@ public static partial class WorkMoments
                 Way(C, "Shut the door and see to {M}".Replace("{M}", "Linnet"), Hint(C, "{M} is looked after. The patients must come back tomorrow"), "{M} came round and asked who had fainted", G(crew: 11, boss: -2),
                     new(3, 5, "{M} has gone in for a course in cuts, looking at them only, to begin with, and has asked {me} to hold a hand", G(crew: 7, fun: 4), "{M} is learning not to faint", 0.45)),
                 (a) => Dil(a) > 0.5),
-            Trade(C, "secret illness", "Somebody has asked them, on the way out, very lightly, not to say to anyone at home what {B} has just said. {M} was at the door, and heard, and has a cousin in that house.",
+            Trade(C, "secret illness", "Somebody has asked {me}, on the way out, very lightly, not to say to anyone at home what {B} has just said. {M} was at the door, and heard, and has a cousin in that house.",
                 Way(C, "Keep the secret, and tell Linnet to", Hint(C, "The secret is safe, and it is not your business"), "{M} said of course not, and then stood for some time folding one towel", G(boss: 6, crew: -1),
                     new(4, 7, "They told the family themselves, in the end, on a Sunday, after the plates were cleared. They came to the clinic to tell {me} so, and that it had been the right way round", G(boss: 6, crew: 5) with { Mood = "It was the right way round", Felt = 6 }, "They told it themselves, in their own time", 0.6)),
                 Way(C, "Advise them to tell the family today", Hint(C, "Good advice, and it may not be welcome"), "They nodded, and did up the coat one button wrong", G(boss: -2),
@@ -421,7 +421,7 @@ public static partial class WorkMoments
         const string C = "reading-room";
         return new[]
         {
-            Trade(C, "overdue", "A book has come back that was due before they were born. The fine, {M} has worked out with real joy, is a hundred and six marks. The borrower is eighty, and has brought it in a shawl.",
+            Trade(C, "overdue", "A book has come back that was due before {me} was born. The fine, {M} has worked out with real joy, is a hundred and six marks. The borrower is eighty, and has brought it in a shawl.",
                 Way(C, "Let the old fine go", Hint(C, "A kindness, and {B} may notice"), "{M} looked for it everywhere, except in their pocket", G(crew: 2, fun: 7) with { Mood = "It was in my pocket", Felt = 5 },
                     new(4, 7, "She has left the reading room her other books: two hundred of them, in a cart, with a shawl over. {B} is walking about among them touching the spines, and has asked {me} what was said to her", G(boss: 15, crew: 5), "Two hundred books, for a hundred and six marks", 0.75)),
                 Way(C, "Let {M} explain the fine".Replace("{M}", "Fenn"), Hint(C, "By the rules, and {M} will do it nicely"), "She paid a mark on account. It was {B} who saw her to the gate", G(boss: -5, crew: 6)),

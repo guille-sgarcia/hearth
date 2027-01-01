@@ -25,6 +25,16 @@ given asked late
 expect open WorkAsk
 expect not open Story
 shot story-4-boss-first.png
+# (His question is put by too, and then it is the letter's turn.)
+click hud WorkAsk/Close
+expect not open WorkAsk
+expect open WorkFolded
+expect open Story
+shot story-5-both.png
+click hud WorkFolded
+expect open WorkAsk
+expect not open WorkFolded
+expect not open Story
 click hud WorkAsk/Say no today
 expect not open WorkAsk
 expect open Story

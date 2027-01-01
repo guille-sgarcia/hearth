@@ -61,6 +61,21 @@ public class AfterTheThirdLookTests : IDisposable
         Assert.Equal("siblings", plan.Edit(0, (p) => p with { Years = 24 }).Relate(0, 1, "siblings").Edit(1, (p) => p with { Years = 5 }).TieOf(0, 1));
     }
 
+    [Fact]
+    public void AQuestionAtWorkNamesWhoeverIsAsked()
+    {
+        var w = Parents();
+        foreach (var who in w.Agents.Where((a) => a.HouseholdId == Me(w).HouseholdId && Careers.JobOf(w, a.Id) != null))
+            foreach (var id in new[] { "late", "slip", "order", "credit", "tired" })
+            {
+                who.Life!.Work ??= new WorkBook();
+                (who.Life.Work.At, who.Life.Work.Ask) = (Careers.JobOf(w, who.Id)!.CareerId, id);
+                var ask = WorkMoments.Of(w, who)!;
+                Assert.Contains(Life.First(who), ask.Text);
+                Assert.DoesNotContain("{", ask.Text);
+            }
+    }
+
     // ---- 1: what happens in a house while the player plays another is not the player's doing
 
     /// <summary>

@@ -37,7 +37,7 @@ public static partial class WorkMoments
     /// <summary>How the last try went, for whoever has just asked for it (<see cref="Try"/>); null where there was nothing to go wrong.</summary>
     [ThreadStatic] static bool? went;
 
-    sealed record Moment(string Id, double Weight, Func<World, Agent, WorkBook, bool> Fits, Func<string, string, string> Text, Answer First, Answer Second, Func<World, Agent, bool> TakesFirst)
+    sealed record Moment(string Id, double Weight, Func<World, Agent, WorkBook, bool> Fits, Func<string, string, string, string> Text, Answer First, Answer Second, Func<World, Agent, bool> TakesFirst)
     {
         /// <summary>The career it belongs to, or null: any place at all.</summary>
         public string? At { get; init; }
@@ -72,12 +72,12 @@ public static partial class WorkMoments
     static readonly Moment[] SHARED =
     {
         new("behind", 1, (w, a, b) => true,
-            (boss, mate) => $"{mate} has fallen behind, and the day is not getting any longer.",
+            (boss, mate, me) => $"{mate} has fallen behind, and the day is not getting any longer.",
             new("Lend a hand", "The crew will remember it; tiring", (w, a, b) => { Crew(b, 11); Tire(a, 7); DayGoes(b, -0.02); return $"{MateOf(b)} will not forget it"; }),
             new("Keep to their own work", "The boss likes a steady hand", (w, a, b) => { Boss(b, 4); Crew(b, -3); DayGoes(b, 0.03); return $"The work is done, and {MateOf(b)} went home late"; }),
             (w, a) => Soc(a) > 0.45),
         new("late", 1.1, (w, a, b) => a.Needs.Energy > 25,
-            (boss, mate) => $"{boss} asks if they can take more on and stay over the hour today.",
+            (boss, mate, me) => $"{boss} asks {me} to take more on, and to stay over the hour today.",
             new("Stay two hours longer", "Two hours' pay now, and the boss pleased; tiring", (w, a, b) =>
             {
                 var pay = Careers.HourPay(w, a) * 2;
@@ -94,7 +94,7 @@ public static partial class WorkMoments
             new("Say no today", "Home as ever, with something left for the evening", (w, a, b) => { Boss(b, -3); Life.AddMoodlet(w, a, "own-time", "Kept the evening", 3, "content", 360); return $"{BossOf(b)} will ask somebody else"; }),
             (w, a) => Dil(a) > 0.5),
         new("slip", 1.6, (w, a, b) => b.Minutes > 0 && b.Effort / b.Minutes < 0.56,
-            (boss, mate) => $"Something from this morning is wrong, and it was their doing. {boss} has not seen it.",
+            (boss, mate, me) => $"Something from this morning is wrong, and it was {me}'s doing. {boss} has not seen it.",
             new("Own up", "Costs a little now; the crew thinks better of them", (w, a, b) => { Boss(b, -4); Crew(b, 6); Stands(a, 0.5); Life.Remember(w, a, "work_word", "Owned up to a mistake at work", null, 0.2, 26); return $"{BossOf(b)} is short about it, and it is over"; }),
             new("Say nothing", "It may never come out. If it does, it goes badly", (w, a, b) =>
             {
@@ -107,7 +107,7 @@ public static partial class WorkMoments
             }),
             (w, a) => Dil(a) * 0.6 + Needs.TraitAxis(a.Traits.Neatness, 0.5) * 0.4 > 0.45),
         new("order", 1.1, (w, a, b) => Skills.Level(a, Careers.CrewOf(b.At!)!.Main) >= 1,
-            (boss, mate) => $"A big order has come in and {boss} has given it to them.",
+            (boss, mate, me) => $"A big order has come in and {boss} has given it to {me}.",
             new("Do it properly", "Slower, and they learn from it", (w, a, b) =>
             {
                 var main = Careers.CrewOf(b.At!)!.Main;
@@ -125,7 +125,7 @@ public static partial class WorkMoments
             }),
             (w, a) => Dil(a) > 0.4),
         new("new hand", 0.8, (w, a, b) => b.Crew >= 10 || Life.JobStep(w, a.Id) >= 1,
-            (boss, mate) => "There is a new hand in for the week who does not know where anything goes.",
+            (boss, mate, me) => "There is a new hand in for the week who does not know where anything goes.",
             new("Show them round", "Good for the crew, and for talking", (w, a, b) =>
             {
                 Crew(b, 7);
@@ -137,12 +137,12 @@ public static partial class WorkMoments
             new("Leave them to it", "More of their own work done", (w, a, b) => { Crew(b, -4); DayGoes(b, 0.03); return "They found the kettle, at least"; }),
             (w, a) => Soc(a) > 0.4),
         new("credit", 0.9, (w, a, b) => b.Boss > 6,
-            (boss, mate) => $"{boss} praises them for something {mate} did.",
+            (boss, mate, me) => $"{boss} praises {me} for something {mate} did.",
             new("Say whose work it was", "The crew will hear of it", (w, a, b) => { Crew(b, 13); Boss(b, 1); return $"{MateOf(b)} went pink"; }),
             new("Take the praise", "The boss thinks the world of them. The crew does not", (w, a, b) => { Boss(b, 9); Crew(b, -12); return "A good word, not quite earned"; }),
             (w, a) => Soc(a) + Dil(a) > 0.8),
         new("tired", 2, (w, a, b) => a.Needs.Energy < 35,
-            (boss, mate) => "Their eyes will not stay open.",
+            (boss, mate, me) => $"{me}'s eyes will not stay open.",
             new("Sit down for a while", "Rest, if the boss does not mind", (w, a, b) => { Tire(a, -14); Boss(b, -4); DayGoes(b, -0.02); return "Better for it"; }),
             new("Push on through", "It looks well, and wears them out", (w, a, b) =>
             {
@@ -154,7 +154,7 @@ public static partial class WorkMoments
             }),
             (w, a) => Dil(a) < 0.6),
         new("row", 0.9, (w, a, b) => true,
-            (boss, mate) => "Somebody at the front is shouting about what they paid.",
+            (boss, mate, me) => "Somebody at the front is shouting about what they paid.",
             new("Talk them round", "Goes by how good they are at talking", (w, a, b) =>
             {
                 var won = Roll(w, a, "row", 0.35 + Skills.Level(a, "charisma") * 0.14);
@@ -173,7 +173,7 @@ public static partial class WorkMoments
 
     /// <summary>The moments that belong to a workplace alone, by id, with what they say (for the tests, and for reading them over).</summary>
     public static IEnumerable<(string Id, string CareerId, string Text, IReadOnlyList<string> Answers, bool Returns)> OfTrades() =>
-        ALL.Where((moment) => moment.At != null).Select((moment) => (moment.Id, moment.At!, moment.Text("", ""), (IReadOnlyList<string>)new[] { moment.First.Label, moment.Second.Label }, moment.First.Later != null || moment.Second.Later != null));
+        ALL.Where((moment) => moment.At != null).Select((moment) => (moment.Id, moment.At!, moment.Text("", "", ""), (IReadOnlyList<string>)new[] { moment.First.Label, moment.Second.Label }, moment.First.Later != null || moment.Second.Later != null));
 
     /// <summary>Whether an answer ("first" or "second") to this moment has something to come of it.</summary>
     internal static bool Returns(string id, string answer) => ById(id) is { } moment && (answer == "first" ? moment.First : answer == "second" ? moment.Second : null) is { } way && (way.Later ?? way.Lost) != null;
@@ -224,7 +224,7 @@ public static partial class WorkMoments
     {
         if (agent.Life?.Work is not { Ask: { } id, At: { } at } || ById(id) is not { } moment || Careers.CrewOf(at) is not { } crew) return null;
         var (first, second) = Turned(world, agent, id) ? (moment.Second, moment.First) : (moment.First, moment.Second);
-        return new(id, Life.WorkName(at), moment.Text(crew.Boss, crew.Mate), new(first.Label, first.Hint), new(second.Label, second.Hint))
+        return new(id, Life.WorkName(at), moment.Text(crew.Boss, crew.Mate, Life.First(agent)), new(first.Label, first.Hint), new(second.Label, second.Hint))
         {
             Who = agent.Id, Name = agent.Role == "player" ? "" : SocialStories.StoryName(world, agent), By = UNANSWERED,
         };
