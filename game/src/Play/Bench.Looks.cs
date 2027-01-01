@@ -34,6 +34,7 @@ public partial class Bench
             var parts = text.Split('@');
             var turned = new Node3D();
             var piece = Hearth.Build.BuildKit.Shared.Make(parts[0]) ?? throw new System.InvalidOperationException(parts[0]);
+            if (parts.Length > 2) { if (parts.Length > 3) Hearth.Build.HouseholdView.TintPiece(piece, parts[2]); else Hearth.Build.HouseholdView.TintProp(piece, parts[2]); }
             if (parts.Length > 1) piece.RotateY(Mathf.DegToRad(float.Parse(parts[1])));
             turned.AddChild(piece);
             return turned;

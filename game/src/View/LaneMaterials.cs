@@ -89,7 +89,8 @@ public sealed class LaneMaterials
                     _seen[mat] = surface;
                     // The file's plain colours were written down as linear light but picked as they look on a screen, so a
                     // bottle-green door came out sea-foam and every wood was pale: read them as they were picked.
-                    if (mat.AlbedoTexture is null) mat.AlbedoColor = mat.AlbedoColor.SrgbToLinear();
+                    // (Not the kit's pieces that stand in for the file's, whose colours are right: their far copies are of them as they are.)
+                    if (mat.AlbedoTexture is null && !FromKit(mesh)) mat.AlbedoColor = mat.AlbedoColor.SrgbToLinear();
                     Tune(mat, surface);
                     MaterialVariants.Normalize(mat, force: true);
                     Dress(mat, surface);
@@ -100,6 +101,14 @@ public sealed class LaneMaterials
             if (kind is "ground" or "floor" or "ceiling") mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             FadeSmall(mesh, kind);
         }
+    }
+
+    /// <summary>Whether this is a building-kit piece put in the lane (<see cref="LaneFurniture.Sort"/>).</summary>
+    static bool FromKit(Node mesh)
+    {
+        for (var at = mesh; at != null; at = at.GetParent())
+            if (at.SceneFilePath.StartsWith(Hearth.Build.BuildKit.Folder)) return true;
+        return false;
     }
 
     /// <summary>Sort a material by its exported name.</summary>
