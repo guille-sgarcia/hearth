@@ -49,12 +49,14 @@ static class FaceForm
 
     /// <summary>
     /// The light's own reach at this pixel, evened out with its three neighbours. The engine softens a shadow with a few reads of its map, turned
-    /// another way at each pixel; where they are few (Low, and the lamps) that is a grid of dots on cheeks and shirts. Four pixels together have read
+    /// another way at each pixel; where they are few (the moon's, on Low) that is a grid of dots on cheeks and shirts. Four pixels together have read
     /// four times as many. (Written over ATTENUATION's uses in the people's light functions; a street's own shadow is not touched.)
+    /// The sun and the moon only: every pixel goes through those in step. Lamps are gone through by the cell of the picture a pixel is in, so the one beside
+    /// it may be at another lamp, and what differs between the two is then anything at all.
     /// </summary>
     public const string Calm = @"
 	float calm = ATTENUATION;
-	{
+	if (LIGHT_IS_DIRECTIONAL) {
 		vec2 odd = mod(floor(FRAGCOORD.xy), 2.0) * 2.0 - vec2(1.0);
 		calm -= 0.5 * dFdxFine(calm) * odd.x;
 		calm -= 0.5 * dFdyFine(calm) * odd.y;

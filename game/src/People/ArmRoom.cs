@@ -15,6 +15,7 @@ namespace Hearth.People;
 public sealed class ArmRoom
 {
     readonly BodyShell _shell;
+    internal BodyShell Shell => _shell;
     readonly Capsule[] _body;
     readonly Vector3[] _j;
     readonly float _fore, _wrist;
