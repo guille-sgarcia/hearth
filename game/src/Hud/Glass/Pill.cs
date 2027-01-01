@@ -84,8 +84,13 @@ public partial class Pill : KitButton
         {
             if (iconName == value) return;
             iconName = value;
-            icon?.QueueFree();
-            icon = null;
+            // (Out of the row at once: one that is changed twice in a frame would show both till its end.)
+            if (icon != null)
+            {
+                row.RemoveChild(icon);
+                icon.QueueFree();
+                icon = null;
+            }
             if (value.Length > 0)
             {
                 row.AddChild(icon = Kit.Icon(value, iconSize, Words));

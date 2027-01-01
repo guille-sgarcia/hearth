@@ -34,8 +34,8 @@ public class OneLookTests
     [Fact]
     public void NothingInPlayIsMadeByHandBesideTheKit()
     {
-        // (The kit itself; the old parts; previews; and the chips and tiles inside the building shelf and the frame of a save's picture: plain on purpose, glass on glass is blurred twice.)
-        string[] own = ["HudParts.cs", "HudTheme.cs", "HudIcons.cs", "HudPreview.cs", "BuildHud.cs", "BuildDiagram.cs", "MenuLayer.Saves.cs"];
+        // (The kit itself; the old parts; previews; and the chips and tiles inside the building shelf and the frame of a save's picture: plain on purpose, glass on glass is blurred twice. The loading screen stands before the kit is there.)
+        string[] own = ["HudParts.cs", "HudTheme.cs", "HudIcons.cs", "HudPreview.cs", "BuildHud.cs", "BuildDiagram.cs", "MenuLayer.Saves.cs", "LoadingLook.cs"];
         var found = new List<string>();
         foreach (var folder in new[] { "Hud", "Menu", "Build", "Play" })
             foreach (var file in Directory.EnumerateFiles(Path.Combine(Source(), folder), "*.cs", SearchOption.AllDirectories))
