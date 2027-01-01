@@ -2,7 +2,7 @@
 
 [resource]
 cull_mode = 2
-albedo_color = Color(0.32755655, 0.4883683, 0.2273133, 1)
+albedo_color = Color(0.32755724, 0.48836988, 0.22731386, 1)
 roughness = 0.78
 backlight_enabled = true
 backlight = Color(0.16764705, 0.23294114, 0.12705883, 0.6)

@@ -82,7 +82,8 @@ nothing else to do) and a window without a picture; it is 13 now. Four things do
   through the game and writes them to `game/warm`, which is kept in git. **Run it when a material's shader or a kind of mesh is new, and after every merge of a
   branch that brings some (the interface, objects, terrain, the club, crime, speed), and commit what changed.** It is one command, needs the project built and
   imported but neither a screen nor a card, and takes some minutes. `gather-shaders.sh --check` writes nothing and fails when one is missing, naming it and whose it
-  is; the workflow `builds` does that, so a build that lacks one fails.
+  is; the workflow `builds` does that, so a build that lacks one fails. A shader that a material has only until its settings are changed counts too: whoever changes a material
+  that a mesh may already wear calls `ShaderGather.Passing` just before.
 - **For the right picture.** Godot makes ready for the anti-aliasing and shadow depth of the project's settings, not for what the window has.
   `PictureRecipe.Announce` keeps the two alike; whoever adds a setting that changes how a pixel is stored must tell it there.
 
