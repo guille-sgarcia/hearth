@@ -131,6 +131,11 @@ public sealed partial class DrawnHouse
                 }
             }
         }
+        // (The walls are made anew, whole: one that is down to its stub goes on so, or the whole house stood up for a moment at every new chair.)
+        var down = new Dictionary<string, float>();
+        if (model != null && _model?.ResidencePlaceId == model.ResidencePlaceId)
+            foreach (var piece in _pieces)
+                if (piece is { Kind: "wall", WallId: { } wall } && GodotObject.IsInstanceValid(piece.Node) && piece.Node.Scale.Y < 1) down.TryAdd(wall, piece.Node.Scale.Y);
         _model = model;
         Closed = false;
         _solids.Clear();
@@ -151,7 +156,12 @@ public sealed partial class DrawnHouse
         }
         Collide(keep);
         Index(model);
+        foreach (var piece in _pieces)
+            if (piece is { Kind: "wall", WallId: { } wall } && down.TryGetValue(wall, out var high)) piece.Node.Scale = new Vector3(1, high, 1);
+        _anew = true;
     }
+
+    bool _anew;
 
     /// <summary>In the picture and in physics, or neither.</summary>
     public void Present(bool on)
@@ -166,6 +176,10 @@ public sealed partial class DrawnHouse
         if (_model == null) return;
         Cut(dt);
         Swing(dt);
+        if (!_anew) return;
+        // (The engine draws between where a thing was and where it is: what was made this moment was nowhere else.)
+        _anew = false;
+        _house.ResetPhysicsInterpolation();
     }
 
     // ---- Collision and doors -----------------------------------------------------------------

@@ -36,6 +36,7 @@ public sealed class Fittings(Func<string, Node3D?> find, Node3D under)
         (made.Piece, made.Stood) = (piece, piece.GlobalTransform);
         under.AddChild(made);
         if (had != null && had.GetType() == made.GetType() && had.Stood.IsEqualApprox(made.Stood)) made.CarryOn(had);
+        made.Anew = true;
         _all[id] = (made, make);
         return made;
     }
@@ -55,7 +56,14 @@ public sealed class Fittings(Func<string, Node3D?> find, Node3D under)
         foreach (var id in _lost) if (Renew(id, _all[id].Is, _all[id].Make) == null) _gone.Add(id);
         _lost.Clear();
         foreach (var (id, fitting) in _all)
-            if (fitting.Is.Holds && fitting.Is.Step(dt)) _gone.Add(id);
+        {
+            if (!fitting.Is.Holds) continue;
+            if (fitting.Is.Step(dt)) _gone.Add(id);
+            if (!fitting.Is.Anew) continue;
+            // (A piece made anew with its door open was never shut: the engine draws between where a thing was and where it is, and showed it half shut for a moment.)
+            fitting.Is.Anew = false;
+            fitting.Is.Piece.ResetPhysicsInterpolation();
+        }
         foreach (var id in _gone) { _all[id].Is.QueueFree(); _all.Remove(id); }
         _gone.Clear();
     }
@@ -85,6 +93,8 @@ public abstract partial class Fitting : Node3D
     public Node3D Piece = null!;
     /// <summary>Where the piece stood when it was made.</summary>
     public Transform3D Stood;
+    /// <summary>Made this frame, and its piece perhaps too.</summary>
+    public bool Anew;
     /// <summary>The piece it was made for is still the one drawn.</summary>
     public bool Holds => IsInstanceValid(Piece) && Piece.IsInsideTree() && !Piece.IsQueuedForDeletion();
     /// <summary>One frame; true once all is at rest and it can go.</summary>

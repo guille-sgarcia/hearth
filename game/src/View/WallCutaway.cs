@@ -22,6 +22,8 @@ public sealed class WallCutaway
     public const float ShortStub = 0.6f;
     /// <summary>How fast a wall eases toward cut, hide or show.</summary>
     const float PictureRate = 5.5f;
+    /// <summary>And no slower than this when it is to go altogether (of its height, a second).</summary>
+    const float SinkRate = 1.5f;
     /// <summary>Heights above the feet sighted at (knees, hands, chest, crown) when deciding what hides a person.</summary>
     static readonly float[] SightHeights = { 0.5f, 1.0f, 1.5f, 1.75f };
     static readonly Color CutTint = new("#8a7766");
@@ -289,7 +291,7 @@ public sealed class WallCutaway
             else if (_goals.ContainsKey(layer)) _goals[layer] = (Goal.Show, 0);
         }
         var step = 1f - Mathf.Exp(-Mathf.Max(0f, dt) * PictureRate);
-        foreach (var (mesh, goal) in _goals) Step(mesh, goal.Goal, goal.Floor, step);
+        foreach (var (mesh, goal) in _goals) Step(mesh, goal.Goal, goal.Floor, step, dt * SinkRate);
 
         // A window box hangs on its wall: when the wall is down to its stub (or put away), so is the box.
         foreach (var (mesh, walls) in _dressings)
@@ -323,7 +325,7 @@ public sealed class WallCutaway
         return wall.Scale.Y < rest.Sy * 0.62f;
     }
 
-    void Step(MeshInstance3D m, Goal goal, float floorY, float step)
+    void Step(MeshInstance3D m, Goal goal, float floorY, float step, float least)
     {
         var rest = RestOf(m);
         switch (goal)
@@ -332,7 +334,9 @@ public sealed class WallCutaway
             {
                 const float k = 0.02f;
                 rest.Hidden = true;
-                var there = Blend(m, rest.Sy * k, (rest.Base - rest.ParentY) * (1 - k) + k * rest.Py, step);
+                // (It goes into the floor and does not creep there: eased alone, the last of it lay about the house for half a second as bright slabs.)
+                float left = (m.Scale.Y / rest.Sy - k) / (1 - k);
+                var there = Blend(m, rest.Sy * k, (rest.Base - rest.ParentY) * (1 - k) + k * rest.Py, left > 0 ? Mathf.Min(1, step + least / left) : 1);
                 rest.Easing = !there;
                 m.Visible = !there;
                 if (there) Tint(m, rest, false);
