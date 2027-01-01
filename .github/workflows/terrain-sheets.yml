@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 env:
-  TREE: db7c84fcded81c21a546a7f454d4ad0e3fb7a929
+  TREE: 2188ef71
   BASE: 2188ef71
 jobs:
   run:
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [air]
+        scene: [bushes]
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
