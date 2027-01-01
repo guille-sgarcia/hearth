@@ -6,8 +6,6 @@ using Control = Godot.Control;
 
 namespace Hearth.Hud;
 
-public sealed record JusticeRequest(string AgentId, JusticeRoute? Route, JusticeAction? Action = null) : HudCommand("justice");
-
 /// <summary>The Options owner supplies the current switches and posts the returned order on the sim thread.</summary>
 public sealed class StoryOptionsRow
 {

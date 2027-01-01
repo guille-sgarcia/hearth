@@ -124,3 +124,6 @@ public abstract record HudCommand(string Kind)
     /// <summary>Send someone young off to school.</summary>
     public sealed record ToSchool(string AgentId) : HudCommand("toSchool");
 }
+
+/// <summary>A step in a case before the law, or what the player has settled about it.</summary>
+public sealed record JusticeRequest(string AgentId, JusticeRoute? Route, JusticeAction? Action = null) : HudCommand("justice");

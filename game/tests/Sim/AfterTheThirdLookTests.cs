@@ -132,6 +132,26 @@ public class AfterTheThirdLookTests : IDisposable
         Assert.Contains($"{Life.First(Me(one))} stays at home", AtTheCot(one).By);
     }
 
+    // ---- 7: what the card's own button does, by way of the command it posts
+
+    /// <summary>The plain stop keeps what the player told a housemate for after: behind the button it would be at it again a few minutes later.</summary>
+    [Fact]
+    public void TheStopButtonOfACardLeavesNothingToBeTakenUpAgain()
+    {
+        foreach (var plain in new[] { true, false })
+        {
+            var w = Home(out var mira, out var jonah);
+            var seat = w.Objects.Where((o) => o.ChunkId == mira.HomeChunkId && (o.Story ?? 0) == (mira.Story ?? 0) && ObjectActions.OffersFor(o).Any((x) => x.Id == "sit")).OrderByDescending((o) => Math.Abs(o.UseX - mira.X) + Math.Abs(o.UseZ - mira.Z)).First();
+            Assert.True(Actions.QueueUse(w, mira, seat.Id, "sit").Ok);
+            Consent.Control(w, jonah);
+            Assert.True(Consent.Told(mira));
+            if (plain) Actions.StopAction(w, mira);
+            else Hearth.Hud.HudSimCommands.Apply(w, new Hearth.Hud.HudCommand.Stop("mira"));
+            Assert.Equal(plain, Consent.Told(mira));
+            Assert.Equal(plain, mira.Life!.Aside?.Any((one) => one.ObjectId == seat.Id) == true);
+        }
+    }
+
     /// <summary>Not for ever: after that it is let go, and said.</summary>
     [Fact]
     public void WhatCannotBeGotToAtAllIsLetGoAndSaid()
