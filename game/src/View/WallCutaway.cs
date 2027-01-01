@@ -188,6 +188,7 @@ public sealed class WallCutaway
     public string? Update(Vector3? player, Vector3 camera, WallMode mode, float dt)
     {
         _goals.Clear();
+        if (Godot.OS.GetEnvironment("LOFT") != "") player = null;   // the sketch is looked at with its roof on
         var inside = player is { } p ? _lane.Inside(p.X, p.Z) : null;
         var beside = inside is null && player is { } q ? _lane.HouseBeside(q.X, q.Z) : null;
         var viewed = inside ?? (beside is not null && beside.Plan.Grow(0.4f).HasPoint(new Vector2(camera.X, camera.Z)) ? beside : null);
