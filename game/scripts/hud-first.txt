@@ -21,9 +21,13 @@ first key J
 key J
 wait 20
 first click person jonah
+# (Escape before the card is there is the menu.)
+expect card Jonah
 key Escape
 expect not text Paused
 wait 20
 first click person jonah
+# (Escape before the card is there is the menu.)
+expect card Jonah
 key Escape
 expect not text Paused
