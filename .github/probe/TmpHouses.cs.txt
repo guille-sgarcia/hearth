@@ -18,6 +18,12 @@ public class TmpHouses {
     Console.WriteLine($"OUT {id}: walls {m.Walls.Count} stories {Rooms.StoriesOf(m).Count()} stairs {m.Stairs.Count} roofs {string.Join(" ", m.Roofs.Select(r => $"[{r.Id} s{r.Story} {r.Form} {r.Covering} eave {r.Eave:0.00} depth {r.Depth:0.0}]"))}");
     new SaveSlots(Environment.GetEnvironmentVariable("SAVES")!).Write(id, SaveFormat.SaveWorld(w, "x"), SaveSlots.Describe(w));
   }
+  // The outer walls the stair tool leaves out (those that run on past the stair's own room), as a player would add them.
+  static HouseholdModel Upper(HouseholdModel m) {
+    foreach (var wall in m.Walls.Where(w => w.Story == 0 && w.Exterior != null).ToList())
+      if (!m.Walls.Any(w => w.Id == wall.Id + "@1")) m = Must(V.TryAddWall(m, wall with { Id = wall.Id + "@1", Story = 1 }));
+    return Stories.CoverClosedRooms(m);
+  }
   static bool Try(string id, string how, Func<HouseholdModel, HouseholdModel> more) {
     try { Keep(id, more); Console.WriteLine($"OUT {id} kept, {how}"); return true; }
     catch (Exception e) { Console.WriteLine($"OUT {id} {how}: {e.Message.Replace((char)10, ' ')} {e.StackTrace!.Split((char)10).FirstOrDefault(l => l.Contains("TmpHouses"))?.Trim()}"); return false; }
@@ -26,7 +32,7 @@ public class TmpHouses {
     var spots = from turn in new[] { Math.PI / 2, 0, -Math.PI / 2, Math.PI } from x in new[] { 39.4, 40.2, 41, 42, 43, 44.2 } from z in new[] { -18.1, -17, -16, -19, -15.4 } select (x, z, turn);
     var two = spots.Any(at => Try("two-stories", $"stair at {at}", m => { var rise = Stories.FlightRise(0, 1, Stories.GroundWallTop(m));
       foreach (var mat in new[] { "mat", "dining", "chair" }) if (m.Furniture.Any(f => f.Id == mat)) m = Must(V.TryRemoveFurniture(m, mat));
-      return Stories.RaiseForStair(Must(V.TryAddStair(m, new StairRun { Id = "up", Position = new(at.x, at.z), Rotation = at.turn, Width = 1, Run = 3.2, Rise = rise, Steps = Stories.FlightSteps(rise), Form = "straight", Direction = "up", Story = 0 }))); }));
+      return Upper(Stories.RaiseForStair(Must(V.TryAddStair(m, new StairRun { Id = "up", Position = new(at.x, at.z), Rotation = at.turn, Width = 1, Run = 3.2, Rise = rise, Steps = Stories.FlightSteps(rise), Form = "straight", Direction = "up", Story = 0 })))); }));
     var wing = Try("wing", "three walls", m => { foreach (var (id, a, b) in new[] { ("wing-n", new Vec2(45.5, -16), new Vec2(49.5, -16)), ("wing-e", new Vec2(49.5, -16), new Vec2(49.5, -21)), ("wing-s", new Vec2(49.5, -21), new Vec2(45.5, -21)) })
         m = Must(V.TryAddWall(m, new WallSegment { Id = id, A = a, B = b, Thickness = .22, Height = 2.4, Exterior = "clapboard", Interior = "reed", Story = 0 }));
       return Stories.CoverClosedRooms(m); });
