@@ -30,7 +30,7 @@ jobs:
           export SAVES="$RUNNER_TEMP/saves"; mkdir -p "$SAVES"
           git worktree add --detach "$RUNNER_TEMP/old" 93a1358f
           cp .github/probe/TmpHouses.cs.txt "$RUNNER_TEMP/old/game/tests/Sim/TmpHouses.cs"
-          (cd "$RUNNER_TEMP/old" && dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~TmpHouses' --logger 'console;verbosity=detailed' | grep -aE "OUT|rror|Passed|Failed" | head -30)
+          (cd "$RUNNER_TEMP/old" && dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~TmpHouses' --logger 'console;verbosity=detailed' > "$HEARTH_SHOTS/test.log" 2>&1 || true); grep -aE "OUT|error CS|Passed|Failed" "$HEARTH_SHOTS/test.log" | cut -c1-330 | head -60; grep -q "OUT wing kept" "$HEARTH_SHOTS/test.log"; grep -q "OUT two-stories kept" "$HEARTH_SHOTS/test.log"
           find "$SAVES" -type f | head; cp -R "$SAVES" "$HEARTH_SHOTS/saves"
           [ $SIDE = after ] || git checkout 93a1358f -- game/src/Build/HouseholdView.cs game/src/Build/RoofSlopes.cs game/src/WayOut.cs game/src/View/InteriorProbes.cs
           [ $SIDE = after ] || { git rm -q --cached game/src/Play/Headroom.Tests.cs; mv game/src/Play/Headroom.Tests.cs "$RUNNER_TEMP/"; git checkout 93a1358f -- game/src/Play/PlayHouse.cs game/src/Play/DrawnHouse.Tests.cs; }
