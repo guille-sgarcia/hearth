@@ -280,7 +280,8 @@ void fragment() {
             }
         }
         foreach (var stair in model.Stairs) AddChild(PlaceStair(model, stair));
-        foreach (var roof in model.Roofs) if (Draws?.Invoke(roof.Id) != false) AddChild(PlaceRoof(roof));
+        foreach (var roof in model.Roofs)
+            if (Draws?.Invoke(roof.Id) != false && !UnderRooms(roof, rooms)) AddChild(PlaceRoof(roof, groundTop));
         foreach (var (story, list) in rooms)
         {
             foreach (var room in list)
@@ -855,7 +856,27 @@ void fragment() {
         ["grout"] = ("floor-tile", "Grout"),
     };
 
-    Node3D PlaceRoof(RoofSpan roof)
+    /// <summary>
+    /// A roof laid by hand stays in the house when a story is built over it. Where that story's rooms cover all of it, it would
+    /// stand in them from wall to wall: it is not drawn until they are gone.
+    /// </summary>
+    static bool UnderRooms(RoofSpan roof, Dictionary<double, List<Room>> rooms)
+    {
+        var above = rooms.Where(one => one.Key > Stories.StoryOf(roof.Story)).SelectMany(one => one.Value).ToList();
+        double dx = roof.B.X - roof.A.X, dz = roof.B.Z - roof.A.Z, length = Math.Sqrt(dx * dx + dz * dz);
+        if (above.Count == 0 || length < 0.01) return false;
+        // (A hand inside the edges: a roof over the same walls ends where the rooms do.)
+        for (var i = 0; i <= 8; i++)
+            for (var j = 0; j <= 8; j++)
+            {
+                double along = 0.05 + 0.9 * i / 8, across = (0.05 + 0.9 * j / 8 - 0.5) * roof.Depth / length;
+                var at = new Vec2(roof.A.X + dx * along - dz * across, roof.A.Z + dz * along + dx * across);
+                if (!above.Any(room => Geom.PointInPolygon(at, room.Polygon))) return false;
+            }
+        return true;
+    }
+
+    Node3D PlaceRoof(RoofSpan roof, float groundTop)
     {
         var dx = (float)(roof.B.X - roof.A.X);
         var dz = (float)(roof.B.Z - roof.A.Z);
@@ -866,7 +887,9 @@ void fragment() {
         var slate = roof.Form is null or "gable" && roof.Covering == "slate" && roof.Color == "slate-dark";
         var node = slate ? new Node3D() : Kit.Make(stem) ?? new Node3D();
         node.Name = $"Roof_{roof.Id}";
-        node.Position = new Vector3((float)roof.A.X, (float)roof.Eave, (float)roof.A.Z);
+        // (The model puts the ground story's eaves at 2.4 m; the lane's own houses have walls of 2.7 m, which came up through the roof.)
+        var eave = Stories.StoryOf(roof.Story) > 0 ? (float)roof.Eave : Mathf.Max((float)roof.Eave, groundTop);
+        node.Position = new Vector3((float)roof.A.X, eave, (float)roof.A.Z);
         node.Rotation = new Vector3(0, Mathf.Atan2(-dz, dx), 0);
         var rise = roof.Form == "flat" ? Mathf.Min((float)roof.Rise, 0.22f) : (float)roof.Rise;
         node.Scale = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
@@ -879,6 +902,7 @@ void fragment() {
         else
         {
             DressRoof(node, roof);
+            if (!hip) RoofSlopes.CutFeet(node);
             if (!hip && !shed) Underlay(node);
             if (!hip) TileSlope(node, length);
         }

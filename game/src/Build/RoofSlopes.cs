@@ -38,6 +38,40 @@ public static class RoofSlopes
         tiles.GetParent().AddChild(new MeshInstance3D { Name = $"{tiles.Name}_under", Mesh = slope, Transform = tiles.Transform, CastShadow = tiles.CastShadow });
     }
 
+    static readonly Dictionary<ulong, ArrayMesh> Cut = new();
+
+    /// <summary>The game closes: what all roofs share goes back (<see cref="WayOut.HandBack"/>).</summary>
+    public static void Drop() { Made.Clear(); Cut.Clear(); }
+
+    /// <summary>
+    /// The kit's rafter feet under the eaves reach as far into the house as they stand out of it, and further the deeper the roof is
+    /// (a metre and a half in a ten metre house, at 1.78 m over its floor). Cut off at the wall: outside they look as they did.
+    /// </summary>
+    public static void CutFeet(Node3D roof)
+    {
+        const float Under = -0.1f, Wall = BuildKit.RoofDepth / 2 - 0.01f;
+        foreach (var part in BuildKit.Meshes(roof))
+        {
+            if (part.Mesh is not ArrayMesh mesh || mesh.GetAabb().Position.Y > Under) continue;
+            if (!Cut.TryGetValue(mesh.GetInstanceId(), out var cut))
+            {
+                cut = new ArrayMesh { ResourceName = "roof_edge" };
+                for (var s = 0; s < mesh.GetSurfaceCount(); s++)
+                {
+                    var arrays = mesh.SurfaceGetArrays(s);
+                    var at = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                    for (var i = 0; i < at.Length; i++)
+                        if (at[i].Y < Under && Math.Abs(at[i].Z) < Wall) at[i].Z = at[i].Z < 0 ? -Wall : Wall;
+                    arrays[(int)Mesh.ArrayType.Vertex] = at;
+                    cut.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                    cut.SurfaceSetMaterial(s, mesh.SurfaceGetMaterial(s));
+                }
+                Cut[mesh.GetInstanceId()] = cut;
+            }
+            part.Mesh = cut;
+        }
+    }
+
     /// <summary>The slopes of a covering (one of a shed's, two of a gable's), each a flat piece with a picture of its tiles.</summary>
     static ArrayMesh? Paint(ArrayMesh mesh, Material? over)
     {

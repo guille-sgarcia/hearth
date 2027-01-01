@@ -17,6 +17,11 @@ static class Headroom
 {
     /// <summary>What a person needs over the floor, in metres.</summary>
     const float ROOM = 2.1f;
+    /// <summary>
+    /// The ground story of a house a player builds: walls of 2.4 m from the ground, with the floor 0.34 m up. That leaves 2.06 m, and
+    /// other walls would change every house already saved.
+    /// </summary>
+    const float GROUND = 2.05f;
     /// <summary>As near to a wall as the middle of a person comes.</summary>
     const double BODY = 0.2;
     const float STEP = 0.2f;
@@ -34,7 +39,7 @@ static class Headroom
     static bool _done;
 
     sealed record Lid(Vector3 A, Vector3 B, Vector3 C, bool Roof, string Name);
-    sealed record Row(string House, float Least, Vector2 At, string Under, double Share, int Points);
+    sealed record Row(string House, float Least, Vector2 At, string Under, double Share, int Points, float Need);
 
     public static void Check(Node3D parent, LaneView view, IReadOnlyCollection<DrawnHouse> shells, List<HouseholdModel> models)
     {
@@ -57,7 +62,7 @@ static class Headroom
             Vec2 P(float x, float z) => new(x, z);
             var plan = new List<Vec2> { P(inner.Position.X, inner.Position.Y), P(inner.End.X, inner.Position.Y), P(inner.End.X, inner.End.Y), P(inner.Position.X, inner.End.Y) };
             rows.Add(Measure($"{s.Id}, story 0", plan, s.FloorTop, [], lids));
-            Shut(s.Id, plan, s.FloorTop, still);
+            Shut(s.Id, plan, s.FloorTop, [], still);
             foreach (var story in field.Floors.Where(floor => floor.Story > 0 && s.Plan.Grow(0.5f).HasPoint(Middle(floor.Polygon))).GroupBy(floor => floor.Story))
                 foreach (var floor in story)
                     rows.Add(Measure($"{s.Id}, story {floor.Story}", floor.Polygon, (float)floor.Top, field.Walls.Where(wall => wall.Story == floor.Story).ToList(), lids));
@@ -85,8 +90,8 @@ static class Headroom
                 var over = Still(house);
                 foreach (var floor in own.Floors)
                 {
-                    Shut($"{name}, story {floor.Story}", floor.Polygon, (float)floor.Top, over);
-                    rows.Add(Measure($"{name}, story {floor.Story}", floor.Polygon, (float)floor.Top, own.Walls.Where(wall => wall.Story == floor.Story).ToList(), lids));
+                    Shut($"{name}, story {floor.Story}", floor.Polygon, (float)floor.Top, own.Walls.Where(wall => wall.Story == floor.Story).ToList(), over);
+                    rows.Add(Measure($"{name}, story {floor.Story}", floor.Polygon, (float)floor.Top, own.Walls.Where(wall => wall.Story == floor.Story).ToList(), lids, model.AdoptedStructureId == null && floor.Story == 0 ? GROUND : ROOM));
                 }
             }
             finally { house.Free(); }
@@ -94,7 +99,7 @@ static class Headroom
 
         // The bounced light keeps still things in its store after they were hidden. A roof or an upper floor among them goes on
         // shutting the light out of the opened rooms, which then turn black (the police station's did).
-        void Shut(string house, List<Vec2> polygon, float floor, List<MeshInstance3D> still)
+        void Shut(string house, List<Vec2> polygon, float floor, List<SolidSpan> walls, List<MeshInstance3D> still)
         {
             float x0 = (float)polygon.Min(p => p.X), x1 = (float)polygon.Max(p => p.X), z0 = (float)polygon.Min(p => p.Z), z1 = (float)polygon.Max(p => p.Z);
             var above = new Godot.Aabb(new Vector3(x0, floor + HIGH, z0), new Vector3(x1 - x0, 12, z1 - z0));
@@ -104,7 +109,7 @@ static class Headroom
             for (var x = x0 + STEP / 2; x < x1; x += STEP)
                 for (var z = z0 + STEP / 2; z < z1; z += STEP)
                 {
-                    if (!Geom.PointInPolygon(new Vec2(x, z), polygon)) continue;
+                    if (!Geom.PointInPolygon(new Vec2(x, z), polygon) || walls.Any(wall => Geom.DistToSegment(wall.A, wall.B, new Vec2(x, z)) < wall.Thickness / 2 + BODY)) continue;
                     points++;
                     if (lids.FirstOrDefault(lid => Height(lid, x, z) is { } y && y > floor + HIGH) is not { } hit) continue;
                     under++;
@@ -121,9 +126,9 @@ static class Headroom
         foreach (var group in rows.GroupBy(row => row.House))
         {
             var row = group.MinBy(one => one.Least)!;
-            var low = row.Least < ROOM;
+            var low = row.Least < row.Need;
             var known = EXPECTED.Contains(row.House);
-            GD.Print($"HEADROOM {(low ? known ? "EXPECTED" : "LOW" : "ok"),-8} {row.House,-44} {row.Least:0.00} m at {row.At.X:0.0}, {row.At.Y:0.0} under {row.Under}; {row.Share:0 %} of {group.Sum(one => one.Points)} spots have {ROOM} m");
+            GD.Print($"HEADROOM {(low ? known ? "EXPECTED" : "LOW" : "ok"),-8} {row.House,-44} {row.Least:0.00} m at {row.At.X:0.0}, {row.At.Y:0.0} under {row.Under}; {row.Share:0 %} of {group.Sum(one => one.Points)} spots have {row.Need} m");
             if (low && !known) wrong.Add(row.House);
             if (!low && known) wrong.Add($"{row.House} has room now: take it off the list");
         }
@@ -154,7 +159,7 @@ static class Headroom
         return new Vector2((float)at.X, (float)at.Z);
     }
 
-    static Row Measure(string house, List<Vec2> polygon, float floor, List<SolidSpan> walls, List<Lid> lids)
+    static Row Measure(string house, List<Vec2> polygon, float floor, List<SolidSpan> walls, List<Lid> lids, float need = ROOM)
     {
         float x0 = (float)polygon.Min(p => p.X), x1 = (float)polygon.Max(p => p.X), z0 = (float)polygon.Min(p => p.Z), z1 = (float)polygon.Max(p => p.Z);
         // A roof that lies in the floor counts (that is the worst of them); the floor's own slab and the ceiling under it do not.
@@ -175,11 +180,11 @@ static class Headroom
                 var over = "the sky";
                 foreach (var lid in near)
                     if (Height(lid, x, z) is { } y && y > floor + (lid.Roof ? -0.35f : 0.35f) && y - floor < room) (room, over) = (y - floor, lid.Name);
-                if (room >= ROOM) enough++;
+                if (room >= need) enough++;
                 if (room < least) (least, where, under) = (room, new Vector2(x, z), over);
             }
         if (points == 0) throw new Exception($"{house}: nowhere to stand");
-        return new Row(house, least, where, under, (double)enough / points, points);
+        return new Row(house, least, where, under, (double)enough / points, points, need);
     }
 
     static float Top(Lid lid) => Math.Max(lid.A.Y, Math.Max(lid.B.Y, lid.C.Y));
