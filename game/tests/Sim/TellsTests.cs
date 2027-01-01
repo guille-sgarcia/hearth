@@ -419,12 +419,12 @@ public class TellsTests : IDisposable
         }
         Against("ren", "motive", 0.83);
         Against("ren", "chance", 0.9);
+        Detecting.Name(world, item.Id, "ren", Crime.TOWN);
         Assert.True(Law.Weigh(world, item, "ren").Holds);
         Against("maren", "motive", 0.5);
         Against("maren", "means", 0.55);
         Assert.Equal("What it was done with points to somebody else", Law.MayArrest(world, item.Id, "ren", Crime.TOWN));
         Detecting.Name(world, item.Id, "maren", Crime.TOWN);
-        Detecting.Name(world, item.Id, "ren", Crime.TOWN);
         Assert.False(Law.Weigh(world, item, "ren").Holds);
         Assert.Contains($"What it was done with points to {Family.NameOf(world, "maren")}", Law.Weigh(world, item, "ren").Lacks);
         Against("ren", "means", 0.3);

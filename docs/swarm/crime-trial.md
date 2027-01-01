@@ -143,3 +143,24 @@ The same 1,277 cases (420 killings, 857 attempts; 801001, 930001, 910001 and 950
 - **Resident:** asks 4 of 9 people, those at the scene, and is then idle (4 days in the median). In 33 of the 55, what the unasked know would have been enough by itself.
 - **Town:** asks 7, once and calmly, and never comes back. In 28 of the 61, what people kept to themselves would have been enough by itself; it never looks at the stall or in a suspect's house (9 and 12).
 - Nothing is tuned for it yet.
+
+## After the third review (b8c33f74)
+The cases are drawn anew: swarm/next 1305139c changes how people walk. Old seeds: 981001 to 981360, the reviewer's (103 killings, 215 attempts). Fresh: 995001 to 995540 (172 killings, 315 attempts).
+
+| In seven days (the patient player ten) | killings, old | fresh | attempts, old | fresh |
+|---|---|---|---|---|
+| the reviewer's patient player | 73 % | 63 % | 92 % | 89 % |
+| a careful player | 70 % | 59 % | 90 % | 88 % |
+| a resident officer | 26 % | 32 % | 78 % | 79 % |
+| the constable from the town | 24 % | 28 % | 72 % | 72 % |
+
+| Killings solved by day | 7 | 10 | **14** | 21 |
+|---|---|---|---|---|
+| a resident officer, old / fresh | 34 / 33 % | 50 / 42 % | **54 / 49 %** | 62 / 55 % |
+| the constable, old / fresh | 24 / 28 % | 43 / 41 % | **47 / 48 %** | 54 / 56 % |
+
+(The second table picks another officer than the first, by `WhyOpenTests`.) Nobody innocent was convicted or arrested in 3,220 investigations. In the first run one was, by the constable (995243): on motive and opportunity alone, while what it was done with pointed at another. That is not enough any more (`Law.Tied`). None of the 2,257 right convictions had been of that kind, and all of them are still there.
+
+**Who tells of something** when asked, three hours after it: what they saw, the one who did it 45 %, others 47 % (0 and 48 % before). What they heard, 4 and 10 %: they can only speak of somebody else's quarrel, and there is not always one.
+
+**What a clue weighs** goes by what can be read of it, never by who left it: a hand print 0.5, a shoe print 0.38.
