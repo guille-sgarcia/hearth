@@ -135,7 +135,7 @@ public partial class Bench : Node
     {
         // (While they are cut everyone is out, so a hidden or sleeping figure is not left unbuilt.)
         var cast = Now?.People ?? (_stops[0].Name == "morning" ? Cast.Sim : _stops[0].People is Cast.Wardrobe or Cast.Kitchen ? Cast.Wardrobe : _stops[0].People == Cast.Faces ? Cast.Faces : Cast.All);
-        if (cast == Cast.Sim) return sim;
+        if (cast == Cast.Sim) return Seated(sim);
         _cast.Agents.Clear();
         _cast.Objects.Clear();
         _cast.Objects.AddRange(sim.Objects);

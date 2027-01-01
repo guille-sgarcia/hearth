@@ -103,6 +103,7 @@ public partial class ModelAudit : Node
             }
             catch (Exception ex) { errors.Add($"{parts[1]}: {ex.Message}"); }
         }
+        CheckSwatches();
         foreach (var error in errors) GD.PushError(error);
         GD.Print($"Checked {checkedModels} models including {copies} combined copies and {liners} house liners");
         WayOut.Quit(GetTree(), errors.Count == 0 && copies > 0 ? 0 : 1);
@@ -355,7 +356,7 @@ public partial class ModelAudit : Node
         foreach (var mesh in near)
         for (int s = 0; s < mesh.Mesh.GetSurfaceCount(); ++s)
         {
-            var material = (BaseMaterial3D)mesh.Mesh.SurfaceGetMaterial(s);
+            var material = (BaseMaterial3D)(mesh.GetSurfaceOverrideMaterial(s) ?? mesh.Mesh.SurfaceGetMaterial(s));
             if (material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled && material.AlbedoColor.A < .9f) continue;
             var paint = Diffuse(material);
             if (far.Mesh.SurfaceGetMaterial(0)?.ResourceName == "fitting_copy" &&

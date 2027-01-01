@@ -4,6 +4,7 @@ import struct
 import zlib
 from math import cos, sin, tau, sqrt
 from pathlib import Path
+from paint import extras as swatch_word
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -17,16 +18,6 @@ def cross(a, b):
     return tuple(a[i-2]*b[i-1] - a[i-1]*b[i-2] for i in range(3))
 
 
-def linear(v):
-    """One sRGB byte as the light it stands for, by the curve the engine uses."""
-    v /= 255
-    return v/12.92 if v <= .04045 else ((v+.055)/1.055)**2.4
-
-
-# The palest of the heartwood tile. As a base colour under the tile 'heartgrain' it gives the same wood.
-HEARTWOOD = tuple(linear(v) for v in (180,119,82))
-
-
 def tile(kind):
     """Seamless relief. Grain runs along U. A tile spans half a metre."""
     def chunk(name, data):
@@ -35,15 +26,10 @@ def tile(kind):
     def pixel(x, y):
         if callable(kind): return kind(x,y)
         u, v = tau*x/128, tau*y/128
-        if kind in ('heartwood','heartgrain'):
+        if kind == 'heartwood':
             grain = 32*v+1.8*sin(u+2*sin(v))+.7*cos(3*u+7*v)
             light = int(8*cos(grain)+6*sin(8*v+sin(u))+3*sin(51*v))
-            wood = (163+light,102+light,65+light)
-            if kind == 'heartwood':
-                return bytes(wood)
-            # The grain without its brown, for a piece that is sold in other finishes.
-            pale = [linear(v)/b for v,b in zip(wood,HEARTWOOD)]
-            return bytes(min(255,round(255*(12.92*v if v <= .0031308 else 1.055*v**(1/2.4)-.055))) for v in pale)
+            return bytes((163+light,102+light,65+light))
         if kind == 'quilt':
             # The same UVs travel over the sleeper in DuvetView.
             col = 'ba5e46'
@@ -72,12 +58,17 @@ class Piece:
         self.materials = {}
         self.base_colors = {}
         self.diffuse = {}
+        self.parts = {}
         self.group = self.groups[name]
 
     def material(self, name, roughness, metal=0, opacity=1, relief=None, base=None):
         if base: self.base_colors[name] = tuple((v/255)**2.2 for v in bytes.fromhex(base))
         self.materials[name] = (roughness,metal,opacity,relief)
         return name
+
+    def part(self, m, word):
+        """What a swatch does with m: wood, cloth, body or none (paint.py, where the usual materials are listed)."""
+        self.parts[m] = word
 
     def first(self, m):
         """Make m its mesh's first surface, its corners white: Godot's importer drops the corner colours there, so
@@ -238,7 +229,7 @@ class Piece:
         textures = {}
         for name,(rough,metal,alpha,kind) in self.materials.items():
             mat = dict(name=name,pbrMetallicRoughness=dict(baseColorFactor=[*self.base_colors.get(name,(1,1,1)),alpha],
-                       metallicFactor=metal,roughnessFactor=rough))
+                       metallicFactor=metal,roughnessFactor=rough),**swatch_word(name,self.parts,model_class))
             if alpha<1:
                 mat.update(alphaMode='BLEND',doubleSided=True)
             if kind:
@@ -254,7 +245,7 @@ class Piece:
                 g.setdefault('textures',[]).append(dict(source=index))
                 mat['pbrMetallicRoughness']['baseColorTexture'] = dict(index=index)
             if name == 'clay' or kind == 'oak':
-                paint = 'quilt' if name == 'clay' else 'heartgrain' if name in self.base_colors else 'heartwood'
+                paint = 'quilt' if name == 'clay' else 'heartwood'
                 index = len(textures)
                 textures[paint] = index
                 g['images'].append(dict(bufferView=view(tile(paint)),mimeType='image/png',name=paint))

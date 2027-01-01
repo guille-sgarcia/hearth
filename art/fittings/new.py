@@ -39,6 +39,10 @@ def make():
             p.box(brass,'ca9b64',0,h,.242,.686,.017,.009,.004)
     for i in range(13):
         p.box(lining,'425e61',0,.155+i*.018,.241,.68,.011,.005)
+    # What a swatch does with each material: wood, cloth, body or none (see paint.py).
+    p.part(oak,'wood')
+    p.part(brass,'none')
+    p.part(lining,'none')
     # (Every mesh needs one surface that is all one tone, first: the importer drops its corner colours.)
     p.first(oak)
     p.save('public/models/props/home/NAME.glb',{'hearth_kind':'prop'},'KIND')

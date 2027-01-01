@@ -1,7 +1,7 @@
 """Regenerate the four Hearth trials with python3 -B art/fittings/build.py."""
 from math import cos, sin, tau
 from random import Random
-from kit import HEARTWOOD, Piece, cross, unit
+from kit import Piece, cross, unit
 
 STEEL = 'bdcace'
 INK = '293841'
@@ -191,8 +191,7 @@ def shower():
 def bookcase():
     p = Piece('Bookcase.kit',True)
     b,c = p.box,p.disc
-    oak = p.material('CaseWood',.48,relief='oak')
-    p.set_base(oak,HEARTWOOD)  # (A finish takes the place of the base colour, so the brown must not be in the tile.)
+    oak = p.material('Bookcase_wood',.48,relief='oak')
     paper = p.material('Paper',.78)
     metal = p.material('Brass',.29,.69)
     # Recesses and the projecting shadow lines of the cornice.
@@ -284,11 +283,8 @@ def bed():
     b(oak,'b07950',0,1.058,-1.001,1.565,.073,.098,.017)
     b(oak,DARK,0,1.016,-.953,1.522,.018,.024)
     b(linen,'e7dbbd',0,.544,0,1.54,.259,1.906,.096)
-    # Piping round the mattress: a cord that follows its rounded corners.
-    for y in [.480,.608]:
-        cord = [(x*(.674+.0925*cos(t)),y,z*(.857+.0925*sin(t))) for x,z,ts in
-                ((1,1,(0,1,2,3,4)),(-1,1,(4,3,2,1,0)),(-1,-1,(0,1,2,3,4)),(1,-1,(4,3,2,1,0))) for t in (k*tau/16 for k in ts)]
-        p.tube(linen,WHITE,cord+cord[:1],.0085,6)
+    for y in [.48,.607]:
+        b(linen,WHITE,0,y,0,1.55,.019,1.91,.008)
     for s in [-1,1]:
         def puff(x,y,z):
             bulge = (1-(x/.355)**2)*(1-(z/.22)**2)

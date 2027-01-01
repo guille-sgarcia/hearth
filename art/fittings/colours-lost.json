@@ -6,5 +6,7 @@
   "public/models/parts/short-bob.glb",
   "public/models/parts/side-part.glb",
   "public/models/parts/skin.glb",
-  "public/models/parts/wavy-hair.glb"
+  "public/models/parts/wavy-hair.glb",
+  "src/building/assets/grill.glb",
+  "src/building/assets/planter.glb"
 ]

@@ -20,6 +20,22 @@ public partial class Bench
         return new Stop(p[0], new(N(1), N(7), N(2)), N(3), N(4), N(5), N(6), WeatherKind.Clear, Cast.Sim, p[8]);
     }).ToArray();
 
+    /// <summary>A stop sit-… has its first person sitting on the bench nearest to it.</summary>
+    SimSnapshot Seated(SimSnapshot sim)
+    {
+        if (Now is not { } stop || !stop.Name.StartsWith("sit-") || sim.Agents.Count == 0) return sim;
+        _cast.Agents.Clear();
+        _cast.Objects.Clear();
+        _cast.Objects.AddRange(sim.Objects);
+        var all = sim.Objects.Where((o) => o.Fixture == "bench").ToList();
+        if (all.Count == 0) return sim;
+        var bench = all.MinBy((o) => (o.X - stop.At.X) * (o.X - stop.At.X) + (o.Z - stop.At.Z) * (o.Z - stop.At.Z));
+        if (_sat != stop.Name) { _sat = stop.Name; GD.Print($"Sits on {bench.Id} {bench.X} {bench.Z} from {bench.UseX} {bench.UseZ}"); }
+        _cast.Agents.Add(sim.Agents[0] with { X = bench.UseX, Z = bench.UseZ, Story = 0, Action = "use", Clip = "sit", Verb = "sit", ObjectId = bench.Id, Stage = "hold", StageTime = 5, Posture = null, Attention = null, Speaking = false, PartnerId = null, HandsObjectId = null, HandsClip = null, ReactKind = null, Held = null });
+        return _cast;
+    }
+    string _sat = "";
+
     bool _told;
     static Vector3 Tone(MeshInstance3D mesh, int i)
     {

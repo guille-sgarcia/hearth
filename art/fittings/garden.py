@@ -134,8 +134,8 @@ def park_bench(stem):
         p.sweep(iron, IRON, back, .034, .030)
         front = [(x, .022, .198), (x, .11, .180), (x, .24, .172), (x, .37, .184), (x, .50, .208), (x, .600, .203), (x, .645, .165), (x, .652, .09), (x, .640, -.02), (x, .632, -.10), (x, .628, -.166)]
         p.sweep(iron, IRON, front, .032, .026)
-        p.sweep(iron, IRON, [(x, .438, -.150), (x, .444, -.06), (x, .447, .05), (x, .441, .185)], .030, .024)
-        p.sweep(iron, IRON, [(x, .400, -.146), (x, .30, -.085), (x, .25, .01), (x, .30, .105), (x, .400, .180)], .020, .016, count=6)
+        p.sweep(iron, IRON, [(x, .406, -.147), (x, .412, -.06), (x, .415, .05), (x, .410, .180)], .030, .024)
+        p.sweep(iron, IRON, [(x, .368, -.148), (x, .29, -.085), (x, .25, .01), (x, .29, .105), (x, .368, .180)], .020, .016, count=6)
         # A scroll fills the arm.
         p.sweep(iron, IRON, [(x, .555 + .046 * cos(t) * (1 - k * .05), .108 + .046 * sin(t) * (1 - k * .05)) for k, t in ((k, k * tau / 8 + .6) for k in range(10))], .016, .012, count=6)
         for z in (-.215, .198):
@@ -143,13 +143,13 @@ def park_bench(stem):
         for y, z in ((.555, -.143), (.640, -.156), (.725, -.170), (.810, -.187)):
             p.bolt(iron, x, y, z + .011, 1, .010)
     p.tube(iron, IRON, [(-.50, .25, .01), (.50, .25, .01)], .009, 6)
-    # Seat slats follow a shallow dip, the front one rounded over for the back of the knee.
-    for i, (z, y, tip) in enumerate(((.190, .455, .32), (.122, .4685, .08), (.052, .4685, .0), (-.018, .4655, -.05), (-.088, .4615, -.07))):
+    # People sit at .44 (Placing.ContactHeight), so the slats' tops are at .45. They follow a shallow dip, the front one rounded over for the back of the knee.
+    for i, (z, y, tip) in enumerate(((.190, .4235, .32), (.122, .437, .08), (.052, .437, .0), (-.018, .434, -.05), (-.088, .430, -.07))):
         board(wood, mix(TIMBER, TIMBER_PALE, .25 + .15 * (i % 3)), (-.60, y, z), (.60, y, z), .061, .026, .007, (0, 1, tip), .14, .10)
     for i, (z, y) in enumerate(((-.143, .555), (-.156, .640), (-.170, .725), (-.187, .810))):
         board(wood, mix(TIMBER, TIMBER_PALE, .25 + .15 * ((i + 1) % 3)), (-.60, y, z), (.60, y, z), .064, .024, .007, (0, .18, 1), .14, .10)
     p.first(iron)
-    finish(p, stem, {'floor': [0, 0, 0], 'seat': [0, .46, .03]})
+    finish(p, stem, {'floor': [0, 0, 0], 'seat': [0, .45, .03]})
 
 
 def slat_seat(stem, name, half, back, front, high, tone, finish_name, arch, seed):
@@ -527,145 +527,7 @@ def picnic_blanket(stem):
     finish(p, stem, {'floor': [0, 0, 0]})
 
 
-def planter(stem):
-    """A thrown clay pot of summer flowers, for either side of a front door."""
-    p = GardenPiece('Planter', 151)
-    earth, paint = p.material('Soil', .95, base_color='4a3527'), p.paint('Planted', .72)
-    rng = p.rng
-    p.turned(earth, '4a3527', 0, .296, 0, [(.180, 0), (.120, .014), (.050, .020), (0, .022)], 16, 1, 1, False, False)
-    clay, pale = 'b3694a', 'c98a68'
-    p.turned(paint, mix(clay, '5d4a3c', .25), 0, 0, 0, [(.158, 0), (.190, .006), (.198, .020), (.192, .030), (.184, .022), (.120, .021)], 24, .62, .92, False, False)
-    p.turned(paint, clay, 0, .020, 0, [(.128, 0), (.134, .006), (.150, .100), (.166, .195), (.172, .236), (.176, .240)], 24, .66, 1, False, False)
-    p.turned(paint, pale, 0, .256, 0, [(.176, -.002), (.196, .000), (.203, .008), (.205, .040), (.212, .046), (.214, .058), (.206, .068), (.190, .068), (.182, .058), (.179, .030)], 24, .74, 1, False, False)
-    # Two rings pressed into the clay while it turned.
-    for y, r in ((.118, .1535), (.132, .1560)):
-        p.turned(paint, mix(clay, pale, .5), 0, y, 0, [(r, 0), (r + .004, .003), (r + .004, .006), (r + .001, .009)], 24, .9, 1, False, False)
-    top = .312
-    for k, (tall, bloom) in enumerate(((.300, 'e06a55'), (.265, 'f0e6d8'), (.280, 'e06a55'), (.250, 'e7a13f'))):
-        t = k * tau / 4 + .5
-        r = 0 if k == 0 else .070
-        p.plant(paint, r * cos(t), top, r * sin(t), tall, bloom, '5b8a45', 7, .030, .062)
-    for k in range(7):
-        t = k * tau / 7 + .2
-        p.plant(paint, .125 * cos(t), top - .004, .125 * sin(t), rng.uniform(.130, .190), ('f0e6d8', 'd95f6e', 'e7a13f', 'e06a55')[k % 4], '6f9a4c', 6, .045, .054)
-    for k in range(9):
-        t = k * tau / 9 + .45
-        r = (.055, .135, .105)[k % 3]
-        p.plant(paint, r * cos(t), top - .006, r * sin(t), rng.uniform(.10, .17), None, ('6f9a4c', '55823f')[k % 2], 8, .055, .066)
-    # Ivy spills over the rim: a runner with its leaves in pairs.
-    for k in range(5):
-        t = k * tau / 5 + .75
-        drop = rng.uniform(.10, .19)
-        run = [(.150, .310), (.196, .336), (.226, .310), (.226, .310 - drop * .5), (.216, .310 - drop)]
-        path = [(r * cos(t + i * .05), y, r * sin(t + i * .05)) for i, (r, y) in enumerate(run)]
-        p.tube(paint, '4a6b38', path, .0032, 3)
-        for i in range(1, 5):
-            x, y, z = path[i]
-            for side in (-1, 1):
-                a = t + side * .9
-                size = .050 - .005 * i
-                p.leaf(paint, ('5f8c48', '7ba35a')[(i + (side > 0)) % 2], (x, y, z), (x + cos(a) * size, y - .012 * i, z + sin(a) * size), size * .8)
-    finish(p, stem, {'floor': [0, 0, 0], 'soil': [0, .31, 0]})
-
-
-def yard_grill(stem):
-    """A half-barrel charcoal grill on a timber trolley. The cook stands at -Z, so the lid is hinged on the other side."""
-    p = GardenPiece('YardGrill', 161)
-    iron, paint, wood = p.material('BenchDark', .5, .4, base_color='1c1f20'), p.paint('GrillPaint', .42), p.wood('GrillWood')
-    red, deep, steel = '9c3b2c', '6d2a22', 'b9beba'
-    # Legs: two frames of square tube, a shelf of slats between them.
-    for x in (-.235, .235):
-        for z in (-.150, .150):
-            p.sweep(iron, IRON, [(x, .012 if x > 0 else .060, z), (x, .30, z), (x, .560, z * .92)], .026, .026)
-        p.sweep(iron, IRON, [(x, .215, -.150), (x, .215, .150)], .022, .022, (0, 1, 0))
-        p.sweep(iron, IRON, [(x, .548, -.138), (x, .548, .138)], .022, .022, (0, 1, 0))
-    for i in range(5):
-        z = (i - 2) * .064
-        p.board(wood, mix(TIMBER, TIMBER_PALE, .2 + .2 * (i % 3)), (-.265, .236, z), (.265, .236, z), .056, .018, .004, (0, 1, 0), .08, .08)
-    # The wheels, on the side the handle is not.
-    p.tube(iron, IRON, [(-.235, .062, -.185), (-.235, .062, .185)], .008, 6)
-    for s in (-1, 1):
-        z = s * .182
-        prof = [(0, .010), (.020, .012), (.024, .005), (.044, .005), (.047, .014), (.058, .013), (.062, 0), (.058, -.013), (0, -.013)]
-        rows = []
-        for j, (r, d) in enumerate(prof):
-            a, b = prof[max(0, j - 1)], prof[min(len(prof) - 1, j + 1)]
-            rows.append([((-.235 + r * cos(t), .062 + r * sin(t), z + s * d), _safe_unit((-(b[1] - a[1]) * cos(t), -(b[1] - a[1]) * sin(t), s * (b[0] - a[0])), (0, 0, s)), (0, 0), 1) for t in (tau * i / 16 for i in range(17))])
-        p.grid(paint, '8b8f8a', rows[:4])
-        p.grid(paint, '2b2d2d', rows[3:])
-
-    def shell(mat, color, radius, cy, cz, turn, half, light, seen=1, n=14):
-        """Half a barrel along X, open toward turn; seen = 1 outside, -1 inside."""
-        rows = []
-        for x in (-half, -half + .006, half - .006, half) if seen > 0 else (-half, half):
-            edge = seen > 0 and abs(x) == half
-            r = radius - (.006 if edge else 0)
-            row = []
-            for i in range(n + 1):
-                t = turn + pi / 2 + pi * i / n
-                c, d = cos(t), sin(t)
-                row.append(((x, cy + r * d, cz + r * c), _safe_unit(((1 if x > 0 else -1) * (.9 if edge else 0), seen * d, seen * c)), (x, i / n), light(i / n)))
-            rows.append(row)
-        p.grid(mat, color, rows)
-
-    def end(mat, color, radius, cy, cz, turn, x, face, light, n=14):
-        ring = [((x, cy + radius * sin(t), cz + radius * cos(t)), (face, 0, 0), (0, 0), light) for t in (turn + pi / 2 + pi * i / n for i in range(n + 1))]
-        p.fan(mat, color, ((x, cy, cz), (face, 0, 0), (0, 0), light), ring + ring[:1])
-    half, radius, cy = .262, .180, .735
-    # The trough: open upward. Its ends, its soot inside, a rolled lip.
-    shell(paint, red, radius, cy, 0, pi / 2, half, lambda t: .66 + .34 * abs(2 * t - 1))
-    shell(paint, '2a2624', radius - .008, cy, 0, pi / 2, half - .006, lambda t: .7 + .3 * abs(2 * t - 1), -1)
-    for s in (-1, 1):
-        end(paint, red, radius - .006, cy, 0, pi / 2, s * half, s, .86)
-        end(paint, '2a2624', radius - .008, cy, 0, pi / 2, s * (half - .008), -s, .8)
-    lip = [(-half, -radius), (half, -radius), (half, radius), (-half, radius)]
-    p.tube(paint, deep, [(x, cy + .002, z) for x, z in lip + lip[:1]], .0075, 6)
-    # Charcoal, grey on top, some of it alight, under the bars.
-    for i in range(7):
-        for j in range(4):
-            x, z = (i - 3) * .068 + p.rng.uniform(-.012, .012), (j - 1.5) * .070 + p.rng.uniform(-.012, .012)
-            p.fruit(paint, ('3a3533', '8d8680', 'c2532b', '4a4441')[(i * 3 + j * 5) % 4], x, cy - .055 + p.rng.uniform(-.01, .008), z, .034, .72, 0, (.2, .1), 5, 3)
-    for i in range(15):
-        x = (i - 7) * .0345
-        p.tube(iron, IRON, [(x, cy + .004, -radius + .004), (x, cy + .004, radius - .004)], .0038, 4)
-    for z in (-.10, .10):
-        p.tube(iron, IRON, [(-half + .01, cy - .002, z), (half - .01, cy - .002, z)], .0045, 4)
-    # The lid, thrown back on its hinges, open toward the cook.
-    ly, lz, turn = cy + .186, .128, pi * 1.06
-    shell(paint, red, radius, ly, lz, turn, half, lambda t: .78 + .22 * sin(pi * t))
-    shell(paint, '37302d', radius - .008, ly, lz, turn, half - .006, lambda t: .72 + .2 * sin(pi * t), -1)
-    for s in (-1, 1):
-        end(paint, red, radius - .006, ly, lz, turn, s * half, s, .9)
-        end(paint, '37302d', radius - .008, ly, lz, turn, s * (half - .008), -s, .8)
-    rim = [(ly + radius * sin(turn + a), lz + radius * cos(turn + a)) for a in (pi / 2, 3 * pi / 2)]
-    p.tube(paint, deep, [(-half, *rim[0]), (half, *rim[0]), (half, *rim[1]), (-half, *rim[1]), (-half, *rim[0])], .0075, 6)
-    for x in (-.17, .17):
-        p.sweep(iron, IRON, [(x, cy - .03, radius + .004), (x, cy + .012, radius + .012), (x, cy + .050, radius + .010)], .034, .010)
-    # A thermometer and the lid's handle, now at the back.
-    grip = [(ly + (radius + d) * sin(turn + pi), lz + (radius + d) * cos(turn + pi)) for d in (-.002, .036)]
-    for x in (-.11, .11):
-        p.tube(paint, steel, [(x, *grip[0]), (x, *grip[1])], .006, 6)
-    p.board(wood, TIMBER, (-.135, *grip[1]), (.135, *grip[1]), .026, .022, .007, (0, 1, 0), .08, .08)
-    # A side board to work on, with tongs on its hooks, and a vent in the other end.
-    for i in range(3):
-        x = half + .022 + i * .046
-        p.board(wood, mix(TIMBER, TIMBER_PALE, .3 + .2 * (i % 2)), (x, cy - .012, -.150), (x, cy - .012, .150), .042, .018, .004, (0, 1, 0), .08, .08)
-    for z in (-.105, .105):
-        p.sweep(iron, IRON, [(half - .002, cy - .100, z), (half + .060, cy - .050, z), (half + .125, cy - .026, z)], .020, .012, (0, 0, 1))
-    p.tube(paint, steel, [(half + .138, cy - .004, -.060), (half + .142, cy - .020, -.060), (half + .144, cy - .250, -.050), (half + .144, cy - .268, -.050)], .0045, 5)
-    p.tube(paint, steel, [(half + .138, cy - .004, -.076), (half + .142, cy - .020, -.076), (half + .144, cy - .250, -.090), (half + .144, cy - .268, -.082)], .0045, 5)
-    # A bag of charcoal on the shelf.
-    bag = [(.246, .190, .150, .03), (.260, .204, .164, .035), (.350, .200, .160, .035), (.420, .182, .130, .03), (.446, .186, .060, .02), (.462, .190, .040, .015)]
-    rows = p.loft(paint, 'c9a97c', bag, 16, lambda q: .74 + .26 * min(1, (q[1] - .246) / .08))
-    p.lid(paint, 'a88960', rows[-1], .462)
-    p.board(paint, '3d5a4c', (-.070, .335, -.0835), (.070, .335, -.0835), .003, .090, .001, (0, 1, 0), 0)
-    # Its middle, side board included, stands where the old grill's did.
-    for vertices, _ in p.groups[p.name].values():
-        vertices[:] = [((q[0] - .07, *q[1:]), *rest) for q, *rest in vertices]
-    finish(p, stem, {'floor': [0, 0, 0], 'grate': [-.07, cy + .008, 0], 'use': [-.07, cy, -radius]})
-
-
-MADE = {'planter': planter, 'grill': yard_grill, 
+MADE = {
     'bench': park_bench,
     'yard-bench': lambda s: slat_seat(s, 'YardBench', .59, -.21, .21, .86, 'efece3', 'YardPaint', True, 43),
     'garden-bench': lambda s: slat_seat(s, 'GardenBench', .68, -.25, .25, .92, mix(TIMBER, TIMBER_PALE, .5), 'GardenTeak', False, 47),

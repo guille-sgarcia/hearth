@@ -52,7 +52,7 @@ public static class HomeCopies
 
     public static bool Has(string stem) => stem.StartsWith("home/") || stem is "phone" or "kitchen/sink" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
         or "market-stall" or "market-stall-orchard" or "market-stall-garden" or "cider-stall"
-        or "bench" or "yard-bench" or "garden-bench" or "patio-table" or "mailbox" or "curb-bin" or "planter" or "grill" or "flower-bed"
+        or "bench" or "yard-bench" or "garden-bench" or "patio-table" or "mailbox" or "curb-bin" or "flower-bed"
         or "planting-bed" or "garden-lantern" or "picnic-blanket" or "picnic-blanket-blue" or "picnic-blanket-gold" or "picnic-blanket-green"
         or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub"
         or "bedroom/single-bed" or "bedroom/nightstand" or "bedroom/bedside-lamp" or "bedroom/floor-lamp"
@@ -70,6 +70,7 @@ public static class HomeCopies
         if (!Made.TryGetValue(key, out var copy)) Made[key] = copy = Join(node, meshes, stem);
         if (copy is not { } made) return;
         // One culling decision for the entire assembly, including independently pivoted doors.
+        node.SetMeta(Stem, stem);
         var far = new MeshInstance3D { Name = "Far", GIMode = GeometryInstance3D.GIModeEnum.Dynamic, Mesh = made.Few, VisibilityRangeBegin = Far, VisibilityRangeBeginMargin = Margin };
         node.AddChild(far);
         foreach (var mesh in meshes)
@@ -89,6 +90,34 @@ public static class HomeCopies
             node.GetNode("Far").SetMeta(Hearth.People.DuvetView.StandIn, true);
             node.GetNode("Shade").SetMeta(Hearth.People.DuvetView.StandIn, true);
         }
+    }
+
+    static readonly StringName Stem = "hearth_copied";
+
+    /// <summary>Whether a mesh is one of the two made here, not the piece's own.</summary>
+    public static bool IsCopy(MeshInstance3D mesh) => mesh.Name.ToString() is "Far" or "Shade" && mesh.GetParent() is { } piece && piece.HasMeta(Stem);
+
+    /// <summary>A piece that has its copy already was painted in another finish: its copy in that finish.</summary>
+    public static void Repaint(Node3D node, string? finish, bool propTint)
+    {
+        if (node.GetNodeOrNull<MeshInstance3D>("Far") is not { } far || node.GetNodeOrNull<MeshInstance3D>("Shade") is not { } shade || !node.HasMeta(Stem)) return;
+        var stem = node.GetMeta(Stem).AsString();
+        var key = (stem, finish, finish != null && propTint);
+        if (!Made.TryGetValue(key, out var copy))
+            Made[key] = copy = Join(node, BuildKit.Meshes(node).Where((m) => m.Mesh != null && m != far && m != shade).ToList(), stem);
+        if (copy is not { } made) return;
+        Change(far, made.Few);
+        Change(shade, made.Whole);
+    }
+
+    /// <summary>Give a mesh another shape. The piece's own meshes are seen or not with its far copy: they let go of it meanwhile, for the engine loses count of them otherwise.</summary>
+    public static void Change(MeshInstance3D mesh, Mesh to)
+    {
+        if (mesh.Mesh == to) return;
+        var held = IsCopy(mesh) ? BuildKit.Meshes((Node3D)mesh.GetParent()).Where((m) => m.GetNodeOrNull(m.VisibilityParent) == mesh).ToList() : new();
+        foreach (var m in held) m.VisibilityParent = new NodePath();
+        mesh.Mesh = to;
+        foreach (var m in held) m.VisibilityParent = m.GetPathTo(mesh);
     }
 
     /// <summary>
@@ -181,6 +210,9 @@ public static class HomeCopies
 
     // Cache the diffuse tile once across finishes. Importers can rename materials.
     static readonly Dictionary<ulong, Color> Means = new();
+    /// <summary>The middle colour of a tile made in the code, which need not be read back.</summary>
+    internal static void Know(Texture2D texture, Color mean) => Means[texture.GetInstanceId()] = mean;
+
     static Color Mean(Texture2D texture)
     {
         var id = texture.GetInstanceId();
