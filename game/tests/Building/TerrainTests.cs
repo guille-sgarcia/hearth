@@ -198,6 +198,10 @@ public class TerrainTests
                 Assert.Equal(0, Occupy.TerrainHeight(FieldTerrain.Of(model), x, z), 8);
             }
         }
+        // So are the road and the pavements: a hollow would leave the slabs in the air, a hill would bury them and the cars.
+        for (double x = -41; x < 120; x += 7)
+            foreach (var z in new[] { -10.5, -9.5, -6, -3.2, -1.05 })
+                Check(x, z);
         // What the lane stands in a yard is drawn at the lane's level: Ash's garden table, its mailbox, the green's bench.
         Check(10, 14.2);
         Check(7.4, 1.6);

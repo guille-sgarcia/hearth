@@ -64,6 +64,9 @@ public sealed record FieldTerrain(string Id, string Kind, double X, double Z, do
         new(10, 14.2, 2.4, .8), new(3.2, 3.7, .5, .5), new(7.4, 1.6, .6, .3), new(12.6, 1.8, .5, .5), new(16.4, 8.1, .4, .5),
     };
 
+    // The road and its two pavements, which are drawn flat (curb_north and curb_south in the lane file), and the cars on it.
+    static readonly (double West, double East, double South, double North) Street = (Sim.Road.WEST, Sim.Road.EAST, -10.55, -1);
+
     // The lawn is level round these as it is round a wall, so an old save's hill neither buries nor undermines them.
     // A piece the house has taken in as its own is drawn where the ground is instead.
     static IEnumerable<List<Vec2>> Standing(IReadOnlyCollection<HouseholdModel> models)
@@ -71,6 +74,7 @@ public sealed record FieldTerrain(string Id, string Kind, double X, double Z, do
         static List<Vec2> Outline(double x, double z, double sx, double sz) =>
             [new(x - sx / 2, z - sz / 2), new(x + sx / 2, z - sz / 2), new(x + sx / 2, z + sz / 2), new(x - sx / 2, z + sz / 2)];
         foreach (var box in Fixed) yield return Outline(box.X, box.Z, box.Sx, box.Sz);
+        yield return Outline((Street.West + Street.East) / 2, (Street.North + Street.South) / 2, Street.East - Street.West, Street.North - Street.South);
         foreach (var hedge in Sim.Layout.WALLS)
             if (hedge.Surface == "hedge") yield return Outline(hedge.X, hedge.Z, hedge.Sx, hedge.Sz);
         foreach (var prop in Sim.Layout.PROP_TEMPLATES)

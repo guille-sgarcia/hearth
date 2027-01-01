@@ -10,7 +10,7 @@ A wall or floor keeps a level 20 cm apron. Beyond it, the total rise or cut is l
 
 The lane's paving follows the lawn shader. The adopted-lot check in Build mode includes the whole radius of a terrain edit and refuses new encroachments. The pavilion and public paving review shots deliberately set saved patches across the lot boundary to exercise old saves. They bypass that placement check.
 
-The lawn also stays level round what the lane itself stands in a yard: doorsteps, planters, hedges, the garden table, the bird bath, the mailbox, the bin and the hose reel, and the steps drawn before the outside door of a house somebody built on a plot. A hill that an old save has across one of them is cut back there, so none of these is buried and none is left in the air.
+The road and its two pavements stay level, and so does the lawn round what the lane itself stands in a yard: doorsteps, planters, hedges, the garden table, the bird bath, the mailbox, the bin and the hose reel, and the steps drawn before the outside door of a house somebody built on a plot. A hill that an old save has across one of them is cut back there, so none of these is buried and none is left in the air.
 
 ## What stands in a yard
 
