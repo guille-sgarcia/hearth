@@ -52,6 +52,12 @@ public static partial class Faults
         if (watchTheEnd && _reports.Began()) Tell("The last run ended without closing", LastLog(), lastRun: true);
     }
 
+    /// <summary>The player has the game open a second time.</summary>
+    public static bool AnotherOpen => _reports?.AnotherOpen() == true;
+
+    /// <summary>The day is saved and the window goes: from here on the next start has nothing to say of this one, even if the system does not wait for the rest. What breaks is still written down.</summary>
+    public static void Closed() => _reports?.Ended();
+
     /// <summary>The game closes as it should.</summary>
     public static void End()
     {

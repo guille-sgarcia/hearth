@@ -9,6 +9,7 @@ namespace Hearth.Build;
 public partial class BuildMode
 {
     Node3D? _ghost;
+    int _previewStage;
     string _ghostKey = "";
     bool _ghostOk = true;
 
@@ -35,6 +36,9 @@ public partial class BuildMode
             _ghostRoot.RemoveChild(_ghost);
             _ghost.QueueFree();
         }
+        _previewStage = 0;
+        _checkedPiece = null;
+        _recheckAfter = null;
         _ghost = null;
         _ghostKey = "";
         _checks?.Cancel();
