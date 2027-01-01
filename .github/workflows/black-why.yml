@@ -33,7 +33,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/w/tree" e4c9b680; cd "$RUNNER_TEMP/w/tree"
           python3 "$P/station.py" .
           cp "$P/TmpScenes.cs.txt" game/tests/Sim/TmpScenes.cs
-          dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~TmpScenes' | tail -5; rm game/tests/Sim/TmpScenes.cs; ls /tmp/hh/saves0 | grep uniform
+          dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~TmpScenes' | tail -5; rm game/tests/Sim/TmpScenes.cs; find /tmp/hh/saves0 | grep uniform
           cd game; bash tools/sync-models.sh; dotnet build Hearth.csproj -c Debug -v q -p:WarningLevel=0
           "$GODOT" --headless --import > "$RUNNER_TEMP/w/shots/import.log" 2>&1 || echo "import: exit $?"
           bash "$P/why.sh"
