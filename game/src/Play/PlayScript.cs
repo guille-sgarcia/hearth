@@ -764,7 +764,7 @@ public partial class PlayScript : Node
             // What a click there would really take: someone else may stand in front.
             var hit = _input.Aim(screen);
             if (hit.PersonId == id && !Covered(screen)) return (screen, "");
-            if (hit.PersonId == id) { why = $"a panel is over them: {Path(Cover(screen)!)}"; continue; }
+            if (hit.PersonId == id) { why = "a panel is over them"; continue; }
             why = $"a click there takes {hit.PersonId ?? hit.ObjectId ?? "the floor"}";
         }
         return (null, why);
@@ -795,8 +795,7 @@ public partial class PlayScript : Node
     }
 
     /// <summary>Whether a panel of the HUD lies over this point.</summary>
-    bool Covered(Vector2 at) => Cover(at) != null;
-    Control? Cover(Vector2 at) => Controls(GetTree().Root).FirstOrDefault((c) => c.MouseFilter == Control.MouseFilterEnum.Stop && Clear(c) && new Rect2(Vector2.Zero, c.Size).HasPoint(c.GetGlobalTransformWithCanvas().AffineInverse() * at));
+    bool Covered(Vector2 at) => Controls(GetTree().Root).Any((c) => c.MouseFilter == Control.MouseFilterEnum.Stop && Clear(c) && new Rect2(Vector2.Zero, c.Size).HasPoint(c.GetGlobalTransformWithCanvas().AffineInverse() * at));
 
     (Vector2?, string) OnGround(string spot)
     {

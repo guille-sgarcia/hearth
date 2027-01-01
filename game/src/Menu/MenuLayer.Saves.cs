@@ -20,9 +20,6 @@ public sealed partial class MenuLayer
     sealed record Shelf(List<SaveSlot> Slots, string? Trouble, Dictionary<string, Image> Pictures);
     /// <summary>Null while the saves are being read.</summary>
     Shelf? shelf;
-    /// <summary>While they are read again: as they were last seen in this menu, for the choices in the column. Null: never yet.</summary>
-    Shelf? last;
-    Shelf? Known => shelf ?? last;
     int looks;
     /// <summary>Where the list stood before it was read again, and for which look.</summary>
     int heldAt, heldFor = -1;
@@ -33,7 +30,7 @@ public sealed partial class MenuLayer
     /// <summary>A test's: done on the other thread before the saves are listed (wait, or throw).</summary>
     internal static Action? Before;
     /// <summary>There may be something to load, as far as is known.</summary>
-    bool Loadable => Known is not { Slots.Count: 0, Trouble: null };
+    bool Loadable => shelf is not { Slots.Count: 0, Trouble: null };
     /// <summary>Puts the saves on the page that is open, when that shows any.</summary>
     Action? fillSaves;
 
@@ -46,7 +43,6 @@ public sealed partial class MenuLayer
         var mine = ++looks;
         var work = ahead ?? Read();
         ahead = null;
-        if (shelf != null) last = shelf;
         shelf = work.Wait(4) ? work.Result : null;
         if (shelf == null) Arrive(work, mine);
     }
@@ -78,7 +74,7 @@ public sealed partial class MenuLayer
         // (Not before the menu is up, however soon they are read.)
         var found = await Arrival.Later(work);
         // (Not between a button's going down and coming up: the click would be lost with the button.)
-        while (IsInstanceValid(this) && IsInsideTree() && (Input.IsMouseButtonPressed(MouseButton.Left) || KitButton.Held)) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        while (IsInstanceValid(this) && IsInsideTree() && Input.IsMouseButtonPressed(MouseButton.Left)) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (mine != looks || !IsInstanceValid(this) || !IsInsideTree() || !Active) return;
         shelf = found;
         Shelved();
@@ -140,7 +136,7 @@ public sealed partial class MenuLayer
                 buttons.AddChild(rename);
             }
             var remove = new MiniButton("trash", Kit.Ink) { Tip = "Remove" };
-            remove.Pressed += () => Ask("Remove this save?", $"{slot.Label}: {Who(slot.Card)}, {When(slot.Card)}. It cannot be brought back.", ("Remove", () => Change("Removing…", () => host.Slots.Delete(here), here)), ("Cancel", null));
+            remove.Pressed += () => Ask("Remove this save?", $"{slot.Label}: {Who(slot.Card)}, {When(slot.Card)}. It cannot be brought back.", ("Remove", () => Change("Removing…", () => host.Slots.Delete(here))), ("Cancel", null));
             buttons.AddChild(remove);
             rows.AddChild(row);
         }
@@ -199,12 +195,7 @@ public sealed partial class MenuLayer
     void SaveIn(string id, string name, SaveSlot? over) => Do("Saving the day…", () => host.Save(id, SaveSlots.Title(name), over), () => { Again("save"); Say("Saved."); }, Refresh);
 
     /// <summary>Change the saves off the drawing thread: one that is being written is waited for.</summary>
-    /// <param name="gone">The one that is not there any more after it.</param>
-    void Change(string doing, Action work, SaveSlot? gone = null) => Do(doing, () => System.Threading.Tasks.Task.Run(() => { work(); return (string?)null; }), () =>
-    {
-        if (gone != null && Known is { } had) (shelf, last) = (had with { Slots = had.Slots.Where((slot) => slot.Id != gone.Id).ToList() }, null);
-        Again("load");
-    }, Refresh);
+    void Change(string doing, Action work) => Do(doing, () => System.Threading.Tasks.Task.Run(() => { work(); return (string?)null; }), () => Again("load"), Refresh);
 
     void Again(string what)
     {

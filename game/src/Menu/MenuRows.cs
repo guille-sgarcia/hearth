@@ -91,8 +91,6 @@ public sealed partial class MenuRows : Node
             if (menu.Reading) return "the saves never came";
             await Frames(10);
             var wanted = downs > 0 ? to.Replace(" ", "") : saves == "saves" ? "Continue" : "Newgame";
-            // (Enter on Continue came too soon, and is kept until it is known what there is to go on with.)
-            if (downs == 0 && host.Last.StartsWith("load ") != (saves == "saves")) return $"Enter while the saves were read {(saves == "saves" ? "was lost" : $"did {host.Last}")}";
             if (On() != wanted) return $"the focus is on {On()} once the saves are read, not on {wanted}";
             if (downs > 0) return null;
             await Press(pad, true);

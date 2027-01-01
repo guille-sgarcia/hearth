@@ -27,7 +27,7 @@ public abstract partial class KitButton : TextureButton
         MouseDefaultCursorShape = CursorShape.PointingHand;
         Face = new FaceOf(this) { MouseFilter = MouseFilterEnum.Ignore };
         AddChild(Face);
-        ButtonUp += () => { if (!Nav.On && IsInsideTree()) ReleaseFocus(); };
+        ButtonUp += () => { if (!Nav.On) ReleaseFocus(); };
     }
 
     static KitButton? down;
