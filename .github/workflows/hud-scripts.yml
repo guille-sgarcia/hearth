@@ -1,0 +1,82 @@
+name: hud-scripts-tmp
+on:
+  push:
+    branches: [swarm/story-after-scripts]
+jobs:
+  script:
+    name: "${{ matrix.name }}${{ matrix.again }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: first-day, args: "--new --hour=11 --max-people=3 --faces=jonah,adele --passers=off" }
+          - { name: alerts-and-cards, args: "--new --hour=11 --max-people=3 --faces=jonah,adele --passers=off" }
+          - { name: hud-rest, args: "--new --hour=13 --max-people=12" }
+          - { name: purse, args: "--new --hour=11 --max-people=3 --passers=off" }
+          - { name: first-hour, args: "--new --hour=11 --max-people=6 --passers=off" }
+          - { name: family, args: "--new --hour=16 --max-people=5 --faces=mira,soren --passers=off" }
+          - { name: work, args: "--new --hour=7 --max-people=3 --faces=mira --passers=off" }
+          - { name: work-post, args: "--new --hour=9 --max-people=3 --faces=mira --passers=off" }
+          - { name: build, args: "--new --hour=11 --max-people=3 --passers=off" }
+          - { name: stories, args: "--new --hour=11 --max-people=3 --faces=jonah,adele --passers=off" }
+          - { name: menus, args: "--title --autosave=3 --max-people=3 --passers=off" }
+          - { name: hud-title, args: "--title --autosave=0 --max-people=6 --passers=off" }
+          - { name: hud-edges, args: "--new --hour=17 --max-people=8 --faces=mira,soren,jonah --snow=0.9 --passers=off" }
+          - { name: hud-keys, args: "--new --hour=11 --max-people=4 --faces=jonah,adele --passers=off" }
+          - { name: hud-escape, args: "--new --hour=11 --max-people=4 --faces=jonah,adele --passers=off" }
+          - { name: hud-focus, args: "--new --hour=11 --max-people=4 --faces=jonah,adele --passers=off" }
+          - { name: build-keys, args: "--new --hour=11 --max-people=3 --passers=off" }
+          - { name: hud-more, args: "--new --hour=11 --max-people=8 --faces=mira,jonah,adele --passers=off" }
+          - { name: hud-first, args: "--new --hour=11 --max-people=8 --faces=mira,jonah,adele --passers=off" }
+          - { name: ring-places, args: "--new --hour=17 --max-people=4 --faces=mira,jonah --passers=off" }
+          - { name: hud-question, args: "--new --hour=7 --max-people=3 --faces=mira,jonah --passers=off" }
+          - { name: hud-creator, args: "--new --hour=11 --max-people=3 --faces=mira --passers=off" }
+          - { name: causes, args: "--new --hour=11 --max-people=6 --faces=jonah,adele --passers=off" }
+          - { name: own-household, args: "--title --max-people=6 --passers=off" }
+          - { name: typed-name, args: "--title --max-people=6 --passers=off" }
+          - { name: keep-order, args: "--new --play=mira --passers=off" }
+          - { name: story-cards, args: "--new --hour=11 --max-people=4 --passers=off" }
+    env:
+      GODOT_VERSION: 4.7.2-stable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - uses: actions/cache@v4
+        id: godot
+        with: { path: ~/godot, key: "godot-editor-${{ env.GODOT_VERSION }}-1" }
+      - if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/godot "$RUNNER_TEMP/dl"; cd "$RUNNER_TEMP/dl"
+          from="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION"
+          editor="Godot_v${GODOT_VERSION}_mono_linux_x86_64.zip"
+          for file in SHA512-SUMS.txt "$editor"; do curl -fsSL --retry 5 -O "$from/$file"; done
+          grep -F -e "  $editor" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$editor" -d ~/godot; mv ~/godot/Godot_v*_mono_linux_x86_64 ~/godot/editor
+      - uses: actions/cache@v4
+        with:
+          path: |
+            game/.godot/imported
+            game/.godot/uid_cache.bin
+            game/models
+          key: hud-art-${{ env.GODOT_VERSION }}-${{ hashFiles('public/models/**', 'src/building/assets/**', 'game/ui/**', 'game/audio/**', 'game/project.godot') }}
+          restore-keys: |
+            hud-art-${{ env.GODOT_VERSION }}-
+            art-${{ env.GODOT_VERSION }}-
+      - name: Run it
+        run: |
+          set -uo pipefail
+          [ -f game/scripts/${{ matrix.name }}.txt ] || { echo "not on this branch" | tee run.log; exit 0; }
+          GODOT=$(ls ~/godot/editor/Godot_v*.x86_64)
+          export GODOT; bash game/tools/sync-models.sh
+          dotnet build game/Hearth.csproj -v q -clp:ErrorsOnly || exit 1
+          timeout 900 "$GODOT" --headless --path game --import > import.log 2>&1 || tail -5 import.log
+          HEARTH_SHOTS=$PWD/shots timeout 1500 "$GODOT" --headless --path game -- --script=$PWD/game/scripts/${{ matrix.name }}.txt ${{ matrix.args }} --picture=low > run.log 2>&1; r=$?
+          grep -E "FAIL|passed|Exception|HudCost|Script:" run.log | head -40
+          [ $r = 0 ] && ! grep -q "^FAIL" run.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "log-${{ matrix.name }}${{ matrix.again }}", path: run.log }
