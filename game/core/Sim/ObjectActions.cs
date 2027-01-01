@@ -141,6 +141,10 @@ public static class ObjectActions
         return true;
     }
 
+    /// <summary>Somebody's hand is at this lamp to do what the offer of that name says; false: it is no lamp.</summary>
+    public static bool Switched(SimObject? obj, string? label) =>
+        obj != null && FixtureOf(obj) == "lamp" && OFFERS["lamp"].FirstOrDefault((offer) => offer.Label == label) is { } offer && ApplyOffer(obj, offer);
+
     static readonly string[] SEAT_FIXTURES = { "seat", "bench", "lounge" };
 
     public const double TABLE_SEAT_REACH = 1.3;
@@ -285,7 +289,12 @@ public static class ObjectActions
     static List<string> IdsAround(World world, string objectId, SimObject? obj) =>
         obj != null ? SpotMates(world, obj).Select((item) => item.Id).ToList() : new List<string> { objectId };
 
-    public static bool ReservedBy(World world, string objectId, string exceptId)
+    /// <summary>Somebody else has it, or is alone in the bathroom it stands in (<see cref="Washroom"/>).</summary>
+    public static bool ReservedBy(World world, string objectId, string exceptId) =>
+        PieceTaken(world, objectId, exceptId) || Rhythm.On(world) && Find(world, objectId) is { } obj && Washroom.Holder(world, obj, exceptId) != null;
+
+    /// <summary>Somebody else is at the piece itself, on the way to it, or has it on their list.</summary>
+    public static bool PieceTaken(World world, string objectId, string exceptId)
     {
         var obj = Find(world, objectId);
         var ids = IdsAround(world, objectId, obj);
@@ -328,7 +337,7 @@ public static class ObjectActions
             var holder = !string.IsNullOrEmpty(piece?.OccupantId) && piece!.OccupantId != exceptId ? world.Agents.FirstOrDefault((agent) => agent.Id == piece.OccupantId) : null;
             if (holder != null) return holder;
         }
-        return null;
+        return obj != null ? Washroom.Holder(world, obj, exceptId) : null;
     }
 
     public static void ClaimWatchSeat(World world, SimObject screen, string agentId)

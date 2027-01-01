@@ -16,6 +16,17 @@ public static partial class Actions
     {
         if (intent.OfferId == WAIT_FOR_SHOWER)
         {
+            // (At the bathroom's door, where it has one.)
+            if (world.Objects.FirstOrDefault(o => o.ChunkId == agent.HomeChunkId && o.Kind == "shower" && o.Unreachable != true) is { } shower &&
+                Washroom.WaitAt(world, agent, shower) is { } spot)
+            {
+                if (JsMath.Hypot(agent.X - spot.X, agent.Z - spot.Z) > 0.3 || StoryOf(agent) != StoryOf(shower))
+                {
+                    WaitBeside(world, agent, spot.X, spot.Z, StoryOf(shower), WAIT_FOR_SHOWER);
+                    if (agent.Action?.Type == "go") return;
+                }
+                else agent.Yaw = spot.Yaw;
+            }
             Take(agent, new Action { Type = "linger", Label = WAIT_FOR_SHOWER, Remaining = 3 });
             return;
         }

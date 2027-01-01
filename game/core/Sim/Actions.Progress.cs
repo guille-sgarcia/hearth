@@ -568,6 +568,13 @@ public static partial class Actions
             PromoteQueue(world, agent);
             return;
         }
+        // (A light switched is no work done, and nothing to remember.)
+        if (obj != null && ObjectActions.FixtureOf(obj) == "lamp")
+        {
+            Commit(world, agent, finished, null);
+            PromoteQueue(world, agent);
+            return;
+        }
         Decisions.NoteUsed(world, agent, objectId);
         var kind = FinishedKind(verb, clip);
         var gain = Needs.UseGain(verb, clip);
@@ -1151,6 +1158,8 @@ public static partial class Actions
             {
                 action.Stage = "hold";
                 action.StageTime = 0;
+                // (The hand is at the switch.)
+                if (ObjectActions.Switched(FindObject(world, action.ObjectId), action.Label)) { action.Stage = "exit"; action.Remaining = 0; }
                 if (clip == "call") BeginAnswer(world, agent, action.ObjectId!);
             }
             return;

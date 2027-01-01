@@ -100,14 +100,6 @@ public partial class PlayScript
                         foreach (var other in world.Agents.Where((a) => a != who && a.Action?.ObjectId == piece.Id).ToList()) Clear(world, other);
                         Clear(world, who);
                         (who.X, who.Z) = (piece.UseX + Math.Sin(way) * Of("from", 0), piece.UseZ + Math.Cos(way) * Of("from", 0));
-                        // (The sim switches a lamp from anywhere, at once: here a hand goes to it.)
-                        if (ObjectActions.OffersFor(piece).FirstOrDefault((o) => o.Id == w[4]) is { Light: not null } light)
-                        {
-                            Channels.Place(Channels.EnsureChannels(who), new Hearth.Core.Sim.Action { Type = "use", ObjectId = piece.Id, Verb = "work", Clip = "work", Remaining = 2, Stage = "enter", StageTime = 0, Label = light.Label });
-                            Channels.Mirror(who);
-                            _ = Switch(piece.Id, light);
-                            return null;
-                        }
                         var asked = Actions.QueueUse(world, who, piece.Id, w[4]);
                         return asked.Ok ? null : asked.Reason;
                     });
@@ -190,13 +182,6 @@ public partial class PlayScript
     string _filmed = "";
     /// <summary>The piece they were asked to use, by its full name.</summary>
     string? _filmedAt;
-
-    /// <summary>The light itself, as the hand is at the switch.</summary>
-    async Task Switch(string id, ObjectOffer offer)
-    {
-        await ToSignal(GetTree().CreateTimer(ObjectActions.ENTER_SECONDS["work"]), SceneTreeTimer.SignalName.Timeout);
-        await _session.Sim.Ask((world) => ObjectActions.ApplyOffer(world.Objects.First((o) => o.Id == id), offer));
-    }
 
     void Send(World world)
     {

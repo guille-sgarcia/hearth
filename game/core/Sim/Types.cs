@@ -128,6 +128,8 @@ public sealed class QueuedUse : JsObject
     public double Hold { get; set; }
     public bool? UntilRested { get; set; }
     public FloorPoint? To { get; set; }
+    /// <summary>The sim minute they began to wait outside a bathroom for this (<see cref="Washroom"/>); null otherwise.</summary>
+    public double? Since { get; set; }
 }
 
 /// <summary>`{ place: "work", workplaceId } | { place: "home" }`.</summary>
