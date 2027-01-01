@@ -223,7 +223,7 @@ public class KitRulesTests
         ChoiceRing.Box Air(float x, float y, float w, float h) => new ChoiceRing.Box(x, y, w, h).Grown(14);
         var room = new ChoiceRing.Box(22, 20, wide - 44, high - 40);
         // The person, the clock, the row of panels, the house bar, the board of the workplace; and the guide. A panel as high as there is room, right or left.
-        ChoiceRing.Box who = Air(22, high - 192, 476, 172), clock = Air(wide / 2 - 200, high - 152, 400, 132), bar = Air(wide - 502, high - 96, 480, 76),
+        ChoiceRing.Box who = Air(22, high - 264, 476, 244), clock = Air(wide / 2 - 200, high - 152, 400, 132), bar = Air(wide - 502, high - 96, 480, 76),
             top = Air(wide - 462, 20, 440, 78), guide = Air(22, 20, 392, 230);
         foreach (var panel in new[] { Air(wide - 514, 112, 492, high - 224), Air(22, 24, 492, high - 232) })
             // As they are, and with the largest letters.
@@ -231,14 +231,16 @@ public class KitRulesTests
             {
                 ChoiceRing.Box housemate = new(wide - 452, 112, 430, asked), boss = new((wide - 460) / 2, 84, 460, work);
                 ChoiceRing.Box[] stands = [who, clock, bar, top, panel];
-                var at = KitRules.Seats([housemate, boss], room, [.. stands, guide], stands, [panel]);
+                var at = KitRules.QuestionSeats([housemate, boss], room, [.. stands, guide], stands);
                 Assert.NotNull(at);
                 var one = housemate with { X = at[0].X, Y = at[0].Y };
                 var other = boss with { X = at[1].X, Y = at[1].Y };
                 Assert.False(one.Meets(other), $"{one} on {other}");
                 foreach (var card in new[] { one, other })
                 {
-                    Assert.True(room.Holds(card), $"{card} out of the window");
+                    Assert.True(new ChoiceRing.Box(0, 0, wide, high).Holds(card), $"{card} out of the window");
+                    Assert.False(card.Grown(-0.5f).Meets(who));
+                    Assert.False(card.Grown(-0.5f).Meets(clock));
                     Assert.False(card.Grown(-0.5f).Meets(panel), $"{card} behind {panel}");
                 }
             }

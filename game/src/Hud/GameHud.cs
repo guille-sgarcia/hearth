@@ -475,8 +475,8 @@ public partial class GameHud : CanvasLayer
         // The notices stand under the house bar, or beside a panel that reaches up to them.
         var from = new Vector2(size.X - Edge, top.Position.Y + top.Size.Y + 14);
         var bottom = corner.Y - pages.RecapTaken;
-        aside.Place(from, bottom);
-        if (popups.Open().Any((open) => open != card.Root && open.GetGlobalRect().Position.X > size.X / 2)) aside.Place(from, bottom, beside: true);
+        var beside = popups.Open().Any((open) => open != card.Root && open.GetGlobalRect().Position.X > size.X / 2);
+        aside.Place(from, bottom, beside);
         foreach (var open in popups.Open())
         {
             if (open == card.Root || !open.GetGlobalRect().Intersects(new Rect2(aside.Position, aside.Size))) continue;
@@ -519,7 +519,8 @@ public partial class GameHud : CanvasLayer
         if (queuePlace.Visible && queue.Visible) stands.Add(BoxOf(queue.GetGlobalRect().Grow(air)));
         // (Its corner is free as long as no panel reaches into it.)
         var corner = BoxOf(new Rect2(aside.Position, aside.Size));
-        var moves = asks && open.Exists((k) => k.Meets(corner.Grown(-1.5f)));
+        // A second question may need the corner to keep clear of the clock and portrait.
+        var moves = asks && (Questions().Skip(1).Any() || open.Exists((k) => k.Meets(corner.Grown(-1.5f))));
         if (!moves && aside.Visible) stands.Add(corner.Grown(air));
         List<(Control Card, ChoiceRing.Box Own)> cards = [];
         if (moves) cards.Add((aside, corner));
@@ -543,8 +544,9 @@ public partial class GameHud : CanvasLayer
             }
             List<ChoiceRing.Box> fixedOnes = moves || !asks ? open : [.. open, corner.Grown(air)];
             var boxes = cards.ConvertAll((c) => c.Own);
-            var at = KitRules.Seats(boxes, room, [.. stands, .. lead, .. mine, .. faces], [.. stands, .. mine, .. faces],
-                [.. stands, .. lead, .. mine], [.. stands, .. mine], [.. stands, .. lead], stands, fixedOnes)
+            var at = KitRules.QuestionSeats(boxes, room, [.. stands, .. lead, .. mine, .. faces], [.. stands, .. mine, .. faces],
+                [.. stands, .. lead, .. mine], [.. stands, .. mine], [.. stands, .. lead], stands)
+                ?? KitRules.Seats(boxes, room, fixedOnes)
                 // (Larger than all the room beside what the player opened: over that.)
                 ?? KitRules.Seats(boxes, room, (IReadOnlyList<ChoiceRing.Box>[])[[]]) ?? boxes.ConvertAll((b) => (Mathf.Max(room.X, b.X), Mathf.Max(room.Y, b.Y)));
             seated.Clear();
@@ -640,10 +642,15 @@ public partial class GameHud : CanvasLayer
         foreach (var p in popups.Open()) if (p != card.Root) yield return new Rect2(p.GetGlobalRect().Position * by, p.GetGlobalRect().Size * by);
     }
 
+    // A notice pushed down by a question can reach the labels over the street.
+    Rect2 Notices => toasts.Visible && toasts.GetChildCount() > 0
+        ? new Rect2(toasts.Position, toasts.GetCombinedMinimumSize().Max(new Vector2(toasts.Size.X, 0))) : default;
+
     /// <summary>Something of the HUD stands here (a rectangle in units).</summary>
     internal bool Covered(Rect2 at)
     {
         var by = AppliedScale / OldScale;
+        if (Notices.Intersects(at)) return true;
         var there = new Rect2(at.Position * by, at.Size * by);
         foreach (var r in Standing()) if (r.Intersects(there)) return true;
         return queuePlace.Visible && queue.Visible && queue.GetGlobalRect().Intersects(at);
@@ -655,7 +662,7 @@ public partial class GameHud : CanvasLayer
         else shade.Dim(0);
     }
 
-    internal int LayoutKey => System.HashCode.Combine(laidFor, aside.LayoutKey, FrameSize, queue.GetRect(), duty.Expanded, CardOpen, guidePlace.Visible, guide.Size);
+    internal int LayoutKey => System.HashCode.Combine(HashCode.Combine(laidFor, Notices), aside.LayoutKey, FrameSize, queue.GetRect(), duty.Expanded, CardOpen, guidePlace.Visible, guide.Size);
     internal bool CardOpen => card.Root.Visible;
 
     /// <summary>Opens More (a preview's <c>--open=more</c>).</summary>

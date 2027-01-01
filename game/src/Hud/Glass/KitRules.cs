@@ -280,6 +280,19 @@ public static class KitRules
         return null;
     }
 
+    /// <summary>At 1100 pixels two questions fit beside People by borrowing the outer margin.
+    /// Try this before losing a face or covering the clock. Leave a unit for rounding.</summary>
+    public static List<(float X, float Y)>? QuestionSeats(IReadOnlyList<ChoiceRing.Box> cards, ChoiceRing.Box room,
+        params IReadOnlyList<ChoiceRing.Box>[] keeps)
+    {
+        foreach (var held in keeps)
+        {
+            var at = Seats(cards, room, held) ?? Seats(cards, room.Grown(Between + 1), held);
+            if (at != null) return at;
+        }
+        return null;
+    }
+
     /// <summary>
     /// Where several cards go that all wait for an answer: none on another, and as <see cref="Seat"/> has it, each as near its own place as the
     /// others let it. The first goes before the second. Null: there is no such place for all of them.
