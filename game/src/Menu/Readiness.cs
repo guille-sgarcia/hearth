@@ -14,7 +14,7 @@ public sealed class Readiness
     {
         /// <summary>The played person is in the lane (out of sight at work too: nobody waits for them to come home), and their picture is made.</summary>
         public required Func<(bool There, bool Face)> Met { get; init; }
-        /// <summary>How many of those who live here are in, and how many there are; and none of them is still being cut.</summary>
+        /// <summary>How many of those who live here are in, and how many there are; and nobody at all is still being cut, whoever passes by neither.</summary>
         public required Func<(int In, int All, bool Idle)> People { get; init; }
         /// <summary>The lane's own parts are put together.</summary>
         public required Func<bool> Lane { get; init; }
@@ -66,7 +66,7 @@ public sealed class Readiness
         var faced = face || there > 0 && now - there > ForAFace;
         var everybody = idle && all > 0 && inside >= all;
         Share = Math.Max(Share, (all > 0 ? 0.5f * Math.Min(1, inside / (float)all) : 0) + (lane ? 0.15f : 0) + (stands && faced ? 0.15f : 0) + (hud ? 0.15f : 0));
-        var lacks = !stands ? "the person" : !faced ? "their picture" : !everybody ? $"the neighbours ({inside} of {all})" : !lane ? "the lane" : !hud ? "the HUD" : "";
+        var lacks = !stands ? "the person" : !faced ? "their picture" : !everybody ? $"everybody ({inside} of {all} are in)" : !lane ? "the lane" : !hud ? "the HUD" : "";
         row = took < Short ? row + 1 : 0;
         if (lacks != "") rest = 0;
         else if (rest == 0) (rest, row) = (now, 0);
