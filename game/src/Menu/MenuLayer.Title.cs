@@ -15,6 +15,8 @@ public sealed partial class MenuLayer
     /// <summary>
     /// The choices of the column, in their order. One that is there already under the same name stays the very same button: the saves are
     /// often read only after the menu is up, and a button made again at that moment is nowhere for a frame or two, so a click just then does nothing.
+    /// For the same reason no choice may come, go or change its place because of what is found in the saves: one that has nothing to do is greyed out (<see cref="Able"/>),
+    /// and words that come late stand under the last choice. (A click aimed at "Save game" fell beside it when "Load game" below it went.) <c>HudPreview --menu-rows</c> checks it.
     /// </summary>
     void Offer(List<(string Name, Func<Control> Make)> wanted)
     {
@@ -49,25 +51,40 @@ public sealed partial class MenuLayer
     static string When(SaveCard card) => $"{card.Date}, {SimTime.FormatClock(card.Minute)}";
     static string Who(SaveCard card) => string.Join(" · ", new[] { card.Person, card.Household }.Where((part) => part.Length > 0));
 
-    /// <summary>The first choice while the saves are being read: it has the place and the size of the one that comes, so that nothing below it moves.</summary>
-    static Button Waiting()
+    /// <summary>A choice that can be taken just now, or is greyed out in its place. The keyboard and the pad pass over a grey one, unless they are on it already: it does nothing there, but is not left by itself.</summary>
+    /// <param name="soon">It may light up in a moment: it can be gone to all the same.</param>
+    static void Able(Button button, bool able, string? why = null, bool soon = false)
     {
-        var button = Choice(LOOKING, "play", " \n ", () => { }, first: true);
-        button.Name = "Looking";
-        button.Disabled = true;
-        button.MouseFilter = Control.MouseFilterEnum.Ignore;
+        button.Disabled = !able;
+        button.FocusMode = able || soon || button.HasFocus() ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
+        button.Modulate = new Color(1, 1, 1, able ? 1 : 0.5f);
+        button.TooltipText = able ? "" : why ?? "";
+    }
+
+    Button Offered(string offer) => choices.GetChildren().OfType<Button>().First((one) => one.GetMeta("offer", "").AsString() == offer);
+
+    /// <summary>The save that Continue opens: the one its lines tell of.</summary>
+    SaveSlot? newest;
+
+    /// <summary>The title's first choice. Always there and always two lines high, whatever there is to go on with, so that nothing below it moves.</summary>
+    Button Onward()
+    {
+        var button = Choice("Continue", "play", " \n ", () => { if (newest is { } slot) Do("Opening the day…", () => host.Load(slot), failed: Refresh); }, first: true);
+        var line = Lines(button)[1];
+        line.AutowrapMode = TextServer.AutowrapMode.Off;
+        line.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         return button;
     }
+
+    static List<Label> Lines(Button button) => button.FindChildren("*", "Label", true, false).OfType<Label>().ToList();
 
     void TitleChoices()
     {
         var all = Heading("GameTitle", "Hearth", "A life on Cinder Lane");
-        var newest = shelf?.Slots.FirstOrDefault((slot) => !slot.Damaged);
-        // (Another look, another button: it opens the save as it was seen then.)
-        if (newest != null) all.Add(($"Continue {looks}", () => Choice("Continue", "play", $"{Who(newest.Card)}\n{When(newest.Card)}", () => Do("Opening the day…", () => host.Load(newest), failed: Refresh), first: true)));
-        else if (shelf == null) all.Add(("Waiting", Waiting));
+        newest = shelf?.Slots.FirstOrDefault((slot) => !slot.Damaged);
+        all.Add(("Continue", Onward));
         all.Add(("New game", () => Choice("New game", "house-line", "Choose a household, or make one your own", () => Toggle("new"), "new")));
-        if (Loadable) all.Add(("Load game", () => Choice("Load game", "folder-open", "", () => Toggle("load"), "load")));
+        all.Add(("Load game", () => Choice("Load game", "folder-open", "", () => Toggle("load"), "load")));
         all.Add(("Settings", () => Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings")));
         all.Add(("Quit", () => Choice("Quit", "sign-out", "", () => Leave(true))));
         if (host.News is { } news) all.Add(($"news {news}", () => Text("RentNote", news, wrap: true)));
@@ -75,6 +92,17 @@ public sealed partial class MenuLayer
         if (shelf?.Trouble is { } trouble && host.News?.Contains(trouble) != true) all.Add(($"trouble {trouble}", () => Text("RentNote", $"{trouble}.", wrap: true)));
         all.Add(("version", () => Text("NoteLabel", AppVersion.Line)));
         Offer(all);
+        var onward = Offered("Continue");
+        Lines(onward)[1].Text = newest != null ? $"{Who(newest.Card)}\n{When(newest.Card)}" : shelf == null ? $"{LOOKING}\n " : $"{(Loadable ? "None of your saves can be opened" : NOTHING)}\n ";
+        // (Whoever goes by keys starts on Continue, also while it is still grey. Were that New game meanwhile, a quick Enter would begin another life instead of going on.)
+        if (newest == null && !Reading)
+        {
+            var next = Offered("New game");
+            if (onward.HasFocus()) next.GrabFocus();
+            if (before == onward) before = next;
+        }
+        Able(onward, newest != null, soon: Reading);
+        Able(Offered("Load game"), Loadable, NOTHING);
     }
 
     void PauseChoices()
@@ -83,16 +111,17 @@ public sealed partial class MenuLayer
         var all = Heading("PauseTitle", "Paused", day != null ? $"{Who(day)}\n{When(day)}" : "");
         all.Add(("Go on", () => Choice("Go on", "play", "", () => host.Resume(), first: true)));
         all.Add(("Save game", () => Choice("Save game", "floppy-disk", "", () => Toggle("save"), "save")));
-        if (Loadable) all.Add(("Load game", () => Choice("Load game", "folder-open", "", () => Toggle("load"), "load")));
+        all.Add(("Load game", () => Choice("Load game", "folder-open", "", () => Toggle("load"), "load")));
         all.Add(("Settings", () => Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings")));
         all.Add(("before the way out", Rule));
         all.Add(("Title screen", () => Choice("Title screen", "door-open", "", () => Leave(false))));
         all.Add(("Quit", () => Choice("Quit", "sign-out", "", () => Leave(true))));
         Offer(all);
+        Able(Offered("Load game"), Loadable, NOTHING);
     }
 
     /// <summary>The title's choices again, with the news in them.</summary>
-    public void Fresh() { if (OnTitle) TitleChoices(); }
+    public void Fresh() { if (OnTitle) { Stay(); TitleChoices(); } }
 
     void Toggle(string what)
     {
@@ -122,9 +151,9 @@ public sealed partial class MenuLayer
     {
         List<StartHome> found;
         try { found = await host.Homes(); }
-        catch (Exception error) { if (IsInsideTree()) Say(error.Message); return; }
+        catch (Exception error) { if (IsInstanceValid(this) && IsInsideTree()) Say(error.Message); return; }
         homes = found;
-        if (!IsInsideTree() || page != "new") return;
+        if (!IsInstanceValid(this) || !IsInsideTree() || page != "new") return;
         Say("");
         DrawHomes();
         FocusFirst(body);

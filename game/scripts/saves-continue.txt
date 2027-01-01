@@ -1,13 +1,13 @@
 # Continue, when the save it names has gone or changed: --title --script=scripts/saves-continue.txt after saves-made.txt (game/tools/saves.sh).
-expect open Continue
+expect ready Continue
 elsewhere write save-1
 click hud Continue
 expect text has changed since you were shown it
 click hud Question/Close
-expect open Continue
+expect ready Continue
 elsewhere remove save-1
 click hud Continue
 expect text has changed since you were shown it
 click hud Question/Close
-expect not open Continue
+expect grey Continue
 expect open Newgame
