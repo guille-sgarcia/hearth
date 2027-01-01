@@ -614,7 +614,7 @@ public sealed partial class GameMenus : Node, IMenuHost
     }
 
     /// <summary>The same, stood and waited for.</summary>
-    byte[]? ThumbNow() => GetViewport().GetTexture()?.GetImage() is { } image ? Small(image) : null;
+    byte[]? ThumbNow() => Preparing.Screen && GetViewport().GetTexture()?.GetImage() is { } image ? Small(image) : null;
 
     static byte[]? Small(Image whole)
     {
