@@ -119,9 +119,11 @@ static class Deed
     /// Somebody who truly sees them now, and is not the one it is done to. The one who does it is out there with eyes of their own, and tells of it like
     /// anybody else: were it never them, whoever tells of something would be cleared by it.
     /// </summary>
-    internal static Agent? Witness(World world, Agent other, string? target, string of) =>
+    internal static Agent? Witness(World world, Agent other, string? who, string? target, string of) =>
         world.Agents.Where((witness) => witness.Id != other.Id && witness.Id != target && Grown.Is(witness) && Sight.Sees(witness, other, Dark(world) ? 7 : Sight.RANGE))
-            .OrderBy((witness) => Life.Hash(world, of + other.Id, witness.Id)).FirstOrDefault();
+            
+            // (Of all who have seen it one is asked about it here. The others get round to telling of the one who did it as well, and so have twice the cause to speak.)
+            .OrderBy((witness) => Life.Hash(world, of + other.Id, witness.Id) * (witness.Id == who ? 0.35 : 1)).FirstOrDefault();
 
     /// <summary>Whoever else is out this evening and is seen by somebody: the lane has more people in it than the two. Once for each quarter of an hour.</summary>
     static void Others(World world, Plan plan, Agent who, Agent target, double now)
@@ -129,7 +131,7 @@ static class Deed
         foreach (var other in world.Agents)
         {
             if (other.Id == who.Id || other.Id == target.Id || !Grown.Is(other) || !Trail.Outdoors(other.X, other.Z)) continue;
-            if (Witness(world, other, target.Id, plan.Id) is not { } saw) continue;
+            if (Witness(world, other, who.Id, target.Id, plan.Id) is not { } saw) continue;
             var seen = plan.Seen.Find((row) => row.Of == other.Id && Math.Floor(row.At / 15) == Math.Floor(now / 15));
             if (seen == null) plan.Seen.Add(seen = new Sighting { Of = other.Id });
             (seen.Who, seen.Place, seen.X, seen.Z, seen.At) = (saw.Id, Trail.PlaceOf(other), other.X, other.Z, now);
