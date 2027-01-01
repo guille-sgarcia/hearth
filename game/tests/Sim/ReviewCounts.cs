@@ -11,7 +11,7 @@ namespace Hearth.Core.Tests.Sim;
 [Collection("Timing")]
 public class ReviewCounts
 {
-    const string NOW = "families";
+    const string NOW = "trace";
 
     static string Of(Action run)
     {
@@ -42,6 +42,24 @@ public class ReviewCounts
             lines.Add(Path.GetFileName(file) + " " + Regex.Match(text, "DAY 60.*").Value + " " + (Regex.Matches(text, "CARE.*").LastOrDefault()?.Value ?? ""));
         }
         Assert.Fail($"REPORT lanes {NOW}: shifts {shifts}, late {late}, absent {absent}; {string.Join("; ", causes.OrderByDescending((p) => p.Value.Count).Select((p) => $"{p.Key} {p.Value.Count} (mean {p.Value.Average():0}, most {p.Value.Max()})"))}\n{string.Join("\n", lines)}\n{said}");
+    }
+
+    [Fact]
+    public void Trace()
+    {
+        if (NOW != "trace") return;
+        var said = new List<string>();
+        foreach (var (lane, who, day) in new[] { (2, "aisha", 32), (2, "aisha", 56), (4, "idris", 58) })
+        {
+            var folder = Directory.CreateTempSubdirectory("trace").FullName;
+            Environment.SetEnvironmentVariable("HEARTH_LIVES", $"{day + 1}:{lane}-{lane}:fresh");
+            Environment.SetEnvironmentVariable("HEARTH_TRACE", $"{who}:{day}");
+            Environment.SetEnvironmentVariable("HEARTH_OUT", folder);
+            Of(() => new LongLives().Run());
+            said.AddRange(Directory.GetFiles(folder).SelectMany(File.ReadAllLines).Where((l) => l.StartsWith("TRACE")).Select((l) => $"T{day} {l}"));
+        }
+        foreach (var name in new[] { "HEARTH_LIVES", "HEARTH_TRACE", "HEARTH_OUT" }) Environment.SetEnvironmentVariable(name, null);
+        Assert.Fail("REPORT trace\n" + string.Join("\n", said));
     }
 
     [Fact]

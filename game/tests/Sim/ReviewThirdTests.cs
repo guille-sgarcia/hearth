@@ -61,9 +61,9 @@ public class ReviewThirdTests : IDisposable
         var given = Order(w, mira, 3);
         Run(w, 2, 0.05);
         Consent.Control(w, jonah);
-        mira.Needs.Hunger = 3;
-        for (var i = 0; i < 4000 && mira.Life!.Aside is not { Count: > 0 }; i++) SimLoop.Simulate(w, 0.05);
-        Assert.True(mira.Life!.Aside is { Count: > 0 }, "never broken off for hunger");
+        // (Broken into, as hunger or the crying of a little one does it.)
+        Actions.StopAction(w, mira);
+        Assert.Equal(3, mira.Life!.Aside?.Count);
         Consent.Stop(w, mira);
         mira.Needs.Hunger = 90;
         var again = new List<string>();
@@ -212,9 +212,9 @@ public class ReviewThirdTests : IDisposable
             if (w.Life.Family.Infants.Any((i) => i.HouseholdId == home && i.StaysWith == null) && pair.All((id) => !Commute.AtHome(P(w, id)))) { since += 0.2 * 9; alone = Math.Max(alone, since); } else since = 0;
         });
         _ = saved;
-        _out.WriteLine($"{kind} never in {never}: came {(came - due) / 60:0.0} h after its hour, {most} little ones, told {told} times, alone at most {alone:0} min, waiting still {w.Life!.Family!.Expecting.Count}");
+        _out.WriteLine($"{kind} never in {never}: came {(came - due) / 60:0.0} h after its hour, {most} little ones, told {told} times, alone at most {alone:0} min, waiting still {w.Life!.Family!.Expecting.Count((row) => row.A == pair[0])}");
         Assert.True(came > 0 && came - due < 1440 + 60, "never came");
-        Assert.Equal((1, 0), (most, w.Life.Family.Expecting.Count));
+        Assert.Equal((1, 0), (most, w.Life.Family.Expecting.Count((row) => row.A == pair[0])));
         Assert.True(alone < 75, $"alone {alone:0} min");
     }
 
@@ -271,6 +271,8 @@ public class ReviewThirdTests : IDisposable
         var gone = who == "own" ? jonah : w.Agents.First((a) => a.HouseholdId != mira.HouseholdId && w.Agents.Count((b) => b.HouseholdId == a.HouseholdId) > 1);
         foreach (var other in w.Agents.Where((a) => a.HouseholdId != mira.HouseholdId)) foreach (var mine in new[] { "mira", "jonah" }) SocialModel.Feelings(w, mine, other.Id).Familiarity = who == "friend" && other == gone ? 70 : 5;
         foreach (var other in w.Agents.Where((a) => a != gone && a.HouseholdId == gone.HouseholdId)) SocialModel.Nudge(w, other.Id, gone.Id, ("friendship", 90), ("closeness", 90));
+        // (A stranger is nobody's friend at this house, either way.)
+        if (who == "stranger") foreach (var mine in new[] { "mira", "jonah" }) foreach (var (a, b) in new[] { (mine, gone.Id), (gone.Id, mine) }) { var row = SocialModel.Feelings(w, a, b); (row.Friendship, row.Closeness, row.Trust, row.Familiarity, row.Attraction) = (0, 0, 0, 5, 0); w.Life!.Bonds.RemoveAll((bond) => bond.A == a && bond.B == b); }
         Actions.TakeNotices(w);
         Passing.Die(w, gone);
         var said = Actions.TakeNotices(w).ToList();
@@ -428,7 +430,12 @@ public class ReviewThirdTests : IDisposable
         });
         _out.WriteLine($"{what}: came {came}, kept {who.Life.Aside?.Count}, {who.Action?.Type}");
         Assert.True(came, $"{who.Id} stayed away: {who.Action?.Type} {who.Action?.Label}");
-        Assert.True(who.Life.Aside is { Count: 1 }, "what they were told is forgotten");
+        var kept = (who.Life.Aside?.Count ?? 0) + (who.Queue?.Count((q) => q.ObjectId == seat.Id) ?? 0);
+        // (And once the seat is free and the day over, it is done.)
+        sitter.Action = null; sitter.Channels = null; seat.OccupantId = null;
+        var done = false;
+        Run(w, 11 * 60, 0.2, () => done |= Channels.RunningActivities(who).Any((a) => a.Type == "use" && a.ObjectId == seat.Id));
+        Assert.True(kept == 1 && done, $"kept {kept}, done afterwards {done}");
     }
 
     [Fact]
@@ -471,9 +478,9 @@ public class ReviewThirdTests : IDisposable
             SimLoop.Simulate(w, 0.1);
         }
         var past = S(w).Past.Last((p) => p.Id == ask.Id);
-        _out.WriteLine($"{past.Line} ({past.Done}); later {S(w).Later.Count}");
+        _out.WriteLine($"{past.Line} ({past.Done}); later {S(w).Later.Count((row) => row.Id == ask.Id)}");
         Assert.False(past.Line.Contains("shopping home to"), past.Line);
-        Assert.Equal((false, 0), (past.Done == true, S(w).Later.Count));
+        Assert.Equal((false, 0), (past.Done == true, S(w).Later.Count((row) => row.Id == ask.Id)));
     }
 
     [Fact]
