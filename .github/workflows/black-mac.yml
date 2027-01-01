@@ -7,11 +7,11 @@ permissions:
 jobs:
   pair:
     runs-on: macos-26
-    timeout-minutes: 75
+    timeout-minutes: 130
     strategy:
       fail-fast: false
       matrix:
-        ref: [e4c9b680, 47ef9bc0]
+        ref: [e4c9b680, d0bb19bd]
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
@@ -26,10 +26,10 @@ jobs:
           P="$PWD/.github/probe"; mkdir -p "$RUNNER_TEMP/w/shots"
           git worktree add --detach "$RUNNER_TEMP/w/tree" ${{ matrix.ref }}; cd "$RUNNER_TEMP/w/tree"
           python3 "$P/station.py" .
-          if [ ${{ matrix.ref }} = e4c9b680 ]; then
+          if true; then
             cp "$P/TmpScenes.cs.txt" game/tests/Sim/TmpScenes.cs
             dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~TmpScenes' | tail -15 || echo "no staged save"
-            rm game/tests/Sim/TmpScenes.cs; ls /tmp/hh/saves0 || true
+            rm game/tests/Sim/TmpScenes.cs; ls /tmp/hh/saves0 | head -40 || true
           fi
           cd game; bash tools/sync-models.sh; dotnet build Hearth.csproj -c Debug -v q -p:WarningLevel=0
           "$GODOT" --headless --import > "$RUNNER_TEMP/w/shots/import.log" 2>&1 || echo "import: exit $?"
