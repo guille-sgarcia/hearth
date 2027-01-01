@@ -659,7 +659,7 @@ public static class HudCapture
             var sorry = busy ? null : Club.WhyNot(world, player, obj, offer.Label);
             var disabled = busy || sorry != null;
             var hint = sorry != null ? sorry : disabled ? (hungry && !taken ? "Nothing left in it for now" : why) : "";
-            return new HudCardItem(offer.Id, offer.Label, disabled, hint);
+            return new HudCardItem(offer.Id, Club.Priced(world, player, obj, offer.Label), disabled, hint);
         }).ToList();
         // A better one of it, for whoever lives with it.
         if (HomePurse.BetterOf(world, player, obj) is { } buy) items.Add(new HudCardItem(HomePurse.OFFER, $"{buy.Label} · {Num(buy.Marks)} marks", buy.Why.Length > 0, buy.Why.Length > 0 ? $"{buy.Effect}. {buy.Why}" : buy.Effect));
