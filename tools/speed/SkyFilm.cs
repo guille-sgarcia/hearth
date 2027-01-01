@@ -11,6 +11,8 @@ namespace Hearth;
 // SPEED_FILM="SECONDS:WHAT;...": once everybody is drawn, do these things at these moments of a film and write down every frame.
 // WHAT: hour=H (the clock jumps) · weather=KIND · pace=0..3 · save · load · dolly=FROM,TO,SECONDS · end
 // Two balls before the lens are lit by no lamp and no sun, only by what the sky (and the bounce) lends: a matt one and a shiny one.
+// · jump=H,HOW: the clock jumps, and in the frame that shows it the bounced light is: plain, left alone · again, thrown away and begun anew ·
+//   five / ten, averaged over so few frames for the next forty · quick, sent round anew over five frames and left so
 // · look=X,Z,YAW,PITCH,DISTANCE[,HEIGHT]
 // SPEED_FILM_SHINE=0.05: how rough the shiny ball is (a window pane is .05).
 // SPEED_FILM_SCALE=0.6: the picture is drawn on this share of the lines throughout (Auto is off).
@@ -25,6 +27,9 @@ public partial class Main
         public readonly List<(string Name, Image Picture)> Kept = new();
         public double Clock = -6, DollyAt = -1, From, To, For;
         public int Frame, Since = 1000, Every = 15;
+        public string How = "";
+        public long HowAt;
+        public double HourWas = -1;
         public bool Begun, Balls = true, Quiet = System.Environment.GetEnvironmentVariable("SPEED_FILM_QUIET") == "1";
         public int[]? Crop = System.Environment.GetEnvironmentVariable("SPEED_FILM_CROP") is { Length: > 0 } crop ? crop.Split(',').Select(int.Parse).ToArray() : null;
         public string To_ = "";
@@ -86,6 +91,19 @@ public partial class Main
         }
         film.Clock += delta;
         film.Frame++;
+        if (film.How != "" && film.HourWas >= 0 && Math.Abs(_air.Hour - film.HourWas) > .3) { film.HowAt = film.Frame; GD.Print($"Film: {film.Frame} {film.Clock:F3} hour shown, light {film.How}"); }
+        film.HourWas = _air.Hour;
+        if (film.HowAt > 0)
+        {
+            var env = _air.World.Environment;
+            var age = film.Frame - film.HowAt;
+            if (film.How is "again" or "quick" && age == 0) env.SdfgiEnabled = false;
+            if (film.How is "again" or "quick" && age == 1) env.SdfgiEnabled = true;
+            if (film.How is "five" or "quick" && age == 0) RenderingServer.EnvironmentSetSdfgiFramesToConverge(RenderingServer.EnvironmentSdfgiFramesToConverge.In5Frames);
+            if (film.How == "ten" && age == 0) RenderingServer.EnvironmentSetSdfgiFramesToConverge(RenderingServer.EnvironmentSdfgiFramesToConverge.In10Frames);
+            if (film.How is "five" or "ten" && age == 40) RenderingServer.EnvironmentSetSdfgiFramesToConverge(RenderingServer.EnvironmentSdfgiFramesToConverge.In30Frames);
+            if (age == 40) (film.How, film.HowAt) = ("", 0);
+        }
         if (film.Clock < 0) return;
         var now = Godot.Time.GetTicksUsec();
         using var picture = film.Quiet ? null : GetViewport().GetTexture().GetImage();
@@ -115,9 +133,10 @@ public partial class Main
             GD.Print($"Film: {film.Frame} {film.Clock:F3} {what}");
             film.Since = 0;
             var arg = what[(what.IndexOf('=') + 1)..];
-            if (what.StartsWith("hour="))
+            if (what.StartsWith("hour=") || what.StartsWith("jump="))
             {
-                var minute = double.Parse(arg, CultureInfo.InvariantCulture) * 60;
+                if (what[0] == 'j') film.How = arg.Split(',')[1];
+                var minute = double.Parse(arg.Split(',')[0], CultureInfo.InvariantCulture) * 60;
                 _ = _session.Sim.Ask((world) => { if (minute < world.Clock.Minute) world.Clock.Day += 1; world.Clock.Minute = minute; return true; });
             }
             else if (what.StartsWith("weather=") && WeatherLook.TryParse(arg, out var kind)) _weather = kind;
