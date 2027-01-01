@@ -196,6 +196,31 @@ public class HeadwayTests : IDisposable
         for (var i = 0; i < 20; i++) Assert.NotEqual(sink.Id, Decisions.ChooseIntent(world, who).ObjectId);
     }
 
+    /// <summary>Nia, between Hugo (who stood and talked) and the tree by Ash House: the way found round him was pulled straight
+    /// through him again, every time she looked for one, until the net let her errand go after a quarter of an hour.</summary>
+    [Fact]
+    public void TheWayRoundSomebodyIsNotPulledStraightThroughThem()
+    {
+        var (world, _, _) = Lane();
+        var (nia, hugo) = (world.Agents.Single(a => a.Id == "nia"), world.Agents.Single(a => a.Id == "hugo"));
+        foreach (var other in world.Agents.Where(a => a != nia && a != hugo)) (other.X, other.Z, other.Story) = (60, 0, 0);
+        (hugo.X, hugo.Z, hugo.Story, nia.X, nia.Z, nia.Story) = (7.91, .64, 0, 8.09, .20, 0);
+        // (At work, so he does not step aside.)
+        Channels.Place(Channels.EnsureChannels(hugo), new Hearth.Core.Sim.Action { Type = "shift", WorkplaceId = "ferry" });
+        Channels.Mirror(hugo);
+        Channels.Place(Channels.EnsureChannels(nia), new Hearth.Core.Sim.Action
+            { Type = "go", Waypoints = new() { new(10.08, 1.19), new(18.13, .79) }, Next = new() { Type = "idle" } });
+        Channels.Mirror(nia);
+        var steps = new List<string>();
+        for (var i = 0; i < 40 && nia.X < 10; i++)
+        {
+            Actions.ProgressAction(world, nia, .3, .45);
+            steps.Add($"{nia.X:0.00}, {nia.Z:0.00}");
+        }
+        Assert.Equal((7.91, .64), (hugo.X, hugo.Z));
+        Assert.True(nia.X >= 10, "she went " + string.Join("; ", steps));
+    }
+
     /// <summary>Nobody on an ordinary day needs it, however far they walk.</summary>
     [Fact]
     public void AnOrdinaryWeekDoesNotUseTheNet()

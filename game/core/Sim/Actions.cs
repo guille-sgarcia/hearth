@@ -638,7 +638,7 @@ public static partial class Actions
         return turn;
     }
 
-    static List<Waypoint> SmoothWaypoints(World world, Agent agent, List<Waypoint> points)
+    static List<Waypoint> SmoothWaypoints(World world, Agent agent, List<Waypoint> points, IReadOnlyList<Avoid>? round = null)
     {
         var output = new List<Waypoint>();
         var run = new List<Waypoint>();
@@ -646,7 +646,7 @@ public static partial class Actions
         void Flush()
         {
             if (run.Count == 0) return;
-            output.AddRange(SmoothRun(world, agent, run, story ?? 0));
+            output.AddRange(SmoothRun(world, agent, run, story ?? 0, (story ?? 0) == StoryOf(agent) ? round : null));
             run = new List<Waypoint>();
         }
         foreach (var point in points)
@@ -662,7 +662,19 @@ public static partial class Actions
         return output;
     }
 
-    static List<Waypoint> SmoothRun(World world, Agent agent, List<Waypoint> points, double story)
+    /// <summary>Whether a straight piece goes through somebody the way was searched round (who stands at one end of it is not in the way).</summary>
+    static bool Through(IReadOnlyList<Avoid>? round, double ax, double az, double bx, double bz)
+    {
+        for (var k = 0; k < (round?.Count ?? 0); k++)
+        {
+            var body = round![k];
+            var room = Math.Min(body.R, Math.Min(JsMath.Hypot(ax - body.X, az - body.Z), JsMath.Hypot(bx - body.X, bz - body.Z))) - 0.01;
+            if (Geom.DistToSegment(new Vec2(ax, az), new Vec2(bx, bz), new Vec2(body.X, body.Z)) < room) return true;
+        }
+        return false;
+    }
+
+    static List<Waypoint> SmoothRun(World world, Agent agent, List<Waypoint> points, double story, IReadOnlyList<Avoid>? round = null)
     {
         if (points.Count <= 2) return points;
         // How far each point is along the road on the way as it was found. Pulled straight, it may not go further along it.
@@ -681,6 +693,8 @@ public static partial class Actions
             var j = points.Count - 1;
             while (j > i + 1 && (road != null && Strays(points[i], points[j], road[j] - road[i]) ||
                 !SegmentClear(points[i].X, points[i].Z, points[j].X, points[j].Z, story, Grid.BODY_RADIUS) ||
+                // (Nor the way round people through them: it led back to where the walker had just been stuck, time after time.)
+                Through(round, points[i].X, points[i].Z, points[j].X, points[j].Z) ||
                 // (The way round a car that stands is not pulled straight again, through it.)
                 CarBetween(world, agent, points[i].X, points[i].Z, points[j].X, points[j].Z, story))) j -= 1;
             pulled.Add(points[j]);
@@ -702,7 +716,8 @@ public static partial class Actions
             if (inLen < 1e-4 || outLen < 1e-4) continue;
             var dot = (inDx / inLen) * (outDx / outLen) + (inDz / inLen) * (outDz / outLen);
             if (dot > 0.985 && !(road != null && Strays(prev, next, Road.OnFoot(prev.X, prev.Z, corner.X, corner.Z).Along +
-                    Road.OnFoot(corner.X, corner.Z, next.X, next.Z).Along)) && SegmentClear(prev.X, prev.Z, next.X, next.Z, story, Grid.BODY_RADIUS)) continue;
+                    Road.OnFoot(corner.X, corner.Z, next.X, next.Z).Along)) && SegmentClear(prev.X, prev.Z, next.X, next.Z, story, Grid.BODY_RADIUS) &&
+                !Through(round, prev.X, prev.Z, next.X, next.Z)) continue;
             var placed = false;
             foreach (var reach in new[] { 0.62, 0.34, 0.18 })
             {
@@ -711,7 +726,7 @@ public static partial class Actions
                 var a = new Waypoint(corner.X - (inDx / inLen) * trim, corner.Z - (inDz / inLen) * trim, corner.Story);
                 var b = new Waypoint(corner.X + (outDx / outLen) * trim, corner.Z + (outDz / outLen) * trim, corner.Story);
                 if (!SegmentClear(prev.X, prev.Z, a.X, a.Z, story, Grid.BODY_RADIUS)) continue;
-                if (!SegmentClear(a.X, a.Z, b.X, b.Z, story, Grid.BODY_RADIUS)) continue;
+                if (!SegmentClear(a.X, a.Z, b.X, b.Z, story, Grid.BODY_RADIUS) || Through(round, a.X, a.Z, b.X, b.Z)) continue;
                 if (!SegmentClear(b.X, b.Z, next.X, next.Z, story, Grid.BODY_RADIUS)) continue;
                 cut.Add(a);
                 cut.Add(b);
