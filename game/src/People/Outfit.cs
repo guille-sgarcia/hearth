@@ -245,6 +245,9 @@ public static class Outfit
             return (MathF.Sqrt(dx * dx + dy * dy + dz * dz) - 1) * 0.058f;
         }
 
+        // Half the opening of an open front: its edges fall apart toward the hem.
+        float Apart(float y, float hem) => (styled ? 0.044f : 0.02f) + 0.045f * Step(sy - 0.1f, sy + 0.06f, y) + 0.012f * Step(hem + 0.2f, hem, y);
+
         Field MakeTop(TopSpec spec, Action<Field>? before = null)
         {
             bool sleeveless = spec.Sleeve <= 0;
@@ -264,14 +267,10 @@ public static class Outfit
                 dd = Field.Smax(dd, y - collarTop, 0.012f);
                 dd = Field.Smax(dd, Field.Smin(y - (sy + 0.035f), z - (nzz + m.NeckRadius * 0.8f), 0.012f), 0.012f);
                 foreach (var hole in neck) dd = MathF.Max(dd, -hole.Dist(x, y, z));
-                // (A shirt worn under an open front is only what shows in the opening: with the arm raised its sides came out through the cloth over it.)
-                if (spec.Inner) dd = MathF.Max(dd, MathF.Max(-z, MathF.Abs(x) - 0.114f));
-                if (spec.OpenFront && z > 0)
-                {
-                    // The front edges fall apart toward the hem.
-                    float gap = (styled ? 0.044f : 0.02f) + 0.045f * Step(sy - 0.1f, sy + 0.06f, y) + 0.012f * Step(hem + 0.2f, hem, y);
-                    dd = MathF.Max(dd, gap - MathF.Abs(x));
-                }
+                // (A shirt worn under an open front is only what shows in the opening and three centimetres under its edges: with the arm raised its
+                // sides came out through the cloth over it, at the armpit last.)
+                if (spec.Inner) dd = MathF.Max(dd, MathF.Max(-z, MathF.Abs(x) - Apart(y, hemLow) - 0.03f));
+                if (spec.OpenFront && z > 0) dd = MathF.Max(dd, Apart(y, hem) - MathF.Abs(x));
                 return dd;
             }
             float Thick(float x, float y, float z)
