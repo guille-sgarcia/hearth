@@ -38,7 +38,7 @@ public static class Washroom
         var mine = Waited(world, me, piece.Id);
         if (fixture == "toilet" && mine >= A_WASH) return null;
         // (Whoever still stands in there comes out first, or the two meet in the doorway.)
-        if (alone && mine is > 0 and < A_WASH && (room = RoomOf(world, piece)) != null)
+        if (alone && mine is > 0 and < LONGEST && (room = RoomOf(world, piece)) != null)
             foreach (var agent in world.Agents)
                 if (agent.Id != exceptId && (agent.Story ?? 0) == room.Story && JsMath.Hypot(agent.X - piece.X, agent.Z - piece.Z) < 12 && ReferenceEquals(HomeRooms.RoomAt(world, agent.X, agent.Z, room.Story), room)) return agent;
         foreach (var agent in world.Agents)
