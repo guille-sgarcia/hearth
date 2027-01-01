@@ -431,5 +431,5 @@ s = p.read_text()
 anchor = '            _report["all_figures_ms"] = '
 if s.count(anchor) == 1:
     p.write_text(s.replace(anchor, '''            if (float.TryParse(System.Environment.GetEnvironmentVariable("SPEED_ALIGN"), System.Globalization.CultureInfo.InvariantCulture, out var align) && global::Hearth.View.Wind.Time < align) return;
-            Print($"the tour begins at {global::Hearth.View.Wind.Time:F4} s of wind");
+            Print($"the tour begins at {(global::Hearth.View.Wind.Time).ToString("F4")} s of wind");
 ''' + anchor))
