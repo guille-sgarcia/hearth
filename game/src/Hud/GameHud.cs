@@ -779,6 +779,7 @@ public partial class GameHud : CanvasLayer
         // (Not between the press and the letting go of a button: made anew, it would lose the press. In the frame after that it is.)
         if (next != null && next.Stamp != painted && !KitButton.Held)
         {
+            KitButton.LetGo();
             painted = next.Stamp;
             Painted++;
             state = next;

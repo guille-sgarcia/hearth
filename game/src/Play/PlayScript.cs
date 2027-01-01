@@ -995,6 +995,8 @@ public partial class PlayScript : Node
                         foreach (var group in world.Society.Groups.Where((g) => g.MemberIds.Contains(id)).ToList()) world.Society.Groups.Remove(group);
                     return Actions.OfferSocial(world, who, w[2], w[3]) is var line && SocialModel.SharedGroup(world, w[1], w[2]) != null ? null : line;
                 case "mood" when Who(w[1]) is { } who: who.Emotion = new Emotion { Name = w[2], Strength = 0.9 }; return null;
+                // given begun ID: what waited first on their list has begun, and is off it
+                case "begun" when Who(w[1]) is { Queue.Count: > 0 } who: who.Queue = who.Queue.Skip(1).ToList(); return null;
                 // given affinity ID AMOUNT: where they stand in the list of people
                 case "affinity":
                     Relationships.ShiftAffinity(world, me.Id, w[1], Num(w[2]) - Relationships.AffinityBetween(world, me.Id, w[1]));
