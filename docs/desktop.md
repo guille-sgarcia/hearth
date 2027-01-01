@@ -49,7 +49,12 @@ Closing waits for the save, then for work of our own (eight seconds at most), an
 seconds on a Windows laptop with an NVIDIA card, every time a game was closed soon after a first start. The system takes it all back at once. What the driver made of the
 shaders is written for that (`ShaderKeep.cs`; `user://vulkan`, Windows and Linux). Writing costs one long picture, so it happens only where nobody sees it: in a pause, when the building tools, the creator or another
 day are opened, and while another window is in front. A game closed with new shaders and none of those before waits,
+<<<<<<< HEAD
 out of sight, five seconds at most; at a log-off it does not, nor when the game is started again meanwhile. The flag `--full-end` (or `--full-end=60`, the seconds it may take) lets the engine
+=======
+out of sight, five seconds at most; at a log-off it does not, nor when the game is started again meanwhile. Shaders made since the last of those moments are lost by a crash, a kill or
+a log-off, and the next start makes them again. The flag `--full-end` (or `--full-end=60`, the seconds it may take) lets the engine
+>>>>>>> ship-4c
 end by itself, as before: what it says of things left over, and an end that crashes, are only seen so. On Windows the last forty of the hundred quits run with it. Whoever ends the game with
 another code than 0 does it through `WayOut.Quit`.
 

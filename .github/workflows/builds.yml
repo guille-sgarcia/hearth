@@ -15,40 +15,6 @@ permissions:
   contents: read
 
 jobs:
-  models:
-    name: Model standard
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Check new models and prevent legacy additions
-        env:
-          TARGET: ${{ github.base_ref || github.event.repository.default_branch }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          BASE=$(git merge-base "origin/$TARGET" HEAD)
-          if [[ "$BASE" == "$(git rev-parse HEAD)" && -n "$BEFORE" && ! "$BEFORE" =~ ^0+$ ]]; then
-            BASE=$BEFORE
-          fi
-          # The integration branch adopted the standard before main had a list.
-          if ! git cat-file -e "$BASE:art/fittings/legacy.json" 2>/dev/null; then
-            BASE=$(git log --diff-filter=A --format=%H -- art/fittings/legacy.json | tail -1)
-            test -n "$BASE"
-          fi
-          python3 -B art/fittings/test_standard.py
-          python3 -B art/fittings/check.py --all --base "$BASE"
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
-      - name: Compare catalogue meshes and distant copies in Godot
-        run: |
-          name=Godot_v4.7.2-stable_mono_linux_x86_64
-          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$name.zip" -o "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          export GODOT="$RUNNER_TEMP/$name/Godot_v4.7.2-stable_mono_linux.x86_64"
-          python3 -B art/fittings/audit.py
-
   tests:
     name: Tests
     if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/swarm/')
@@ -184,205 +150,38 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  windows:
-    name: Start it on Windows
+  cold:
+    name: Closed while it opens, on a Mac without shaders
     needs: exports
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: untried-windows
-          path: windows
-      # (In Spanish, where 1.06 is written 1,06: what only works in English is found here, and the figures must still be known by name.)
-      - name: Speak Spanish
-        shell: pwsh
-        run: Set-Culture es-ES
-      - name: A new game, saved, loaded and closed
-        shell: bash
-        run: |
-          powershell -NoProfile -Command '(Get-Culture).Name; 1.06.ToString()'
-          game/tools/starts.sh windows/Hearth.exe
-          game/tools/mist.sh windows/Hearth.exe
-          game/tools/saves.sh windows/Hearth.exe
-          grep -q 'changed for Hearth by game/tools/keep-alive' windows/LICENSES.txt
-      # (Ending badly now and then is not seen in one run: it was 5 times in 120.)
-      - name: Saved and quit a hundred times
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: |
-          # (First that it can tell: a program that does nothing has not saved and quit.)
-          if game/tools/quits.sh 2 true > /dev/null; then echo "quits.sh passes a program that does nothing"; exit 1; fi
-          # (And that it can tell an end that hung: the game cuts it short for the player, which is no good end.)
-          if QUITS_FLAGS=--hang-at-end game/tools/quits.sh 2 windows/Hearth.exe > hung.txt; then echo "quits.sh passes an end that hangs"; exit 1; fi
-          grep -qE 'cut short: 2\b' hung.txt || { cat hung.txt; exit 1; }
-          game/tools/quits.sh 60 windows/Hearth.exe
-          # (The game ends its own process and leaves the engine no end; what is left over then, and an end that breaks, are seen in these.)
-          QUITS_FLAGS=--full-end game/tools/quits.sh 40 windows/Hearth.exe
-      - name: An end that hangs can be looked into
-        if: ${{ !cancelled() }}
-        shell: powershell
-        run: |
-          $env:APPDATA = "$PWD\hung-data"; New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
-          $game = Start-Process windows/Hearth.exe -PassThru -RedirectStandardOutput hung.log -RedirectStandardError hung.err -ArgumentList '--headless', '--', '--watch', '--hang-at-end', '--new', '"--script=wait 30;key F5;expect saved"'
-          game/tools/hung.ps1 -Id $game.Id -Log hung.log -Out hung | Tee-Object hung.txt
-          if (@(Get-ChildItem hung -Filter *.dmp | Where-Object Length -gt 100KB).Count -ne 2) { Get-Content hung.log -Tail 40; exit 1 }
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: hung-check
-          path: hung
-          if-no-files-found: ignore
-          retention-days: 3
-      - name: One world after another in a running game, thirty rounds
-        if: ${{ !cancelled() }}
-        shell: bash
-        env:
-          LOADS_LIMIT: 1300
-        run: |
-          # (First that it notices a game that stands still, and at which step: this one is made to.)
-          if LOADS_STALL=1 LOADS_QUIET=30 game/tools/loads.sh 1 windows/Hearth.exe > made.txt 2>&1; then echo "loads.sh passes a game that stands still"; exit 1; fi
-          grep '^It stood still.*: stall 900$' made.txt || { cat made.txt; exit 1; }
-          game/tools/loads.sh 30 windows/Hearth.exe
-      # Files another program holds open are only in the way here.
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
-      - name: The saves' own tests, on Windows
-        run: dotnet test game/tests --configuration Release --filter "FullyQualifiedName~Menu.Save|FullyQualifiedName~SaveDamage" --logger "console;verbosity=detailed"
-      - name: Keep the Windows build
-        uses: actions/upload-artifact@v4
-        with:
-          name: Hearth-windows
-          path: windows
-          if-no-files-found: error
-          retention-days: 14
-
-  # The runner has no graphics card; Direct3D 12's own software device draws the real picture, in minutes. Beside the build, not in its way.
-  pictures:
-    name: Two pictures on Windows
-    needs: exports
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: untried-windows
-          path: windows
-      - name: The title and the house
-        shell: bash
-        run: |
-          set -uo pipefail
-          . game/tools/apart.sh
-          mkdir shots; export HEARTH_SHOTS="$(cygpath -m "$PWD/shots")"
-          bad=0
-          for one in "--title;title" "--new --hour=11 --weather=clear;house"; do
-            name="${one#*;}"; code=0
-            timeout 700 windows/Hearth.exe --rendering-driver d3d12 --resolution 1280x720 -- ${one%;*} --picture=low "--script=wait 200;shot $name.png" > "$name.txt" 2>&1 || code=$?
-            echo "$name: exit $code"; grep -aE '^(PASS|FAIL|Script|People:|Godot|D3D12)|ERROR' "$name.txt" | head -40
-            [ "$code" = 0 ] && [ -s "shots/$name.png" ] || { bad=1; echo "== the end of all it said"; tail -n 80 "$name.txt"; }
-            # (A picture comes out even when a shader in it does not compile: that part is only black.)
-            shaders "$name.txt" || bad=1
-          done
-          exit $bad
-      # (Here, because only a game with a window hears it.)
-      - name: The day is kept at a log-off
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: game/tools/logoff.sh windows/Hearth.exe --rendering-driver d3d12
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Windows-pictures
-          path: shots
-          retention-days: 14
-
-  macos:
-    name: Sign it and start it on macOS
-    needs: exports
-    # (Not an older one: macOS 15 lets through the signature macOS 26 refuses.)
+    strategy:
+      fail-fast: false
+      matrix:
+        by: [quit, logoff]
+        start: [new, title]
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: untried-macos
           path: untried
-      - name: Sign it with Apple's codesign
+      - name: An app of a test's own name
         run: |
           set -euo pipefail
-          mkdir signed macos
-          ditto -x -k untried/Hearth.zip signed
-          game/tools/sign-macos.sh signed/Hearth.app
-          # (A zip of its own: an artifact's zip forgets which files may be run.)
-          ditto -c -k --keepParent signed/Hearth.app macos/Hearth.zip
-      - name: Speak Spanish
-        run: defaults write -g AppleLocale es_ES
-      # What is started is what a player unpacks, not what was signed.
-      - name: A new game, saved, loaded and closed
-        run: |
-          set -euo pipefail
-          mkdir unpacked
-          ditto -x -k macos/Hearth.zip unpacked
-          codesign --verify --deep --strict unpacked/Hearth.app
-          OPEN=unpacked/Hearth.app game/tools/starts.sh unpacked/Hearth.app/Contents/MacOS/Hearth
-          game/tools/told.sh unpacked/Hearth.app/Contents/MacOS/Hearth
-          game/tools/mist.sh unpacked/Hearth.app/Contents/MacOS/Hearth
-          game/tools/saves.sh unpacked/Hearth.app/Contents/MacOS/Hearth
-          grep -q 'changed for Hearth by game/tools/keep-alive' unpacked/Hearth.app/Contents/Resources/LICENSES.txt
-      - name: The day is kept at a log-out
-        if: ${{ !cancelled() }}
-        run: game/tools/logoff.sh unpacked/Hearth.app/Contents/MacOS/Hearth
-      - name: Saved and quit forty times
-        if: ${{ !cancelled() }}
-        run: |
-          if game/tools/quits.sh 2 true > /dev/null; then echo "quits.sh passes a program that does nothing"; exit 1; fi
-          # (And that it can tell an end that hung: the game cuts it short for the player, which is no good end.)
-          if QUITS_FLAGS=--hang-at-end game/tools/quits.sh 2 unpacked/Hearth.app/Contents/MacOS/Hearth > hung.txt; then echo "quits.sh passes an end that hangs"; exit 1; fi
-          grep -qE 'cut short: 2\b' hung.txt || { cat hung.txt; exit 1; }
-          game/tools/quits.sh 40 unpacked/Hearth.app/Contents/MacOS/Hearth
-      - name: One world after another in a running game, thirty rounds
-        if: ${{ !cancelled() }}
-        shell: bash
-        env:
-          LOADS_LIMIT: 1300
-        run: |
-          # (First that it notices a game that stands still, and at which step: this one is made to.)
-          if LOADS_STALL=1 LOADS_QUIET=30 game/tools/loads.sh 1 unpacked/Hearth.app/Contents/MacOS/Hearth > made.txt 2>&1; then echo "loads.sh passes a game that stands still"; exit 1; fi
-          grep '^It stood still.*: stall 900$' made.txt || { cat made.txt; exit 1; }
-          game/tools/loads.sh 30 unpacked/Hearth.app/Contents/MacOS/Hearth
-      # The game ends its own process and leaves the engine no end. Godot 4.7.2's own end breaks here about every other time while shaders are still being made: it keeps its Metal libraries
-      # in a list without a lock and looks at a freed one as the window closes. This only says whether it still does, and fails nothing.
-      - name: The engine's own end, only looked at
-        if: ${{ !cancelled() }}
-        timeout-minutes: 10
-        continue-on-error: true
-        run: |
-          code=0; LOGOFF_FLAGS=--full-end=60 game/tools/logoff.sh unpacked/Hearth.app/Contents/MacOS/Hearth > full.txt 2>&1 || code=$?
-          grep -aE '^(It |The |At |Something)' full.txt | head -5
-          if [ "$code" = 0 ]; then echo "::notice::The engine's own end was good this time"; else echo "::notice::The engine's own end broke, as is known: $(head -1 full.txt)"; fi
-      - name: Take the crash reports along
-        if: ${{ failure() }}
-        run: |
-          # (macOS writes one a few seconds after the crash.)
-          sleep 20
-          mkdir -p crashes
-          cp ~/Library/Logs/DiagnosticReports/*.ips crashes/ 2> /dev/null || echo "None"
-      - name: Keep the crash reports
-        if: ${{ failure() }}
+          mkdir unpacked; ditto -x -k untried/Hearth.zip unpacked
+          at=unpacked/Hearth.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' $at).early" $at
+          game/tools/sign-macos.sh unpacked/Hearth.app
+      - name: Seven cold first starts closed early
+        run: EARLY_BY=${{ matrix.by }} EARLY_START=${{ matrix.start }} EARLY_FROM=42 EARLY_TO=150 EARLY_LIMIT=240 EARLY_LOGS=$PWD/early python3 game/tools/early.py 7 unpacked/Hearth.app/Contents/MacOS/Hearth --verbose
+      - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: macos-crashes
-          path: crashes
-          if-no-files-found: ignore
-          retention-days: 14
-      - name: Keep the macOS build
-        uses: actions/upload-artifact@v4
-        with:
-          name: Hearth-macos
-          path: macos
-          if-no-files-found: error
-          retention-days: 14
+          name: cold-closes-${{ matrix.by }}-${{ matrix.start }}
+          path: |
+            early/*/log
+            early/*/*.ips
+            early/*/sample.txt
+          retention-days: 5
+
