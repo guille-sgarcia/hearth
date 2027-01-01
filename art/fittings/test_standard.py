@@ -38,15 +38,39 @@ class Standard(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mesh_budget(doc, dict(moving_parts=parts), 1)
 
+    @staticmethod
+    def pivots(path):
+        data = (ROOT / path).read_bytes()
+        size = struct.unpack_from('<I', data, 12)[0]
+        doc = json.loads(data[20:20 + size])
+        return {n['name']: n['translation'] for n in doc['nodes'] if 'mesh' in n}
+
+    def test_laundry_doors_and_loads_face_positive_x(self):
+        for machine in ('washer', 'dryer'):
+            with self.subTest(machine=machine):
+                pivots = self.pivots(f'src/building/assets/{machine}.glb')
+                x, y, z = pivots['Door']
+                drum_x, drum_y, drum_z = pivots['Load']
+                self.assertGreater(x, .28)
+                self.assertGreater(z, .20)
+                self.assertAlmostEqual(y, drum_y)
+                self.assertAlmostEqual(drum_z, 0)
+                self.assertLess(abs(drum_x - x), .03)
+
+    def test_shower_leaves_share_a_track(self):
+        pivots = self.pivots('public/models/props/bathroom/shower-stall.glb')
+        for i, leaf in enumerate(('ShowerDoor', 'ShowerDoor2', 'ShowerDoor3', 'ShowerDoor4')):
+            x, y, z = pivots[leaf]
+            self.assertAlmostEqual(x, -.431 + i * .212)
+            self.assertAlmostEqual(y, .14)
+            self.assertAlmostEqual(z, .338)
+
     def test_kitchen_doors_swing_from_the_right_front(self):
-        for path in ('public/models/props/home/fridge-plain.glb', 'public/models/props/home/fridge-good.glb',
+        for path in ('src/building/assets/fridge.glb', 'public/models/props/home/fridge-plain.glb', 'public/models/props/home/fridge-good.glb',
                      'public/models/props/kitchen/fridge.glb', 'public/models/props/home/house-cupboard.glb',
                      'src/building/assets/cupboard.glb'):
             with self.subTest(path=path):
-                data = (ROOT / path).read_bytes()
-                size = struct.unpack_from('<I', data, 12)[0]
-                doc = json.loads(data[20:20 + size])
-                pivots = {n['name']: n['translation'] for n in doc['nodes'] if 'mesh' in n and n['name'].startswith('Door')}
+                pivots = self.pivots(path)
                 x, y, z = pivots['DoorLow']
                 self.assertGreater(x, 0)
                 self.assertGreater(z, 0)
