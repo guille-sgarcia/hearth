@@ -144,6 +144,7 @@ public sealed class PlaySession : IHudSession, IDisposable
         if (Snapshot.WorldVersion != _worldVersion)
         {
             _worldVersion = Snapshot.WorldVersion;
+            SayPace();
             WorldReplaced?.Invoke();
         }
         ReadControlled();
@@ -169,6 +170,19 @@ public sealed class PlaySession : IHudSession, IDisposable
         while (_pops.TryDequeue(out var pop)) Popped?.Invoke(pop);
     }
     bool _failed;
+
+    ulong _paceAt, _paceFrames;
+    bool _paced;
+    (double Minutes, long Steps, double Ms) _worked;
+    (long Count, double Ms) _searched;
+
+    /// <summary>For the logs, as a world is left: how fast it went since the last time (tools/loads.sh adds these up).</summary>
+    void SayPace()
+    {
+        var (at, frames, worked, searched) = (Godot.Time.GetTicksMsec(), Godot.Engine.GetProcessFrames(), Sim.Worked, Grid.Searched);
+        Godot.GD.Print(FormattableString.Invariant($"Pace: {(at - _paceAt) / 1000.0:0.0} s, {frames - _paceFrames} frames, {worked.Minutes - _worked.Minutes:0.00} game minutes, {worked.Steps - _worked.Steps} steps in {worked.Ms - _worked.Ms:0.0} ms, {searched.Count - _searched.Count} path searches in {searched.Ms - _searched.Ms:0.0} ms"));
+        (_paceAt, _paceFrames, _worked, _searched) = (at, frames, worked, searched);
+    }
 
     /// <summary>Build the HUD's state on the sim thread (now, before the next substep).</summary>
     public void CaptureHud()
@@ -454,6 +468,8 @@ public sealed class PlaySession : IHudSession, IDisposable
     {
         // (A sim nobody runs answers what it was asked as it shuts.)
         if (!Sim.IsRunning) Sim.Dispose();
+        if (!_paced) SayPace();
+        _paced = true;
         Saves.Finish((seconds) => Godot.GD.Print($"Still saving the day ({seconds:0} s)"));
     }
 

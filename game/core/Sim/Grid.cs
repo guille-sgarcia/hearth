@@ -422,6 +422,21 @@ public static class Grid
     /// <param name="lived">The lane: thin walls and gaps too narrow for a body stop a route (the parity world keeps its recorded traces).</param>
     public static List<PathPoint>? FindPath(double x0, double z0, double x1, double z1, double story = 0, IReadOnlyList<Avoid>? avoid = null, bool lived = false)
     {
+        var began = System.Diagnostics.Stopwatch.GetTimestamp();
+        try { return Search(x0, z0, x1, z1, story, avoid, lived); }
+        finally
+        {
+            System.Threading.Interlocked.Increment(ref searches);
+            System.Threading.Interlocked.Add(ref searchTicks, System.Diagnostics.Stopwatch.GetTimestamp() - began);
+        }
+    }
+
+    static long searches, searchTicks;
+    /// <summary>How many ways have been looked for since the start, by anybody, and how long that took in all.</summary>
+    public static (long Count, double Ms) Searched => (System.Threading.Interlocked.Read(ref searches), System.Threading.Interlocked.Read(ref searchTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+
+    static List<PathPoint>? Search(double x0, double z0, double x1, double z1, double story, IReadOnlyList<Avoid>? avoid, bool lived)
+    {
         avoid ??= Array.Empty<Avoid>();
         var startCell = CellOf(x0, z0);
         var goalCell = CellOf(x1, z1);
@@ -467,8 +482,8 @@ public static class Grid
             if (lived && house != null && Layout.InsideClosedHouse(x0, z0) is { } from && from.Id != house.Id &&
                 Households.DoorStep(from.Id) is { } step && Layout.InsideClosedHouse(step.X, step.Z) == null &&
                 !BodyBlocked(step.X, step.Z, PINCH_RADIUS) &&
-                FindPath(x0, z0, step.X, step.Z, story, avoid, lived) is { } first &&
-                FindPath(step.X, step.Z, x1, z1, story, avoid, lived) is { } second)
+                Search(x0, z0, step.X, step.Z, story, avoid, lived) is { } first &&
+                Search(step.X, step.Z, x1, z1, story, avoid, lived) is { } second)
             {
                 first.AddRange(second);
                 return first;

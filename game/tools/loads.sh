@@ -71,6 +71,8 @@ echo "Loaded in a running game: $proven of $rounds rounds with the right money, 
 echo "Mesh errors: $(grep -caE 'already initialized RID|uninitialized RID|wrong RID|Parameter "(m|mesh)" is null' "$log" "$log.err" | sed 's/.*://' | awk '{ n += $1 } END { print n }')"
 lost="$(grep -ca 'was painted again under the pointer$' "$log")"; echo "Clicks lost to a menu painted again: $lost"
 hung="$(cat "$log" "$log.err" | grep -ca '^Way out: cut short')"; [ "$code" != 86 ] || hung=1; echo "Ends that hung and were cut short: $hung"
+# (How fast it went, so that a day that gets slower is seen here. A paused day takes time and frames too, but no steps.)
+grep -aE '^Pace: ' "$log" | tr -d '\r' | LC_ALL=C awk '{ s += $2; f += $4; m += $6; n += $9; t += $12; p += $14; q += $18 } END { if (m > 0 && n > 0) printf "Pace: %.1f s and %d frames in all; %.1f game minutes, %d steps of %.2f ms; for a game day %d path searches taking %.0f ms\n", s, f, m, n, t / n, p * 1440 / m, q * 1440 / m; else print "Pace: nothing was said of it" }'
 # (An exception nobody caught ends no game, but something did not get done. "!success" is an array freed under the engine: tools/keep-alive.)
 faults="$(cat "$log" "$log.err" | grep -caE "$FAULTS")"; echo "Exceptions nobody caught, arrays gone too early, and shaders that do not compile: $faults"
 # (The title's own street behind the menu is no new game of a player's, and says so as well at the start.)

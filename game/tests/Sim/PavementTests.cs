@@ -152,4 +152,21 @@ public class PavementTests : IDisposable
         Assert.All(new[] { a, b }, who => Assert.False(Road.On(who.X, who.Z), $"{who.Id} still at {who.Z:0.0}"));
         Assert.True(Channels.LiveTalk(a) != null && Channels.LiveTalk(b) != null, "the talk broke off");
     }
+
+    [Fact]
+    public void WhatTheDayCostsIsCounted()
+    {
+        // (Others may look for a way at the same time: at least as many.)
+        var before = Grid.Searched;
+        Assert.NotNull(Grid.FindPath(20.25, -1.75, 40.25, -1.75, lived: true));
+        var after = Grid.Searched;
+        Assert.True(after.Count > before.Count && after.Ms > before.Ms);
+        var world = Worlds.CreateLane(3);
+        using var sim = new SimThread(world);
+        sim.Advance(1);
+        var (minutes, steps, ms) = sim.Worked;
+        Assert.Equal(20, steps);
+        Assert.Equal(20 * Time.SUBSTEP * world.Clock.TimeScale, minutes, 6);
+        Assert.True(ms > 0);
+    }
 }
