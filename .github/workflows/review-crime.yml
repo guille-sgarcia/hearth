@@ -80,3 +80,18 @@ jobs:
           cat part-*.txt > long.txt
       - uses: actions/upload-artifact@v4
         with: {name: 'long-${{ env.name }}', path: long.txt}
+  tests:
+    if: contains(github.event.head_commit.message, '[tests]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+          for c in ReviewThirdTests ReviewSecondTests ReviewEarlierTests ReviewFoundTests; do echo $c; done |
+            xargs -P4 -I{} sh -c 'dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~{} --logger "console;verbosity=detailed" > part-{}.txt 2>&1; true'
+          cat part-*.txt > tests.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: tests, path: tests.txt}

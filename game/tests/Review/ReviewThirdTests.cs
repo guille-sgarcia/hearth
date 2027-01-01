@@ -137,4 +137,22 @@ public class ReviewThirdTests : IDisposable
         Kit.Out($"MIDDLE {seed} {Crime.CaseOf(world, real.CaseId)!.State} clues {Crime.File(world, real.CaseId)!.Clues.Count}: {(parts.Count == 0 ? "the same" : string.Join("; ", parts.Select((row) => row.Key + " " + row.Value)))}");
         Assert.DoesNotContain(parts.Keys, (path) => !Regex.IsMatch(path, @"occasions|meals|journal\.days"));
     }
+
+    /// <summary>On a wet day the one who did it leaves a shoe print at a house too. Others who were in the same house leave none, ever: so a shoe print at a house has only one reading.</summary>
+    [Fact]
+    public void AShoePrintAtAHouseIsNotAlwaysTheCulprits()
+    {
+        var (doer, others) = (new List<string>(), new List<string>());
+        foreach (var seed in new[] { 981007, 981012, 981058, 981060, 981084, 981087, 981097, 981108, 981114, 981147, 981149, 981152 })
+        {
+            BuildLife.ResetPublished();
+            if (NaturalCases.Natural(seed, 1).FirstOrDefault() is not { } real) continue;
+            var world = SaveFormat.LoadWorld(real.Save);
+            var item = Crime.CaseOf(world, real.CaseId)!;
+            if (Layout.ChunkById(item.Place)?.Kind != "house") continue;
+            foreach (var clue in Crime.StateOf(world).Clues.Where((clue) => clue.CaseId == item.Id && clue.Points != null && clue.Kind is "trace" or "print" && clue.CaseId == item.Id)) (clue.Points == item.Doer ? doer : others).Add(clue.Kind);
+        }
+        Kit.Out($"SHOES at a house: the one who did it {doer.Count((kind) => kind == "trace")} of {doer.Count}, others {others.Count((kind) => kind == "trace")} of {others.Count}");
+        Assert.True(doer.Count((kind) => kind == "trace") < 3 || others.Contains("trace"), $"shoe prints at a house: the one who did it {doer.Count((kind) => kind == "trace")}, others none of {others.Count} prints");
+    }
 }
