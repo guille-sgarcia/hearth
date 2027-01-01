@@ -101,12 +101,18 @@ public sealed partial class MenuLayer
         var all = PauseHeader(day != null ? $"{Who(day)}\n{When(day)}" : "");
         all.Add(("Go on", () => Choice("Go on", "play", "", () => { if (!busy) host.Resume(); }, first: true)));
         all.Add(("Save game", () => Choice("Save game", "floppy-disk", "", () => Toggle("save"), "save")));
-        if (Loadable) all.Add(("Load game", () => Choice("Load game", "folder-open", "", () => Toggle("load"), "load")));
+        // (Always there: one that went when the saves were read moved the others from under the pointer.)
+        all.Add(("Load game", () => Choice("Load game", "folder-open", "", () => Toggle("load"), "load")));
         all.Add(("Settings", () => Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings")));
         all.Add(("before the way out", GlassSheet.Divider));
         all.Add(("Title screen", () => Choice("Title screen", "door-open", "", () => Leave(false))));
         all.Add(("Quit", () => Choice("Quit", "sign-out", "", () => Leave(true))));
         Offer(all);
+        if (choices.FindChild("Loadgame", false, false) is Pill load)
+        {
+            load.Refuse(Loadable ? null : "Nothing is saved yet");
+            load.FocusMode = Loadable ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
+        }
     }
 
     /// <summary>The title's choices again, with the news in them.</summary>

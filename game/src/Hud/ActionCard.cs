@@ -66,6 +66,7 @@ public sealed class ActionCard
         key = "";
         seat = null;
         moved = 0;
+        behind = false;
         if (hud.Session != null) hud.Session.CardTarget = null;
     }
 
@@ -136,7 +137,8 @@ public sealed class ActionCard
         person = c.Kind == "person" ? c.Target[SocialOffers.PERSON_TARGET.Length..] : "";
         var next = $"{c.Title}|{c.Note}|{string.Join("/", c.Items.Concat(c.Topics))}|{string.Join("/", c.Memories)}|{c.Kin}|{c.Stage}|{c.Feeling}|{string.Join("/", c.Traits)}|{string.Join("/", c.Standing)}|{c.Autonomy}|{c.Doing}|{c.LatestDecision?.At}|{c.LatestDecision?.Kind}|{c.LatestDecision?.Note}";
         // (One that is being made is finished first: what changed meanwhile comes with the next look at the world.)
-        if (!fresh && (next == key || coming != null)) return;
+        if (!fresh && next == key) return;
+        if (!fresh && coming != null) { behind = true; return; }
         key = next;
         offers = new RingOffers(c);
         if (ring.Length > 0 && !offers.Has(ring)) (ring, page) = ("", 0);
@@ -204,6 +206,8 @@ public sealed class ActionCard
         public bool Crowned = card.Kind == "ground";
     }
     Coming? coming;
+    /// <summary>Something changed while one was being made: looked at again when it is up (with the day held no other look comes).</summary>
+    bool behind;
     internal bool Changing => coming != null;
 
     void Drop()
@@ -246,8 +250,11 @@ public sealed class ActionCard
         }
         // (What stands where is worked out in a frame of its own.)
         if (made) return;
+        // (Not while one of the old ones is held down: the press would be lost.)
+        if (Root.Visible && Root.FindChildren("*", "BaseButton", true, false).OfType<BaseButton>().Any((b) => b.ButtonPressed)) return;
         coming = null;
         Up(to);
+        if (behind && hud.State is { } s) { behind = false; Paint(s); }
     }
 
     void Up(Coming to)
@@ -256,6 +263,7 @@ public sealed class ActionCard
         var t0 = Godot.Time.GetTicksUsec(); ulong t1 = 0, t2 = 0, t3 = 0; //TMP
         var (c, entries, pills, crown, layer) = (to.Card, to.Entries, to.Pills, to.Crown, to.Layer);
         var held = Nav.Keep(Root);
+        var under = Root.Visible && Root.GetViewport().GuiGetHoveredControl() is { } on && Root.IsAncestorOf(on);
         foreach (Node old in Root.GetChildren())
         {
             if (old == layer) continue;
@@ -311,7 +319,12 @@ public sealed class ActionCard
         still.Add(turned);
         var now = still.ToHashCode();
         t2 = Godot.Time.GetTicksUsec(); //TMP
-        if (fresh || seat == null || now != seatKey)
+        // (Under the pointer it stays, with the same pills and nothing new in its way; only its name takes another width.)
+        if (!fresh && under && now != seatKey && seat is { } had && had.Pills.Count == sizes.Count &&
+            !sizes.Where((size, i) => size != (had.Pills[i].W, had.Pills[i].H)).Any() &&
+            !keeps.Take(faces).Any((k) => had.Pills.Exists((b) => b.Meets(Of(k)))))
+            seat = had with { Crown = new(had.X - over.X / 2, had.Crown.Y + had.Crown.H - over.Y, over.X, over.Y) };
+        else if (fresh || seat == null || now != seatKey)
         {
             (float, float)? other = person.Length > 0 && mine is { } face ? (face.GetCenter().X, face.GetCenter().Y) : null;
             seat = ChoiceRing.Best(sizes, middle.X, middle.Y, clear, entries[^1].Item == null || entries[^1].Item?.Id == RingOffers.LEAVE,
@@ -575,7 +588,7 @@ public sealed class ActionCard
         {
             // The view has come to rest somewhere else: the ring goes after it, once, and not from under the pointer.
             if (moved == 0 || Godot.Time.GetTicksMsec() - moved < 250) return;
-            if (Root.GetViewport().GuiGetHoveredControl() is { } on && Root.IsAncestorOf(on)) return;
+            if (!Nav.On && Root.GetViewport().GuiGetHoveredControl() is { } on && Root.IsAncestorOf(on)) return;
             moved = 0;
             if (p.DistanceTo(origin) < 40) return;
             origin = p;
@@ -583,7 +596,8 @@ public sealed class ActionCard
             Draw();
             return;
         }
-        if (last.IsFinite()) moved = Godot.Time.GetTicksMsec();
+        // (Also where the view moved on while the ring was being made.)
+        if (last.IsFinite() || p.DistanceTo(origin) >= 40) moved = Godot.Time.GetTicksMsec();
         last = p;
         if (person.Length > 0)
         {

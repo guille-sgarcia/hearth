@@ -62,6 +62,8 @@ public partial class Thumbs : Node
 
     /// <summary>Those looked for on disk, in the order they were asked for.</summary>
     readonly Queue<(Card Card, Action<Texture2D?> Done, Task<(Image? Picture, Color? Main)> File)> _sought = new();
+    /// <summary>The same by card: one asked for again after <see cref="ClearRequests"/> is not read twice.</summary>
+    readonly Dictionary<string, Task<(Image? Picture, Color? Main)>> _files = new();
     /// <summary>A picture that was taken, looked at beside the game; <c>Again</c>: how much further off it is taken anew, 0 when it is good.</summary>
     readonly record struct Print(Image? Picture, float Again);
     Task<Print>? _print;
@@ -111,7 +113,8 @@ public partial class Thumbs : Node
             done(kept);
             return;
         }
-        _sought.Enqueue((card, done, Beside.Run(Task.Run(() => OnDisk(card)))));
+        if (!_files.TryGetValue(card.Id, out var file)) _files[card.Id] = file = Beside.Run(Task.Run(() => OnDisk(card)));
+        _sought.Enqueue((card, done, file));
     }
 
     /// <summary>Beside the game: a flat chip drawn by code, or the picture that was kept; nothing when it is to be drawn.</summary>
@@ -284,6 +287,8 @@ public partial class Thumbs : Node
         while (_sought.TryPeek(out var next) && next.File.IsCompleted && Godot.Time.GetTicksUsec() - from < 2000)
         {
             _sought.Dequeue();
+            _files.Remove(next.Card.Id);
+            if (Cache.TryGetValue(next.Card.Id, out var kept)) { next.Done(kept); continue; }
             var (picture, main) = next.File.IsCompletedSuccessfully ? next.File.Result : default;
             if (picture == null) { _queue.Enqueue((next.Card, next.Done)); continue; }
             if (main != null) DominantCache[next.Card.Id] = main;

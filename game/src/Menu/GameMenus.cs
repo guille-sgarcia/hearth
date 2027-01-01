@@ -358,8 +358,11 @@ public sealed partial class GameMenus : Node, IMenuHost
             {
                 if (node == null) continue;
                 resting.Add((node, node.ProcessMode, node is not CanvasLayer layer || layer.Visible));
+                Mark("before"); //TMP
                 node.ProcessMode = ProcessModeEnum.Disabled;
+                Mark($"{node.Name} disabled, {node.FindChildren("*", "", true, false).Count} parts"); //TMP
                 if (node is CanvasLayer canvas) canvas.Visible = false;
+                Mark($"{node.Name} hidden"); //TMP
             }
             return;
         }
@@ -571,9 +574,11 @@ public sealed partial class GameMenus : Node, IMenuHost
     /// <summary>The middle of the picture on screen, clear of what stands in its corners, small, as a PNG; null without a screen. It is read, shrunk and packed beside the game.</summary>
     async Task<byte[]?> Thumb()
     {
-        var read = Hearth.Hud.Glass.Snap.Of(GetViewport());
         // (Nothing comes back while the window is minimised: then at once.)
-        if (await Task.WhenAny(read, Task.Delay(500)) != read) return ThumbNow();
+        if (!DisplayServer.WindowCanDraw()) return ThumbNow();
+        var read = Hearth.Hud.Glass.Snap.Of(GetViewport());
+        // (Minimised meanwhile: rather none than one with the menu on it.)
+        if (await Task.WhenAny(read, Task.Delay(4000)) != read) return null;
         if (await read is not { } raw) return null;
         return await Beside.Run(Task.Run(() => Small(raw.ToImage())));
     }

@@ -246,7 +246,7 @@ public sealed partial class MenuLayer : CanvasLayer
         shade.Dim(title ? 0f : 0.42f);
         MarkPageButtons();
         if (title && was == "new") host.FocusHome("", null);
-        if (Nav.On) (choices.GetChildren().OfType<Control>().FirstOrDefault((c) => c.HasMeta("page") && c.GetMeta("page").AsString() == was) ?? HudParts.FirstFocus(choices))?.GrabFocus();
+        if (Nav.On) (choices.GetChildren().OfType<Control>().FirstOrDefault((c) => c is not BaseButton { Disabled: true } && c.HasMeta("page") && c.GetMeta("page").AsString() == was) ?? HudParts.FirstFocus(choices))?.GrabFocus();
     }
 
     static void FocusFirst(Control inside)

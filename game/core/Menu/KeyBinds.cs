@@ -84,6 +84,9 @@ public sealed class KeyBinds
         var binds = new KeyBinds();
         foreach (var (action, key) in kept ?? new Dictionary<string, string>())
             if (binds.keys.ContainsKey(action) && !string.IsNullOrWhiteSpace(key) && !Same(key, ESCAPE) && (known?.Invoke(key) ?? true)) binds.keys[action] = key;
+        // (An action that came later gives way to a key the player gave away before there was one, and takes one that is free.)
+        if (kept?.ContainsKey("ring") != true && ACTIONS.Any((a) => a.Id != "ring" && Same(binds.keys[a.Id], binds.keys["ring"])) &&
+            ACTIONS.Select((a) => a.Default).FirstOrDefault((key) => !binds.keys.Values.Any((has) => Same(has, key))) is { } spare) binds.keys["ring"] = spare;
         if (binds.keys.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() != ACTIONS.Count) binds.Reset();
         return binds;
     }
