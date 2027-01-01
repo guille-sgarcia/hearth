@@ -13,6 +13,7 @@ play() { # name, flag, program...
   "$@" --headless -- $flag "--script=$(own "$here/scripts/$name.txt")" > "$work/$name.log" 2> "$work/$name.err" || code=$?
   echo "== $name: exit $code"; grep -aE '^(FAIL|Opened|Script: .* passed)' "$work/$name.log"
   [ "$code" = 0 ] && grep -qaE '^Script: [1-9][0-9]* passed, 0 failed' "$work/$name.log" || { tail -n 20 "$work/$name.log" "$work/$name.err"; bad=1; }
+  shaders "$work/$name.log" "$work/$name.err" || bad=1
 }
 apart "$work/stale"; play saves-stale --new "$@"
 apart "$work/continue"; play saves-made --new "$@"; play saves-continue --title "$@"

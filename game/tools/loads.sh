@@ -72,7 +72,7 @@ echo "Mesh errors: $(grep -caE 'already initialized RID|uninitialized RID|wrong 
 lost="$(grep -ca 'was painted again under the pointer$' "$log")"; echo "Clicks lost to a menu painted again: $lost"
 hung="$(cat "$log" "$log.err" | grep -ca '^Way out: cut short')"; [ "$code" != 86 ] || hung=1; echo "Ends that hung and were cut short: $hung"
 # (An exception nobody caught ends no game, but something did not get done. "!success" is an array freed under the engine: tools/keep-alive.)
-faults="$(cat "$log" "$log.err" | grep -caE "$FAULTS")"; echo "Exceptions nobody caught, and arrays gone too early: $faults"
+faults="$(cat "$log" "$log.err" | grep -caE "$FAULTS")"; echo "Exceptions nobody caught, arrays gone too early, and shaders that do not compile: $faults"
 # (The title's own street behind the menu is no new game of a player's, and says so as well at the start.)
 if [ "$code" = 0 ] && [ "$proven" = "$rounds" ] && [ "$opened" = "$rounds" ] && [ "$news" -ge "$rounds" ] && [ "$stretches" = $((rounds * 3)) ] && [ "$saves" = $((rounds * 2)) ] && [ "$lost" = 0 ] && [ "$hung" = 0 ] && [ "$faults" = 0 ] \
   && grep -qaE "^Script: $steps passed, 0 failed" "$log" && grep -qa '^Closed: nothing is left to save' "$log" && [ -z "$(find "$work/data" -name 'running*.txt')" ]; then exit 0; fi
