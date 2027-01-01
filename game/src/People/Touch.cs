@@ -54,7 +54,7 @@ public sealed class Touch
     public Touch(PairAct act, Puppet lead, Puppet other, Touch from) : this(act, lead, other)
     {
         for (int i = 0; i < 2; i++) _from[i] = from._drawn[from.RoleOf(_who[i])];
-        from._was = null; _first = _was = from; _near = MathF.Max(Off, -0.22f); // (they stand near already)
+        from._was = null; _was = from; _after = from.Number; _near = MathF.Max(Off, -0.22f); // (they stand near already)
     }
 
     /// <summary>One of the two has another body from now on: it goes on with that one, from where it is.</summary>
@@ -74,8 +74,12 @@ public sealed class Touch
     public (bool Left, bool Right) Turns(Puppet p) { int o = RoleOf(p) * 2; return (_round[o]?.Took() == true, _round[o + 1]?.Took() == true); }
 
     /// <summary>This came straight out of that one.</summary>
-    public bool Follows(Touch other) => _was == other || _first == other;
-    Touch? _first;
+    public bool Follows(long number) => _after == number;
+    // (By number: one that kept the one before it kept all there had ever been.)
+    readonly long _after = -1;
+    /// <summary>Which this is of all there have been, from 1: whoever was at it remembers that, and not the touch itself, which would stay in memory with them.</summary>
+    public readonly long Number = System.Threading.Interlocked.Increment(ref _made);
+    static long _made;
 
     public int RoleOf(Puppet p) => p == _who[0] ? 0 : 1;
     public Puppet Partner(Puppet p) => _who[1 - RoleOf(p)];
@@ -415,6 +419,8 @@ public sealed class Touch
         if (!_begun) return;
         float t = Here - part.Late;
         var hands = HandsOf(role);
+        // (The game stood still for a moment: which way round a quick hand had begun to go says nothing now.)
+        if (dt > 0.1f) for (int i = role * 2; i < role * 2 + 2; i++) if (_round[i] is { Quick: true } quick) quick.Forget();
         for (int i = 0; i < hands.Length; i++)
         {
             var hand = hands[i];

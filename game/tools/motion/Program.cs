@@ -529,6 +529,25 @@ switch (args.FirstOrDefault())
                 foreach (var (how, at) in ends) { var q = Pairs.Quickest(kind, who[0], who[1], how, at, 1 / Val("fps", 480)); if (q.Far > 0.035f) Console.WriteLine($"{kind,-11}{pair,-13}{how} {at}: {q.Far * 1000:0} {q.What}"); }
             }
         break;
+    case "sat":
+        // Dropped with an order to sit in the same frame: the furthest a foot or a hand goes in a sixtieth of a second.
+        foreach (var kind in Get("kinds", string.Join(",", PairActs.All.Keys)).Split(','))
+            foreach (var pair in Get("pairs", kind == "pick up" ? "soren/pia,tall/boy" : "soren/mira,short/tall").Split(','))
+            {
+                var who = pair.Split('/'); var act = PairActs.For(kind)!; var line = new List<string>();
+                for (float at = 0.1f; at < act.In + MathF.Min(act.Seconds, 2) + act.Out; at += 0.1f) { var q = Pairs.Quickest(kind, who[0], who[1], Pairs.Ending.Sat, at); if (q.Far > 0.1f) line.Add($"{at:0.0}: {q.Far * 1000:0} {q.What}"); }
+                Console.WriteLine($"{kind,-11}{pair,-12} {string.Join(" | ", line)}");
+            }
+        break;
+    case "steps":
+        // Feet only, let go of at every fiftieth of a second: a foot in the air when the place it goes to changes.
+        foreach (var kind in Get("kinds", "hug,kiss,dance").Split(','))
+            foreach (var pair in Get("pairs", "soren/mira,short/tall,tallw/shortm").Split(','))
+            {
+                var who = pair.Split('/'); float most = 0; string what = ""; foreach (var how in new[] { Pairs.Ending.Asked, Pairs.Ending.Dropped }) for (float at = 0.2f; at < 2.2f; at += 0.02f) { var q = Pairs.Quickest(kind, who[0], who[1], how, at, 1 / 240f, true); if (q.Far > most) (most, what) = (q.Far, $"{how} {at:0.00}: {q.What}"); }
+                Console.WriteLine($"{kind,-10}{pair,-14}{most * 1000:0} {what}");
+            }
+        break;
     case "rates":
         // How far the hands are from where they are at 240 frames a second, at lower and uneven rates: hands/feet in mm.
         foreach (var kind in Get("kinds", string.Join(",", PairActs.All.Keys)).Split(','))

@@ -38,11 +38,13 @@ public sealed class Pairs
     float _long = Dt;
     /// <summary>The bodies are posed only this often, as those far off are, though the touch goes on every frame.</summary>
     float _every, _rest;
+    /// <summary>Both have been told to sit.</summary>
+    bool _sit;
     // (The sim still has them at it.)
     bool _keep = true;
 
     static readonly Dictionary<string, FigureParts> _bare = new();
-    static Puppet Bare(string name)
+    public static Puppet Bare(string name)
     {
         FigureParts parts; lock (_bare) if (!_bare.TryGetValue(name, out parts!)) _bare[name] = parts = FigureParts.Of(Appearance.FromJson(Bodies[name]));
         var plan = parts.Person.Plan; var posing = new Posing(plan) { Skirted = parts.Posing.Skirted, Short = parts.Posing.Short, Mouth = parts.Posing.Mouth, Room = new ArmRoom(parts.Person) };
@@ -69,20 +71,20 @@ public sealed class Pairs
             // (Let go of, each is where they would be of themselves, as the view has it.)
             var (at, turn) = p.Touch == Touch ? Touch.Place(p, home, yaw, other) : (home, yaw);
             var (_, sat, seat) = p.Touch == Touch ? Touch.Carried(p) : (0, false, 0);
-            if (sat) { p.SeatHeight = seat; p.SetPose(PoseKind.Sit, 0.5f); } else if (p.Kind == PoseKind.Sit && !Act.Beside) p.SetPose(PoseKind.Idle, 0.35f);
+            if (sat) { p.SeatHeight = seat; p.SetPose(PoseKind.Sit, 0.5f); } else if (_sit) { p.SeatHeight = 0.44f; p.SetPose(PoseKind.Sit, 0.5f); } else if (p.Kind == PoseKind.Sit && !Act.Beside) p.SetPose(PoseKind.Idle, 0.35f);
             p.MoveTo(at.X, at.Y, turn); if (!pose) continue; p.Step(dt); m?.Sway(dt, new Vector3(0.3f, 0, 0.2f));
         }
     }
     public void Skin() { A.Skin(); B.Skin(); }
 
-    /// <summary>How a touch comes to its end: of itself, asked to (<see cref="Touch.End"/>), or dropped between two frames.</summary>
-    public enum Ending { Own, Asked, Dropped }
+    /// <summary>How a touch comes to its end: of itself, asked to (<see cref="Touch.End"/>), dropped between two frames, or dropped by an order to sit down in the same frame.</summary>
+    public enum Ending { Own, Asked, Dropped, Sat }
     static readonly int[] Ends = [Bone.HandL, Bone.HandR, Bone.FootL, Bone.FootR];
     /// <summary>
     /// The furthest a hand or a foot goes in one frame, and the most that way changes from one frame to the next (metres): from before the touch begins until
     /// both have stood for a while after it, ended as told, <paramref name="at"/> seconds in.
     /// </summary>
-    public static (float Far, string What, float Jolt, string Where) Quickest(string kind, string one, string two, Ending how = Ending.Own, float at = 0, float frame = Dt)
+    public static (float Far, string What, float Jolt, string Where) Quickest(string kind, string one, string two, Ending how = Ending.Own, float at = 0, float frame = Dt, bool feet = false)
     {
         var run = new Pairs(kind, one, two, true) { _keep = false, _long = frame }; var who = new[] { run._pa, run._pb }; Vector3[] last = new Vector3[8], went = new Vector3[8]; float far = 0, jolt = 0; string what = "", where = "";
         float whole = run.Act.In + run.Act.Seconds + run.Act.Out + 1, until = how == Ending.Own ? whole : at + 1.1f; bool ended = false;
@@ -90,12 +92,13 @@ public sealed class Pairs
         foreach (var (p, home, yaw) in new[] { (who[0], run._a, run._ya), (who[1], run._b, run._yb) }) { var had = p.Touch; p.Touch = null; for (int i = 0; i < 24; i++) { p.MoveTo(home.X, home.Y, yaw); p.Step(Dt); } p.Touch = had; }
         for (int f = 0; run.Time < until; f++)
         {
-            if (!ended && how != Ending.Own && run.Time >= at) { ended = true; if (how == Ending.Asked) run.Touch.End(); else { run.Touch.Alive = false; run.Touch.Release(); } }
+            if (!ended && how != Ending.Own && run.Time >= at) { ended = true; if (how == Ending.Asked) run.Touch.End(); else { run.Touch.Alive = false; run.Touch.Release(); run._sit = how == Ending.Sat; } }
             if (run.Touch.Done) run.Touch.Release();
             run.Step();
             for (int k = 0; k < 8; k++)
             {
                 var p = who[k / 4]; var now = p.Skeleton * p.Posing.Frames()[Ends[k % 4]].Origin; var by = now - last[k];
+                if (feet && k % 4 < 2) continue;
                 string When() => FormattableString.Invariant($"{(k < 4 ? one : two)}'s {Bone.Names[Ends[k % 4]]} at {run.Time:0.00} s");
                 if (f > 0 && by.Length() > far) (far, what) = (by.Length(), When());
                 if (f > 1 && (by - went[k]).Length() > jolt) (jolt, where) = ((by - went[k]).Length(), When());
@@ -109,7 +112,7 @@ public sealed class Pairs
     public static readonly (string Name, Func<int, float> Long)[] Rates =
     [
         ("60", _ => 1 / 60f), ("30", _ => 1 / 30f), ("20", _ => 1 / 20f), ("15", _ => 1 / 15f), ("uneven", i => (i * 7 % 11) switch { 0 => 0.075f, 1 or 2 => 0.045f, 3 or 4 or 5 => 0.033f, 6 or 7 => 0.021f, _ => 0.012f }),
-        ("far off", _ => 1 / 120f),
+        ("far off", _ => 1 / 120f), ("a long one", i => i % 40 == 9 ? 0.2f : 1 / 60f), // (the game stood still for a fifth of a second)
     ];
     /// <summary>Where both one's hands and feet are all through a touch, at this rate of frames, ended as told <paramref name="at"/> seconds in.</summary>
     static List<(float At, Vector3[] Ends)> Path(string kind, string one, string two, Func<int, float> rate, Ending how, float at, float every)
@@ -120,7 +123,7 @@ public sealed class Pairs
         for (int f = 0; run.Time < until; f++)
         {
             run._long = rate(f);
-            if (!ended && how != Ending.Own && run.Time >= at) { ended = true; if (how == Ending.Asked) run.Touch.End(); else { run.Touch.Alive = false; run.Touch.Release(); } }
+            if (!ended && how != Ending.Own && run.Time >= at) { ended = true; if (how == Ending.Asked) run.Touch.End(); else { run.Touch.Alive = false; run.Touch.Release(); run._sit = how == Ending.Sat; } }
             if (run.Touch.Done) run.Touch.Release();
             run.Step(); path.Add((run.Time, who.SelectMany(p => Ends.Select(b => p.Skeleton * p.Posing.Frames()[b].Origin)).ToArray()));
         }

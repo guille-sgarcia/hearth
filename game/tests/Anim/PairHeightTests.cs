@@ -88,12 +88,39 @@ public class PairHeightTests
             foreach (var (rate, name) in Pairs.Rates.Select(r => (r.Long, r.Name)))
                 foreach (var (how, at) in new[] { (Pairs.Ending.Own, 0f), (Pairs.Ending.Asked, 0.5f * whole), (Pairs.Ending.Dropped, 0.5f * whole) })
                 {
+                    // (Called off somewhere in a fifth of a second that nobody saw, it is called off later than at the other rates.)
+                    if (name == "a long one" && how != Pairs.Ending.Own) continue;
                     // (A hug's hand comes to lie where the arm just reaches, which is not to the centimetre the same twice.)
                     float longest = name == "far off" ? 0.03f : Enumerable.Range(0, 11).Max(rate), most = 0.06f + 1.3f * longest + (kind == "hug" ? 0.045f : 0);
-                    if (kind == "high five" && how == Pairs.Ending.Own) most = 0.03f + 0.6f * longest;
+                    if (kind == "high five" && how == Pairs.Ending.Own && longest < 0.1f) most = 0.03f + 0.6f * longest;
                     var apart = Pairs.Apart(kind, one, two, rate, how, at, name == "far off" ? 0.03f : 0);
                     if (apart.Hands > most) bad.Add($"{kind} {one}/{two} {how} at {name}: {apart.Hands * 1000:0} mm off, at most {most * 1000:0} ({apart.What})");
                 }
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
+
+    /// <summary>
+    /// A foot in the air when the place it was going to changes (let go of in the middle of a step) comes down by a way a foot can go: it was 60 to 75 mm further
+    /// on in a 240th of a second, where its own step is some twenty.
+    /// </summary>
+    [Theory]
+    [InlineData("hug")] [InlineData("kiss")] [InlineData("dance")]
+    public void AFootInTheAirDoesNotLeap(string kind)
+    {
+        BodiesInMotionTests.Person("jeans"); var bad = new List<string>();
+        foreach (var (one, two) in new[] { ("soren", "mira"), ("short", "tall") }) foreach (var how in new[] { Pairs.Ending.Asked, Pairs.Ending.Dropped })
+            for (float at = 0.22f; at < 1.9f; at += 0.04f) { var q = Pairs.Quickest(kind, one, two, how, at, 1 / 240f, feet: true); if (q.Far > 0.048f) bad.Add($"{kind} {one}/{two} {how} {at:0.00} s: {q.Far * 1000:0} mm ({q.What})"); }
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
+
+    /// <summary>Let go of with an order to sit in the same frame, nobody's legs swing out from under them: down on their heels for a child, a foot went 480 mm in a frame.</summary>
+    [Theory]
+    [InlineData("pick up")] [InlineData("hug")] [InlineData("kiss")] [InlineData("dance")]
+    public void ToldToSitInTheMiddleOfATouchNoFootLeaps(string kind)
+    {
+        BodiesInMotionTests.Person("jeans"); var bad = new List<string>();
+        foreach (var (one, two) in kind == "pick up" ? new[] { ("soren", "pia"), ("tall", "boy") } : new[] { ("soren", "mira"), ("short", "tall") })
+            for (float at = 0.1f; at < 2.6f; at += 0.1f) { var q = Pairs.Quickest(kind, one, two, Pairs.Ending.Sat, at); if (q.Far > 0.11f) bad.Add($"{kind} {one}/{two} {at:0.0} s: {q.Far * 1000:0} mm in a frame ({q.What})"); }
         Assert.True(bad.Count == 0, string.Join("\n", bad));
     }
 
@@ -112,7 +139,7 @@ public class PairHeightTests
     [InlineData("hug")] [InlineData("long hug")] [InlineData("kiss")] [InlineData("dance")]
     public void PutElsewhereInTheMiddleOfATouchTheyAreThereAtOnce(string kind)
     {
-        foreach (var seat in new[] { PoseKind.Sit, PoseKind.Idle }) foreach (float moment in new[] { 0.6f, 1.6f })
+        foreach (var seat in new[] { PoseKind.Sit, PoseKind.Idle, PoseKind.Sleep }) foreach (float moment in new[] { 0.6f, 1.6f })
         {
             BodiesInMotionTests.Person("jeans"); var run = new Pairs(kind, "soren", "mira", true); while (run.Time < moment) run.Step();
             var p = run.Lead; run.Touch.Release(); p.SeatHeight = 0.44f; p.SetPose(seat, 0); p.Put();

@@ -140,7 +140,9 @@ public sealed class Puppet
     }
 
     readonly Unbroken _unbroken = new();
-    Touch? _was, _seen; int _cuts; Puppet? _beside; float _apart;
+    // (Which touch it was the last time, 0 for none; and who with, for as long as they are there at all: a touch that is over, and a body that is gone, are let go of.)
+    long _was, _seen; int _cuts; float _apart; WeakReference<Puppet>? _with; long Now => Touch?.Number ?? 0;
+    Puppet? _beside { get => _with is not null && _with.TryGetTarget(out var p) ? p : null; set { if (value is null) _with = null; else if (_with is null) _with = new(value); else _with.SetTarget(value); } }
     Vector2 _shift; float _shiftYaw, _shiftAt = 1, _shiftLong = 1;
 
     /// <summary>The next <see cref="MoveTo"/> is not a way they go: they are there, turned so.</summary>
@@ -149,14 +151,14 @@ public sealed class Puppet
     public void MoveTo(float x, float z, float heading)
     {
         // (Put here, come in from a save or from another place: they are here, and nothing of what they were at is left.)
-        if (!_placed) { _unbroken.Forget(); _shiftLong = 0; _beside = null; _was = _seen = Touch; }
+        if (!_placed) { _unbroken.Forget(); _shiftLong = 0; _beside = null; _was = _seen = Now; }
         // (Let go of in the middle of a touch, they do not stand where they would be of themselves in the next frame: they come back to it.)
-        if (_placed && Touch != _was && _was is not null && Touch?.Follows(_was) != true)
+        if (_placed && Now != _was && _was != 0 && Touch?.Follows(_was) != true)
         {
             var from = _target - new Vector2(x, z); float round = _wantYaw - heading; round -= MathF.Floor((round + MathF.PI) / MathF.Tau) * MathF.Tau;
             if (from.Length() < 1.2f && (from.Length() > 0.02f || MathF.Abs(round) > 0.1f)) (_shift, _shiftYaw, _shiftAt, _shiftLong) = (from, round, 0, 0.35f + 0.6f * from.Length() + 0.12f * MathF.Abs(round));
         }
-        _was = Touch;
+        _was = Now;
         // (Let go of, they still stand against each other for a moment.)
         if (Touch is { } touch) (_beside, _apart) = (touch.Partner(this), 0);
         if (_shiftAt < _shiftLong) { float left = 1 - Mixer<int>.Smooth(_shiftAt / _shiftLong); (x, z, heading) = (x + _shift.X * left, z + _shift.Y * left, heading + _shiftYaw * left); }
@@ -179,7 +181,7 @@ public sealed class Puppet
         var from = new Vector2(Motion.X, Motion.Z);
         Motion.Track(_target.X, _target.Y, dt);
         // (Put somewhere else, not walked there: everything that eases starts again where it is now.)
-        if (from.DistanceTo(new Vector2(Motion.X, Motion.Z)) > Motion.TrackSnap) { _yaw = _wantYaw; _visualY = Ground(Motion.X, Motion.Z); Replant(); _unbroken.Forget(); _seen = Touch; }
+        if (from.DistanceTo(new Vector2(Motion.X, Motion.Z)) > Motion.TrackSnap) { _yaw = _wantYaw; _visualY = Ground(Motion.X, Motion.Z); Replant(); _unbroken.Forget(); _seen = Now; }
         float speed = Motion.Speed;
         // Idle and walk are the body's own choice, from how fast it is going.
         // (A step or two to someone, or back from them, is taken by the feet themselves: <see cref="Tread"/>.)
@@ -210,10 +212,11 @@ public sealed class Puppet
         Touch?.Reach(this, dt);
         Posing.Room?.Clear(Posing, dt);
         // (A touch over, or another in its place that did not come out of it; one cut short; an arm that goes another way round.)
-        if (_seen is { } seen && (Touch != seen && Touch?.Follows(seen) != true || Touch == seen && seen.Cuts != _cuts)) _unbroken.Break();
+        if (_seen != 0 && (Now != _seen ? Touch?.Follows(_seen) != true : Touch!.Cuts != _cuts)) _unbroken.Break();
         else if (Touch?.Turns(this) is { } turns) { if (turns.Left) _unbroken.Break(1); if (turns.Right) _unbroken.Break(-1); }
-        (_seen, _cuts) = (Touch, Touch?.Cuts ?? 0);
-        _unbroken.Step(Posing, Touch is not null, Kind is PoseKind.Idle or PoseKind.Talk or PoseKind.Walk, Kind == PoseKind.Walk, dt);
+        (_seen, _cuts) = (Now, Touch?.Cuts ?? 0);
+        // (Seated too the feet are on a floor: told to sit while down on their heels for a child, the legs swung out from under the hips that were still on their way.)
+        _unbroken.Step(Posing, Touch is not null, Kind is PoseKind.Idle or PoseKind.Talk or PoseKind.Walk or PoseKind.Sit, Kind == PoseKind.Walk, dt);
         Stand(dt);
         OverTheBed();
     }
@@ -273,7 +276,9 @@ public sealed class Puppet
     /// <summary>One foot against the ground: the height of what is under it (eased), and how far it is held from where the pose has it.</summary>
     struct Foot { public Spring Under; public Vector2 Held, Go, At, Slip; public float On; public bool Stands;
         // Kept where it was set down (Tread): where, how it points, and the step it is taking (0..1; 1: none).
-        public Vector2 Set, From, Goal; public float Yaw, YawFrom, YawGoal, Stride, Long, High, Turn; }
+        public Vector2 Set, From, Goal; public float Yaw, YawFrom, YawGoal, Stride, Long, High, Turn;
+        // How high a step has it, and what is left of that after the treading.
+        public float Up; }
     readonly Foot[] _feet = new Foot[2];
     bool _standing;
 
@@ -346,7 +351,7 @@ public sealed class Puppet
         // In a touch, and after it until they walk off, a foot is where it was set down till it steps.
         bool treads = up > 0.98f && walk < 0.06f && Little is null && (_treads || Touch is { Act.Lifts: false });
         if (treads) Tread(ankle, dt, !_treads);
-        else if (_treads) for (int f = 0; f < 2; f++) { _feet[f].Go = _feet[f].Slip = Vector2.Zero; _feet[f].Turn = 0; }
+        else if (_treads) for (int f = 0; f < 2; f++) _feet[f].Go = _feet[f].Slip = Vector2.Zero;
         _treads = treads;
         int stands = treads || walk <= 0.5f || speed < 0.1f || Little is { OnFours: > 0.3f } ? -1 : sole[0] < sole[1] - 0.004f ? 0 : sole[1] < sole[0] - 0.004f ? 1 : _feet[1].Stands ? 1 : 0;
         var inv = (Space * Root * new Transform3D(Basis.Identity, new Vector3(0, Lift, 0))).AffineInverse();
@@ -354,8 +359,9 @@ public sealed class Puppet
         {
             ref var foot = ref _feet[f];
             var at = new Vector2(ankle[f].X, ankle[f].Z);
-            float lifted = 0;
-            if (treads) { foot.Stands = foot.Stride >= 1; lifted = foot.Stride < 1 ? foot.High * MathF.Sin(MathF.PI * foot.Stride) : 0; }
+            // (Caught in the middle of a step as the treading ends, it comes down and round, and is not there at once.)
+            float fall = treads ? 1 : MathF.Exp(-dt / 0.05f), lifted = foot.Up = foot.Up * fall < 1e-4f ? 0 : foot.Up * fall; if (!treads) foot.Turn = MathF.Abs(foot.Turn * fall) < 1e-3f ? 0 : foot.Turn * fall;
+            if (treads) { foot.Stands = foot.Stride >= 1; lifted = foot.Up = foot.Stride < 1 ? foot.High * MathF.Sin(MathF.PI * foot.Stride) : 0; }
             // (A foot near the ground is down; both are off it in a run's flight.)
             else if (f == stands && Lift + sole[f] < 0.02f)
             {
@@ -386,10 +392,10 @@ public sealed class Puppet
             foot.At = at;
             float rise = PlantFeet ? foot.Under.Value - _visualY : 0;
             rise += MathF.Max(0, -(Lift + sole[f]) - 0.001f) + lifted;
-            if (MathF.Abs(rise) < 1e-5f && foot.Held == Vector2.Zero && !treads) continue;
+            if (MathF.Abs(rise) < 1e-5f && foot.Held == Vector2.Zero && foot.Turn == 0 && !treads) continue;
             var target = new Vector3(at.X + foot.Held.X, ankle[f].Y + Lift + rise, at.Y + foot.Held.Y);
             Posing.LockFoot(f == 0 ? 1 : -1, inv * target / s, up);
-            if (treads) Posing.TurnFoot(f == 0 ? 1 : -1, foot.Turn, lifted * 1.8f);
+            if (treads || foot.Turn != 0 || lifted > 0) Posing.TurnFoot(f == 0 ? 1 : -1, foot.Turn, lifted * 1.8f);
         }
     }
 
