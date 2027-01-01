@@ -1,0 +1,78 @@
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+Opened: a new game
+Lane furniture: 18 pieces stood on their floors
+Lane: 17 structures, 315 walls, 119 roofs, 15 doors, 28 sockets, 55 panes, 22 lanterns
+People: 8 shaders ready in 41 ms
+DIAG 4150 f0 LOOK 1 active False title True: LATE after 118 ms, loadable True | pool 4 waiting 2
+Binding: unoptimised
+Sim: 9 agents, day 1, 9.40 h, playing Mira Ellison
+DIAG 4894 f0 ARRIVE 1 of 1: 0 saves, left False active True
+DIAG 4901 f0 before:  284..356 |  364..411 |  419..451 |  459..491 |  499..531
+DIAG 4914 f0 shelved:  424..471 |  519..551 |  559..591
+People: the house is drawn 1.8 s after it was opened (5.0 s after the game was started), 0 of 9 people in it
+Lane batches: 1116 meshes into 45
+House: 21 walls, 4 street walls, 1 doors drawn in play (ash-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (birch-house)
+House: 13 walls, 0 street walls, 1 doors drawn in play (maple-house)
+House: 11 walls, 0 street walls, 1 doors drawn in play (cedar-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (willow-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (moss-house)
+House: 13 walls, 0 street walls, 1 doors drawn in play (orchard-house)
+People: mira cut here: 2259 ms, 598 MB allocated, managed heap 509 MB
+People: adele cut here: 4565 ms, 600 MB allocated, managed heap 496 MB
+Lane batches: ready; 7 waiting for their walls; 140 surfaces drawn, 38 shadows, 36 standing
+People: ren cut here: 1781 ms, 478 MB allocated, managed heap 678 MB
+People: jonah cut here: 1107 ms, 347 MB allocated, managed heap 450 MB
+People: nia cut here: 1567 ms, 331 MB allocated, managed heap 410 MB
+People: hugo cut here: 979 ms, 313 MB allocated, managed heap 448 MB
+People: maren cut here: 1143 ms, 350 MB allocated, managed heap 291 MB
+People: soren cut here: 1219 ms, 348 MB allocated, managed heap 473 MB
+People: figures cut; managed live 3 MB of a 647 MB heap (238 MB fragmented)
+People: tess cut here: 1042 ms, 330 MB allocated, managed heap 493 MB
+People: all 9 are there 16.5 s after it was opened (19.7 s after the game was started): 0 came with the game, 0 kept from before, 9 cut here
+Script: no screen, the window is taken as (1280, 720)
+Script: 34 steps
+PASS 1 expect open Newgame
+DIAG 20028 f700 PRESS Newgame: took False rect (46.985, 342.81876), (285.03, 48.36249) pointer (189.5, 367) inside True over Root/Stage/Choices/Newgame same True left False | no menu
+DIAG 20079 f702 PRESSED Newgame: took True rect (46.845016, 342.795), (285.30997, 48.409992) pointer (189.5, 367) inside True over Root/Stage/Choices/Newgame same True left False | no menu
+PASS 2 click hud Newgame
+DIAG 20464 f705 PRESS Person-jonah: took False rect (577.08716, 159.18771), (149.8256, 63.624573) pointer (651.32825, 191.40834) inside True over Root/Stage/Page/Home-ash/Person-jonah same True left False | no menu
+DIAG 20554 f707 PRESSED Person-jonah: took True rect (0, 0), (0, 0) pointer (651.32825, 191.40834) inside False over nothing same False left False | no menu
+PASS 3 click hud Person-jonah
+DIAG 20713 f709 PRESS Page/Begin: took False rect (1053.4618, 644.7309), (63.07641, 31.538204) pointer (1085, 660.5) inside True over Root/Stage/Page "Begin" same True left False | no menu
+DIAG 20748 f711 PRESSED Page/Begin: took True rect (1053.0703, 644.5351), (63.859516, 31.929758) pointer (1085, 660.5) inside True over Root/Stage/Page "Begin" same True left False | no menu
+PASS 4 click hud Page/Begin
+People: pool-1 cut here: 1055 ms, 392 MB allocated, managed heap 380 MB
+Opened: a new game
+PASS 5 expect not open Choices
+PASS 6 expect playing jonah
+People: pool-4 cut here: 1084 ms, 452 MB allocated, managed heap 370 MB
+PASS 7 wait 1.5 minutes
+PASS 8 given purse 1001
+PASS 9 expect purse 1001
+PASS 10 key Escape
+DIAG 22544 f761 LOOK 2 active False title False: LATE after 18 ms, loadable True | pool 13 waiting 6
+DIAG 22776 f765 PRESS Savegame: took False rect (49.1886, 331.79074), (280.6228, 32.418518) pointer (189.5, 348) inside True over Root/Stage/Choices/Savegame same True left False | no menu
+DIAG 22914 f765 ARRIVE 2 of 2: 0 saves, left False active True
+DIAG 22914 f765 before:  286..324 |  332..364 |  372..404 |  412..444 |  472..504 |  512..544
+DIAG 22914 f765 shelved:  306..344 |  352..384 |  432..464 |  492..524 |  532..564
+DIAG 23030 f767 PRESSED Savegame: took False rect (51, 352), (277, 32) pointer (189.5, 348) inside False over Root/Stage/Choices same True left False | no menu
+PASS 11 click hud Savegame
+People: pool-0 cut here: 1983 ms, 685 MB allocated, managed heap 398 MB
+People: pool-2 cut here: 1075 ms, 327 MB allocated, managed heap 576 MB
+People: pool-3 cut here: 1133 ms, 299 MB allocated, managed heap 410 MB
+People: pool-8 kept from before: 83 ms, 48 MB allocated, managed heap 367 MB
+People: pool-5 cut here: 844 ms, 327 MB allocated, managed heap 614 MB
+People: pool-6 kept from before: 55 ms, 22 MB allocated, managed heap 628 MB
+People: pool-7 kept from before: 60 ms, 12 MB allocated, managed heap 288 MB
+People: pool-9 kept from before: 69 ms, 23 MB allocated, managed heap 295 MB
+People: figures cut; managed live 199 MB of a 224 MB heap (25 MB fragmented)
+DIAG 63171 f2058 FAILED 12: no menu | pace 0 scale 1.5 minute 565.80 marks 1001
+FAIL 12 click hud Page/Save  (no such control on screen)
+DIAG 103222 f3390 FAILED 13: no menu | pace 0 scale 1.5 minute 565.80 marks 1001
+FAIL 13 expect text Saved.  (it is not there)
+PASS 14 key Escape
+PASS 15 key Escape
+PASS 16 expect not open Choices
+DIAG 103278 f3394 LOOK 3 active False title False: in time, 0 saves after 0 ms, loadable False | pool 2 waiting 0
