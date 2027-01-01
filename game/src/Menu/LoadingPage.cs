@@ -139,6 +139,8 @@ public sealed partial class LoadingPage : CanvasLayer
             (last, good) = (now, now - last > 200 ? 0 : good + 1);
         }
         GD.Print(FormattableString.Invariant($"Start: the page was up {(Time.GetTicksMsec() - _up) / 1000.0:0.0} s, {(Time.GetTicksMsec() - began) / 1000.0:0.0} s of them for the first pictures behind it; it stood still for {Still.For / 1000.0:0.0} s at the most, at {Still.At:P0}"));
+        _shown = 1;
+        _bar.Now();
         _lifting = true;
         Open(_deaf);
         var motion = CreateTween();
@@ -191,18 +193,11 @@ public sealed partial class LoadingPage : CanvasLayer
 
     void Back(Rid on) => RenderingServer.CanvasItemAddTextureRect(on, new Rect2(-Full / 2 - new Vector2(0, Down), Full), _picture.GetRid());
 
-    static StyleBoxFlat Box(Color ground, float round)
-    {
-        var box = new StyleBoxFlat { BgColor = ground, CornerDetail = 12 };
-        box.SetCornerRadiusAll((int)round);
-        return box;
-    }
-
     void Note(Rid on) => Line(on, _note.Length > 0 ? _note : "A life on Cinder Lane", 4, 21, 560, Soft);
 
     void Words(Rid on) => Line(on, _say, 88, 21, 560, Ink);
 
-    readonly StyleBoxFlat _fill = Box(Green, Thick / 2), _light = Box(new Color(White, 0.5f), Thick / 2 - 4);
+    readonly StyleBoxFlat _fill = LoadingLook.Box(Green, Thick / 2), _light = LoadingLook.Box(new Color(White, 0.5f), Thick / 2 - 4);
     void Bar(Rid on)
     {
         // (Round at both ends from the start.)

@@ -334,7 +334,10 @@ public sealed partial class AsideColumn : VBoxContainer
     public void Place(Vector2 corner, float bottom, bool beside = false)
     {
         // (Beside an open panel only what waits for an answer; a reminder alone is counted with the rest.)
-        var kept = !Asks && Reminds && beside && !all;
+        // In a narrow window the reminder under an answer can cover the speaker's head.
+        var foldReminder = Reminds && beside && (!Asks || hud.FrameSize.X < 1600);
+        var kept = foldReminder && !all;
+        notes.Visible = Reminds && !kept;
         question.Visible = Asks || Reminds && !kept;
         var room = bottom - corner.Y - (question.Visible ? question.GetCombinedMinimumSize().Y + 10 : 0);
         // (Three in all with the question; beside an open panel the question alone.)
@@ -350,7 +353,7 @@ public sealed partial class AsideColumn : VBoxContainer
             shown++;
         }
         var left = cards.Count - shown + (kept ? 1 : 0);
-        if (cards.Count + (!Asks && Reminds && beside ? 1 : 0) <= most) all = false;
+        if (cards.Count + (foldReminder ? 1 : 0) <= most) all = false;
         rest.Visible = left > 0 || all;
         rest.Text = all && left == 0 ? "Fewer" : $"+{left} more";
         Size = GetCombinedMinimumSize();

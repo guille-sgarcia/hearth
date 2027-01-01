@@ -572,6 +572,15 @@ public partial class BuildMode
         _hud.PaintSlip();
     }
 
+    /// <summary>What R does to what is held, for the slip's hint (<see cref="Rotate"/>): nothing for what cannot be turned.</summary>
+    internal string TurnHint => _tool switch
+    {
+        { Kind: not null } or { Tool: "stairs" } => " · R to turn",
+        { Tool: "terrain" } => " · R for rise, dip or terrace",
+        { Tool: "roof" } => " · R for other tiles",
+        _ => "",
+    };
+
     string _selectedSlipKey = "";
 
     /// <summary>When a placed piece is selected in Move/Turn mode, show its passive slip (dirty-checked so stationary frames do 0 work).</summary>
@@ -598,7 +607,8 @@ public partial class BuildMode
             ? node.GlobalPosition + new Vector3(0, 0.55f, 0)
             : Household.ToGlobal(new Vector3((float)piece.Position.X, Lift((int)(piece.Story ?? 0)) + 0.55f, (float)piece.Position.Z));
         var decor = DecorOf(piece);
-        var line = decor > 0 ? $"Adds +{decor:0.#} to the room's feeling." : "Placed in this room.";
+        var line = !InRoom(piece) ? decor > 0 ? "It stands outside, so no room gains from it." : "It stands outside."
+            : decor > 0 ? $"Adds +{decor:0.#} to the room's feeling." : "Placed in this room.";
         var dim = $"{Math.Max(piece.Footprint.Width, piece.Footprint.Depth):0.##} m";
         Slip = new BuildSlip(
             Title: title,

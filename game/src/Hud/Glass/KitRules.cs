@@ -238,6 +238,10 @@ public static class KitRules
                 if (Good(line.W * share, up)) return (line.W * share, up);
         return null;
     }
+    /// <summary>A line that has stood this long was seen (seconds).</summary>
+    public const double SEEN = 0.5;
+    /// <summary>A line over somebody that finds no place and was not seen yet waits for one, but not so long that it is old news.</summary>
+    public static bool Waits(bool fits, double age, double waited) => !fits && age < SEEN && waited < 6;
     static readonly float[] Aside = [0, .15f, -.15f, .3f, -.3f, .42f, -.42f];
 
     /// <summary>
@@ -272,6 +276,19 @@ public static class KitRules
                     if (free) (best, least) = ((x, y), far);
                 }
             if (best != null) return best;
+        }
+        return null;
+    }
+
+    /// <summary>At 1100 pixels two questions fit beside People by borrowing the outer margin.
+    /// Try this before losing a face or covering the clock. Leave a unit for rounding.</summary>
+    public static List<(float X, float Y)>? QuestionSeats(IReadOnlyList<ChoiceRing.Box> cards, ChoiceRing.Box room,
+        params IReadOnlyList<ChoiceRing.Box>[] keeps)
+    {
+        foreach (var held in keeps)
+        {
+            var at = Seats(cards, room, held) ?? Seats(cards, room.Grown(Between + 1), held);
+            if (at != null) return at;
         }
         return null;
     }

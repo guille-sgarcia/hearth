@@ -214,6 +214,19 @@ Two additional cold launches of 93a02c79 used `--title` and the X11 window close
 and 32 s. Both logged the request within 0.15 s and exited with code 0 after 0.55 s and 5.48 s
 respectively. The latter spent 5.02 s on the shader cache. Neither left a running marker.
 
+#### Cold launch with the glass HUD and lighting wait
+
+The combined trial used the same Medium scene and a fresh player folder, **without** the translated
+shader cache used in the table. At 1080p the loading page lasted 83.7 s. The longest pause was
+8.4 s at 49%. At roughly 100 ms intervals, 78 of the 83 main-thread samples in that gap were
+sleeping in Linux `futex_do_wait`. The thread used 0.16 CPU seconds and took no major page faults.
+Shader cache misses and HUD icon requests preceded the wait. Window polling resumed at
+`PlayHousehold` in `PlayHouse`. The samples identify a synchronization wait but cannot tell which
+worker or resource held it up. This run measures the editor project with empty caches, not an export.
+
+The first street lit from drawn frame 7 to 31. An F9 load at the same hour restarted the wait at
+frame 186 and finished at 210. The HUD opened after both the light and the rest of the day were ready.
+
 ### Going out
 
 - "Indexing did not unpair geometries from light" (34 a run) was the engine's: a mesh whose layers go to none while a light touches it is

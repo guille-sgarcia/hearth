@@ -60,7 +60,7 @@ public sealed partial class Preparing : Node
         Making = Needed;
         ProcessMode = ProcessModeEnum.Always;
         _page = LoadingPage.Up(under, "Opening the game", !Needed ? "" : FileAccess.FileExists(MARK) ? "This start can take a minute. The next ones are quick." : "The first start can take a minute. The next ones are quick.");
-        _page.Far = Far;
+        _page.Far = () => 0.9 * Far();
         under.AddChild(this);
     }
 
@@ -257,6 +257,11 @@ public sealed partial class Preparing : Node
         }
         GD.Print($"Preparing: the street is seen after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s");
         if (Needed && !Ahead) await Smooth(settled);
+        if (ready != null)
+        {
+            _page.Say("Getting the day ready");
+            _page.Far = () => 0.9 + 0.1 * ready.Share;
+        }
         await _page.Lift(ready, air);
     }
 

@@ -15,12 +15,16 @@ namespace Hearth.Creator;
 /// one build runs (on a worker, as PeopleView does), the newest request waits, and a waiting look the
 /// finished build already shows is dropped. The figure on show stays until its replacement is ready.
 /// The camera is the core <see cref="Turntable"/>: framings per region, drag to turn, wheel to zoom.
+/// The stage is as large as the window and lies under all of the creator's glass, which shows it blurred; the figure stands in the
+/// middle of the part left free (<see cref="Free"/>). While the figure turns, walks or changes it is drawn on every frame; while they
+/// stand there, blink and their hair stirs, thirty times a second.
 /// </summary>
 public partial class CreatorStage : SubViewport
 {
     readonly Node3D root = new() { Name = "Studio" };
     readonly Node3D turn = new() { Name = "Turn" };
-    readonly Camera3D camera = new() { Name = "Camera", Fov = 30, Current = true };
+    const float Near = 0.05f, Fov = 30;
+    readonly Camera3D camera = new() { Name = "Camera", Projection = Camera3D.ProjectionType.Frustum, Near = Near, Far = 60, Current = true };
     readonly Turntable table = new("full");
     readonly Pump<CoreLook, (Person Person, string Key)> pump;
     Person? person;
@@ -32,6 +36,30 @@ public partial class CreatorStage : SubViewport
     bool snapped;
     static bool warm;
     double busySince = -1;
+    double awake = 3;
+    Hearth.Hud.Glass.Haze? haze;
+    ShaderMaterial? cloth;
+    Rect2 free = new(0, 0, 1, 1);
+
+    /// <summary>The part of the picture that no panel covers, in shares of it: the figure is framed in that.</summary>
+    public Rect2 Free { get => free; set { if (free == value) return; free = value; Lens(); } }
+
+    /// <summary>Something on it moves, or has just moved: it is being drawn.</summary>
+    public bool Awake => awake > 0;
+
+    /// <summary>Draw it for at least so long from now.</summary>
+    void Wake(double seconds) => awake = Math.Max(awake, seconds);
+
+    /// <summary>The same view as a picture of just the free part would have, seen through a larger window.</summary>
+    void Lens()
+    {
+        float high = 2 * Near * MathF.Tan(Mathf.DegToRad(Fov / 2)) / Math.Max(0.1f, free.Size.Y), wide = high * Size.X / Math.Max(1, Size.Y);
+        var middle = free.GetCenter();
+        camera.Size = high;
+        camera.FrustumOffset = new Vector2((0.5f - middle.X) * wide, (middle.Y - 0.5f) * high);
+        cloth?.SetShaderParameter("middle", middle);
+        Wake(0.6);
+    }
 
     /// <summary>Builds finished (for previews and tests).</summary>
     public int Builds { get; private set; }
@@ -54,6 +82,7 @@ public partial class CreatorStage : SubViewport
         TransparentBg = false;
         ScreenSpaceAA = ScreenSpaceAAEnum.Fxaa;
         RenderTargetUpdateMode = UpdateMode.Always;
+        GuiDisableInput = true;
         HandleInputLocally = false;
         pump = new Pump<CoreLook, (Person, string)>(Start, Built, () => 8);
     }
@@ -64,10 +93,21 @@ public partial class CreatorStage : SubViewport
         Backdrop();
         root.AddChild(turn);
         root.AddChild(camera);
+        SizeChanged += Lens;
+        Lens();
         HumanAsset.Load();
     }
 
-    public override void _ExitTree() => pump.Dispose();
+    public override void _ExitTree()
+    {
+        haze?.Leave();
+        haze = null;
+        pump.Dispose();
+        TilePainter.FreeWhenCut(cutting);
+        cutting = null;
+    }
+
+    Task<Person>? cutting;
 
     IEnumerator<BuildStep<(Person, string)>> Start(CoreLook look)
     {
@@ -92,7 +132,9 @@ public partial class CreatorStage : SubViewport
         // (The figure keeps its meshes' arrays, so a slider drag's live morph needs no read-back.)
         int step = Style.Step;
         var task = Beside.Run(Task.Run(() => { using (Style.For(step)) using (MeshSource.Keeping()) return Person.Build(drawn); }));
+        cutting = task;
         while (!task.IsCompleted) yield return BuildStep<(Person, string)>.Step("wait");
+        cutting = null;
         if (task.IsFaulted)
         {
             GD.PushError($"creator: could not build the figure: {task.Exception?.GetBaseException().Message}");
@@ -122,6 +164,7 @@ public partial class CreatorStage : SubViewport
         turn.AddChild(person);
         // (Bind clothes and hair to the body now, so the first drag on a slider only shapes its ends.)
         person.Figure?.WarmLive();
+        Wake(2.5);
         shownKey = built.Key;
         Builds++;
         Shown?.Invoke();
@@ -140,6 +183,7 @@ public partial class CreatorStage : SubViewport
             // A repaint or a new height lands at once; a figure morphed live is cut properly now
             // that the drag is over (the morph stays on show until the cut is ready).
             var done = person.Edit(LookBridge.ToDrawn(look, Who, StageOf));
+            Wake(1);
             if (done == Figure.Edited.Done && !Morphed)
             {
                 shownKey = key;
@@ -168,6 +212,7 @@ public partial class CreatorStage : SubViewport
         var key = LookBridge.KeyOf(look);
         if (key == wantKey && liveWant == null && key == shownKey) return true;
         var done = person.Edit(LookBridge.ToDrawn(look, Who, StageOf));
+        Wake(1);
         if (done == Figure.Edited.Rebuild)
         {
             liveWant = null;
@@ -207,6 +252,7 @@ public partial class CreatorStage : SubViewport
         pose = name switch { "walk" => PoseKind.Walk, "sit" => PoseKind.Sit, "lie" => PoseKind.Sleep, _ => PoseKind.Idle };
         if (stool != null) stool.Visible = pose == PoseKind.Sit;
         if (daybed != null) daybed.Visible = pose == PoseKind.Sleep;
+        Wake(1);
         if (person == null) return;
         person.Frozen = true;
         Place(person);
@@ -332,35 +378,121 @@ public partial class CreatorStage : SubViewport
         var aim = Aim();
         var p = snapped ? table.Step(delta, aim) : table.Snap(aim);
         snapped = true;
-        turn.Rotation = new Vector3(0, (float)p.Yaw, 0);
-        camera.Position = new Vector3((float)p.Position.X, (float)p.Position.Y, (float)p.Position.Z);
-        camera.LookAt(new Vector3((float)p.Target.X, (float)p.Target.Y, (float)p.Target.Z), Vector3.Up);
-        if (person != null && pose == PoseKind.Walk) person.Phase += (float)delta * person.Figure.Posing.WalkRate(person.StillWalkSpeed, 1);
+        Vector3 stands = new((float)p.Position.X, (float)p.Position.Y, (float)p.Position.Z), looks = new((float)p.Target.X, (float)p.Target.Y, (float)p.Target.Z);
+        var sees = (stands, looks, (float)p.Yaw);
+        if (!SameView(sees, seen))
+        {
+            seen = sees;
+            turn.Rotation = new Vector3(0, (float)p.Yaw, 0);
+            camera.Position = stands;
+            camera.LookAt(looks, Vector3.Up);
+            Wake(0.5);
+        }
+        if (person != null && pose == PoseKind.Walk) { person.Phase += (float)delta * person.Figure.Posing.WalkRate(person.StillWalkSpeed, 1); Wake(0.5); }
+        if (Fitting || Settling) Wake(1);
+        Blink((float)delta);
+        awake -= delta;
+        since += delta;
+        if (awake > 0) { if (RenderTargetUpdateMode != UpdateMode.Always) RenderTargetUpdateMode = UpdateMode.Always; since = 0; }
+        else if (since < Calm) { if (RenderTargetUpdateMode != UpdateMode.Disabled) RenderTargetUpdateMode = UpdateMode.Disabled; }
+        else { RenderTargetUpdateMode = UpdateMode.Once; since %= Calm; }
     }
+
+    /// <summary>How long a picture of someone at rest stands (a little less than two frames at sixty, or it would wait for a third).</summary>
+    const double Calm = 1 / 32.0;
+    double since;
+    float blinkIn = 2.5f;
+    bool shut;
+
+    /// <summary>The lids close and open again in a fifth of a second, every few seconds.</summary>
+    void Blink(float dt)
+    {
+        const float Long = 0.2f;
+        if (person == null || pose == PoseKind.Sleep) return;
+        blinkIn -= dt;
+        if (blinkIn > 0) return;
+        var open = blinkIn < -Long;
+        if (open) blinkIn = 2.2f + GD.Randf() * 3.4f;
+        if (open && !shut) return;
+        shut = !open;
+        person.Express("blink", open ? 0 : MathF.Sin(-blinkIn / Long * MathF.PI));
+    }
+
+    (Vector3 At, Vector3 To, float Yaw) seen = (Vector3.Inf, Vector3.Inf, 0);
+    static bool SameView((Vector3 At, Vector3 To, float Yaw) a, (Vector3 At, Vector3 To, float Yaw) b) =>
+        a.At.DistanceSquaredTo(b.At) < 1e-9f && a.To.DistanceSquaredTo(b.To) < 1e-9f && Math.Abs(a.Yaw - b.Yaw) < 1e-4f;
+
+    /// <summary>
+    /// What hangs behind them: a pale sky over two low hills, out of focus, and a light behind the figure. It is painted on the picture
+    /// and not on a wall, so it stays where it is while the camera goes near. Nothing of it falls on the figure: the lights are their own.
+    /// </summary>
+    const string Cloth = """
+        shader_type spatial;
+        render_mode unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
+        uniform vec2 middle = vec2(0.5);
+
+        void vertex() { POSITION = vec4(VERTEX.xy, 0.0, 1.0); }
+
+        float hill(vec2 at, float high, float wave, float shift, float soft) {
+            float line = high + 0.045 * sin(at.x * wave + shift) + 0.02 * sin(at.x * wave * 2.3 + shift * 1.7);
+            return smoothstep(-soft, soft, at.y - line);
+        }
+
+        void fragment() {
+            vec2 at = SCREEN_UV;
+            float wide = VIEWPORT_SIZE.x / VIEWPORT_SIZE.y;
+            vec3 colour = mix(vec3(0.44, 0.71, 0.95), vec3(0.80, 0.91, 0.99), smoothstep(-0.05, 0.60, at.y));
+            colour = mix(colour, vec3(0.63, 0.80, 0.70), hill(at, 0.575, 4.2, 0.4, 0.045) * 0.8);
+            colour = mix(colour, vec3(0.56, 0.77, 0.43), hill(at, 0.665, 5.5, 2.6, 0.04) * 0.9);
+            colour = mix(colour, vec3(0.80, 0.84, 0.77), smoothstep(0.70, 0.84, at.y));
+            float far = length((at - vec2(middle.x, 0.44)) * vec2(wide, 1.0));
+            colour = mix(colour, vec3(0.93, 0.97, 1.0), 0.52 * (1.0 - smoothstep(0.05, 0.60, far)));
+            // (Written as it should look; the picture's own curve, which bends and pales bright colours, is undone.)
+            float grey = dot(colour, vec3(0.299, 0.587, 0.114));
+            colour = pow(clamp(mix(vec3(grey), colour, 1.25), 0.0, 0.985), vec3(2.2));
+            colour = colour / (1.03 - colour) * 0.73;
+            // (A grain too fine to see: a long gradient would show in steps.)
+            colour += (fract(sin(dot(FRAGCOORD.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 90.0;
+            ALBEDO = colour;
+        }
+        """;
+
+    /// <summary>The floor near their feet, with their shadow on it; it is gone before it would meet the hills.</summary>
+    const string Ground = """
+        shader_type spatial;
+        render_mode depth_draw_never, specular_disabled;
+        varying vec3 where;
+        void vertex() { where = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+        void fragment() {
+            float far = length(where.xz);
+            float ring = smoothstep(0.012, 0.0, abs(far - 0.72));
+            ALBEDO = mix(vec3(0.93, 0.95, 0.92), vec3(1.0, 1.0, 0.99), 1.0 - smoothstep(0.70, 0.74, far));
+            ALBEDO = mix(ALBEDO, vec3(0.42, 0.72, 0.34), ring * 0.85);
+            ALPHA = 1.0 - smoothstep(0.9, 2.6, far);
+            ROUGHNESS = 1.0;
+        }
+        """;
 
     void Backdrop()
     {
         var env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color,
-            BackgroundColor = new Color(0.86f, 0.82f, 0.77f),
+            BackgroundColor = new Color(0.86f, 0.86f, 0.86f),
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
             AmbientLightColor = new Color(0.72f, 0.68f, 0.66f),
             AmbientLightEnergy = 0.6f,
             TonemapMode = Godot.Environment.ToneMapper.Agx,
-            SsaoEnabled = true,
-            SsaoRadius = 0.25f,
-            SsaoIntensity = 1.1f,
-            FogEnabled = true,
-            FogLightColor = new Color(0.86f, 0.82f, 0.77f),
-            FogMode = Godot.Environment.FogModeEnum.Depth,
-            FogDepthBegin = 9,
-            FogDepthEnd = 30,
-            FogDensity = 1,
-            FogSkyAffect = 0,
         };
-        root.AddChild(new WorldEnvironment { Environment = env });
-        var key = new DirectionalLight3D { Name = "Key", LightEnergy = 2.3f, LightColor = new Color(1, 0.95f, 0.88f), ShadowEnabled = true, ShadowBlur = 2f };
+        var world = new WorldEnvironment { Environment = env };
+        root.AddChild(world);
+        haze = Hearth.Hud.Glass.Haze.On(world, this);
+        // (Only the cloth is behind the glass, and it does not move with the figure.)
+        if (haze != null) haze.Lasts = 8;
+        cloth = new ShaderMaterial { Shader = new Shader { Code = Cloth }, RenderPriority = -10 };
+        root.AddChild(new MeshInstance3D { Name = "Cloth", Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = cloth, ExtraCullMargin = 1000, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        // (One shadow, of this stage only: the engine's own four reach a hundred metres.)
+        var key = new DirectionalLight3D { Name = "Key", LightEnergy = 2.3f, LightColor = new Color(1, 0.95f, 0.88f), ShadowEnabled = true, ShadowBlur = 2f, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal, DirectionalShadowMaxDistance = 9 };
         key.RotationDegrees = new Vector3(-40, 30, 0);
         root.AddChild(key);
         var fill = new DirectionalLight3D { Name = "Fill", LightEnergy = 0.7f, LightColor = new Color(0.82f, 0.88f, 1f) };
@@ -369,17 +501,10 @@ public partial class CreatorStage : SubViewport
         var rim = new DirectionalLight3D { Name = "Rim", LightEnergy = 0.9f, LightColor = new Color(1f, 0.92f, 0.85f) };
         rim.RotationDegrees = new Vector3(-20, 180, 0);
         root.AddChild(rim);
-        // A round dais on a warm floor that fades into the backdrop.
         root.AddChild(new MeshInstance3D
         {
-            Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(160, 160) },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.8f, 0.76f, 0.71f), Roughness = 0.95f },
-        });
-        root.AddChild(new MeshInstance3D
-        {
-            Name = "Dais", Mesh = new CylinderMesh { TopRadius = 0.7f, BottomRadius = 0.72f, Height = 0.02f, RadialSegments = 64 },
-            Position = new Vector3(0, -0.009f, 0),
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.93f, 0.9f, 0.85f), Roughness = 0.8f },
+            Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(5.4f, 5.4f) }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new ShaderMaterial { Shader = new Shader { Code = Ground } },
         });
         stool = new MeshInstance3D
         {

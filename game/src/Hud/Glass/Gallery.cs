@@ -11,7 +11,7 @@ namespace Hearth.Hud.Glass;
 /// <summary>
 /// <c>scenes/KitGallery.tscn</c>: every part of the kit in every state, live, over a still of the lane. 1 and 2 turn
 /// the page. After <c>--</c>: <c>--page=N</c>, <c>--shot=PATH</c> (settle, save a PNG of each page as PATH-N.png and quit),
-/// <c>--behind=FILE</c> another picture under it, <c>--see=full|less|off</c>, <c>--frames=N</c> before each (40), <c>--cost</c> what the last page costs the graphics card, <c>--faces</c> real portraits instead of letters.
+/// <c>--behind=FILE</c> another picture under it, <c>--see=full|less|off</c>, <c>--frames=N</c> before each (40), <c>--cost</c> what the last page costs the graphics card, <c>--faces</c> real portraits instead of letters. <c>--boot=PATH</c>: a still of the gallery’s cover design.
 /// </summary>
 public partial class Gallery : CanvasLayer
 {
@@ -31,6 +31,7 @@ public partial class Gallery : CanvasLayer
             var eq = s.IndexOf('=');
             if (eq < 0) args[s] = "1"; else args[s[..eq]] = s[(eq + 1)..];
         }
+        if (args.TryGetValue("boot", out var boot)) { Boot(boot); return; }
         shot = args.GetValueOrDefault("shot");
         if (args.TryGetValue("page", out var p)) page = last = int.Parse(p);
         if (args.TryGetValue("see", out var see)) Menu.Prefs.Now.Glass = see;
@@ -56,6 +57,17 @@ public partial class Gallery : CanvasLayer
         GetWindow().SizeChanged += Lay;
         AddChild(new Menu.Hints());
         Turn(page);
+    }
+
+    /// <summary>A still of the gallery’s cover design. The engine splash is made by tools/boot-picture.py.</summary>
+    async void Boot(string path)
+    {
+        var cover = new Menu.StartCover();
+        AddChild(cover);
+        for (var i = 0; i < 20; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        GetViewport().GetTexture().GetImage().SavePng(path);
+        GD.Print($"[kit] {path}");
+        GetTree().Quit();
     }
 
     void Lay()

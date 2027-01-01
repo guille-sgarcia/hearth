@@ -8,4 +8,6 @@ given purse 5
 expect purse 5
 key F9
 expect purse 900
+expect open DayClock
+expect begun
 wait 60

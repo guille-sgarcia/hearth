@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using Godot;
 using Hearth.Core.Creator;
 using Hearth.Core.Sim.Look;
+using Hearth.Hud.Glass;
 
 namespace Hearth.Creator;
 
 /// <summary>
-/// mode.ts's host: a canvas layer over everything, scaled like the HUD (max(1, height / 900), and down
-/// below 1 when the window is narrower than the shell's top bar, rail, stage and drawer need), that
+/// mode.ts's host: a canvas layer over everything, scaled like the HUD (<see cref="Kit.ScaleFor"/>), that
 /// holds one <see cref="CreatorShell"/> for a household's members. Done hands the session's
 /// committed members to <c>commit</c> (false keeps the creator open); Cancel just closes.
 /// </summary>
@@ -64,7 +64,6 @@ public partial class CreatorLayer : CanvasLayer
     public override void _Ready()
     {
         GetViewport().SizeChanged += Fit;
-        Shell.MinimumSizeChanged += Fit;
         Fit();
     }
 
@@ -73,24 +72,17 @@ public partial class CreatorLayer : CanvasLayer
         if (GetViewport() is { } vp) vp.SizeChanged -= Fit;
     }
 
-    /// <summary>The logical width the shell needs for its top bar and drawer side by side.</summary>
-    const float DesignWidth = 1600f;
-
     void Fit()
     {
         var size = GetViewport().GetVisibleRect().Size;
-        float scale = Math.Max(1f, size.Y / 900f);
-        // Never wider than the window: at 1280 px the top bar's Cancel and Done and the drawer ran off the
-        // right edge. The shell's own minimum size does not see that (its bars are laid out by hand), so
-        // it also keeps to the width it was laid out for.
-        var need = Shell.GetCombinedMinimumSize();
-        need.X = Math.Max(need.X, DesignWidth);
-        if (need.X * scale > size.X) scale = Math.Max(0.6f, size.X / need.X);
-        if (need.Y > 0 && need.Y * scale > size.Y) scale = Math.Max(0.6f, Math.Min(scale, size.Y / need.Y));
+        var scale = Kit.ScaleFor(size);
+        Kit.Sharpen(scale);
+        Pane.Follow();
         ShellScale = scale;
         Transform = Transform2D.Identity.Scaled(new Vector2(scale, scale));
         Shell.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
         Shell.Position = Vector2.Zero;
         Shell.Size = size / scale;
+        Shell.Pixels(GetViewport() is Window window ? window.Size : size);
     }
 }

@@ -151,6 +151,7 @@ public sealed partial class MenuLayer : CanvasLayer
     public void OpenTitle()
     {
         title = true;
+        (shelf, last, wished) = (null, null, null);
         Look();
         Begin(TitleChoices);
     }
@@ -158,6 +159,7 @@ public sealed partial class MenuLayer : CanvasLayer
     public void OpenPause(string open = "")
     {
         title = false;
+        (shelf, last, wished) = (null, null, null);
         Look();
         Begin(PauseChoices);
         if (open.Length > 0) Open(open);
@@ -245,10 +247,11 @@ public sealed partial class MenuLayer : CanvasLayer
     void MarkPageButtons()
     {
         foreach (var child in choices.GetChildren())
-            if (child is Pill btn && btn.HasMeta("page"))
-                btn.On = btn.GetMeta("page").AsString() == page;
-            else if (child is GlassCard card && card.HasMeta("page"))
-                card.On = card.GetMeta("page").AsString() == page;
+            if (child is KitButton button && button.HasMeta("page"))
+            {
+                var opens = button.GetMeta("page").AsString();
+                button.On = opens == page || title && page == "" && opens == "new" && Starts;
+            }
     }
 
     void Head(string name) => sheetBar.Title.Text = name;
@@ -273,7 +276,7 @@ public sealed partial class MenuLayer : CanvasLayer
     }
 
     /// <summary>Where keys and pad begin in there. On the title that is Continue, also as long as the saves are read and it is not known whether there is anything to go on with.</summary>
-    Control? First(Control inside) => inside == choices && title && Reading ? Offered("Continue") : HudParts.FirstFocus(inside);
+    Control? First(Control inside) => inside == choices && title && !Offered("Continue").Disabled ? Offered("Continue") : HudParts.FirstFocus(inside);
 
     void Say(string line)
     {
@@ -298,6 +301,27 @@ public sealed partial class MenuLayer : CanvasLayer
         if (wrong == null) { Say(""); done?.Invoke(); }
         else if (page.Length > 0) Say(wrong);
         else Ask("That did not work", wrong, ("Close", null));
+    }
+
+    /// <summary>A day that is opened in play, without a menu: only the sheet that says so.</summary>
+    public async System.Threading.Tasks.Task<string?> Cover(string doing, Func<System.Threading.Tasks.Task<string?>> work)
+    {
+        OpenQuestion();
+        busy = true;
+        Coming(doing);
+        try { return await work(); }
+        catch (Exception error) { return error.Message; }
+        finally
+        {
+            busy = false;
+            if (IsInstanceValid(this)) opening.Visible = false;
+        }
+    }
+
+    /// <summary>The window was told to close while a day opens: it is heard, and done as soon as that is through.</summary>
+    public void WillClose()
+    {
+        if (opening.Visible) { openingWords.Text = "The game closes as soon as this is done…"; Relayout(); }
     }
 
     void Coming(string words)

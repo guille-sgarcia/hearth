@@ -24,6 +24,8 @@ public sealed class TalkBubbles
     double pace;
     int? last;
     readonly Dictionary<string, Rect2> bodies = new();
+    /// <summary>How far each bubble went from the middle over its head to be off the others. It stays there while it can, and does not jump to and fro as they pass.</summary>
+    readonly Dictionary<string, Vector2> aside = new();
 
     public TalkBubbles(GameHud hud)
     {
@@ -61,6 +63,7 @@ public sealed class TalkBubbles
         {
             var panel = shown[id].Panel;
             shown.Remove(id);
+            aside.Remove(id);
             var tween = panel.CreateTween();
             tween.TweenProperty(panel, "modulate:a", 0f, 0.25f);
             tween.TweenCallback(Callable.From(panel.QueueFree));
@@ -127,7 +130,20 @@ public sealed class TalkBubbles
             if (spot is not { } p) { panel.Visible = false; continue; }
             p /= scale;
             var size = panel.Size;
-            panel.Position = new Vector2(Mathf.Clamp(p.X - size.X / 2, 24, hud.FrameSize.X - size.X - 24), p.Y - size.Y - 6);
+            var over = new Vector2(Mathf.Clamp(p.X - size.X / 2, 24, hud.FrameSize.X - size.X - 24), p.Y - size.Y - 6);
+            var fade = Fade(talk.Age + since * pace);
+            panel.SelfModulate = new Color(1, 1, 1, (float)fade);
+            if (aside.TryGetValue(talk.AgentId, out var was))
+            {
+                var there = new Rect2(over + was, size);
+                if (!hud.CardOpen && there.Position.Y >= 12 && !bodies.Any((b) => b.Key != talk.AgentId && there.Intersects(b.Value)) && hud.OffHeads(there, Vector2.Zero, []) == Vector2.Zero)
+                {
+                    panel.Position = there.Position;
+                    panel.Visible = true;
+                    continue;
+                }
+            }
+            panel.Position = over;
             foreach (var (other, body) in bodies)
             {
                 if (other == talk.AgentId || !panel.GetRect().Intersects(body)) continue;
@@ -139,8 +155,9 @@ public sealed class TalkBubbles
             var off = hud.CardOpen ? null : hud.OffHeads(panel.GetRect(), Vector2.Zero, []);
             if (off is { } by) panel.Position += by;
             panel.Visible = off != null && panel.Position.Y >= 12;
-            var fade = Fade(talk.Age + since * pace);
-            panel.SelfModulate = new Color(1, 1, 1, (float)fade);
+            // (While the ring is open none is shown: they come back where they were.)
+            if (panel.Visible) aside[talk.AgentId] = panel.Position - over;
+            else if (!hud.CardOpen) aside.Remove(talk.AgentId);
         }
     }
 

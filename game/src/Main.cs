@@ -371,7 +371,7 @@ public partial class Main : Node3D
         ApplyPicture(picture);
         bool Loading() => !_view.Batches.Done || _view.Materials.Flora is { Done: false } || PeopleView.Pending > 0 || _people.BuildQueue > 0;
         _hud.Loading = Loading;
-        _hud.Unseen = () => _preparing != null || IsInstanceValid(_cover) && !_cover.Lifting;
+        _hud.Unseen = () => _preparing != null || _waitingForDay;
         // (A still and the bench want the same picture every time.)
         if (_shot == null && bench == null) AddChild(new FrameKeeper { Loading = () => _preparing != null || Loading() });
         if (PeopleView.Timings) AddChild(new LongFrames());
@@ -398,14 +398,13 @@ public partial class Main : Node3D
         // (Nobody is there yet, and no face in the hoop: a cover over it until they are.)
         var openingDay = !title && _shot == null && bench == null && !_hudOff;
         if (openingDay) Ready.Begin();
-        // A window already has the loading page. Keep the cover for headless scripts.
+        // Headless scripts need the same readiness check without a visual cover.
         if (openingDay && _preparing == null)
         {
             // (The day stands still under it: nothing happens that nobody sees.)
             _session.Sim.Pace = 0;
-            AddChild(_cover = new StartCover(Ready));
-            _menus.Covered = () => IsInstanceValid(_cover) && !_cover.Lifting;
-            _cover.Lifted += () => { if (_script == null) _session.Sim.Pace = 1; };
+            _waitingForDay = true;
+            _menus.Covered = () => _waitingForDay;
         }
         if (opened != null) _menus.Tell(opened);
         Faults.Listen(OnFault);
@@ -517,7 +516,7 @@ public partial class Main : Node3D
     FaceStudio.Sitter? Sitter(string id) => _session.Agent(id) is { } agent ? new(agent.Appearance, agent.DrawnStage, agent.Emotion)
         : Hearth.Hud.Glass.Faces.GuestOf(id) is { } guest ? new(guest.Look, guest.Stage, "content", guest.Id) : null;
 
-    StartCover? _cover;
+    bool _waitingForDay;
     bool _atOnce;
 
     /// <summary>When a day just put in may be seen: all of its conditions.</summary>
@@ -528,13 +527,16 @@ public partial class Main : Node3D
         // (Those who pass by are cut in the same workshop.)
         People = () => (_people.Built, _people.Agents, _people.BuildQueue == 0 && PeopleView.Pending == 0),
         Lane = () => _view.Batches.Done && _view.Materials.Flora is not { Done: false },
-        Hud = () => _hudOff || _hud.Ahead && _hud.PaintedFor == _session.ControlledId,
+        Hud = () => _hudOff || Nobody || _hud.Ahead && _hud.PaintedFor == _session.ControlledId,
     });
     Readiness? _ready;
 
+    /// <summary>The day is there, and there is nobody left in it to play: nobody to wait for either.</summary>
+    bool Nobody => _session.Snapshot.Frame > 0 && _session.ControlledId == null;
+
     (bool There, bool Face) Met()
     {
-        if (_session.ControlledId is not { } id) return (false, false);
+        if (_session.ControlledId is not { } id) return (Nobody, Nobody);
         bool face = _faces.Settled(id), there = _people.Has(id);
         if (face && !_metFace) GD.Print($"Start: the face at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");
         if (there && !_metThere) GD.Print($"Start: the person at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");
@@ -773,7 +775,12 @@ public partial class Main : Node3D
         }
 
         // --script: a scripted player takes over once everyone is drawn (PlayScript).
-        if (_script is { } script && _preparing == null && !IsInstanceValid(_cover) && (_atOnce || _people.BuildQueue == 0 && _people.Built >= _people.Agents))
+        if (_waitingForDay && Ready.Done())
+        {
+            _waitingForDay = false;
+            if (_script == null) _session.Sim.Pace = 1;
+        }
+        if (_script is { } script && _preparing == null && !_waitingForDay && (_atOnce || _people.BuildQueue == 0 && _people.Built >= _people.Agents))
         {
             _script = null;
             _session.Sim.Pace = 1;

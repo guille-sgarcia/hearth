@@ -17,7 +17,7 @@ public sealed class PopLines
 {
     readonly GameHud hud;
     public Control Root { get; }
-    sealed record Line(Pill Panel, Pop Pop, double Life) { public double Age; public Vector2 Aside; }
+    sealed record Line(Pill Panel, Pop Pop, double Life) { public double Age, Waited; public Vector2 Aside; }
     /// <summary>The lines placed in this frame: the next one keeps off them.</summary>
     readonly List<Rect2> placed = new();
     readonly List<Line> lines = new();
@@ -51,7 +51,11 @@ public sealed class PopLines
         if (!Menu.Prefs.Now.Shows(pop.Kind, pop.Good)) return;
         if (Told(pop)) return;
         // One line a person: a new one takes the old one's place.
-        foreach (var old in lines.Where((line) => line.Pop.AgentId == pop.AgentId).ToList()) Drop(old);
+        foreach (var old in lines.Where((line) => line.Pop.AgentId == pop.AgentId).ToList())
+        {
+            if (old.Waited > 0 && old.Age < KitRules.SEEN) Missed(old);
+            Drop(old);
+        }
         var wool = hud.State?.People.GetValueOrDefault(pop.AgentId)?.Wool;
         // The memory already names the other person. Keep their name if the
         // explanation is absent or describes the event without naming anyone.
@@ -97,6 +101,12 @@ public sealed class PopLines
         line.Panel.QueueFree();
     }
 
+    /// <summary>There was no place for it over them, in a crowd or beside an open ring: what the played person should know is said at the top instead.</summary>
+    void Missed(Line line)
+    {
+        if (line.Pop.AgentId == hud.State?.AgentId) hud.Toast(line.Pop.Text);
+    }
+
     public void Wipe()
     {
         foreach (var line in lines.ToList()) Drop(line);
@@ -117,7 +127,6 @@ public sealed class PopLines
         for (int i = lines.Count - 1; i >= 0; i--)
         {
             var line = lines[i];
-            line.Age += delta;
             if (line.Age >= line.Life || Told(line.Pop)) { Drop(line); continue; }
             // A guest's reaction can otherwise land directly over the couple's vows.
             if (hud.HeadOf(line.Pop.AgentId) is { } head && hud.State?.Talks.Any(t =>
@@ -125,10 +134,11 @@ public sealed class PopLines
                 Math.Abs(speaker.X - head.X) < 210 && Math.Abs(speaker.Y - head.Y) < 110) == true)
             {
                 line.Panel.Visible = false;
+                line.Age += delta;
                 continue;
             }
             var spot = hud.HeadOf(line.Pop.AgentId) * (hud.OldScale / hud.AppliedScale);
-            if (spot is not { } p) { line.Panel.Visible = false; continue; }
+            if (spot is not { } p) { line.Panel.Visible = false; line.Age += delta; continue; }
             line.Panel.Visible = true;
             var size = line.Panel.GetCombinedMinimumSize();
             line.Panel.Size = size;
@@ -139,6 +149,10 @@ public sealed class PopLines
             var fits = !hud.CardOpen && Fits(at, size, line);
             line.Panel.Position = at + line.Aside;
             line.Panel.Visible = fits;
+            // (Nobody has seen it yet: its time begins when there is a place for it.)
+            if (KitRules.Waits(fits, line.Age, line.Waited)) line.Waited += delta;
+            else if (!fits && line.Age < KitRules.SEEN) { Missed(line); Drop(line); continue; }
+            else line.Age += delta;
             if (fits) placed.Add(new Rect2(line.Panel.Position, size));
             var alpha = Math.Clamp(line.Age / 0.14, 0, 1) * Math.Clamp((line.Life - line.Age) / 0.5, 0, 1);
             line.Panel.Modulate = new Color(1, 1, 1, (float)alpha);

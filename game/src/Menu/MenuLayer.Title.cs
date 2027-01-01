@@ -66,11 +66,10 @@ public sealed partial class MenuLayer
     static string Who(SaveCard card) => string.Join(" · ", new[] { card.Person, card.Household }.Where((part) => part.Length > 0));
 
     /// <summary>A choice that can be taken just now, or is greyed out in its place. The keyboard and the pad pass over a grey one, unless they are on it already: it does nothing there, but is not left by itself.</summary>
-    /// <param name="soon">It may light up in a moment: it can be gone to all the same.</param>
-    static void Able(KitButton button, bool able, string? why = null, bool soon = false)
+    static void Able(KitButton button, bool able, string? why = null)
     {
         button.Refuse(able ? null : why ?? "");
-        button.FocusMode = able || soon || button.HasFocus() ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
+        button.FocusMode = able || button.HasFocus() ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
     }
 
     KitButton Offered(string offer) => choices.GetChildren().OfType<KitButton>().First((one) => one.GetMeta("offer", "").AsString() == offer);
@@ -78,10 +77,35 @@ public sealed partial class MenuLayer
     /// <summary>The save that Continue opens: the one its lines tell of.</summary>
     SaveSlot? newest;
 
+    /// <summary>There is nothing to go on with, as far as is known: New game is the green one.</summary>
+    bool Starts => Known != null && newest == null;
+    /// <summary>Continue was pressed while the saves were still being read: it is done once they are known. The save its lines told of then; empty: none yet. Null: it was not.</summary>
+    string? wished;
+    const string SOON = "Opens as soon as it is found…\n ";
+
+    void GoOn()
+    {
+        if (busy) return;
+        if (Reading)
+        {
+            wished = newest?.Id ?? "";
+            if (newest == null) Lines(Offered("Continue"))[1].Text = SOON;
+        }
+        else if (newest is { } slot) Do("Opening the day…", () => host.Load(slot), failed: Refresh, day: true);
+    }
+
+    /// <summary>What was pressed too soon, unless the player has gone on to something else or it would be another save than they saw there.</summary>
+    void Granted()
+    {
+        if (wished is not { } seen || Reading) return;
+        wished = null;
+        if (newest is { } slot && (seen.Length == 0 || seen == slot.Id) && page.Length == 0 && !asks.Visible && !parting) Callable.From(GoOn).CallDeferred();
+    }
+
     /// <summary>The title's first choice. Always there and always two lines high, whatever there is to go on with, so that nothing below it moves.</summary>
     Control Onward()
     {
-        var button = Choice("Continue", "play", " \n ", () => { if (newest is { } slot) Do("Opening the day…", () => host.Load(slot), failed: Refresh, day: true); }, first: true);
+        var button = Choice("Continue", "play", " \n ", GoOn);
         var line = Lines(button)[1];
         line.AutowrapMode = TextServer.AutowrapMode.Off;
         line.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
@@ -93,7 +117,7 @@ public sealed partial class MenuLayer
     void TitleChoices()
     {
         var all = TitleBanner();
-        newest = shelf?.Slots.FirstOrDefault((slot) => !slot.Damaged);
+        newest = Known?.Slots.FirstOrDefault((slot) => !slot.Damaged);
         all.Add(("Continue", Onward));
         all.Add(("New game", () => Choice("New game", "house-line", "", () => Toggle("new"), "new")));
         all.Add(("Load game", () => Choice("Load game", "folder-open", "", () => Toggle("load"), "load")));
@@ -106,17 +130,20 @@ public sealed partial class MenuLayer
         all.Add(("version", () => Kit.Words(AppVersion.Line, 18, 540, Kit.Soft)));
         Offer(all);
         var onward = Offered("Continue");
-        Lines(onward)[1].Text = newest != null ? $"{Who(newest.Card)}\n{When(newest.Card)}" : shelf == null ? $"{LOOKING}\n " : $"{(Loadable ? "None of your saves can be opened" : NOTHING)}\n ";
+        Lines(onward)[1].Text = newest != null ? $"{Who(newest.Card)}\n{When(newest.Card)}" : Known == null ? wished != null ? SOON : $"{LOOKING}\n " : Loadable ? "None of your saves\ncan be opened" : $"{NOTHING}\n ";
         // (Whoever goes by keys starts on Continue, also while it is still grey. Were that New game meanwhile, a quick Enter would begin another life instead of going on.)
-        if (newest == null && !Reading)
+        if (Starts)
         {
             var next = Offered("New game");
             if (onward.HasFocus()) next.GrabFocus();
             if (before == onward) before = next;
         }
-        ((GlassCard)onward).On = newest != null;
-        Able(onward, newest != null, soon: Reading);
+        onward.On = newest != null;
+        if (page.Length == 0) Offered("New game").On = Starts;
+        // (While they are read for the first time it can be pressed already: GoOn.)
+        Able(onward, !Starts);
         Able(Offered("Load game"), Loadable, NOTHING);
+        Granted();
         // Preload households while the title is visible so New Game never opens on an empty sheet.
         if (!lanes.ContainsKey(LaneKey)) LookUp(LaneKey);
     }
@@ -143,6 +170,7 @@ public sealed partial class MenuLayer
     void Toggle(string what)
     {
         if (busy) return;
+        wished = null;
         if (page == what) CloseSheet();
         else Open(what);
     }

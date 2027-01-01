@@ -43,6 +43,10 @@ expect open ResidentQuestion
 expect clear WorkAsk PeopleMenu
 expect clear WorkAsk ResidentQuestion
 expect clear ResidentQuestion PeopleMenu
+expect clear WorkAsk Who
+expect clear WorkAsk DayClock
+expect clear ResidentQuestion Who
+expect clear ResidentQuestion DayClock
 shot question-3-1280.png
 set window 1100,620
 wait 30
@@ -51,6 +55,10 @@ expect open ResidentQuestion
 expect clear WorkAsk PeopleMenu
 expect clear WorkAsk ResidentQuestion
 expect clear ResidentQuestion PeopleMenu
+expect clear WorkAsk Who
+expect clear WorkAsk DayClock
+expect clear ResidentQuestion Who
+expect clear ResidentQuestion DayClock
 shot question-4-1100.png
 key Escape
 set window 1920,1080

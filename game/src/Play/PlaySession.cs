@@ -400,7 +400,9 @@ public sealed class PlaySession : IHudSession, IDisposable
     public async void QuickSave() => Say(await (_quick = QuickSaved()) is { } wrong ? $"Could not save: {wrong}" : "Saved");
 
     /// <summary>The quick save asked for last: it is not with the desk until its picture is there.</summary>
-    Task<string?> _quick = Task.FromResult<string?>(null);
+    Task<string?>? _quick;
+    // A previous run may already have a save on disk while F5 is still taking its picture.
+    internal bool QuickSaveFinished => _quick is { IsCompletedSuccessfully: true, Result: null };
     async Task<string?> QuickSaved() => await SaveTo(SaveSlots.QUICK, "", Picture is { } take ? await take() : null);
 
     /// <summary>The picture a quick save is shown with, taken now (a small PNG).</summary>
@@ -427,7 +429,7 @@ public sealed class PlaySession : IHudSession, IDisposable
     /// <summary>What is being written is on the disk; false when that takes too long to stand and wait for.</summary>
     async Task<bool> Written()
     {
-        async Task All() { await _quick; await Saves.Idle; }
+        async Task All() { if (_quick != null) await _quick; await Saves.Idle; }
         var writing = All();
         return await Task.WhenAny(writing, Task.Delay(15000)) == writing;
     }
@@ -461,6 +463,9 @@ public sealed class PlaySession : IHudSession, IDisposable
     /// <summary>Asks whether to open a quick save that is another game's (from when all games shared one). Nobody to ask: it stays shut.</summary>
     public Func<SaveSlot, Task<bool>>? OtherGame { get; set; }
 
+    /// <summary>Opens the quick save as the menus open a day, behind a cover until there is something to see. Nobody to do it: it is put in as it is.</summary>
+    public Func<SaveSlot, Task<string?>>? OpenCovered { get; set; }
+
     public async void QuickLoad()
     {
         try
@@ -470,7 +475,7 @@ public sealed class PlaySession : IHudSession, IDisposable
             var (slot, other) = await Task.Run(() => (Slots.QuickFor(game, out var strange), strange));
             if (slot == null) { Say("This game has no quick save yet"); return; }
             if (other && !(OtherGame != null && await OtherGame(slot))) { Say("This game has no quick save yet. Other games are in the menu, under Load game"); return; }
-            Say(await OpenSlot(slot) is { } wrong ? $"Could not load: {wrong}" : "Loaded");
+            Say(await (OpenCovered?.Invoke(slot) ?? OpenSlot(slot)) is { } wrong ? $"Could not load: {wrong}" : "Loaded");
         }
         catch (Exception error)
         {

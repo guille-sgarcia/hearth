@@ -159,16 +159,9 @@ public sealed class ActionCard
 
     static ChoiceRing.Box Of(Rect2 r) => new(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y);
     static Rect2 Round(Vector2 middle, float half) => new(middle - Vector2.One * half, Vector2.One * half * 2);
-    // (Three ways, so that a head seen from above is not a dot.)
-    static readonly Vector3[] Ways = [Vector3.Up * .3f, Vector3.Right * .22f, Vector3.Back * .22f];
 
     /// <summary>Half a head as it is drawn there, with a little air. <paramref name="at"/> is its place in pixels.</summary>
-    float Half(Vector3 face, Vector2 at)
-    {
-        var half = 0f;
-        foreach (var way in Ways) if (hud.Project?.Invoke(face + way) is { } p) half = Mathf.Max(half, at.DistanceTo(p));
-        return Mathf.Max(14, half / hud.AppliedScale);
-    }
+    float Half(Vector3 face, Vector2 at) => Mathf.Max(14, hud.HalfHead(face, at, 1.11f));
 
     /// <summary>The face of somebody, with air round it; null when they are not in the picture.</summary>
     Rect2? Protect(string id, Vector2? fallback, float least)
