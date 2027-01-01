@@ -5,12 +5,9 @@ on:
 permissions:
   contents: read
 jobs:
-  look:
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix: {scene: [gate, gate-before], n: [1, 2]}
+  gate:
+    runs-on: macos-26
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
@@ -19,22 +16,23 @@ jobs:
       - shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update -qq; sudo apt-get install -y -qq mesa-vulkan-drivers xvfb xauth
-          n=Godot_v4.7.2-stable_mono_linux_x86_64
-          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$n.zip" -o "$RUNNER_TEMP/godot.zip"; unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          export GODOT="$RUNNER_TEMP/$n/Godot_v4.7.2-stable_mono_linux.x86_64" SHOTS="$RUNNER_TEMP/shots"; mkdir -p "$SHOTS"
-          S=${{ matrix.scene }}; P="$PWD/.github/probe/pictures.sh"
-          case $S in
-            gate) ;;
-            gate-before) git checkout -q --detach f1ab95784e35194383416013a3a2d40b306b08fe;;
-            *) python3 .github/probe/patch.py "$PWD";;
-          esac
-          cd game; bash tools/sync-models.sh; dotnet build Hearth.csproj -v q -p:WarningLevel=0
-          timeout 1500 "$GODOT" --headless --import > "$SHOTS/import.log" 2>&1 || echo "import: exit $?"
-          case $S in
-            gate*) for k in 1 2 3; do timeout -k 5 900 xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --path . res://scenes/BuildPreview.tscn --audio-driver Dummy --resolution 1280x720 -- --verify-gate > "$SHOTS/gate$k.log" 2>&1 || echo "exit $?"; grep -a "\[gate\]" "$SHOTS/gate$k.log" | grep -E "A5_|FAIL"; done;;
-            *) bash "$P" $S;;
-          esac
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_mono_macos.universal.zip -o "$RUNNER_TEMP/godot.zip"; ditto -x -k "$RUNNER_TEMP/godot.zip" "$RUNNER_TEMP"
+          export GODOT="$RUNNER_TEMP/Godot_mono.app/Contents/MacOS/Godot" SHOTS="$RUNNER_TEMP/shots"; mkdir -p "$SHOTS"
+          for one in join=182211164bcffddf0f42e471a390c24d0a24f1e0 glass=f1ab95784e35194383416013a3a2d40b306b08fe; do
+            n=${one%%=*}; git worktree add --detach "$RUNNER_TEMP/$n" "${one#*=}"; cd "$RUNNER_TEMP/$n/game"
+            python3 - <<'P'
+          p='src/Build/BuildPreview.Gate.cs'; s=open(p).read()
+          a='                roofMs.Add(sw.Elapsed.TotalMilliseconds);\n'; assert s.count(a)==1
+          s=s.replace(a,a+'                Godot.GD.Print($"FLIP {i} {sw.Elapsed.TotalMilliseconds:0.0} gc {System.GC.CollectionCount(0)} {System.GC.CollectionCount(1)} {System.GC.CollectionCount(2)} pause {System.GC.GetTotalPauseDuration().TotalMilliseconds:0.0}");\n'); open(p,'w').write(s)
+          P
+            bash tools/sync-models.sh; dotnet build Hearth.csproj --no-incremental -v q -p:WarningLevel=0
+            echo "$one"; shasum -a 256 .godot/mono/temp/bin/Debug/Hearth.dll .godot/mono/temp/bin/Debug/Hearth.Core.dll
+            "$GODOT" --headless --import > "$SHOTS/import-$n.log" 2>&1 || echo "import: exit $?"
+          done
+          for k in glass1 join1 join2 glass2 glass3 join3 join4 glass4; do
+            cd "$RUNNER_TEMP/${k%?}/game"; "$GODOT" --path . res://scenes/BuildPreview.tscn --audio-driver Dummy --resolution 1280x720 -- --verify-gate > "$SHOTS/$k.log" 2>&1 || echo "exit $?"
+            echo "== $k $(grep -ac 'gate. PASS' "$SHOTS/$k.log") pass"; grep -aE "gate. FAIL|A5_80" "$SHOTS/$k.log" | sort -u; grep -a "^FLIP" "$SHOTS/$k.log" | awk '{printf "%s(%s,%s) ",$3,$7,$9} END {print ""}'
+          done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'in-${{ matrix.scene }}-${{ matrix.n }}', path: '${{ runner.temp }}/shots'}
+        with: {name: gate-mac, path: '${{ runner.temp }}/shots'}
