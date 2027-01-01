@@ -77,6 +77,9 @@ public class ReviewThirdTests : IDisposable
         string Says() { HudCapture.Invalidate(world); return HudCapture.Capture(world, me.Id)!.Bonds.Single((bond) => bond.AgentId == victim.Id).Activity; }
         Assert.DoesNotContain("Last seen", Says());
         (world.Clock.Day, world.Clock.Minute) = (world.Clock.Day + 1, 5 * 60 + 55);
+        // (Ours: in their hours the house takes them to be at work, living or dead; after them it is when they were last seen.)
+        Assert.Equal("At work until 13:00", Says());
+        world.Clock.Minute = 13 * 60 + 5;
         Assert.Equal("Last seen at 23:30 yesterday", Says());
     }
 
