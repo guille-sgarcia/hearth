@@ -1,0 +1,46 @@
+name: roof-sheets
+on:
+  push:
+    branches: [sheets/roofs]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - name: Build and take the pictures
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq mesa-vulkan-drivers xvfb xauth
+          name=Godot_v4.7.2-stable_mono_linux_x86_64
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$name.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          GODOT="$RUNNER_TEMP/$name/Godot_v4.7.2-stable_mono_linux.x86_64"
+          export HEARTH_SHOTS="$RUNNER_TEMP/shots" SIDE=${{ matrix.side }}; mkdir -p "$HEARTH_SHOTS"
+          python3 .github/probe/show.py
+          [ $SIDE = after ] || git checkout 93a1358f -- game/src/Build/HouseholdView.cs game/src/Build/RoofSlopes.cs game/src/WayOut.cs
+          cd game; bash tools/sync-models.sh; dotnet build Hearth.csproj -v q -p:WarningLevel=0
+          timeout 1500 "$GODOT" --headless --import > "$HEARTH_SHOTS/import.log" 2>&1 || echo "import: exit $?"
+          one() { # NAME HOUSE X,Z
+            printf '%s\n' "wait 90" "see $3,2.72,0.3,24" "wait 40" "shot $1-$SIDE-a.png" "see $3,0.5,0.45,20" "wait 40" "shot $1-$SIDE-b.png" "see $3,1.57,0.12,13" "wait 40" "shot $1-$SIDE-c.png" > "$HEARTH_SHOTS/$1.txt"
+            SHOWBUILT="$2" timeout -k 5 900 xvfb-run -a "$GODOT" --path . --audio-driver Dummy --resolution 1280x720 -- --script="$HEARTH_SHOTS/$1.txt" --check-headroom --weather=clear --sync-builds --picture=medium --hour=11 --hud=off --passers=off --new > "$HEARTH_SHOTS/$1.log" 2>&1 || echo "game: exit $?"
+            grep -aE "^(SHOWN|PASS|FAIL)|HEADROOM.*$2|xception" "$HEARTH_SHOTS/$1.log" | cut -c1-300 | head
+          }
+          one gable "built 12 x 10 m, gable" 46,-21; one hip "built 12 x 10 m, hip" 46,-21; one laid "built a story over a laid roof" 46,-21; one maple "maple-house with a new roof" 10,-17.5
+          ls "$HEARTH_SHOTS"/*.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roofs-${{ matrix.side }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
