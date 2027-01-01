@@ -54,6 +54,27 @@ public class FacePaintHoldsTests
     }
 
     /// <summary>
+    /// The upper lip follows its corners down in one bow: it lay flat nearly to the end and then fell, and looked strained. So half way out it has come down a good part
+    /// of what it has just short of the corner, and it never turns up again on the way.
+    /// </summary>
+    [Theory]
+    [InlineData("tall")] [InlineData("soren")] [InlineData("mira")] [InlineData("short")]
+    public void TheUpperLipIsABow(string who)
+    {
+        var person = Of(who).Person; var P = person.Human.Positions; var asset = person.Human.Asset; var jaw = BodyMesh.Prepare(person).Moves[HumanMove.Jaw];
+        float mid = asset.Landmarks["lipLoop"].Average(v => P[v * 3]), half = asset.Landmarks["mouthCorners"].Max(v => MathF.Abs(P[v * 3] - mid)), line = asset.Landmarks["mouthCorners"].Average(v => P[v * 3 + 1]), front = asset.Landmarks["mouthCorners"].Min(v => P[v * 3 + 2]);
+        // (The skin of the upper lip: a strip over the line between the lips, and nothing of the mouth's lining behind it.)
+        var lining = Enumerable.Range(0, asset.Remap.Length).Where(r => asset.Region[r] == asset.RegionId("mouth")).Select(r => (int)asset.Remap[r]).ToHashSet();
+        float Falls(float from, float to)
+        {
+            var those = Enumerable.Range(0, P.Length / 3).Where(v => P[v * 3 + 1] - line is > 0.006f and < 0.015f && !lining.Contains(v) && P[v * 3 + 2] > front && MathF.Abs(P[v * 3] - mid) / half is var at && at >= from && at < to).Select(v => -jaw[v * 3 + 1]).ToList();
+            Assert.True(those.Count > 3, $"{who}: {those.Count} points from {from} to {to}"); return those.Average();
+        }
+        float half_ = Falls(0.5f, 0.65f), late = Falls(0.72f, 0.88f);
+        Assert.True(half_ > 0.35f * late && half_ < 0.8f * late, $"{who}: {half_ * 1000:0.0} mm down half way out, {late * 1000:0.0} near the corner");
+    }
+
+    /// <summary>
     /// What only a graphics card works out is held by its words: fair hair greys towards a pale of its own and not strand by strand to one steel grey, and only
     /// the sun's and the moon's light is evened between neighbouring pixels (two of them may be at different lamps).
     /// </summary>
