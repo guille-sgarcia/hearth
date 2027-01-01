@@ -588,7 +588,7 @@ public static class HudCapture
     }
 
     /// <summary>"Not seen since 20:00": the half hour before, and the day where it was another one.</summary>
-    static string Missed(World world, double at)
+    internal static string Missed(World world, double at)
     {
         var since = Math.Floor((at - 1) / 30) * 30;
         var days = Math.Floor(world.Clock.Day) - Math.Floor(since / 1440);

@@ -144,6 +144,10 @@ public static class Crime
 
     static bool Young(World world, string? id) => Find(world, id) is { } agent && !Grown.Is(agent);
 
+    /// <summary>The only one who lived in this house has been killed, and nobody has found them: it is as much theirs as ever, for all anybody knows.</summary>
+    public static bool Unfound(World world, string house) =>
+        world.Life?.Crime?.Bodies?.Exists((body) => body != null && world.Households.Exists((home) => home.Id == body.HouseholdId && home.HomeChunkId == house && home.MemberIds.Count == 0)) == true;
+
     /// <summary>Somebody is off the lane for good (a death, a move away): what only they knew goes with them, and nobody keeps a cell for them.</summary>
     internal static void Gone(World world, string id)
     {
@@ -273,12 +277,13 @@ public static class Crime
 
     /// <summary>
     /// Why somebody has to keep their hands off this one, or null: it was done to them or theirs, or somebody of theirs is named in it,
+    /// with enough against them for an arrest (a name alone is no reason: in a small lane everybody is somebody's cousin),
     /// or (which nobody else is told: it is the same sentence) they had a part in it themselves.
     /// </summary>
     internal static string? TooClose(World world, Case item, string id)
     {
         bool Near(string? other) => other != null && (other == id || Family.Relation(world, id, other) != "" || Find(world, id) is { } me && Find(world, other) is { } them && me.HouseholdId == them.HouseholdId);
-        return Near(item.Victim) && item.Kind != "lost" || item.Doer == id || item.Suspects.Exists((row) => row.State != "cleared" && Near(row.Who)) ? "It is too close to home for them" : null;
+        return Near(item.Victim) && item.Kind != "lost" || item.Doer == id || item.Suspects.Exists((row) => row.State != "cleared" && Near(row.Who) && (row.Who == id || !IsDark(item.Kind) || Law.Weigh(world, item, row.Who).Total >= Law.ARREST)) ? "It is too close to home for them" : null;
     }
 
     /// <summary>
@@ -429,6 +434,7 @@ public static class Crime
         if (state.Custody.Count > 0) Jail.Minute(world, state, now);
         if (state.Cases.Count > 0)
         {
+            foreach (var item in state.Cases) if (now - item.At < Deed.AFTER) { Traces.AboutAfter(world, item, now); }
             After.Minute(world, state, now);
             Hearings.Minute(world, state, now);
         }

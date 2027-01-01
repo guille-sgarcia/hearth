@@ -185,7 +185,6 @@ public static class Passing
         if (world.Economy != null)
         {
             var homes = world.Economy.Households.ToList();
-            var leases = world.Economy.Leases;
             var at = homes.FindIndex((item) => item.Id == agent.HouseholdId);
             if (at >= 0)
             {
@@ -207,22 +206,13 @@ public static class Passing
                         homes[at] = mine with { Marks = 0, Envelopes = Economy.Money.Allocate(0, mine.BudgetShares) };
                         if (mine.Marks > 0) Life.Remember(world, heir!, "left_marks", FormattableString.Invariant($"{Life.First(agent)} left us {mine.Marks:0} marks"), null, 0.3, 44);
                     }
-                    if (mine.Id != "ash")
-                    {
-                        homes.RemoveAt(at);
-                        leases = leases.Select((lease) => lease.OccupantHouseholdId == mine.Id ? lease with { OccupantHouseholdId = null } : lease).ToList();
-                    }
                 }
-                world.Economy = world.Economy with { Households = homes, Leases = leases };
+                world.Economy = world.Economy with { Households = homes };
             }
         }
-        if (last) HomePlots.Release(world, home!);
-        if (last && home!.Id != "ash")
-        {
-            world.Households.Remove(home);
-            world.Visits.RemoveAll((visit) => visit.HostHouseholdId == home.Id);
-            world.Life?.Tidy.Remove(home.Id);
-        }
+        if (last && home!.Id != "ash") world.Visits.RemoveAll((visit) => visit.HostHouseholdId == home.Id);
+        // (As long as nobody knows that nobody lives there any more, it is their house on every list: see Crime.Unfound.)
+        if (last && unfound == null) Closed(world, home!.Id);
         world.Visits.RemoveAll((visit) => visit.GuestId == id);
         world.Relationships.RemoveAll((row) => row.A == id || row.B == id);
         world.Society?.Feelings.RemoveAll((row) => row.From == id || row.To == id);
@@ -250,6 +240,22 @@ public static class Passing
         foreach (var other in world.Agents) other.Life?.Wants.RemoveAll((want) => want.Target == id);
         LifeSave.LetGo(world);
         Crime.Gone(world, id);
+    }
+
+    /// <summary>Nobody lives there any more: the household is no more, and the house is free. (Ash House stays on the list, empty.)</summary>
+    internal static void Closed(World world, string id)
+    {
+        if (Households.HouseholdById(world, id) is not { MemberIds.Count: 0 } home) return;
+        if (world.Economy != null && id != "ash")
+            world.Economy = world.Economy with
+            {
+                Households = world.Economy.Households.Where((item) => item.Id != id).ToList(),
+                Leases = world.Economy.Leases.Select((lease) => lease.OccupantHouseholdId == id ? lease with { OccupantHouseholdId = null } : lease).ToList(),
+            };
+        HomePlots.Release(world, home);
+        if (id == "ash") return;
+        world.Households.Remove(home);
+        world.Life?.Tidy.Remove(id);
     }
 
     /// <summary>Children and little ones in a home with nobody grown go to live with someone who is.</summary>

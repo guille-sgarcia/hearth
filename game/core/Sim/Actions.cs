@@ -1134,8 +1134,12 @@ public static partial class Actions
     /// </summary>
     public const string SENT = "Go here";
 
-    /// <summary>What anybody may be told of a walk with nothing at the end of it, or null: they are walking.</summary>
-    public static string? WalkOf(Agent agent, string? label) => string.IsNullOrEmpty(label) || label == SENT && agent.Role != "player" ? null : label;
+    /// <summary>
+    /// What anybody may be told of a walk with nothing to do at the end of it. Of a resident it is the same for all that are not on their way to
+    /// something with a name: a turn round the Green, a step aside, wherever a plan or a cell has them go.
+    /// </summary>
+    public static string? WalkOf(Agent agent, string? label) =>
+        agent.Role == "player" ? string.IsNullOrEmpty(label) ? null : label : string.IsNullOrEmpty(label) || label is SENT or GREEN_WALK ? "Walking" : label;
 
     /// <summary>On a walk they were sent on.</summary>
     internal static bool Sent(Agent agent) => Channels.RunningActivities(agent).Exists((action) => action.Type == "go" && action.Next?.Label == SENT);

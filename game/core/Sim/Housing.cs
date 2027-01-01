@@ -49,7 +49,7 @@ public static partial class HomeHousing
     public static double PriceOf(World world, string homeChunkId)
     {
         var credit = world.Buildings.TryGetValue(homeChunkId, out var shell) &&
-            world.Households.Any(h => h.HomeChunkId == homeChunkId && h.Tenure == "rent" && h.MemberIds.Count > 0)
+            world.Households.Any(h => h.HomeChunkId == homeChunkId && h.Tenure == "rent" && (h.MemberIds.Count > 0 || Crime.Unfound(world, homeChunkId)))
                 ? Building.Cost.Investment(shell) : 0;
         return Market(world, homeChunkId) - credit;
     }

@@ -66,6 +66,13 @@ public class TellsTests : IDisposable
             // (A mistaken witness speaks of somebody else than they saw; "I took it for" is said of nobody but by mistake, and says so.)
             if (clue.Mistaken == true || clue.Points == null) continue;
             var seen = Crime.View(clue);
+            if (seen.NeedsLab)
+            {
+                // (And once the lab has had it: then it has a name to it, and must have it in the same words for everybody.)
+                clue.Read = true;
+                Say($"read: {Shape(world, Crime.View(clue).Text, clue.Points, item.Victim)}", clue.Points == item.Doer);
+                clue.Read = null;
+            }
             Say($"{(seen.NeedsLab ? "found" : "told")}: {Shape(world, clue.Text, clue.Points, item.Victim)}{(seen.NeedsLab ? $" | {seen.Strength} {seen.Points} {seen.Shows}" : "")}", clue.Points == item.Doer);
         }
         foreach (var agent in world.Agents)
@@ -135,6 +142,47 @@ public class TellsTests : IDisposable
         Assert.True(telling.Count == 0, "Said of one side alone:\n" + string.Join("\n", telling));
         // And the evidence that is left out by name is truly there to be found, or the list is out of date.
         Assert.Contains(_said.Keys, (key) => Shows(key[(key.IndexOf(": ", StringComparison.Ordinal) + 2)..]));
+    }
+
+    /// <summary>
+    /// The board has the hour of the deed, and a witness gives one as well: how far apart the two are may not say who it was. Ordinary lanes, for the
+    /// evening makes these; every sentence with an hour in it, by its shape and by how long before or after it was.
+    /// </summary>
+    [Fact]
+    public void NoHourIsOnlyEverThatOfTheOneWhoDidIt()
+    {
+        var parts = (Environment.GetEnvironmentVariable("HEARTH_HOURS") is { Length: > 0 } asked ? asked : "960101 7").Split(' ').Select(int.Parse).ToArray();
+        var said = new SortedDictionary<string, (List<double> Doer, List<double> Other)>(StringComparer.Ordinal);
+        for (var seed = parts[0]; seed < parts[0] + parts[1]; seed++)
+        {
+            BuildLife.ResetPublished();
+            foreach (var real in NaturalCases.Natural(seed, 4))
+            {
+                var world = SaveFormat.LoadWorld(real.Save);
+                world.Clock.TimeScale = Time.PACE_SCALE[3];
+                var item = Crime.CaseOf(world, real.CaseId)!;
+                while (Life.Now(world) < item.At + 190) SimLoop.Simulate(world, 1);
+                foreach (var clue in Crime.StateOf(world).Clues.Where((clue) => clue.CaseId == real.CaseId && clue.Points != null && clue.Mistaken != true && Regex.IsMatch(clue.Text, "[0-9]:[0-9]")))
+                {
+                    var shape = Shape(world, clue.Text, clue.Points!, item.Victim);
+                    if (Shows(shape)) continue;
+                    var kind = shape.StartsWith("I saw", StringComparison.Ordinal) ? "I saw <X>" : shape;
+                    if (!said.TryGetValue(kind, out var row)) said[kind] = row = (new(), new());
+                    (clue.Points == item.Doer ? row.Doer : row.Other).Add(clue.At - item.At);
+                }
+            }
+        }
+        var bad = new List<string>();
+        (string Name, double From, double Until)[] spans = { ("over an hour before", -9999, -60), ("half an hour to an hour before", -60, -30), ("up to half an hour before", -30, 0.5), ("up to half an hour after", 0.5, 30), ("half an hour to an hour after", 30, 61), ("later", 61, 9999) };
+        foreach (var (kind, (doer, other)) in said)
+            foreach (var (name, from, until) in spans)
+            {
+                var (mine, theirs) = (doer.Count((at) => at > from && at <= until), other.Count((at) => at > from && at <= until));
+                if (asked != null) Console.WriteLine($"OUT HOUR\t{mine}\t{theirs}\t{doer.Count}\t{other.Count}\t{name}\t{kind}");
+                if (mine >= 7 && theirs == 0) bad.Add($"{kind}, {name}: the one who did it {mine} of {doer.Count}, others {theirs} of {other.Count}");
+            }
+        Assert.True(said.Values.Sum((row) => row.Doer.Count) > 20 && said.Values.Sum((row) => row.Other.Count) > 20);
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
     }
 
     /// <summary>Whoever is sent somewhere by a plan walks like anybody else, and what a dead man's list says is no more than that they have not been seen.</summary>
@@ -222,6 +270,91 @@ public class TellsTests : IDisposable
         after = Seen(world, me);
         Assert.DoesNotContain(after.Members, (row) => row.Id == "hugo");
         Assert.True(after.Family!.Kin["hugo"].Rows.SelectMany((row) => row).Single((cell) => cell.Id == "hugo").Gone);
+    }
+
+    /// <summary>The house of somebody who lived alone is theirs on every list until they are found, through a save as well; then it is empty.</summary>
+    [Fact]
+    public void TheHouseOfSomebodyUnfoundIsStillTheirs()
+    {
+        var world = CrimeSample.Lane();
+        Crime.SetDark(world, "everyone");
+        var me = world.Agents.First((agent) => agent.Role == "player");
+        var hugo = CrimeSample.P(world, "hugo");
+        Assert.Single(Households.HouseholdById(world, hugo.HouseholdId)!.MemberIds);
+        List<(string, string, bool)> Homes() => Seen(world, me).Homes.Select((home) => (home.Id, home.Name, home.Played)).ToList();
+        List<(string, double, string?)> Offers() => HomeHousing.Homes(world, me.HouseholdId).Select((offer) => (offer.Lot, offer.Price, offer.Reason)).ToList();
+        var (homes, offers) = (Homes(), Offers());
+        var item = CrimeSample.Stage(world, "killing", false);
+        Aftermath.Killed(world, Crime.StateOf(world), item, hugo, Life.Now(world));
+        Assert.Equal(homes, Homes());
+        Assert.Equal(offers, Offers());
+        world = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world, "x"));
+        me = world.Agents.First((agent) => agent.Role == "player");
+        Assert.Equal(homes, Homes());
+        Assert.Equal(offers, Offers());
+        Assert.DoesNotContain("orchard-house", Lodging.EmptyHouses(world));
+        world.Clock.TimeScale = Time.PACE_SCALE[3];
+        for (var n = 0; n < 5; n++) SimLoop.Simulate(world, 1);
+        Aftermath.Alarm(world, Crime.CaseOf(world, item.Id)!, CrimeSample.P(world, "nia"), Life.Now(world));
+        Assert.DoesNotContain(Homes(), (home) => home.Item1 == hugo.HouseholdId);
+        Assert.DoesNotContain(world.Economy!.Households, (home) => home.Id == hugo.HouseholdId);
+        Assert.DoesNotContain(world.Economy.Leases, (lease) => lease.OccupantHouseholdId == hugo.HouseholdId);
+    }
+
+    /// <summary>A name alone does not take the file away from somebody's cousin; what is enough for an arrest does.</summary>
+    [Fact]
+    public void TheFileGoesOnOnlyWhenThereIsEnoughAgainstOnesOwn()
+    {
+        var world = CrimeSample.Lane();
+        Crime.SetDark(world, "everyone");
+        var (officer, own) = (CrimeSample.P(world, "nia"), CrimeSample.P(world, "ren"));
+        Life.Relocate(world, own, officer.HouseholdId);
+        PoliceDay.Register(world);
+        Careers.TakeOn(world, officer, Careers.Police);
+        while (Life.JobStep(world, officer.Id) < 3 && Life.Promote(world, officer, false)) { }
+        var item = Crime.Happened(world, "attempt", "orchard-house", 10, -17, 0, "hugo", "maren");
+        Crime.Reported(world, item, "hugo");
+        Assert.True(Crime.Lead(world, item.Id, officer.Id));
+        void Against(string shows, double strength)
+        {
+            var clue = Crime.Leave(world, new Clue { CaseId = item.Id, Kind = "print", Shows = shows, Strength = strength, Points = own.Id, Maker = own.Id, Source = "test", Text = "x", Place = item.Place });
+            (clue.State, clue.FoundBy, clue.FoundAt) = ("found", officer.Id, Life.Now(world));
+        }
+        Against("chance", 0.5);
+        Assert.Null(Detecting.Name(world, item.Id, own.Id, officer.Id));
+        Assert.True(Law.Weigh(world, item, own.Id).Total < Law.ARREST);
+        Assert.Equal(officer.Id, item.Lead);
+        Against("motive", 0.8);
+        Assert.True(Law.Weigh(world, item, own.Id).Total >= Law.ARREST);
+        Crime.HandOn(world, item);
+        Assert.NotEqual(officer.Id, item.Lead);
+        Assert.NotNull(Law.MayArrest(world, item.Id, own.Id, officer.Id));
+    }
+
+    /// <summary>A housemate with a plan is walking, as others are, and stops when they are asked to: not to set out again four minutes later.</summary>
+    [Fact]
+    public void AHousemateWithAPlanCanBeStopped()
+    {
+        var world = CrimePathTests.Bad(seed: 19);
+        var plan = CrimePathTests.Begin(world);
+        var who = CrimeSample.P(world, plan.Who);
+        var me = world.Agents.First((agent) => agent.Role == "player" || agent != who && Grown.Is(agent) && agent.Id != plan.Target);
+        foreach (var agent in world.Agents) agent.Role = agent == me ? "player" : "resident";
+        if (who.HouseholdId != me.HouseholdId) Life.Relocate(world, who, me.HouseholdId);
+        Hearth.Hud.HudQueueItem? doing = null;
+        CrimePathTests.Play(world, 6, () => doing != null, (w) =>
+        {
+            CrimePathTests.Hold(w, 90);
+            plan.Doubt = Math.Min(plan.Doubt, 20);
+            if (doing == null && plan.Errand is { Sent: > 0 } && Actions.Sent(who)) doing = Hearth.Hud.HudCapture.DoingOf(w, me, who);
+        });
+        Assert.NotNull(doing);
+        Assert.Equal("Walking", doing!.Label);
+        Assert.StartsWith("Ask ", doing.Hint);
+        Hearth.Hud.HudSimCommands.Apply(world, new Hearth.Hud.HudCommand.Stop(who.Id));
+        Assert.False(Actions.Sent(who));
+        Assert.Null(plan.Errand);
+        for (var n = 0; n < 60; n++) { SimLoop.Simulate(world, 1); Assert.Null(plan.Errand); }
     }
 
     static Hearth.Hud.HudState Seen(World world, Agent me)

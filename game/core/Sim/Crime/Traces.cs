@@ -155,7 +155,7 @@ static class Traces
             if (item.Stays.FindLast((stay) => stay.Who == other.Id && stay.Place == item.Place && stay.Until - stay.From >= 4) is not { } was || Dice(world, plan, "other" + other.Id) < 0.45) continue;
             var left = Clue(indoors ? "print" : "trace", "chance", 0.4, other.Id, other.Id, "stay", indoors ? "A hand print by the door" : "A shoe print in the soft ground", item.Place, item.X, item.Z, 0, $"{item.Place}/way");
             left.At = Math.Min(was.Until, now);
-            Here(left, $"It is {Life.First(other)}'s", true, indoors ? null : gone);
+            Here(left, indoors ? $"It is {Life.First(other)}'s" : $"It is the size and the tread of {Life.First(other)}'s", true, indoors ? null : gone);
         }
         Quarrels(world, plan, item, who, target);
         // Time to put things straight, for a careful one whom nobody disturbed.
@@ -325,18 +325,43 @@ static class Traces
         }
     }
 
-    /// <summary>Whoever else was truly seen about there in the hour before (<see cref="Sighting.Of"/>), and had nothing to do with it.</summary>
+    /// <summary>
+    /// Whoever else was truly seen about that evening (<see cref="Sighting.Of"/>), and had nothing to do with it: at any hour of it, as the one who did
+    /// it is, or the hour alone would say who that was.
+    /// </summary>
     static void Around(World world, Plan plan, Case item)
     {
         var told = 0;
-        foreach (var seen in plan.Seen.Where((row) => row.Of != null && item.At - row.At <= 60).OrderByDescending((row) => row.At).ThenBy((row) => row.Of, StringComparer.Ordinal))
+        foreach (var of in plan.Seen.Where((row) => row.Of != null).GroupBy((row) => row.Of!).OrderBy((of) => Dice(world, plan, "about" + of.Key)))
         {
-            if (told >= 3 || Crime.Find(world, seen.Of) is not { } other || Crime.Find(world, seen.Who) is not { } saw || !Grown.Is(other) || !Grown.Is(saw)) continue;
-            var near = Near(item, seen.Place, seen.X, seen.Z);
-            var clue = Clue("seen", "chance", Told(item, near, seen.At), other.Id, other.Id, "sight", $"I saw {Life.First(other)} {Where(world, item, near)} at about {About(seen.At)}", near ? item.Place : seen.Place, seen.X, seen.Z, 0, "");
-            (clue.CaseId, clue.Holder, clue.At) = (item.Id, saw.Id, seen.At);
-            Crime.Leave(world, clue);
-            told++;
+            if (told >= 2) return;
+            var seen = of.OrderBy((row) => Life.Hash(world, plan.Id + row.Of, "when", row.At)).First();
+            if (AlsoSeen(world, item, of.Key, seen.Who, seen.Place, seen.X, seen.Z, seen.At)) told++;
+        }
+    }
+
+    static bool AlsoSeen(World world, Case item, string who, string witness, string place, double x, double z, double at)
+    {
+        if (Crime.Find(world, who) is not { } other || Crime.Find(world, witness) is not { } saw || !Grown.Is(other) || !Grown.Is(saw) || Crime.StateOf(world).Clues.Exists((had) => had.CaseId == item.Id && had.Source == "sight" && had.Points == who && had.Holder == witness)) return false;
+        var near = Near(item, place, x, z);
+        var clue = Clue("seen", "chance", Told(item, near, at), who, who, "sight", $"I saw {Life.First(other)} {Where(world, item, near)} at about {About(at)}", near ? item.Place : place, x, z, 0, "");
+        (clue.CaseId, clue.Holder, clue.At) = (item.Id, saw.Id, at);
+        Crime.Leave(world, clue);
+        return true;
+    }
+
+    /// <summary>Just after it others are out there too, and are seen: by the minute, for as long as the one who did it may be (<see cref="Deed.Away"/>).</summary>
+    internal static void AboutAfter(World world, Case item, double now)
+    {
+        var since = now - item.At;
+        if (item.Kind is not ("killing" or "attempt") || item.PlanId == null || since < 1 || since >= Sim.Deed.AFTER) return;
+        var had = Crime.StateOf(world).Clues.Count((clue) => clue.CaseId == item.Id && clue.Source == "sight" && clue.Points != item.Doer && clue.At > item.At && clue.Text.StartsWith("I saw ", StringComparison.Ordinal));
+        if (had >= 1) return;
+        foreach (var other in world.Agents.OrderBy((other) => Life.Hash(world, item.Id + other.Id, "after")).ToList())
+        {
+            // (Each at a minute of their own: not all in the first one.)
+            if (other.Id == item.Doer || other.Id == item.Victim || !Grown.Is(other) || !Trail.Outdoors(other.X, other.Z) || since < 1 + Life.Hash(world, item.Id + other.Id, "minute") * (Sim.Deed.AFTER - 6)) continue;
+            if (Sim.Deed.Witness(world, other, item.Doer, item.Victim) is { } saw && AlsoSeen(world, item, other.Id, saw.Id, Trail.PlaceOf(other), other.X, other.Z, now)) return;
         }
     }
 
@@ -383,10 +408,11 @@ static class Traces
     internal static void Manner(World world, Case item, Agent who, double guilt, double now)
     {
         var state = Crime.StateOf(world);
-        if (guilt < 34 || state.Clues.Count((clue) => clue.CaseId == item.Id && clue.Kind == "manner") >= 2) return;
+        // (Others are frightened, and seen to be. That is theirs, and takes nothing away from this.)
+        if (guilt < 34 || state.Clues.Count((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Source == "guilt") >= 2) return;
         foreach (var other in world.Agents)
         {
-            if (other.Id == who.Id || !Grown.Is(other) || state.Clues.Exists((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Holder == other.Id)) continue;
+            if (other.Id == who.Id || !Grown.Is(other) || state.Clues.Exists((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Source == "guilt" && clue.Holder == other.Id)) continue;
             var close = other.HouseholdId == who.HouseholdId || Spoke(other, who, item.At);
             if (!close || Life.Hash(world, item.Id + other.Id, "manner", Math.Floor(now / 1440)) > 0.1 + guilt / 260) continue;
             var clue = Clue("manner", "chance", 0.34, who.Id, who.Id, "guilt", $"{Life.First(who)} has not been right since that night. Jumps at every knock", "", 0, 0, 0, "");

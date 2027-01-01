@@ -357,6 +357,23 @@ public static class Plots
         else if (plan.Tries >= TRIES) End(world, plan, "failed");
     }
 
+    /// <summary>
+    /// Somebody of the house has asked them to stop, and they have: then it does not go on by itself a few minutes later either, which nobody else's
+    /// walk would. A step is for another day, the evening is not this one, and on the way home they are on their own.
+    /// </summary>
+    public static void Stopped(World world, Agent who)
+    {
+        if (who.Role == "player" || world.Life?.Crime is not { } state) return;
+        var now = Life.Now(world);
+        foreach (var plan in state.Plans.ToList())
+        {
+            if (plan.Who != who.Id || plan.Errand is not { Sent: > 0 } errand) continue;
+            if (plan.State == "away") plan.Errand = null;
+            else if (errand.For == "deed") Deed.CalledOff(world, plan, now);
+            else if (plan.State != "over") Wrong(world, plan, who, now);
+        }
+    }
+
     static double Tomorrow(double now) => (Math.Floor(now / 1440) + 1) * 1440 + 8 * 60;
 
     static void Finish(World world, Plan plan, Agent who, PlanErrand errand, double now)

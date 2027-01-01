@@ -236,7 +236,7 @@ public static class SaveFormat
         HomeHousing.EnsureTenure(world);
         world.Buildings ??= new();
         world.PlotOwners = (world.PlotOwners ?? new()).Where(p => HomePlots.Find(p.Key) != null && world.Buildings.ContainsKey(p.Key)
-            && world.Households.Any(h => h.Id == p.Value && h.MemberIds.Count > 0)
+            && world.Households.Any(h => h.Id == p.Value && (h.MemberIds.Count > 0 || Crime.Unfound(world, h.HomeChunkId)))
             && !world.Households.Any(h => h.HomeChunkId == p.Key && h.MemberIds.Count > 0)).ToDictionary();
         if (world.Buildings.Count == 0) world.Building = Link.EmptyLot();
         if (world.BuildingLot == null || !world.Buildings.ContainsKey(world.BuildingLot)) world.BuildingLot = world.Buildings.Keys.First();

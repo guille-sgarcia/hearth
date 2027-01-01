@@ -44,6 +44,7 @@ public static class HudSimCommands
                 break;
             case HudCommand.Stop stop when Find(stop.AgentId) is { } agent && (Player() is not { } me || HouseholdSay.Shares(me, agent)):
                 Actions.StopAction(world, agent);
+                Plots.Stopped(world, agent);
                 break;
             case HudCommand.Drop drop when Find(drop.AgentId) is { } agent:
                 Actions.DropQueued(agent, drop.Index);
@@ -168,6 +169,8 @@ public static class HudSimCommands
                 var played = Households.SwitchHousehold(world, switchHome.HouseholdId);
                 var name = world.Households.FirstOrDefault((h) => h.Id == switchHome.HouseholdId)?.Name ?? "home";
                 if (played != null) notice?.Invoke($"Playing {played.Name.Split(' ')[0]} at {name}");
+                // (Whoever lived there alone and has not been found: no more than the list of people says.)
+                else if (world.Life?.Crime?.Bodies.Find((body) => body.HouseholdId == switchHome.HouseholdId) is { } unseen) notice?.Invoke($"{unseen.Name.Split(' ')[0]}: {HudCapture.Missed(world, unseen.At).Replace("Not", "not", StringComparison.Ordinal)}");
                 break;
             }
             case HudCommand.Money money:

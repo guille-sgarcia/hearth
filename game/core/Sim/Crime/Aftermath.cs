@@ -99,6 +99,7 @@ public static class Aftermath
         Passing.Mourn(world, body.Who, body.Name, body.HouseholdId, body.Years, close, killed);
         Passing.Inherit(world, body.Heir, body.Name.Split(' ')[0], body.Marks ?? 0);
         (body.Heir, body.Marks) = (null, null);
+        Passing.Closed(world, body.HouseholdId);
     }
 
     // ---- it did not

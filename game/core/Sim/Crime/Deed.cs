@@ -81,6 +81,8 @@ static class Deed
         }
     }
 
+    internal static void CalledOff(World world, Plan plan, double now) => Later(world, plan, Way.Of(plan.Way) ?? Way.All[0], now);
+
     /// <summary>Not tonight.</summary>
     static void Later(World world, Plan plan, Way way, double now, string? why = null)
     {
@@ -110,14 +112,21 @@ static class Deed
         }
     }
 
-    /// <summary>Whoever else is out near there this evening and is seen by somebody: the lane has more people in it than the two.</summary>
+    /// <summary>Minutes after it in which whoever is about is remembered.</summary>
+    internal const double AFTER = 25;
+
+    /// <summary>Somebody who truly sees them now, and is neither of the two.</summary>
+    internal static Agent? Witness(World world, Agent other, string? who, string? target) =>
+        world.Agents.Find((witness) => witness.Id != other.Id && witness.Id != who && witness.Id != target && Grown.Is(witness) && Sight.Sees(witness, other, Dark(world) ? 7 : Sight.RANGE));
+
+    /// <summary>Whoever else is out this evening and is seen by somebody: the lane has more people in it than the two. Once for each quarter of an hour.</summary>
     static void Others(World world, Plan plan, Agent who, Agent target, double now)
     {
         foreach (var other in world.Agents)
         {
-            if (other.Id == who.Id || other.Id == target.Id || !Grown.Is(other) || Math.Abs(other.X - target.X) + Math.Abs(other.Z - target.Z) > 32 || Layout.InsideClosedHouse(other.X, other.Z) != null) continue;
-            if (world.Agents.Find((witness) => witness.Id != other.Id && witness.Id != who.Id && witness.Id != target.Id && Grown.Is(witness) && Sight.Sees(witness, other, Dark(world) ? 7 : Sight.RANGE)) is not { } saw) continue;
-            var seen = plan.Seen.Find((row) => row.Of == other.Id);
+            if (other.Id == who.Id || other.Id == target.Id || !Grown.Is(other) || !Trail.Outdoors(other.X, other.Z)) continue;
+            if (Witness(world, other, who.Id, target.Id) is not { } saw) continue;
+            var seen = plan.Seen.Find((row) => row.Of == other.Id && Math.Floor(row.At / 15) == Math.Floor(now / 15));
             if (seen == null) plan.Seen.Add(seen = new Sighting { Of = other.Id });
             (seen.Who, seen.Place, seen.X, seen.Z, seen.At) = (saw.Id, Trail.PlaceOf(other), other.X, other.Z, now);
         }
@@ -213,7 +222,7 @@ static class Deed
             Plots.End(world, plan, plan.End ?? "attempt");
             return;
         }
-        if (now - item.At < 25)
+        if (now - item.At < AFTER)
             foreach (var other in world.Agents)
                 if (other.Id != who.Id && other.Id != item.Victim && Grown.Is(other) && Sight.Sees(other, who, Dark(world) ? 7 : Sight.RANGE))
                     Traces.Seen(world, item, plan, new Sighting { Who = other.Id, Place = Trail.PlaceOf(who), X = who.X, Z = who.Z, Story = who.Story ?? 0, At = now, Dark = Dark(world) && Sight.Gap(other, who) > 3 ? true : null });
