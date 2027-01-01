@@ -1,0 +1,27 @@
+000.429 Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+000.458 Failed to request display timeout override.
+001.436 Vulkan 1.4.325 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce GTX 1650 Ti
+002.977 ERROR: Condition "hr != ((HRESULT)0x00000000)" is true. Returning: ERR_CANT_OPEN
+002.978    at: audio_device_init (drivers/wasapi/audio_driver_wasapi.cpp:275)
+002.978 ERROR: WASAPI: init_output_device error.
+002.978    at: init (drivers/wasapi/audio_driver_wasapi.cpp:600)
+002.978 WARNING: All audio drivers failed, falling back to the dummy driver.
+002.978    at: initialize (servers/audio/audio_server.cpp:258)
+002.979 
+004.243 Opened: a new game
+007.592 Lane furniture: 18 pieces stood on their floors
+012.631 Lane: 17 structures, 315 walls, 119 roofs, 15 doors, 28 sockets, 55 panes, 22 lanterns
+012.828 People: 8 shaders ready in 156 ms
+014.204 Binding: kept alive
+014.204 Sim: 9 agents, day 1, 9.40 h, playing Mira Ellison
+015.479 People: mira came with the game: 589 ms, 104 MB allocated, managed heap 121 MB
+015.702 People: figures cut; managed live 5 MB of a 241 MB heap (53 MB fragmented)
+032.069 House: 21 walls, 4 street walls, 1 doors drawn in play (ash-house)
+032.419 House: 12 walls, 0 street walls, 1 doors drawn in play (birch-house)
+032.783 House: 13 walls, 0 street walls, 1 doors drawn in play (maple-house)
+032.929 House: 11 walls, 0 street walls, 1 doors drawn in play (cedar-house)
+033.493 House: 12 walls, 0 street walls, 1 doors drawn in play (willow-house)
+033.748 House: 12 walls, 0 street walls, 1 doors drawn in play (moss-house)
+033.998 House: 13 walls, 0 street walls, 1 doors drawn in play (orchard-house)
+034.043 People: adele came with the game: 125 ms, 43 MB allocated, managed heap 250 MB
+035.651 Closed: nothing is left to save

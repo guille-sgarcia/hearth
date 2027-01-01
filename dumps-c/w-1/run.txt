@@ -1,0 +1,1 @@
+window 1.58; house 30.90; pressed -; closed line 212.21; window gone 2.60; end 212.51; exit 1

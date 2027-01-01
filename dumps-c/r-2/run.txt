@@ -1,0 +1,3 @@
+first: window 1.20; house 36.04; pressed -; closed line 58.29; window gone 2.20; end 58.77; exit 0
+again: window 0.38; house 20.97; pressed -; closed line 25.66; window gone 1.38; end 26.31; exit 0
+again started 0.00 s after the first said Closed; the first ended 0.48 s after it said so, 0.48 s after the second was started

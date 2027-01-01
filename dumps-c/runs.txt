@@ -1,0 +1,30 @@
+Part C, 2027-01-01 01:12-01:42 (laptop time): Hearth-windows of run 53049360759 (7ff9f105), exported build, Medium, 1920x1080, a fresh data folder per run.
+NVIDIA GeForce GTX 1650 Ti, Vulkan 1.4.325 Forward+. Every run: exit 0 (w: 1, see there), no way-out.txt, no problems folder, no crash entry.
+
+1. Restart at once: closed 20 s after everybody was there, started again on the same folder the moment "Closed" was printed. Seconds.
+run  old process gone after "Closed"  both exits  saved at (day, minute)  opened at (day, minute)  notice
+r-1  0.49                             0 / 0       1, 586.650              1, 586.650               none
+r-2  0.48                             0 / 0       1, 585.450              1, 585.450               none
+r-3  0.59                             0 / 0       1, 587.775              1, 587.775               none
+
+2. Written in play: 180 s with vsync off. The frame that holds the writing, against the 10 s before and after it. ms, whole numbers.
+The exit code 1 is the recording's: "smooth 180 0" prints every frame and counts as failed.
+run  at s   file written  frame of the writing  median  longest in 10 s before / after
+w-1   56.6  36.6 MiB      38                    4       23 / 134 (134: a figure being cut)
+w-1  177.9  37.0 MiB      55                    4       16 / 15
+w-2   49.0  36.1 MiB      72                    (still arriving) 9 before, 5 after; 1190 / 27. The 448 ms frame just before is a shader being built, as in w-1 (302) and w-3 (551)
+w-2  170.3  37.0 MiB      48                    4       16 / 15
+w-3   63.7  36.5 MiB      41                    4       30 / 24
+w-3  185.0  nothing new   4                     4       16 / 19
+
+3. The window's button 8 s after the start, while loading. Seconds after the press.
+The window was never shown in the session these ran in, so "window" is when it was destroyed (c: not measured).
+run  "Closed"  window  process gone  exit
+c-1  23.7      -       24.7          0
+c-2  31.8      -       32.4          0
+c-3  27.5      -       28.3          0
+d-1  28.6      28.8    29.3          0
+d-2  27.6      27.8    28.3          0
+d-3  21.1      21.3    21.7          0
+
+4. The slow restarts of part B: each ran while the laptop's power plan was switched to its quiet one; none of the quick ones did.

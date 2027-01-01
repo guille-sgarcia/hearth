@@ -1,0 +1,1 @@
+window 1.38; house -; pressed 8.01; closed line 35.65; window gone -; end 36.31; exit 0; window changes: 1.40 hidden 35.85 destroyed

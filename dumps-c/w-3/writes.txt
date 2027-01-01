@@ -1,0 +1,23 @@
+000.958 Vulkan 1.4.325 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce GTX 1650 Ti
+002.252 Updated PSO cache (3.0 MiB)
+002.973 Opened: a new game
+013.641 Updated PSO cache (6.0 MiB)
+025.243 Updated PSO cache (13.0 MiB)
+025.559 Updated PSO cache (16.0 MiB)
+025.903 Updated PSO cache (19.1 MiB)
+034.160 Updated PSO cache (22.1 MiB)
+034.174 People: the house is drawn 24.6 s after it was opened (34.1 s after the game was started), 3 of 9 people in it
+034.678 Updated PSO cache (25.3 MiB)
+035.182 Updated PSO cache (29.6 MiB)
+035.642 People: all 9 are there 26.1 s after it was opened (35.6 s after the game was started): 9 came with the game, 0 kept from before, 0 cut here
+035.861 Script: 1 steps
+036.044 Updated PSO cache (32.6 MiB)
+045.775 Updated PSO cache (35.8 MiB)
+063.746 Updated PSO cache (36.5 MiB)
+063.746 Shaders kept: 1074 made so far
+185.022 Shaders kept: 1088 made so far
+215.869 Smooth: the longest frame of 180 s took 1245 ms; 36595 over 0 ms
+215.870 Script: 0 passed, 1 failed
+215.956 Closed: nothing is left to save
+215.957 Way out
+215.969 Way out: 0.00 s for the shaders' file, which had nothing new

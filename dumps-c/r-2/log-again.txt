@@ -1,0 +1,52 @@
+000.118 Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+000.141 Failed to request display timeout override.
+000.451 Vulkan 1.4.325 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce GTX 1650 Ti
+001.563 ERROR: Condition "hr != ((HRESULT)0x00000000)" is true. Returning: ERR_CANT_OPEN
+001.564    at: audio_device_init (drivers/wasapi/audio_driver_wasapi.cpp:275)
+001.564 ERROR: WASAPI: init_output_device error.
+001.564    at: init (drivers/wasapi/audio_driver_wasapi.cpp:600)
+001.564 WARNING: All audio drivers failed, falling back to the dummy driver.
+001.564    at: initialize (servers/audio/audio_server.cpp:258)
+001.565 
+003.280 Opened: quick-6eb1c6dc4542, day 1, minute 585.450
+004.119 Lane furniture: 18 pieces stood on their floors
+007.357 Lane: 17 structures, 315 walls, 119 roofs, 15 doors, 28 sockets, 55 panes, 22 lanterns
+007.654 People: 8 shaders ready in 269 ms
+008.417 Binding: kept alive
+008.418 Sim: 9 agents, day 1, 9.76 h, playing Mira Ellison
+009.143 People: figures cut; managed live 3 MB of a 198 MB heap (65 MB fragmented)
+009.144 People: mira kept from before: 285 ms, 96 MB allocated, managed heap 138 MB
+018.461 House: 21 walls, 4 street walls, 1 doors drawn in play (ash-house)
+018.832 House: 12 walls, 0 street walls, 1 doors drawn in play (birch-house)
+019.195 House: 13 walls, 0 street walls, 1 doors drawn in play (maple-house)
+019.342 House: 11 walls, 0 street walls, 1 doors drawn in play (cedar-house)
+019.729 House: 12 walls, 0 street walls, 1 doors drawn in play (willow-house)
+019.966 House: 12 walls, 0 street walls, 1 doors drawn in play (moss-house)
+020.256 House: 13 walls, 0 street walls, 1 doors drawn in play (orchard-house)
+020.542 People: maren kept from before: 65 ms, 15 MB allocated, managed heap 243 MB
+020.909 People: jonah kept from before: 42 ms, 18 MB allocated, managed heap 244 MB
+020.973 People: the house is drawn 13.6 s after it was opened (20.9 s after the game was started), 3 of 9 people in it
+021.137 Lane batches: 1035 meshes into 41
+021.424 People: ren kept from before: 40 ms, 17 MB allocated, managed heap 258 MB
+021.655 People: tess kept from before: 46 ms, 16 MB allocated, managed heap 255 MB
+021.757 People: nia kept from before: 45 ms, 15 MB allocated, managed heap 257 MB
+021.807 People: adele kept from before: 75 ms, 20 MB allocated, managed heap 259 MB
+022.156 People: soren kept from before: 53 ms, 15 MB allocated, managed heap 260 MB
+022.266 People: hugo kept from before: 82 ms, 14 MB allocated, managed heap 261 MB
+022.269 People: all 9 are there 14.9 s after it was opened (22.2 s after the game was started): 0 came with the game, 9 kept from before, 0 cut here
+022.287 Script: 1 steps
+022.921 People: pool-3 kept from before: 133 ms, 56 MB allocated, managed heap 189 MB
+023.229 People: pool-0 kept from before: 348 ms, 49 MB allocated, managed heap 219 MB
+023.334 People: pool-8 kept from before: 144 ms, 44 MB allocated, managed heap 275 MB
+023.577 People: figures cut; managed live 245 MB of a 347 MB heap (104 MB fragmented)
+023.750 People: pool-1 kept from before: 128 ms, 12 MB allocated, managed heap 149 MB
+023.823 People: pool-2 kept from before: 95 ms, 36 MB allocated, managed heap 152 MB
+023.907 People: pool-4 kept from before: 72 ms, 18 MB allocated, managed heap 151 MB
+023.981 People: pool-5 kept from before: 92 ms, 63 MB allocated, managed heap 153 MB
+024.096 People: pool-6 kept from before: 87 ms, 34 MB allocated, managed heap 155 MB
+024.203 People: pool-7 kept from before: 85 ms, 43 MB allocated, managed heap 154 MB
+024.354 People: pool-9 kept from before: 110 ms, 38 MB allocated, managed heap 156 MB
+025.309 Lane batches: ready; 3 waiting for their walls; 139 surfaces drawn, 38 shadows, 36 standing
+025.539 PASS 1 wait 60
+025.539 Script: 1 passed, 0 failed
+025.664 Closed: nothing is left to save
