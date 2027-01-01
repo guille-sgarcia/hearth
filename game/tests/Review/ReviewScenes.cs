@@ -229,41 +229,41 @@ public class ReviewScenes : IDisposable
             foreach (var line in PoliceDay.View(world)!.Choices) Kit.Out($"SCENE officer {line.Id} | {line.Label} | {line.Detail}");
             break;
         }
-        for (var seed = 997301; seed < 997340; seed++)
+    }
+
+    /// <summary>The evening itself, to be played as a housemate of the one who is killed: a few minutes before it, and nobody near.</summary>
+    [Fact]
+    public void TheHousematesEvening()
+    {
+        if (Environment.GetEnvironmentVariable("REVIEW_SCENES") is not { Length: > 0 } folder) return;
+        for (var n = 1; n < 60; n++)
         {
             BuildLife.ResetPublished();
-            var world = CrimeSample.NewGame(seed);
-            Crime.SetDark(world, "everyone");
-            world.Clock.TimeScale = Time.PACE_SCALE[3];
-            Go(world, 9 * 1440, () => world.Clock.Day >= 5 && world.Clock.Minute is > 600 and < 620);
-            var me = world.Agents.First((agent) => agent.Role == "player");
-            if (world.Agents.Find((agent) => agent != me && Grown.Is(agent) && agent.HouseholdId == me.HouseholdId && !Plots.OnlyCarer(world, agent)) is not { } mate) continue;
-            var doer = world.Agents.First((agent) => agent != me && agent != mate && Grown.Is(agent) && agent.HouseholdId != me.HouseholdId);
-            doer.Life!.Traits = new() { "hot-headed", "grudge-holder" };
-            CrimeMotiveTests.Feud(world, doer.Id, mate.Id, 20);
-            var state = Crime.StateOf(world);
-            state.Calm = 0;
-            state.Grudges.Add(new Grudge { Who = doer.Id, Target = mate.Id, Kind = "feud", Text = "a long feud", Heat = 95, Since = 0, Eased = Life.Now(world) });
-            if (Plots.Begin(world, doer, mate).Plan is not { } plan) continue;
-            var kept = new System.Collections.Generic.Queue<(double At, string Text)>();
-            var (end, next) = (Life.Now(world) + 9 * 1440, 0.0);
-            while (Life.Now(world) < end && state.Bodies.Count == 0 && plan.State != "over")
-            {
-                plan.Doubt = 0; (plan.Next, _) = (Math.Min(plan.Next, Life.Now(world)), 0);
-                foreach (var hot in state.Grudges) if (hot.Who == doer.Id) hot.Heat = 95;
-                if (Life.Now(world) >= next) { next = Life.Now(world) + 15; world.Clock.TimeScale = Time.PACE_SCALE[1]; kept.Enqueue((Life.Now(world), SaveFormat.SaveWorld(world, "2026-12-31T00:00:00.000Z"))); world.Clock.TimeScale = Time.PACE_SCALE[3]; if (kept.Count > 4) kept.Dequeue(); }
-                SimLoop.Simulate(world, 0.2);
-            }
-            if (state.Bodies.Count == 0) continue;
-            var body = state.Bodies[0];
+            var (world, plan) = CrimeDeedTests.Eve("stairs", $"p{n}", player: "tess");
+            var (me, mate) = (Kit.P(world, "tess"), Kit.P(world, "hugo"));
+            if (me.HouseholdId != mate.HouseholdId) Life.Relocate(world, me, mate.HouseholdId);
+            foreach (var (a, b) in new[] { (me, mate), (mate, me) }) { var row = SocialModel.Feelings(world, a.Id, b.Id); (row.Familiarity, row.Friendship, row.Closeness, row.Trust) = (80, 60, 50, 60); }
+            (Crime.StateOf(world).SeenBy, Crime.StateOf(world).LastSeen[mate.Id]) = (me.HouseholdId, Life.Now(world));
+            world.Clock.TimeScale = Time.PACE_SCALE[1];
+            // (Somebody of the played house is never struck out of the blue: the signs of the last two days are there.)
+            foreach (var (id, ago, line) in new[] { ("s1", 2000.0, "Somebody stood across the way for a good while last night"), ("s2", 1500.0, "A note came under the door"), ("s3", 80.0, "There is somebody out there again") })
+                Crime.StateOf(world).Signs.Add(new Sign { Id = id, Target = mate.Id, PlanId = plan.Id, Kind = "about", Text = line, At = Life.Now(world) - ago });
+            me.Life!.Autonomy = "off";
+            var text = SaveFormat.SaveWorld(world, "2026-12-31T00:00:00.000Z");
+            BuildLife.ResetPublished();
+            var test = SaveFormat.LoadWorld(text);
+            var start = Life.Now(test);
+            var kept = new System.Collections.Generic.Queue<string>();
+            while (Life.Now(test) < start + 170 && test.Life!.Crime!.Bodies.Count == 0) { kept.Enqueue(SaveFormat.SaveWorld(test, "2026-12-31T00:00:00.000Z")); if (kept.Count > 2) kept.Dequeue(); Go(test, 8, () => test.Life!.Crime!.Bodies.Count > 0, 0.2); }
+            text = kept.Peek();
+            if (test.Life!.Crime!.Bodies.Count == 0) continue;
+            var body = test.Life.Crime.Bodies[0];
             Directory.CreateDirectory(Path.Combine(folder, "mate-eve"));
-            File.WriteAllText(Path.Combine(folder, "mate-eve", "save.json"), kept.Peek().Text);
-            Keep(world, folder, "mate-dead");
-            Kit.Out($"SCENE mate-eve seed {seed}: {doer.Id} kills {mate.Id} {plan.Way} at {Time.FormatClock(body.At % 1440)}, {body.Place} {body.X:0.0},{body.Z:0.0},{body.Story}; the save is {body.At - kept.Peek().At:0} min before; player {me.Id} at {me.X:0.0},{me.Z:0.0}");
-            var (was, item) = (Life.Now(world), Crime.CaseOf(world, body.CaseId)!);
-            Go(world, 900, () => item.Found != null);
-            Kit.Out($"SCENE mate-eve found after {item.Found - item.At:0} by {item.FoundBy}");
-            break;
+            File.WriteAllText(Path.Combine(folder, "mate-eve", "save.json"), text);
+            Kit.Out($"SCENE mate-eve p{n} at {Time.FormatClock(start % 1440)}, dead at {Time.FormatClock(body.At % 1440)} in {body.Place} {body.X:0.0},{body.Z:0.0},{body.Story}; player {me.Id} of {me.HouseholdId} at {me.X:0.0},{me.Z:0.0}; members {string.Join(",", Households.HouseholdById(world, me.HouseholdId)!.MemberIds)}");
+            Keep(test, folder, "mate-dead");
+            return;
         }
+        Kit.Out("SCENE mate-eve never");
     }
 }

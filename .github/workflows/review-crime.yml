@@ -134,3 +134,35 @@ jobs:
           cat part-*.txt > lane.txt
       - uses: actions/upload-artifact@v4
         with: {name: daily, path: lane.txt}
+  more:
+    if: contains(github.event.head_commit.message, '[more]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [new, old, merge]
+        from: [996001, 996061, 996121, 996181, 996241, 996301, 996361, 996421]
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          cp game/tests/Review/ReviewTrial.cs game/tests/Review/ReviewKit.cs /tmp/
+          case ${{ matrix.what }} in
+            new) git checkout -q 7faf01e9bd7c44f875a8ad402aa1527e4ad37a91 ;;
+            old) git checkout -q b8c33f74479843afab1e52e5b83054574911a1a2 ;;
+            mends) git checkout -q origin/review/crime-var-mends ;;
+            merge) git checkout -q origin/review/crime-var-merge ;;
+            norule) git checkout -q origin/review/crime-var-norule ;;
+          esac
+          git log -1 --oneline
+          cp /tmp/ReviewTrial.cs /tmp/ReviewKit.cs game/tests/Review/
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+          export REVIEW_ASK=0
+          for n in $(seq 0 4 59); do echo "$((${{ matrix.from }}+n)) 4 14"; done |
+            xargs -P4 -I{} sh -c 'F=$(echo "{}" | tr " " _); REVIEW_TRIAL="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~ReviewTrial --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth" > part-$F.txt; true'
+          cat part-*.txt > trial.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: 'more-${{ matrix.what }}-${{ matrix.from }}', path: trial.txt}

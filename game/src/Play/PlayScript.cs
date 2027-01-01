@@ -226,6 +226,7 @@ public partial class PlayScript : Node
                 return null;
             }
             case "play": return await Play(Num(kind));
+            case "officer": return await Officer(Num(kind), rest);
             case "cost": return await HudCost((int)Num(kind));
             case "shot":
             {
@@ -252,6 +253,64 @@ public partial class PlayScript : Node
                 return null;
         }
         return "no such step";
+    }
+
+    /// <summary>(Review only.) officer DAYS NAME: somebody who reads the duty board and presses its lines with the mouse, one after another, until the case is over.</summary>
+    string? _only;
+    async Task<string?> Officer(double days, string name)
+    {
+        var end = Minutes() + days * 1440;
+        var (shots, pressed, last, missed) = (0, 0, "", 0);
+        var folder = System.Environment.GetEnvironmentVariable("HEARTH_SHOTS") ?? ProjectSettings.GlobalizePath("user://");
+        async Task Shot(string what) { await Frames(20); _snap(System.IO.Path.Combine(folder, $"{name}-{shots++:00}-{what}.png")); }
+        var begun = Minutes();
+        static bool Go(World world, Agent me) { Actions.AttendWork(world, me, Station.Id, "follow"); return true; }
+        string When() => $"{(Minutes() - begun) / 1440:0.0} d {Math.Floor(_session.Snapshot.Minute / 60):00}:{_session.Snapshot.Minute % 60:00}";
+        while (Minutes() < end)
+        {
+            if (_session.Sim.Failure != null) return "the day stopped";
+            var (busy, work, solved) = await _session.Sim.Ask((world) =>
+            {
+                var me = world.Agents.First((agent) => agent.Role == "player");
+                var item = world.Life?.Crime?.Cases.FindLast((one) => one.Kind is "killing" or "attempt");
+                _only = item?.Id;
+                return (me.Action?.PoliceOrder != null, me.Action is { Type: "shift", WorkplaceId: Station.Id, Waypoints: null }, item == null || item.State == "solved" ? $"{item?.State} {item?.Hearing?.Who} guilty {item?.Hearing?.Guilty}, truth {item?.Doer}" : null);
+            });
+            if (solved != null) { await Shot("over"); GD.Print($"Officer: over {When()}: {solved}; {pressed} lines pressed"); return null; }
+            // (Work from one day to the next: the key for it, as a player goes to work, is the panel's Follow.)
+            if (!work && _session.Snapshot.Minute is >= 465 and < 840 && !busy && await _session.Sim.Ask((world) => Town.WorkDay(Careers.Police, world.Clock.Day) && world.Agents.First((agent) => agent.Role == "player") is var me && me.Action?.Type != "shift" && Go(world, me)))
+                GD.Print($"Officer: {When()} off to work");
+            if (!work || busy) { if (_session.Snapshot.TimeScale != Hearth.Core.Sim.Time.PACE_SCALE[^1]) _session.SetPace(Hearth.Core.Sim.Time.PACE_SCALE[^1]); await Frames(20); continue; }
+            _session.SetPace(Hearth.Core.Sim.Time.PACE_SCALE[1]);
+            var lines = _hud.State?.Duties.FirstOrDefault((duty) => duty.WorkplaceId == Station.Id)?.Choices.Where((choice) => !choice.NoteOnly && (_only == null || choice.Id.Contains("|" + _only))).ToList() ?? new();
+            DutyChoice? Of(params string[] starts) => starts.Select((start) => lines.FirstOrDefault((line) => line.Id.StartsWith(start + "|", StringComparison.Ordinal))).FirstOrDefault((line) => line != null);
+            var pick = Of("take", "reopen", "name", "lab") ?? lines.FirstOrDefault((line) => line.Id.StartsWith("compare|", StringComparison.Ordinal) && line.Label.Trim() == "Calmly") ?? Of("statement", "follow", "search", "tone")
+                ?? lines.FirstOrDefault((line) => line.Id.StartsWith("more|", StringComparison.Ordinal) && line.Label.StartsWith("Ask further", StringComparison.Ordinal))
+                ?? lines.FirstOrDefault((line) => line.Id.StartsWith("arrest|", StringComparison.Ordinal) && line.Detail == "Enough for a hearing as it stands");
+            if (pick == null) { if (last != "") { GD.Print($"Officer: {When()} nothing left to press"); await Shot("idle"); last = ""; } _session.SetPace(Hearth.Core.Sim.Time.PACE_SCALE[^1]); await Frames(40); continue; }
+            // Into view with the wheel, as a hand would; then the line itself.
+            if (Find("Duty/" + pick.Label.Trim()) is not { } button) { missed++; if (missed % 50 == 1) GD.Print($"Officer: {When()} no button “{pick.Label}” on screen"); if (missed > 400) return $"no button “{pick.Label}”"; await Frames(10); continue; }
+            Node? up = button.GetParent();
+            while (up is not null and not ScrollContainer) up = up.GetParent();
+            if (up is ScrollContainer scroll)
+                for (var turn = 0; turn < 60 && IsInstanceValid(button) && button.IsInsideTree(); turn++)
+                {
+                    var (top, mid) = (scroll.GetGlobalRect(), button.GetGlobalRect().GetCenter());
+                    if (mid.Y > top.Position.Y + 8 && mid.Y < top.End.Y - 8) break;
+                    await Move(scroll.GetGlobalTransformWithCanvas() * (scroll.Size / 2));
+                    Push(mid.Y <= top.Position.Y + 8 ? MouseButton.WheelUp : MouseButton.WheelDown);
+                    await Frames(2);
+                }
+            var wrong = await Click("hud", "Duty/" + pick.Label.Trim(), true);
+            pressed++;
+            GD.Print($"Officer: {When()} pressed “{pick.Label.Trim()}” ({pick.Id.Split('|')[0]}){(pick.Detail != null ? $" [{pick.Detail}]" : "")}{(wrong != null ? $" WRONG {wrong}" : "")}");
+            var sort = pick.Id.Split('|')[0];
+            if (sort != last || sort is "arrest") await Shot(sort);
+            last = sort;
+            await Frames(30);
+        }
+        await Shot("time-up");
+        return $"not over after {days} days, {pressed} lines pressed";
     }
 
     async Task<string?> Play(double minutes)
