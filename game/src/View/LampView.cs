@@ -37,18 +37,13 @@ public partial class LampView : Node3D
     {
         var lamp = new LampView { Name = "LampView", _id = id };
         Aabb? bounds = null;
-        foreach (var mesh in BuildKit.Meshes(model))
+        lamp.Learn(model);
+        foreach (var (mesh, i, _, _) in lamp._shades)
         {
-            if (mesh.Mesh == null || mesh.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly) continue;
-            for (int i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
-            {
-                if (mesh.GetActiveMaterial(i) is not BaseMaterial3D { EmissionEnabled: true } source) continue;
-                lamp._shades.Add((mesh, i, source, mesh.GetSurfaceOverrideMaterial(i)));
-                if (mesh.VisibilityRangeBegin > 0) continue;
-                var by = HomeCopies.Under(mesh, model);
-                foreach (var point in mesh.Mesh.SurfaceGetArrays(i)[(int)Mesh.ArrayType.Vertex].AsVector3Array())
-                    bounds = bounds?.Expand(by * point) ?? new Aabb(by * point, Vector3.Zero);
-            }
+            if (mesh.VisibilityRangeBegin > 0) continue;
+            var by = HomeCopies.Under(mesh, model);
+            foreach (var point in mesh.Mesh.SurfaceGetArrays(i)[(int)Mesh.ArrayType.Vertex].AsVector3Array())
+                bounds = bounds?.Expand(by * point) ?? new Aabb(by * point, Vector3.Zero);
         }
         if (bounds == null) { lamp.Free(); return; }
         lamp.Position = bounds.Value.GetCenter();
@@ -64,6 +59,38 @@ public partial class LampView : Node3D
             lamp.AddChild(lamp._bulb);
         }
         model.AddChild(lamp);
+    }
+
+    /// <summary>The lit surfaces of the model and what they wear.</summary>
+    void Learn(Node3D model)
+    {
+        _shades.Clear();
+        foreach (var mesh in BuildKit.Meshes(model))
+        {
+            if (mesh.Mesh == null || mesh.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly) continue;
+            for (int i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
+                if (mesh.GetActiveMaterial(i) is BaseMaterial3D { EmissionEnabled: true } source)
+                    _shades.Add((mesh, i, source, mesh.GetSurfaceOverrideMaterial(i)));
+        }
+    }
+
+    /// <summary>
+    /// Change what the lamps under a node wear. Their shades are first put back as they were without the switch, and the
+    /// switch then works on the new ones: it would otherwise bring the old colour back.
+    /// </summary>
+    public static void Redress(Node3D root, System.Action change)
+    {
+        var lamps = new List<LampView>();
+        foreach (var node in BuildKit.Walk(root)) if (node is LampView lamp) lamps.Add(lamp);
+        foreach (var lamp in lamps)
+            foreach (var (mesh, surface, _, original) in lamp._shades)
+                if (surface < mesh.Mesh.GetSurfaceCount()) mesh.SetSurfaceOverrideMaterial(surface, original);
+        change();
+        foreach (var lamp in lamps)
+        {
+            lamp.Learn(lamp.GetParent<Node3D>());
+            lamp._on = null;
+        }
     }
 
     public override void _EnterTree()

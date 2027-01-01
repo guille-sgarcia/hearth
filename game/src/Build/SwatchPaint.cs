@@ -308,6 +308,12 @@ public static class SwatchPaint
         var made = (BaseMaterial3D)part.Material.Duplicate();
         made.AlbedoColor = linear.LinearToSrgb() with { A = part.Material.AlbedoColor.A };
         made.AlbedoTexture = part.Tile.Sheet;
+        if (made.EmissionEnabled)
+        {
+            // (A lamp's shade is lit from inside: a dark cloth lets less of the bulb through, and that in its own colour.)
+            var through = Math.Min(1, MathF.Sqrt(Light(linear) / Math.Max(Light(part.Material.AlbedoColor.SrgbToLinear()), .01f)));
+            made.Emission = (part.Material.Emission.SrgbToLinear() * linear * (through / Math.Max(Math.Max(linear.R, linear.G), Math.Max(linear.B, .01f)))).LinearToSrgb() with { A = 1 };
+        }
         Ours.Add(made.GetInstanceId());
         return Painted[key] = made;
     }

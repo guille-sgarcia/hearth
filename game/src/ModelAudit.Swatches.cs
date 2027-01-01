@@ -142,6 +142,12 @@ public partial class ModelAudit
         if (apart > Near) errors.Add($"{who} in {swatch.Label}: {before[main.First()].Name} comes out #{tone.ToHtml(false)}, {apart:0} levels from #{Color.FromHtml(swatch.Hex).ToHtml(false)}");
         foreach (var i in painted)
             if (after[i].Tone.R > 1 || after[i].Tone.G > 1 || after[i].Tone.B > 1) errors.Add($"{who} in {swatch.Label}: {before[i].Name} is lighter than white");
+        // (A lit shade that glows as cream as before hides a dark swatch altogether.)
+        static float Light(Color c) => .2126f * c.R + .7152f * c.G + .0722f * c.B;
+        foreach (var i in painted)
+            if (before[i].Material is BaseMaterial3D { EmissionEnabled: true } was && after[i].Material is BaseMaterial3D now &&
+                Light(now.Emission.SrgbToLinear()) > Light(was.Emission.SrgbToLinear()) * Math.Min(1.01f, 1.35f * MathF.Sqrt(Light(Color.FromHtml(swatch.Hex).SrgbToLinear()))))
+                errors.Add($"{who} in {swatch.Label}: {before[i].Name} still glows in its old colour");
         return apart;
     }
 
@@ -246,6 +252,15 @@ public partial class ModelAudit
                     shell.Furniture.Add(Builtins.PieceOf(def));
                 }
                 View.BuiltinDrawing.Apply(lane, shell);
+                // (The lamps are switched off and on between one swatch and the next, as their people do.)
+                void Switch(bool on)
+                {
+                    var state = new View.LaneState { LampSwitch = _ => on };
+                    foreach (var piece in shell.Furniture)
+                        foreach (var (node, _) in View.BuiltinDrawing.NodesOf(piece.Id))
+                            foreach (var lamp in BuildKit.Walk(node).OfType<View.LampView>()) lamp.Update(state);
+                }
+                Switch(true);
                 var drawn = shell.Furniture.Where((piece) => Builtins.ById(piece.Builtin) is { Kit: null })
                     .Select((piece) => (Def: Builtins.ById(piece.Builtin)!, Piece: piece, Nodes: View.BuiltinDrawing.NodesOf(piece.Id).Select((n) => n.Node).ToList())).ToList();
                 foreach (var def in Builtins.Of(house).Where((d) => d.Kit == null))
@@ -267,6 +282,8 @@ public partial class ModelAudit
                 {
                     foreach (var piece in shell.Furniture) piece.Finish = swatch.Id;
                     View.BuiltinDrawing.Apply(lane, shell);
+                    Switch(false);
+                    Switch(true);
                     for (var n = 0; n < drawn.Count; n++)
                     {
                         var (def, _, nodes) = drawn[n];
@@ -285,7 +302,9 @@ public partial class ModelAudit
                 }
                 pieces += drawn.Count;
                 foreach (var piece in shell.Furniture) piece.Finish = null;
+                Switch(false);
                 View.BuiltinDrawing.Apply(lane, shell);
+                Switch(true);
                 for (var n = 0; n < drawn.Count; n++)
                     if (!drawn[n].Nodes.SelectMany(Worn).SequenceEqual(worn[n])) errors.Add($"{drawn[n].Def.Id}: not as it was once the swatch is taken off");
                 View.BuiltinDrawing.ApplyAll(lane, Array.Empty<HouseholdModel>());
