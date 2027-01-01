@@ -11,7 +11,7 @@ public sealed partial class Dimmer : ColorRect
     Tween? motion;
     float dark;
     /// <summary>It goes away while nothing is dark, and costs nothing then. (Not where it also holds back the pointer.)</summary>
-    public bool Rests { get => rests; init { rests = value; Visible = !value; } }
+    public bool Rests { get => rests; init => rests = value; }
     readonly bool rests;
 
     public Dimmer()
@@ -21,6 +21,16 @@ public sealed partial class Dimmer : ColorRect
         SetAnchorsPreset(LayoutPreset.FullRect);
         Material = look = new ShaderMaterial { Shader = Code() };
         Resized += () => look.SetShaderParameter("size", Size);
+    }
+
+    // (It is drawn, clear, for its first second on the screen: the card makes its way of drawing ready then, and not on the frame of a click.)
+    int seen;
+    public override void _Ready() => SetProcess(rests);
+    public override void _Process(double delta)
+    {
+        if (!IsVisibleInTree() || ++seen < 60) return;
+        SetProcess(false);
+        if (dark <= 0) Visible = false;
     }
 
     /// <summary>Darkens the world (200 ms).</summary>
