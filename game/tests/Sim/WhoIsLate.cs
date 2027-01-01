@@ -24,7 +24,7 @@ public class WhoIsLate
     static readonly HashSet<string> Mine = new() { "bakery", "clinic", "reading-room", "ellison-stall" };
 
     /// <summary>Runs with the yard and room pieces of the four sites put out of the world, then puts them back.</summary>
-    static void Bare(System.Action run)
+    static void Bare(Func<string, WorkTool, bool> goes, System.Action run)
     {
         var walls = (Wall[])Layout.WALLS;
         var kept = walls.ToArray();
@@ -37,7 +37,7 @@ public class WhoIsLate
             ((byte[])build.Invoke(null, null)!).CopyTo(grid, 0);
             Hearth.Core.Building.Occupy.SetWalkField(null);
         }
-        var pieces = Workplaces.WORK_SITES.Where(site => Mine.Contains(site.Id)).SelectMany(site => site.Tools).ToList();
+        var pieces = Workplaces.WORK_SITES.Where(site => Mine.Contains(site.Id)).SelectMany(site => site.Tools.Where(tool => goes(site.Id, tool))).ToList();
         var gone = 0;
         try
         {
@@ -134,7 +134,7 @@ public class WhoIsLate
     void Weeks(string name)
     {
         var (late, came, n, clock) = (new SortedDictionary<string, List<double>>(StringComparer.Ordinal), new SortedDictionary<string, int>(StringComparer.Ordinal), 0, Stopwatch.StartNew());
-        for (var seed = 1; seed < 25 && clock.Elapsed.TotalMinutes < 3; seed++, n++)
+        for (var seed = 1; seed < 49 && clock.Elapsed.TotalMinutes < 4; seed++, n++)
         {
             BuildLife.ResetPublished();
             Hearth.Core.Building.Occupy.SetWalkField(null);
@@ -142,9 +142,21 @@ public class WhoIsLate
             w.Clock.TimeScale = Time.PACE_SCALE[3];
             var jobs = w.Agents.Where(a => a.Role != "player" && Commute.Schedule(w, a) != null).ToDictionary(a => a, a => Commute.Schedule(w, a)!);
             var seen = new HashSet<(string, double)>();
+            var way = new Dictionary<string, List<string>>();
+            var minute = -1.0;
             while (w.Clock.Day < 6)
             {
                 SimLoop.Simulate(w, Time.SUBSTEP);
+                if (Math.Floor(w.Clock.Minute) != minute)
+                {
+                    minute = Math.Floor(w.Clock.Minute);
+                    foreach (var (a, job) in jobs)
+                    {
+                        if (minute < job.Start - 125) way[a.Id] = new();
+                        else if (minute < job.Start + 10 && way.TryGetValue(a.Id, out var steps))
+                            steps.Add($"{minute} {a.Action?.Type}/{a.Action?.Next?.Type}/{a.Action?.Stage} {a.X:0.0},{a.Z:0.0}");
+                    }
+                }
                 foreach (var (a, job) in jobs)
                     if (w.Clock.Day > 1 && Town.WorkDay(job.Site.CareerId, w.Clock.Day) && a.Life?.OffDay != w.Clock.Day && w.Clock.Minute > job.Start - 150 && w.Clock.Minute < job.End &&
                         Commute.AtWorkplace(a, job.Site) && seen.Add((a.Id, w.Clock.Day)))
@@ -154,6 +166,7 @@ public class WhoIsLate
                         if (w.Clock.Minute - job.Start <= .3) continue;
                         if (!late.TryGetValue(key, out var list)) late[key] = list = new();
                         list.Add(w.Clock.Minute - job.Start);
+                        if (list.Count < 4) output.WriteLine($"WAY {name} seed {seed} day {w.Clock.Day} {key}, {w.Clock.Minute - job.Start:0.0} late: {string.Join(" | ", way.GetValueOrDefault(a.Id)?.TakeLast(75) ?? Array.Empty<string>())}");
                     }
             }
         }
@@ -164,21 +177,10 @@ public class WhoIsLate
     [Fact]
     public void Say()
     {
-        foreach (var bare in new[] { false, true })
-        {
-            var name = bare ? "without" : "with";
-            void Run()
-            {
-                var said = new List<string>();
-                var (late, doing) = Morning(806, said);
-                output.WriteLine($"SEED 806 {name}: {late:0.00} min late, {doing}");
-                foreach (var line in said) output.WriteLine($"  {line}");
-                Mornings(name);
-                Weeks(name);
-            }
-            if (bare) Bare(Run);
-            else Run();
-        }
+        void Both(string name) { Mornings(name); Weeks(name); }
+        Both("with");
+        Bare((id, tool) => id == "ellison-stall" && tool.Z < 3, () => Weeks("without the stall's yard"));
+        Bare((_, _) => true, () => Both("without"));
         Assert.Fail("looked; who came late is in the output");
     }
 }
