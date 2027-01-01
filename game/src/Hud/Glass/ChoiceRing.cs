@@ -79,6 +79,7 @@ public static class ChoiceRing
         // (Moved away, it is still nearer to whom it is round than to the other one, or it would seem to be round them.)
         static float Far(float dx, float dy) => dx * dx + dy * dy;
         // True where it is free of everything; where it lies on a body only, the least of those is remembered.
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         bool Free(float ax, float ay, float far)
         {
             if ((ax, ay) != (x, y) && other is { } o && Far(ax - o.X, ay - o.Y) < Far(ax - x, ay - y) * 1.4f) return false;
@@ -168,6 +169,7 @@ public static class ChoiceRing
     /// Where a list goes beside (<paramref name="x"/>, <paramref name="y"/>): the nearest place that is off everything, the roomier side first;
     /// with none, over the least of a body; over one of <paramref name="keeps"/> only where there is nothing else.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static Box Beside(float w, float h, float x, float y, IReadOnlyList<Box> keeps, IReadOnlyList<Box> bodies, Box room)
     {
         const float air = 12;

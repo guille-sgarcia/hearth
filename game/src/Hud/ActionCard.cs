@@ -204,6 +204,7 @@ public sealed class ActionCard
         public bool Crowned = card.Kind == "ground";
     }
     Coming? coming;
+    internal bool Changing => coming != null;
 
     void Drop()
     {
@@ -225,8 +226,10 @@ public sealed class ActionCard
     void Grow(Coming to)
     {
         var from = Godot.Time.GetTicksUsec();
+        var made = false;
         while (to.Pills.Count < to.Entries.Count || !to.Crowned)
         {
+            made = true;
             if (to.Pills.Count < to.Entries.Count)
             {
                 var pill = Make(to.Card, to.Entries[to.Pills.Count], to.Pills.Count == 0);
@@ -240,6 +243,8 @@ public sealed class ActionCard
             }
             if (Godot.Time.GetTicksUsec() - from > 3000) return;
         }
+        // (What stands where is worked out in a frame of its own.)
+        if (made) return;
         coming = null;
         Up(to);
     }
@@ -247,6 +252,7 @@ public sealed class ActionCard
     void Up(Coming to)
     {
         if (hud.State is not { } s) return;
+        var t0 = Godot.Time.GetTicksUsec(); ulong t1 = 0, t2 = 0, t3 = 0; //TMP
         var (c, entries, pills, crown, layer) = (to.Card, to.Entries, to.Pills, to.Crown, to.Layer);
         var held = Nav.Keep(Root);
         foreach (Node old in Root.GetChildren())
@@ -289,6 +295,7 @@ public sealed class ActionCard
         if (mine is { } own) keeps.Add(own);
         See(c);
 
+        t1 = Godot.Time.GetTicksUsec(); //TMP
         var room = new Rect2(16, 16, frame.X - 32, frame.Y - 32);
         var over = crown?.GetCombinedMinimumSize() ?? Vector2.Zero;
         var sizes = new List<(float, float)>();
@@ -302,6 +309,7 @@ public sealed class ActionCard
         still.Add(frame);
         still.Add(turned);
         var now = still.ToHashCode();
+        t2 = Godot.Time.GetTicksUsec(); //TMP
         if (fresh || seat == null || now != seatKey)
         {
             (float, float)? other = person.Length > 0 && mine is { } face ? (face.GetCenter().X, face.GetCenter().Y) : null;
@@ -309,6 +317,7 @@ public sealed class ActionCard
                 [.. keeps.Select(Of)], bodies, Of(room), (over.X, over.Y), other, c.Kind == "object" ? 80 : 0, person.Length > 0);
             seatKey = now;
         }
+        t3 = Godot.Time.GetTicksUsec(); //TMP
         if (seat is { } at)
         {
             if (c.Kind == "object")
@@ -328,6 +337,7 @@ public sealed class ActionCard
             if (crown != null) (crown.Position, crown.Size) = (new Vector2(at.Crown.X, at.Crown.Y).Round(), over);
         }
         else List(pills, crown, layer, middle);
+        GD.Print($"[up] {c.Title} faces {t1 - t0} sizes {t2 - t1} seat {t3 - t2} rest {Godot.Time.GetTicksUsec() - t3} us, bodies {bodies.Count}, ring {seat != null}"); //TMP
         Place();
         if (held.Had && !fresh) held.Dispose();
         // (Only a ring that has just come takes the keyboard: with the focus gone on to a notice, a change in the ring does not call it back.)

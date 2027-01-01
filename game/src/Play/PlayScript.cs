@@ -573,6 +573,8 @@ public partial class PlayScript : Node
             await Move(again + new Vector2(1 - 2 * (tries % 2), 0));
             over = GetViewport().GuiGetHoveredControl();
         }
+        // (A ring whose next parts are on their way changes places with them in a moment.)
+        for (var tries = 0; tries < 30 && kind == "hud" && _hud.card.Changing; tries++) await Frames(1);
         if (kind == "hud")
         {
             var target = Find(rest);

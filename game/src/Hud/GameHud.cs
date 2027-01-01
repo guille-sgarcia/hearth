@@ -946,6 +946,9 @@ public partial class GameHud : CanvasLayer
             case "work":
                 work.Toggle(!work.IsOpen);
                 break;
+            case "ring":
+                Choices();
+                break;
             case "pause":
                 SetPace((state?.TimeScale ?? 0) <= 0 ? paceMemory : 0);
                 break;
