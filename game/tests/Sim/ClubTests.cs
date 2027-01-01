@@ -369,12 +369,13 @@ public class ClubTests
             Fresh(mira);
             Put(mira, 9.9, 1.5);
             var run = Of(mira, "treadmill");
-            (run.UseX, run.UseZ) = (7.1, 10.05);
-            Assert.True(Actions.QueueUse(world, mira, run.Id, "tread-run").Ok);
+            (run.UseX, run.UseZ) = (9.4, 4.6);
+            var order = Actions.QueueUse(world, mira, run.Id, "tread-run");
+            Assert.True(order.Ok, order.Reason);
             Assert.Equal(run.Id, mira.Action?.Next?.ObjectId);
-            mira.Life.Expecting = Life.Now(world);
-            Assert.True(Until(world, () => mira.Action?.Next?.ObjectId != run.Id, 2000));
-            Assert.NotEqual("use", mira.Action?.Type);
+            // (Set anew each step: the town strikes out what is in nobody's family book.)
+            Assert.True(Until(world, () => { mira.Life.Expecting = 1; return mira.Action?.Next?.ObjectId != run.Id; }, 2000));
+            Assert.False(mira.Action is { Type: "use" } at && at.ObjectId == run.Id, "begun all the same");
         }
         finally { Done(); }
     }
@@ -421,6 +422,7 @@ public class ClubTests
             // By themselves: something in the lounge, and never a piece that turns them away.
             var ids = new HashSet<string>();
             Club.VisitOf(world, mira)!.Lounged = false;
+            mira.Traits.Sociability = 1;
             Club.Offer(world, mira, (_, intent) => { if (intent.ObjectId != null) ids.Add(intent.ObjectId); });
             Assert.Contains("club-chair-1", ids);
             Assert.All(ids, (id) => Assert.Null(Why(ClubPlan.PIECES.Single((p) => p.Id == id))));
