@@ -852,6 +852,14 @@ public partial class PlayScript : Node
                     Life.Ensure(world).Question = null;
                     return null;
                 // (Something comes up for the played person now, if it holds: core/Sim/Story/Situations.)
+                // (given story none: nothing waits for an answer, nor will today.)
+                case "story" when w[1] == "none":
+                {
+                    var told = Director.StateOf(world);
+                    told.Open.Clear();
+                    told.NextAt = told.NextOwn = Life.Now(world) + 1440;
+                    return null;
+                }
                 case "story": return Director.Start(world, w[1], me.Id) ? null : $"{w[1]} does not hold for {me.Id}";
                 // Run a conversation beat through live memory, bond and feedback rules.
                 case "beat" when Who(w[1]) is { } listener && listener != me &&
@@ -1103,7 +1111,7 @@ public partial class PlayScript : Node
         // (On the title screen there is no HUD, only things to see.)
         if (w[0] == "open") return Named(arg) != null ? null : "it is not showing";
         if (w[0] is "ready" or "grey") return Named(arg) is not BaseButton one ? "it is not showing" : one.Disabled == (w[0] == "grey") ? null : one.Disabled ? "it is greyed out" : "it is not greyed out";
-        if (w[0] == "focus") return GetViewport().GuiGetFocusOwner() is { } held ? held.Name.ToString().Equals(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the keyboard is on {held.Name}" : "the keyboard is on nothing";
+        if (w[0] == "focus") return GetViewport().GuiGetFocusOwner() is { } on ? Path(on).Contains(arg, StringComparison.OrdinalIgnoreCase) || TextOf(on).Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"it is on {Path(on)}" : "nothing has the focus";
         if (w[0] == "text") return Controls(GetTree().Root).Any((c) => Clear(c) && TextOf(c).Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : "it is not there";
         if (state == null) return "the HUD has nothing yet";
         switch (w[0])
@@ -1122,7 +1130,6 @@ public partial class PlayScript : Node
             case "alert": return state.Alerts.Exists((a) => a.Id.StartsWith(arg, StringComparison.Ordinal)) ? null : $"alerts: {string.Join(", ", state.Alerts.Select((a) => a.Id))}";
             case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : _hud.pops.Missing(arg);
             case "reach": return Unreached();
-            case "focus": return GetViewport().GuiGetFocusOwner() is { } on ? Path(on).Contains(arg, StringComparison.OrdinalIgnoreCase) || TextOf(on).Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"it is on {Path(on)}" : "nothing has the focus";
             case "ring": return _hud.card.Misplaced(arg);
             case "card": return state.Card != null && _hud.card.Root.Visible && state.Card.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the card is \"{state.Card?.Title ?? "shut"}\"";
             case "picture": return Hearth.Hud.Glass.Faces.Source?.Of(arg) != null ? null : "no picture of them yet";

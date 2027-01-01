@@ -38,4 +38,4 @@ type x
 shot typed-1.png
 press hud Page/Begin
 expect not open Choices
-expect text Journal
+expect open Who

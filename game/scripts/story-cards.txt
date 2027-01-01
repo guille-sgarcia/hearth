@@ -28,7 +28,7 @@ shot story-4-boss-first.png
 click hud WorkAsk/Say no today
 expect not open WorkAsk
 expect open Story
-wait 40
+wait 1 seconds
 click hud Story/Write back: come
 expect not open Story
 expect not open StoryFolded

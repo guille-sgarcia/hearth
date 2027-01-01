@@ -19,13 +19,14 @@ wait 60
 shot own-2-two.png
 click hud Page/Begin
 expect not open Choices
-expect text Journal
+expect open Who
 # (Two people nobody has seen before are cut and drawn.)
 wait 1500
 shot own-3-morning.png
 given story relative
 expect open Story
-wait 30
+# (A click in the first half second is the second of two, and answers nothing.)
+wait 1 seconds
 shot own-4-letter.png
 click hud Story/Write back: come
 expect not open Story
