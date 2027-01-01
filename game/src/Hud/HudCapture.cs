@@ -190,7 +190,8 @@ public static class HudCapture
             JobLine = jobLine,
             Look = player.Appearance,
             Needs = needs,
-            Help = needs.Where(n => low.Contains(n.Id)).OrderBy(n => n.Value).Take(2).Select(n => HelpFor(world, player, n)).ToList(),
+            // (Not what they are seeing to already, or have on the list.)
+            Help = needs.Where(n => low.Contains(n.Id) && n.Seen.Length == 0).OrderBy(n => n.Value).Take(2).Select(n => HelpFor(world, player, n)).ToList(),
             Household = householdName,
             Marks = marks,
             PurseLabel = owned ? $"{householdName} · owns" : $"{householdName} · rents {Num(billed)} {cadence}",
