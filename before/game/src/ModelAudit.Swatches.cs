@@ -72,6 +72,8 @@ public partial class ModelAudit
         return found;
     }
 
+    static Vector3[] Points(Node3D root) => BuildKit.Meshes(root).Where((m) => m.Mesh != null).SelectMany((m) => m.Mesh.GetFaces()).ToArray();
+
     static float Apart(Color a, Color b) => 255 * Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
 
     /// <summary>What can be painted: the stem, whether the game treats it as a prop, and its swatches.</summary>
@@ -107,6 +109,7 @@ public partial class ModelAudit
                 if (offered.Count == 0 && File.Exists(Path.ChangeExtension(file, ".model.json"))) offered = Swatches.ALL.ToList();
                 if (offered.Count == 0) continue;
                 var before = Drawn(model);
+                var points = Points(model);
                 var whole = before.Sum((s) => s.Area);
                 pieces++;
                 var first = true;
@@ -119,6 +122,8 @@ public partial class ModelAudit
                         else HouseholdView.TintPiece(piece, swatch.Id);
                         var after = Drawn(piece);
                         tried++;
+                        // The colour is all that changes: the piece is the shape it collides as, to the last digit.
+                        if (!Points(piece).SequenceEqual(points)) errors.Add($"{stem} in {swatch.Label}: its faces have moved");
                         for (var i = 0; i < before.Count; i++)
                             if (before[i].Kept && Apart(before[i].Tone, after[i].Tone) > 1)
                                 errors.Add($"{stem} in {swatch.Label}: {before[i].Name} is not to be painted, but went from #{before[i].Tone.ToHtml(false)} to #{after[i].Tone.ToHtml(false)}");

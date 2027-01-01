@@ -156,7 +156,7 @@ public static class BuiltinDrawing
                 var (nx, nz) = Builtins.Carry(def, turn, x, z, rest.At.Origin.X, rest.At.Origin.Z);
                 var basis = new Basis(Vector3.Up, (float)turn) * rest.At.Basis;
                 node.GlobalTransform = new Transform3D(basis, new Vector3((float)nx, rest.At.Origin.Y + (float)(model.Foundation?.Height ?? 0), (float)nz));
-                if (piece.Finish != null) Tint(node, piece.Finish);
+                if (piece.Finish != null && def.Painted?.Contains(node.Name.ToString()) != false) Tint(node, piece.Finish);
                 if (!Placed.TryGetValue(piece.Id, out var drawn)) Placed[piece.Id] = drawn = new();
                 drawn.Add((node, node.GlobalPosition.Y));
                 // Play picks it as the sim's piece: the layout's own id for what the sim has (ash-bed), raised-ID

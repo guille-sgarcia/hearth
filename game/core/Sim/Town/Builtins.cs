@@ -30,6 +30,8 @@ public static class Builtins
         public KitDraw? Kit { get; init; }
         /// <summary>Part of the house only where the world has it: a newcomer's (<see cref="Furnish.SPARES"/>) or a new game's comfort (<see cref="Furnish.COMFORTS"/>).</summary>
         public bool Spare { get; init; }
+        /// <summary>The nodes a finish is for, where that is not all of them: the lamp takes it, the stand it is on does not.</summary>
+        public string[]? Painted { get; init; }
     }
 
     /// <summary>
@@ -132,7 +134,7 @@ public static class Builtins
             if (!DRAWN.TryGetValue(prop.Id, out var nodes) || (prop.Story ?? 0) != 0) continue;
             var fixture = prop.Kind == "sofa" && prop.Label.Contains("chair", StringComparison.OrdinalIgnoreCase) ? "seat" : prop.Kind;
             var (kind, catalog) = PieceKind(prop.Kind, fixture);
-            list.Add(new Def(prop.Id, prop.ChunkId, kind, catalog, prop.X, prop.Z, w0, d0, prop.Id, nodes, prop.Label));
+            list.Add(new Def(prop.Id, prop.ChunkId, kind, catalog, prop.X, prop.Z, w0, d0, prop.Id, nodes, prop.Label) { Painted = prop.Id == "ash-lamp" ? new[] { "ash_lamp" } : null });
         }
         foreach (var piece in Furnish.Every)
         {

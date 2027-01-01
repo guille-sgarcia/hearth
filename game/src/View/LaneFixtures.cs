@@ -14,7 +14,6 @@ namespace Hearth.View;
 /// </summary>
 public static class LaneFixtures
 {
-    const string Vanity = "res://models/props/bathroom/basin-vanity.glb";
     /// <summary>Half the vanity's depth: its centre stands this far off the wall's inner face.</summary>
     const float HalfDepth = 0.3f;
     /// <summary>Half an interior wall's thickness.</summary>
@@ -91,13 +90,11 @@ public static class LaneFixtures
             lampNode.AddChild(lampModel);
         }
         HouseholdView.DressOpenings(lane);
-        if (!ResourceLoader.Exists(Vanity)) return;
-        var scene = GD.Load<PackedScene>(Vanity);
         foreach (var (id, structureId, wallX, z, facing) in Sinks)
         {
             if (lane.Pieces.ContainsKey(id)) continue;
             var floor = lane.Structures.TryGetValue(structureId, out var s) && s.FloorTop > 0.05f ? s.FloorTop : 0.34f;
-            var sink = scene.Instantiate<Node3D>();
+            if (BuildKit.Shared.Make("bathroom/basin-vanity") is not { } sink) return;
             sink.Name = id;
             sink.SetMeta("extras", new Godot.Collections.Dictionary { ["hearth_id"] = id, ["hearth_kind"] = "prop", ["hearth_structure"] = structureId });
             parent.AddChild(sink);

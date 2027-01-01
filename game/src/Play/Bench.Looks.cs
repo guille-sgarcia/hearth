@@ -96,11 +96,24 @@ public partial class Bench
         return s with { At = found[n].GlobalPosition + new Vector3(0, s.At.Y, 0), Yaw = found[n].GlobalRotation.Y + s.Yaw };
     }
 
+    string? _own;
+
+    /// <summary>Ash's and Cedar's own pieces in a swatch, as build mode would leave them (own-navy-...).</summary>
+    void Own(string? finish)
+    {
+        if (finish == _own) return;
+        _own = finish;
+        var shells = new[] { "ash-house", "cedar-house" }.Select((house) => Hearth.Core.Sim.BuildLife.AdoptStructure(Hearth.Core.Building.Sample.CreateHousehold("trial", house), house)).ToList();
+        foreach (var piece in shells.SelectMany((shell) => shell.Furniture)) piece.Finish = finish;
+        if (finish == null) Hearth.View.BuiltinDrawing.Apply(_game.View.Lane, null); else Hearth.View.BuiltinDrawing.ApplyAll(_game.View.Lane, shells);
+    }
+
     Node3D? _row;
 
     /// <summary>The pieces a row stop names, side by side, all turned to the camera.</summary>
     void Row(Stop s)
     {
+        Own(s.Name.StartsWith("own-") ? s.Name.Split('-')[1] : null);
         _row?.Free();
         _row = null;
         if (!s.Name.StartsWith("row-")) return;
@@ -109,6 +122,13 @@ public partial class Bench
         {
             var parts = text.Split('@');
             var turned = new Node3D();
+            if (parts[0] == "plate")
+            {
+                // (A plain block in the very colour of the swatch's button.)
+                var plain = new StandardMaterial3D { AlbedoColor = Color.FromHtml(Hearth.Core.Building.Swatches.Of(parts[2])!.Hex), Roughness = .7f };
+                turned.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(.6f, .6f, .6f), Material = plain }, RotationDegrees = new Vector3(0, float.Parse(parts[1]), 0) });
+                return turned;
+            }
             var piece = Hearth.Build.BuildKit.Shared.Make(parts[0]) ?? throw new System.InvalidOperationException(parts[0]);
             if (parts.Length > 2) { if (parts.Length > 3) Hearth.Build.HouseholdView.TintPiece(piece, parts[2]); else Hearth.Build.HouseholdView.TintProp(piece, parts[2]); }
             if (parts.Length > 1) piece.RotateY(Mathf.DegToRad(float.Parse(parts[1])));

@@ -263,12 +263,11 @@ public static class SwatchPaint
                     return part.Material.VertexColorIsSrgb ? grey.LinearToSrgb() : grey;
                 }).ToArray();
             }
-            copy.AddSurfaceFromArrays(own.SurfaceGetPrimitiveType(i), arrays, null, Lods(own, i), own.SurfaceGetFormat(i) & Mesh.ArrayFormat.FlagCompressAttributes);
+            // (Not packed: packing rounds the points again, and the piece would no longer be quite the shape it collides as.)
+            copy.AddSurfaceFromArrays(own.SurfaceGetPrimitiveType(i), arrays, null, Lods(own, i));
             copy.SurfaceSetMaterial(i, own.SurfaceGetMaterial(i));
             copy.SurfaceSetName(i, own.SurfaceGetName(i));
         }
-        // (Only now: an array mesh has no mesh in the renderer before its first surface.)
-        if (own.ShadowMesh is { } shadow) copy.ShadowMesh = shadow;
         Shaded[copy.GetInstanceId()] = (own, copy);
         return Made[(own.GetInstanceId(), key)] = copy;
     }

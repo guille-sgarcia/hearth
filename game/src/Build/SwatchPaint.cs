@@ -15,7 +15,7 @@ namespace Hearth.Build;
 ///
 /// Which parts are painted is the model's to say: each material carries "hearth_paint" (wood, cloth, body or none) in its
 /// glTF extras, written by art/fittings/paint.py. Iron, brass, rubber, glass, stone, paper and leaves are "none" and stay
-/// as they are. Only the older models that carry no such word are read by their materials' names.
+/// as they are. The older models, which carry no such word, are looked up by their materials' names (<see cref="OlderPaint"/>).
 /// </summary>
 public static class SwatchPaint
 {
@@ -26,20 +26,13 @@ public static class SwatchPaint
 
     // ---- Which parts ---------------------------------------------------------------------------
 
-    static readonly string[] WoodWords = { "wood", "oak", "walnut", "mahogany", "frame", "timber", "shelf", "plank", "board", "spruce", "cherry", "console", "cot_base", "rail", "spindle" };
-    static readonly string[] ClothWords = { "cloth", "linen", "fabric", "rug", "runner", "fringe", "cushion", "shade", "welt", "upholst", "throw", "pillow", "blanket", "duvet", "sage" };
-    static readonly string[] KeepWords = { "glass", "glow", "bulb", "brass", "metal", "nickel", "steel", "chrome", "iron", "paper", "leaf", "soil", "stem", "page", "cover", "screen", "bezel", "print", "paint", "terracotta", "pot", "marble", "ceramic", "liner", "book", "dish", "bowl", "window", "mattress", "loaf", "bark" };
-
-    /// <summary>What a swatch does with a material: the model's own word, or for an older model what its name says.</summary>
+    /// <summary>What a swatch does with a material: the model's own word, or for an older model the table's.</summary>
     public static string PartOf(BaseMaterial3D material)
     {
         if (material.HasMeta("extras") && material.GetMeta("extras").AsGodotDictionary() is { } own && own.TryGetValue("hearth_paint", out var part)) return part.AsString();
-        if (material.Metallic >= .3f || material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled) return None;
-        var name = material.ResourceName.ToLowerInvariant();
-        bool Has(string[] words) => words.Any(name.Contains);
-        if (name.Contains("wood")) return Wood;
-        if (name.Contains("cloth")) return Cloth;
-        return Has(KeepWords) ? None : Has(ClothWords) ? Cloth : Has(WoodWords) ? Wood : Body;
+        if (OlderPaint.WordOf(material.ResourceName) is { } word) return word;
+        // (The audit lets no name through that has no word. Should one get here, its metal and its glass stay as they are.)
+        return material.Metallic >= .3f || material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled ? None : Body;
     }
 
     /// <summary>The parts a swatch is for, best first: a fabric the cloth, a wood tone or a paint the wood, and the body of a piece that has none of it.</summary>
@@ -55,6 +48,8 @@ public static class SwatchPaint
     static readonly Tile Blank = new(null, Colors.White, 1);
     static readonly Dictionary<ulong, Tile> Tiles = new();
     static readonly Dictionary<string, Dictionary<ulong, Part>> Measured = new();
+    /// <summary>How large all the faces of a model are, painted or not.</summary>
+    static readonly Dictionary<string, float> Whole = new();
     static readonly Dictionary<ulong, (Mesh Of, Mesh Made)> Shaded = new();
     static readonly Dictionary<(ulong, string), Mesh> Made = new();
     static readonly Dictionary<(ulong, Color), Material> Painted = new();
@@ -65,6 +60,7 @@ public static class SwatchPaint
     {
         Tiles.Clear();
         Measured.Clear();
+        Whole.Clear();
         Shaded.Clear();
         Made.Clear();
         Painted.Clear();
@@ -150,9 +146,9 @@ public static class SwatchPaint
         if (parts.Count == 0) return;
         if (!everything)
         {
-            // (The first sort there is enough of to see: a fabric on a desk is not for the pad on its top alone.)
+            // (The first sort there is enough of to see on the whole piece: a fabric on a desk is not for the pad on its top alone.)
             float Of(string kind) => parts.Values.Where((p) => p.Kind == kind).Sum((p) => p.Area);
-            var (order, all) = (Wanted(swatch), parts.Values.Sum((p) => p.Area));
+            var (order, all) = (Wanted(swatch), Whole[string.Join(",", sources.Select((s) => s.GetInstanceId()))]);
             var wanted = order.FirstOrDefault((kind) => Of(kind) > .1f * all) ?? order.MaxBy(Of)!;
             foreach (var other in parts.Where((p) => p.Value.Kind != wanted).Select((p) => p.Key).ToList()) parts.Remove(other);
         }
@@ -188,13 +184,14 @@ public static class SwatchPaint
         if (Measured.TryGetValue(key, out var known)) return known;
         var parts = new Dictionary<ulong, Part>();
         var read = new List<(Part Part, Godot.Collections.Array Arrays)>();
+        float whole = 0;
         foreach (var source in sources.Distinct())
             for (var i = 0; i < source.GetSurfaceCount(); i++)
             {
                 if (source.SurfaceGetMaterial(i) is not BaseMaterial3D material) continue;
                 if (!parts.TryGetValue(material.GetInstanceId(), out var part))
                 {
-                    if (PartOf(material) is var kind && kind == None) continue;
+                    if (PartOf(material) is var kind && kind == None) { whole += AreaOf(source.SurfaceGetArrays(i)); continue; }
                     parts[material.GetInstanceId()] = part = new Part { Material = material, Kind = kind, Tile = TileOf(material.AlbedoTexture) };
                 }
                 read.Add((part, source.SurfaceGetArrays(i)));
@@ -214,7 +211,22 @@ public static class SwatchPaint
                 part.LeftSquare += area * shade * shade;
             });
         foreach (var part in parts.Values) part.Grey = part.Left > 0 ? part.LeftSquare / part.Left : 1;
+        Whole[key] = whole + parts.Values.Sum((p) => p.Area);
         return Measured[key] = parts;
+    }
+
+    static float AreaOf(Godot.Collections.Array arrays)
+    {
+        var at = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        var count = index.Length > 0 ? index.Length : at.Length;
+        float area = 0;
+        for (var t = 0; t + 2 < count; t += 3)
+        {
+            var (a, b, c) = index.Length > 0 ? (index[t], index[t + 1], index[t + 2]) : (t, t + 1, t + 2);
+            area += (at[b] - at[a]).Cross(at[c] - at[a]).Length() / 2;
+        }
+        return area;
     }
 
     static void Each(Part part, Godot.Collections.Array arrays, Action<float, float> face)
