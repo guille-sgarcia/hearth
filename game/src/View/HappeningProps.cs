@@ -126,13 +126,11 @@ public partial class HappeningProps : Node3D
     /// <summary>Read what the happenings put up and make the far copies while the lane loads, not on a Saturday morning in play.</summary>
     public override void _Ready()
     {
-        var clock = System.Diagnostics.Stopwatch.StartNew();
         foreach (var stem in Stalls) Prop(stem).Free();
         foreach (var stem in Blanket) Prop(stem).Free();
         Prop("cider-stall").Free();
         Prop("planting-bed").Free();
         foreach (var paper in Paper) Lantern(paper).Free();
-        GD.Print($"Green kit ready in {clock.Elapsed.TotalMilliseconds:0} ms");
     }
 
     static Node3D Prop(string stem)

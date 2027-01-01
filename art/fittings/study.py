@@ -113,7 +113,7 @@ def main():
                 angle = -.105 if .073<limit-left<.108 and w<.043 else 0
                 volume(left+w/2,base,rng.uniform(.098,.14),w,h,slot,angle)
                 left += w+.004-sin(angle)*h
-    p.save('public/models/props/study/bookshelf.glb',dict(hearth_id='bookshelf',hearth_kind='study',hearth_status='stylized'))
+    p.save('public/models/props/study/bookshelf.glb',dict(hearth_id='bookshelf',hearth_kind='study',hearth_status='stylized'),settle=False)
 
 
 if __name__=='__main__':

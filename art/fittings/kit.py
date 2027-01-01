@@ -73,6 +73,43 @@ class Piece:
                 self.groups[name] = {m: ([(*v[:3], (1, 1, 1)) for v in vertices], indices), **group}
                 if self.group is group: self.group = self.groups[name]
 
+    def base_of(self, m):
+        """The base colour of m, linear."""
+        return self.base_colors.get(m, (1, 1, 1))
+
+    def set_base(self, m, rgb):
+        self.base_colors[m] = rgb
+
+    def settle(self):
+        """Begin every mesh with a surface that can do without corner colours, since the importer drops them there.
+
+        Where the piece has not chosen one (Piece.first), take the surface whose shading strays least from its middle
+        tone, counted over its share of the faces, and put that tone in its base colour: the rest keep their paint.
+        (One of several colours, a stack of towels, is taken last, however small: 8 levels of 255 is the line.)
+        """
+        def strays(m):
+            base, tones, total = self.base_of(m), [], 0
+            for group in self.groups.values():
+                vertices, indices = group.get(m, ((), ()))
+                for at in zip(*[iter(indices)]*3):
+                    a, b, c = (vertices[i][0] for i in at)
+                    face = cross([q-p for p, q in zip(a, b)], [q-p for p, q in zip(a, c)])
+                    area = sqrt(sum(f*f for f in face))/2
+                    tones.append((area, [base[k]*sum(vertices[i][3][k] for i in at)/3 for k in range(3)]))
+                    total += area
+            middle = tuple(sum(area*tone[k] for area, tone in tones)/total for k in range(3))
+            strayed = sum(area*(tone[k]**(1/2.2)-middle[k]**(1/2.2))**2 for area, tone in tones for k in range(3))/3
+            return (strayed/total > (8/255)**2, strayed), middle
+
+        for name in list(self.groups):
+            painted = {m for group in self.groups.values() for m in list(group)[1:]}
+            lead = next(iter(self.groups[name]))
+            if lead in painted or all(min(v[3]) > .98 for v in self.groups[name][lead][0]):
+                continue
+            (_, middle), m = min(((strays(m), m) for m in self.groups[name]), key=lambda found: found[0][0])
+            self.set_base(m, middle)
+            self.first(m)
+
     def hinge(self, name, pivot):
         self.group = self.groups[name] = {}
         self.pivots[name] = pivot
@@ -160,7 +197,9 @@ class Piece:
             rows.append(row)
         self.grid(m,color,rows)
 
-    def save(self, path, extras, model_class="furniture"):
+    def save(self, path, extras, model_class="furniture", settle=True):
+        # (settle=False: a piece whose present look was chosen with its first surface's paint missing.)
+        if settle: self.settle()
         data = bytearray()
         g = dict(asset=dict(version='2.0',generator='Hearth fittings'),scene=0,
                  scenes=[dict(nodes=[])],nodes=[],meshes=[],materials=[],accessors=[],bufferViews=[])

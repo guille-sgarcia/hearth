@@ -12,35 +12,26 @@ namespace Hearth.Play;
 /// <summary>Opt-in stops. First mornings show the simulation; lighting studies share a posed cast.</summary>
 public partial class Bench
 {
-    static readonly string? Everywhere = System.Environment.GetEnvironmentVariable("HEARTH_FEST");
-    HappeningProps? _festival;
+    Node3D? _row;
 
-    /// <summary>What the stop's name asks for on the Green, or the same thing at every stop.</summary>
-    void Festival(string stop)
+    /// <summary>The pieces a row stop names, side by side on the Green, all turned to the camera.</summary>
+    void Row(Stop s)
     {
-        if (_festival == null) AddChild(_festival = new HappeningProps { Grass = _game.View.Materials.Tufts });
-        if (stop == "opening-play") { AddChild(new Opening { Props = _festival }); return; }
-        var kind = Everywhere ?? stop.Split('-')[0];
-        var (x, z, radius) = kind switch { "market" => (35.4f, 8.2f, 4.2f), "cider" => (35.4f, 8.2f, 4f), "picnic" or "planting" => (35.2f, 17.6f, 4.2f), "lanterns" => (35.6f, 15.4f, 3.4f), _ => (0f, 0f, 0f) };
-        _festival.Sync(radius > 0 ? new HappeningSpot[] { new("trial-" + kind, kind, x, z, radius, false) } : Array.Empty<HappeningSpot>());
-    }
-
-    /// <summary>The empty square for some seconds, then the market: how long each frame about its coming took.</summary>
-    sealed partial class Opening : Node
-    {
-        public HappeningProps Props = null!;
-        readonly System.Collections.Generic.List<double> _took = new();
-        ulong _was;
-        public override void _Process(double delta)
+        _row?.Free();
+        _row = null;
+        if (!s.Name.StartsWith("row-")) return;
+        AddChild(_row = new Node3D { Position = new Vector3(s.At.X, 0, s.At.Z), Rotation = new Vector3(0, s.Yaw, 0) });
+        var made = s.Note.Split(' ').Select((stem) => Hearth.Build.BuildKit.Shared.Make(stem) ?? throw new System.InvalidOperationException(stem)).ToList();
+        var boxes = made.Select(Hearth.Build.HouseholdView.LocalBox).ToList();
+        var wide = boxes.Sum((b) => b.Size.X) + .3f * (made.Count - 1);
+        var x = -wide / 2;
+        for (var i = 0; i < made.Count; i++)
         {
-            var now = Godot.Time.GetTicksUsec();
-            if (_was > 0) _took.Add((now - _was) / 1000.0);
-            _was = now;
-            Props.Sync(_took.Count >= 240 ? new HappeningSpot[] { new("trial-market", "market", 35.4f, 8.2f, 4.2f, false) } : Array.Empty<HappeningSpot>());
-            if (_took.Count != 330) return;
-            var before = _took.GetRange(120, 119);
-            GD.Print($"Opening: before, longest {System.Linq.Enumerable.Max(before):0.0} ms; from its coming on {string.Join(" ", System.Linq.Enumerable.Select(_took.GetRange(239, 60), (ms) => ms.ToString("0")))}");
+            made[i].Position = new Vector3(x - boxes[i].Position.X, .02f - boxes[i].Position.Y, 0);
+            x += boxes[i].Size.X + .3f;
+            _row.AddChild(made[i]);
         }
+        _game.Camera.TargetDistance = s.Distance > 1 ? 8 : System.Math.Max(2.2f, wide * .85f + .8f);
     }
 
     // PaintOriginal puts the room finish on a child of the imported lining.
@@ -127,34 +118,30 @@ public partial class Bench
     const float PlayPitch = 50 * MathF.PI / 180;
     static readonly Stop[] LooksStops =
     [
-        new("market-play", new(35.4f,0.8f,8.2f), 1.47f, 0.87f, 8f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("market-north", new(35.4f,0.8f,8.2f), 3.1f, 0.75f, 8f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("market-crates", new(35.84f,1.02f,10.76f), 3.56f, 0.45f, 1.9f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("market-evening", new(35.4f,0.8f,8.2f), 1.47f, 0.87f, 8f, 18.75f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("cider-play", new(35.4f,0.8f,8.2f), 0.5f, 0.7f, 7f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("cider-near", new(35.4f,1.1f,8.4f), 0.35f, 0.3f, 2.6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("cider-counter", new(35.3f,1.05f,8.5f), 0.2f, 0.45f, 1.7f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("cider-back", new(35.4f,1.0f,8.2f), 3.5f, 0.35f, 3.4f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("picnic-play", new(35.2f,0.6f,17.6f), -1.47f, 0.76f, 8f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("picnic-near", new(35.9f,0.15f,19.9f), 0.7f, 0.6f, 2.4f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("picnic-near2", new(37.5f,0.15f,16.9f), 0.9f, 0.6f, 2.4f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("planting-play", new(35.2f,0.6f,17.6f), -1.47f, 0.76f, 8f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("planting-near", new(35.2f,0.2f,16.4f), 0.4f, 0.55f, 2.4f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("lanterns-play", new(35.6f,0.6f,15.4f), -1.47f, 0.76f, 8f, 21f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("lanterns-near", new(35.6f,1.5f,17.6f), 2.7f, 0.15f, 2.4f, 21f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("lanterns-day", new(35.6f,1.2f,17.4f), 2.7f, 0.2f, 3f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("gbench-play", new(22.4f,0.6f,4.15f), 0.55f, 0.5f, 4.8f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("gbench-near", new(22.4f,0.5f,4.15f), 3.6f, 0.35f, 2.6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("gbench-back", new(22.4f,0.5f,4.15f), 0.5f, 0.35f, 2.6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("ashseat-near", new(5.35f,0.5f,2.6f), 3.5f, 0.35f, 2.8f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("mail-play", new(7.4f,0.8f,1.7f), 3.45f, 0.43f, 4.6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("mail-near", new(7.35f,1.1f,1.7f), 3.6f, 0.2f, 2.2f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("wheelie-play", new(12.55f,0.8f,1.78f), 2.65f, 0.52f, 4.6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("wheelie-near", new(12.55f,0.6f,1.78f), 2.8f, 0.35f, 2.4f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("beds-play", new(10f,0.6f,-11.6f), 0.2f, 0.45f, 6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("beds-near", new(7.9f,0.3f,-11.9f), 0.3f, 0.5f, 2.6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("ashbeds", new(10f,0.5f,2.4f), 3.3f, 0.45f, 6f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
-        new("opening-play", new(35.4f,0.8f,8.2f), 1.47f, 0.87f, 8f, 12f, WeatherKind.Clear, Cast.Sim, "Garden"),
+        new("row-plain-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "home/bed-plain home/table-plain home/chair-plain home/sofa-plain"),
+        new("row-plain-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "home/bed-plain home/table-plain home/chair-plain home/sofa-plain"),
+        new("row-good-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "home/bed-good home/table-good home/chair-good home/sofa-good"),
+        new("row-good-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "home/bed-good home/table-good home/chair-good home/sofa-good"),
+        new("row-fine-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "home/bed-fine home/table-fine home/chair-fine home/sofa-fine"),
+        new("row-fine-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "home/bed-fine home/table-fine home/chair-fine home/sofa-fine"),
+        new("row-tvs-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "home/tv-plain home/tv-good home/tv-fine television living/television"),
+        new("row-tvs-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "home/tv-plain home/tv-good home/tv-fine television living/television"),
+        new("row-lamps-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "home/lamp-plain home/lamp-good home/lamp-fine decor/floor-lamp living/floor-lamp bedroom/floor-lamp"),
+        new("row-lamps-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "home/lamp-plain home/lamp-good home/lamp-fine decor/floor-lamp living/floor-lamp bedroom/floor-lamp"),
+        new("row-small-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "decor/table-lamp living/table-lamp bedroom/bedside-lamp bedroom/nightstand living/side-table dining/dining-chair"),
+        new("row-small-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "decor/table-lamp living/table-lamp bedroom/bedside-lamp bedroom/nightstand living/side-table dining/dining-chair"),
+        new("row-kitchen-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "fridge range counter sink kitchen/sink"),
+        new("row-kitchen-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "fridge range counter sink kitchen/sink"),
+        new("row-wash-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "washer dryer toilet bath-sink"),
+        new("row-wash-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "washer dryer toilet bath-sink"),
+        new("row-bath-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "shower tub"),
+        new("row-bath-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "shower tub"),
+        new("row-living-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "living/armchair living/loveseat sofa"),
+        new("row-living-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "living/armchair living/loveseat sofa"),
+        new("row-hall-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "phone bookcase table"),
+        new("row-hall-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "phone bookcase table"),
+        new("row-beds-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "bedroom/double-bed bedroom/single-bed"),
+        new("row-beds-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "bedroom/double-bed bedroom/single-bed"),
         new("morning", new(10, 1, 8), 0, PlayPitch, 11, 9.4f, WeatherKind.Clear, Cast.Sim, "Ash on the first morning"),
         new("ash-rain", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 11, WeatherKind.Rain, Cast.Kitchen, "Ash in rain"),
         new("ash-sun", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 11, WeatherKind.Clear, Cast.Kitchen, "Ash in sun"),

@@ -380,11 +380,11 @@ public partial class Bench : Node
         if (_trace) _frames.EnsureCapacity(_sample);
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
-        Festival(s.Name);
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
         _game.Camera.Yaw = s.Yaw;
         _game.Camera.Pitch = s.Pitch;
         _game.Camera.TargetDistance = s.Distance;
+        Row(s);
         _game.Camera.Snap();
         if (stop == 0 && _try == "") _scale = GetViewport().Scaling3DScale;
         GetViewport().Scaling3DScale = Software ? 0.5f * _scale : _scale;
