@@ -575,6 +575,9 @@ public partial class GameHud : CanvasLayer
         foreach (var part in standing) Of(part);
         foreach (var p in popups.Open()) { shape.Add(p.GetInstanceId()); shape.Add(p.Position); Of(p); }
         shape.Add(pages.RecapTaken);
+        // (Wrapped words know their height only once they have been laid out, and what scrolls does not tell it to the panel. Looked at once a frame,
+        // never answered from within the layout itself: that can go round for ever in one frame.)
+        foreach (var ask in new[] { work.Ask, story.Root }) if (ask.Visible) shape.Add(ask.Body.GetCombinedMinimumSize());
         return shape.ToHashCode();
     }
 
@@ -704,8 +707,8 @@ public partial class GameHud : CanvasLayer
         if (next != card.Target) OpenCard(next);
     }
 
-    /// <summary>What the played person's own tile and the orange pill say already.</summary>
-    bool Known(string line) => State is { } s && s.Name.Split(' ')[0] is { Length: > 0 } me && (line == $"{me} is starving" || line == $"{me} is exhausted");
+    /// <summary>What the played person's own tile and the orange pill say already, and what comes up as a card (<see cref="StoryCardView"/>).</summary>
+    bool Known(string line) => line.EndsWith(" has something to decide") && (State?.Story is not { } up || line.StartsWith(up.Title + ": ")) || State is { } s && s.Name.Split(' ')[0] is { Length: > 0 } me && (line == $"{me} is starving" || line == $"{me} is exhausted");
 
     // ---- Toasts
 

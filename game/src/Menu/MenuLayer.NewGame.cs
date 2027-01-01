@@ -404,6 +404,8 @@ public sealed partial class MenuLayer
         age.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         facts.AddChild(age);
         foreach (var (label, by) in new[] { ("+1", 1.0), ("+10", 10) }) facts.AddChild(Years(label, by, "Older"));
+        column.AddChild(facts);
+        facts = Flow();
         foreach (var (frame, label) in new[] { ("feminine", CreatorText.FrameFeminine), ("masculine", CreatorText.FrameMasculine) })
             facts.AddChild(Small(label, "The body they begin with; the creator changes all of it", $"Frame-{frame}", () => Change(own!.Edit(at, (one) => one with { Frame = frame }), $"Frame-{frame}"), person.Frame == frame));
         if (HouseholdPlan.Hired(person.Years))

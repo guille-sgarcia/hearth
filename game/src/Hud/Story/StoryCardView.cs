@@ -28,8 +28,6 @@ public sealed class StoryCardView
         this.hud = hud;
         Root = new GlassPanel("", Width) { Name = "Story", Visible = false };
         Root.Closed += () => { putBy = up; Again(); };
-        // (Wrapped words know their height only once they have been laid out.)
-        Root.Body.MinimumSizeChanged += () => { if (Kit.Shown(Root)) Callable.From(hud.LayoutFixed).CallDeferred(); };
     }
 
     /// <summary>The notice was pressed: the card is up again.</summary>
@@ -70,22 +68,33 @@ public sealed class StoryCardView
         if (up != card.Id) (up, shown) = (card.Id, Godot.Time.GetTicksMsec());
         HudParts.Clear(Root.Body);
         Root.Title = card.Title;
-        if (card.Cause.Length > 0) Root.Body.AddChild(Kit.Words(card.Cause, 18, 560, Kit.Soft, wrap: true, most: Root.Inner));
-        Root.Body.AddChild(Kit.Words(card.Text, 19, 560, Kit.Ink, wrap: true, most: Root.Inner));
+        if (card.Cause.Length > 0) Root.Body.AddChild(Words(card.Cause, 18, 560, Kit.Soft, Root.Inner));
+        Root.Body.AddChild(Words(card.Text, 19, 560, Kit.Ink, Root.Inner));
         foreach (var choice in card.Choices)
         {
             var face = Kit.Column(2);
-            face.AddChild(Kit.Words(choice.Label, 20, 700, Kit.Ink, wrap: true, most: Root.Inner - 28));
-            if (choice.Hint.Length > 0) face.AddChild(Kit.Words(choice.Hint, 18, 540, Kit.Soft, wrap: true, most: Root.Inner - 28));
+            face.AddChild(Words(choice.Label, 20, 700, Kit.Ink, Root.Inner - 28));
+            if (choice.Hint.Length > 0) face.AddChild(Words(choice.Hint, 18, 540, Kit.Soft, Root.Inner - 28));
             Root.Body.AddChild(new GlassCard(face, () =>
             {
                 if (Godot.Time.GetTicksMsec() - shown >= Settling) hud.Post(new HudCommand.StoryReply(card.Id, choice.Id));
             }, choice.Hint) { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         }
-        if (card.By.Length > 0) Root.Body.AddChild(Kit.Words(card.By, 18, 560, Kit.Soft, wrap: true, most: Root.Inner));
+        if (card.By.Length > 0) Root.Body.AddChild(Words(card.By, 18, 560, Kit.Soft, Root.Inner));
         Root.Rewind();
         Kit.Show(Root, true);
         Callable.From(hud.LayoutFixed).CallDeferred();
+    }
+
+    /// <summary>
+    /// Wrapped words of one width, whether the scrollbar beside them is there or not. (As wide as the room they wrapped one way with the bar
+    /// and another way without: the card grew, lost the bar, shrank and had it again, without end.)
+    /// </summary>
+    internal static Label Words(string text, int size, int weight, Color colour, float wide)
+    {
+        var label = Kit.Words(text, size, weight, colour, wrap: true, most: wide);
+        label.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+        return label;
     }
 
     public void Layout()
