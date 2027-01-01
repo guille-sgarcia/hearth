@@ -201,11 +201,9 @@ public partial class PlayScript : Node
             case "wait": await Frames((int)Num(kind)); return null;
             case "stall": System.Threading.Thread.Sleep((int)(Num(kind) * 1000)); return null;
             case "gather":
-                if (DisplayServer.GetName() == "headless") return "without a screen no material has a shader";
                 GD.Print($"Shaders: {ShaderGather.Into(kind, GetTree().Root)} new in {kind}");
                 return null;
             case "gathered":
-                if (DisplayServer.GetName() == "headless") return "without a screen no material has a shader";
                 return Gathered() ? null : "game/warm is not in this build";
             case "see": return await See(kind, rest);
             case "elsewhere":
