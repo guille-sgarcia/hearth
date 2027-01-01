@@ -17,8 +17,8 @@ public sealed class Left : JsObject
     public double Seat { get; set; }
     public Economy.Employment? Job { get; set; }
     /// <summary>What they chose to do last, and why: a line on their card that no save has.</summary>
-    public string? Why { get; set; }
-    public string? WhyWhat { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? Why { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? WhyWhat { get; set; }
     public List<Relationship> Relationships { get; set; } = new();
     public List<DirectedFeelings> Feelings { get; set; } = new();
     public List<KinLink> Kin { get; set; } = new();

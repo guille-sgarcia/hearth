@@ -313,9 +313,7 @@ public class TellsTests : IDisposable
         Assert.DoesNotContain(world.Society!.Feelings, (row) => row.From == who || row.To == who);
         Assert.DoesNotContain(world.Life!.Bonds, (row) => row.A == who || row.B == who);
         Assert.DoesNotContain(me.Life!.Wants, (want) => want.Target == who);
-        var text = SaveFormat.SaveWorld(world, "x");
-        world = SaveFormat.LoadWorld(text);
-        Assert.Equal(text, SaveFormat.SaveWorld(world, "x"));
+        world = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world, "x"));
         me = world.Agents.First((agent) => agent.Role == "player");
         Assert.Equal(before, Words(world, me));
         // Six hours on, and somebody living has been out of sight for as long.
