@@ -403,6 +403,13 @@ public sealed class FamilyPanel : InfoPanel
     }
 
     // The partner's question is independent of whether the family tree is open.
+    /// <summary>Another day was put in: what was asked in the one before is not asked any more.</summary>
+    public void Forget()
+    {
+        asked = null;
+        Kit.Gone(Ask);
+    }
+
     public void CheckQuestion(HudAsk? ask)
     {
         if (ask == asked) return;

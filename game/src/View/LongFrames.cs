@@ -53,6 +53,7 @@ public partial class LongFrames : Node
     ulong _drawn, _drew;
     ulong _off, _end, _stepped, _physics;
     int _steps;
+    /*TMP*/ (int n, double ms, double scr, double dr, double gap, double gpu) _t; long _own, _all; int _g0; double _p0;
     void Before() => _off = ((_drawn = Time.GetTicksUsec()) - _last.At) / 1000;
     void After() => _drew = ((_end = Time.GetTicksUsec()) - _drawn) / 1000;
     public override void _PhysicsProcess(double delta) => (_stepped, _steps) = (Time.GetTicksUsec(), _steps + 1);
@@ -75,6 +76,10 @@ public partial class LongFrames : Node
         }
         if (ms >= Long)
             GD.Print($"Long frame at {now / 1e6:0.0} s: {ms} ms; the collector stopped all for {stopped - _stopped:0} ({full - _full} full), scripts {_scripts}, what they put off {_off}, drawing {_drew}, then {(_end > 0 ? (now - _end) / 1000 : 0)} until the next (physics {_steps} steps, {_physics}), compiling on this thread {jit - _jit:0}, {(made - _made) >> 20} MB made, {compiled - _compiled} methods compiled, pipelines:{(pipes == "" ? " none" : pipes)}; {(Doing.Count == 0 ? "no part of ours said anything" : string.Join(", ", Doing))}");
+        /*TMP*/ { if (_t.n == 0) RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true); _t.n++; _t.ms += ms; _t.scr += _scripts; _t.dr += _drew; _t.gap += _end > 0 ? (now - _end) / 1000.0 : 0; _t.gpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid());
+        if (_t.ms > 1000) { var own = GC.GetAllocatedBytesForCurrentThread(); var (g0, pause) = (GC.CollectionCount(0), GC.GetTotalPauseDuration().TotalMilliseconds);
+        GD.Print($"Long avg at {now / 1e6:0.0}: {_t.n} frames {_t.ms / _t.n:0.0} ms, scripts {_t.scr / _t.n:0.0}, drawing {_t.dr / _t.n:0.0}, gap {_t.gap / _t.n:0.0}, gpu {_t.gpu / _t.n:0.0}; gcs {g0 - _g0} pause {pause - _p0:0}; own KB/frame {(own - _own) / 1024 / _t.n}, all {(made - _all) / 1024 / _t.n}");
+        (_own, _all, _g0, _p0) = (own, made, g0, pause); _t = (1, 0, 0, 0, 0, 0); } }
         (_drew, _off, _end, _steps, _physics) = (0, 0, 0, 0, 0);
         Doing.Clear();
         (_stopped, _full, _made, _compiled, _jit) = (stopped, full, made, compiled, jit);

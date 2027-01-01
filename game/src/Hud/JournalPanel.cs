@@ -181,6 +181,13 @@ public sealed class JournalPanel : InfoPanel
         if (Open && !Root.GetGlobalRect().HasPoint(point) && !hud.JournalButton.GetGlobalRect().HasPoint(point)) Toggle(false);
     }
 
+    /// <summary>Another day was put in: the card of an evening in the one before is gone, and its count of evenings.</summary>
+    public void Forget()
+    {
+        (waiting, offered) = (false, -1);
+        Kit.Gone(Recap);
+    }
+
     public void CheckRecap(HudJournal? journal)
     {
         if (journal == null) { offered = 0; return; }

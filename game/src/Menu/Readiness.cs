@@ -23,7 +23,7 @@ public sealed class Readiness
     }
 
     /// <summary>A frame that nobody notices, how many of them in a row are wanted, and how long they are waited for once all else is there (a slow machine may never have them).</summary>
-    const ulong Short = 50, Calm = 1500;
+    const ulong Short = 50, Calm = 3000;
     const int InARow = 4;
     /// <summary>Milliseconds after the person is there for their picture: a start goes on without it then.</summary>
     const ulong ForAFace = 20000;
