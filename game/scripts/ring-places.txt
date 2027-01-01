@@ -1,4 +1,7 @@
 # The choices lie on nobody's face: at the window's edge, beside a thing, and round two who talk.
+# godot --path game -- --script=game/scripts/ring-places.txt --new --hour=17 --max-people=4 --faces=mira,jonah --passers=off
+given autonomy mira off
+given autonomy jonah off
 given still jonah
 given still mira
 given at mira 10.6,5.4
