@@ -243,8 +243,10 @@ public sealed class PlaySession : IHudSession, IDisposable
                 break;
             }
         }
-        Controlled = found;
         var id = found?.Id;
+        // (The lane has not heard yet of the one just chosen by Tab: until it has, it is still them, or the next Tab set out from the one before.)
+        if (_wanted != null && id != _wanted && Agent(_wanted) is { } coming && Godot.Time.GetTicksMsec() - _wantedAt < 2000) (Controlled, id) = (coming, _wanted);
+        else (Controlled, _wanted) = (found, null);
         if (id != ControlledId)
         {
             ControlledId = id;
@@ -322,15 +324,20 @@ public sealed class PlaySession : IHudSession, IDisposable
     public void Duty(DutyOrder order) => OnPlayer((world, agent) => Actions.PerformDuty(world, agent, order));
 
     /// <summary>Control this person instead (their household's member, or anyone's): roles move as switchHousehold moves them.</summary>
-    public void Control(string agentId) => Sim.Post((world) =>
+    public void Control(string agentId)
     {
-        var next = world.Agents.FirstOrDefault((item) => item.Id == agentId);
-        if (next != null) Consent.Control(world, next);
-        return world;
-    });
+        _wanted = null;
+        Sim.Post((world) =>
+        {
+            var next = world.Agents.FirstOrDefault((item) => item.Id == agentId);
+            if (next != null) Consent.Control(world, next);
+            return world;
+        });
+    }
 
     /// <summary>The next person in a household (Tab): the controlled household's members first, then the other households'.</summary>
-    string? _round, _tabbed;
+    string? _round, _tabbed, _wanted;
+    ulong _wantedAt;
 
     public void ControlNext(int step = 1)
     {
@@ -338,7 +345,8 @@ public sealed class PlaySession : IHudSession, IDisposable
         if (_tabbed == null || _tabbed != ControlledId) _round = Controlled?.HouseholdId;
         if (Consent.Next(Snapshot.Agents.Select((agent) => (agent.Id, agent.HouseholdId)), ControlledId, _round, step) is not { } next) return;
         Control(next);
-        _tabbed = ControlledId = next;
+        _tabbed = ControlledId = _wanted = next;
+        _wantedAt = Godot.Time.GetTicksMsec();
         ControlledChanged?.Invoke(next);
     }
 
