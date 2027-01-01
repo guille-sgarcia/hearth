@@ -851,7 +851,7 @@ public partial class PlayScript : Node
     // ---- What should be so --------------------------------------------------------------------------
 
     /// <summary>
-    /// <c>guide STEP</c> done · <c>guide gone</c> · <c>goal KEY</c> (or none, any) of the played person · <c>open NAME</c>, a
+    /// <c>guide STEP</c> done · <c>guide gone</c> · <c>goal KEY</c> (or none, any) of the played person · <c>ready NAME</c> or <c>grey NAME</c>, a button that can be pressed or not just now · <c>open NAME</c>, a
     /// node of that name showing · <c>text TEXT</c> readable somewhere · <c>alert PREFIX</c> · <c>pop ID</c>, a line over that
     /// person's head · <c>card NAME</c>, the card's title · <c>near ID</c>, the camera on that person · <c>doing ID WHAT</c>
     /// (a verb, clip or piece; nothing) · <c>listed WHAT</c> in the action list · <c>pace N</c> · <c>build on|off</c> ·
@@ -865,6 +865,7 @@ public partial class PlayScript : Node
         var state = _hud.State;
         // (On the title screen there is no HUD, only things to see.)
         if (w[0] == "open") return Named(arg) != null ? null : "it is not showing";
+        if (w[0] is "ready" or "grey") return Named(arg) is not BaseButton one ? "it is not showing" : one.Disabled == (w[0] == "grey") ? null : one.Disabled ? "it is greyed out" : "it is not greyed out";
         if (w[0] == "text") return Controls(GetTree().Root).Any((c) => Clear(c) && TextOf(c).Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : "it is not there";
         if (state == null) return "the HUD has nothing yet";
         switch (w[0])
