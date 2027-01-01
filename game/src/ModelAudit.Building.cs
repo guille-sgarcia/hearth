@@ -23,10 +23,16 @@ public partial class ModelAudit
         {
             if (Path.GetFileName(path) == "police-station.glb")
             {
-                var (rooms, _, _, _) = StationShell.Prepare(root, null);
+                var (rooms, facade, frontage, _) = StationShell.Prepare(root, null);
                 foreach (var group in new[] { "Rooms", "WallArt", "Grille" })
                     if (((Node3D)root.FindChild(group, true, false)).IsVisibleInTree())
                         throw new InvalidDataException($"{group} visible outside");
+                // What goes away when the station opens must not stay behind in the bounced light.
+                var closed = new[] { facade, frontage }.SelectMany(part => part.FindChildren("*", "GeometryInstance3D", true, false).Append(part)).OfType<GeometryInstance3D>().ToList();
+                if (closed.Count == 0) throw new InvalidDataException("the closed station has no meshes");
+                foreach (var mesh in closed)
+                    if (mesh.GIMode != GeometryInstance3D.GIModeEnum.Dynamic)
+                        throw new InvalidDataException($"{mesh.Name} of the closed station is kept in the bounced light");
             }
             else if (root.FindChild("Rooms", true, false) is Node3D { Visible: true })
                 throw new InvalidDataException("Rooms visible outside");
