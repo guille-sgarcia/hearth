@@ -1,0 +1,19 @@
+{
+  "class": "held",
+  "source": "art/fittings/appliances.py",
+  "contacts": {
+    "grip": [
+      0,
+      0,
+      0
+    ],
+    "tip": [
+      0,
+      0,
+      0.317
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "acts/turner",
+  "front": "+Z"
+}

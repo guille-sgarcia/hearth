@@ -59,7 +59,7 @@ public static class HomeCopies
         or "decor/table-lamp" or "decor/floor-lamp"
         or "living/table-lamp" or "living/floor-lamp" or "living/side-table" or "living/loveseat"
         or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table"
-        or "bed" or "pantry" or "cupboard" or "stereo" or "desk" or "seat" or "larder"
+        or "bed" or "pantry" or "cupboard" or "stereo" or "desk" or "seat" or "larder" or "hood" or "microwave" or "wall-oven" or "dishwasher" or "bin" or "dining/host-chair" or "study/office-chair" or "study/guitar" or "acts/fork" or "acts/knife" or "acts/turner" or "acts/pen" or "acts/toothbrush"
         or "table" or "dining/dining-chair" or "television" or "living/television";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>

@@ -1,0 +1,19 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/appliances.py",
+  "contacts": {
+    "wall": [
+      0,
+      0.34,
+      -0.218
+    ],
+    "flue": [
+      0,
+      0.67,
+      -0.108
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "hood",
+  "front": "+Z"
+}

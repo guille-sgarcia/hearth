@@ -1,0 +1,14 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/appliances.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "study/guitar",
+  "front": "+Z"
+}

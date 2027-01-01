@@ -1,0 +1,19 @@
+{
+  "class": "held",
+  "source": "art/fittings/appliances.py",
+  "contacts": {
+    "grip": [
+      0,
+      0,
+      0
+    ],
+    "bristles": [
+      0,
+      -0.014,
+      0.108
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "acts/toothbrush",
+  "front": "+Z"
+}
