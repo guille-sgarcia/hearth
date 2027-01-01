@@ -59,12 +59,13 @@ public static class HomeCopies
         or "decor/table-lamp" or "decor/floor-lamp"
         or "living/table-lamp" or "living/floor-lamp" or "living/side-table" or "living/loveseat"
         or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table"
+        or "bed" or "pantry" or "cupboard" or "stereo"
         or "table" or "dining/dining-chair" or "television" or "living/television";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish, bool propTint = false)
     {
-        var meshes = BuildKit.Meshes(node).Where((m) => m.Mesh != null).ToList();
+        var meshes = BuildKit.Meshes(node).Where((m) => m.Mesh != null && !Comes(m)).ToList();
         if (HasDistanceMesh(meshes)) return;
         var key = (stem, finish, finish != null && propTint);
         if (!Made.TryGetValue(key, out var copy)) Made[key] = copy = Join(node, meshes, stem);
@@ -85,12 +86,15 @@ public static class HomeCopies
         // (In full: a coarser one would throw its shadow on the piece itself.)
         node.AddChild(new MeshInstance3D { Name = "Shade", GIMode = GeometryInstance3D.GIModeEnum.Disabled, Mesh = made.Whole, VisibilityParent = "../Far", CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, LodBias = 64 });
         // Bed measurement must see the authored surfaces once, even under a sleeping person.
-        if (stem is "bedroom/double-bed" or "bedroom/single-bed" || stem.StartsWith("home/bed-"))
+        if (stem is "bed" or "bedroom/double-bed" or "bedroom/single-bed" || stem.StartsWith("home/bed-"))
         {
             node.GetNode("Far").SetMeta(Hearth.People.DuvetView.StandIn, true);
             node.GetNode("Shade").SetMeta(Hearth.People.DuvetView.StandIn, true);
         }
     }
+
+    /// <summary>The loaf in a pantry is there only while there is food: it draws itself at any distance.</summary>
+    internal static bool Comes(MeshInstance3D mesh) => mesh.Name.ToString().StartsWith("Food_");
 
     static readonly StringName Stem = "hearth_copied";
 
@@ -110,7 +114,7 @@ public static class HomeCopies
         var stem = node.GetMeta(Stem).AsString();
         var key = (stem, finish, finish != null && propTint);
         if (!Made.TryGetValue(key, out var copy))
-            Made[key] = copy = Join(node, BuildKit.Meshes(node).Where((m) => m.Mesh != null && m != far && m != shade).ToList(), stem);
+            Made[key] = copy = Join(node, BuildKit.Meshes(node).Where((m) => m.Mesh != null && m != far && m != shade && !Comes(m)).ToList(), stem);
         if (copy is not { } made) return;
         Change(far, made.Few);
         Change(shade, made.Whole);

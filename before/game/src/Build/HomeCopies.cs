@@ -52,7 +52,7 @@ public static class HomeCopies
 
     public static bool Has(string stem) => stem.StartsWith("home/") || stem is "phone" or "kitchen/sink" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
         or "market-stall" or "market-stall-orchard" or "market-stall-garden" or "cider-stall"
-        or "bench" or "yard-bench" or "garden-bench" or "patio-table" or "mailbox" or "curb-bin" or "flower-bed"
+        or "bench" or "yard-bench" or "garden-bench" or "patio-table" or "mailbox" or "curb-bin" or "planter" or "grill" or "flower-bed"
         or "planting-bed" or "garden-lantern" or "picnic-blanket" or "picnic-blanket-blue" or "picnic-blanket-gold" or "picnic-blanket-green"
         or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub"
         or "bedroom/single-bed" or "bedroom/nightstand" or "bedroom/bedside-lamp" or "bedroom/floor-lamp"
@@ -98,7 +98,13 @@ public static class HomeCopies
     public static bool IsCopy(MeshInstance3D mesh) => mesh.Name.ToString() is "Far" or "Shade" && mesh.GetParent() is { } piece && piece.HasMeta(Stem);
 
     /// <summary>A piece that has its copy already was painted in another finish: its copy in that finish.</summary>
-    public static void Repaint(Node3D node, string? finish, bool propTint)
+    public static void Repaint(Node3D root, string? finish, bool propTint)
+    {
+        // (A house's own sofa has its model, and so its copy, under the node the house knows it by.)
+        foreach (var piece in BuildKit.Walk(root).OfType<Node3D>().Where((node) => node.HasMeta(Stem)).ToList()) RepaintOne(piece, finish, propTint);
+    }
+
+    static void RepaintOne(Node3D node, string? finish, bool propTint)
     {
         if (node.GetNodeOrNull<MeshInstance3D>("Far") is not { } far || node.GetNodeOrNull<MeshInstance3D>("Shade") is not { } shade || !node.HasMeta(Stem)) return;
         var stem = node.GetMeta(Stem).AsString();
