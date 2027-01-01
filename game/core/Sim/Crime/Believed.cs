@@ -16,6 +16,9 @@ public sealed class Left : JsObject
     public double At { get; set; }
     public double Seat { get; set; }
     public Economy.Employment? Job { get; set; }
+    /// <summary>What they chose to do last, and why: a line on their card that no save has.</summary>
+    public string? Why { get; set; }
+    public string? WhyWhat { get; set; }
     public List<Relationship> Relationships { get; set; } = new();
     public List<DirectedFeelings> Feelings { get; set; } = new();
     public List<KinLink> Kin { get; set; } = new();
@@ -67,6 +70,8 @@ public static class Believed
         left.Who.Role = "resident";
         // (How they felt is worked out by the minute and never saved: kept here, and worked out once more after a load.)
         if (left.Who.Life is { } theirs && agent.Life is { } was) (theirs.Mood, theirs.Shown, theirs.Feeling) = (was.Mood, was.Shown, was.Feeling);
+        if (agent.Life is { } last) (left.Why, left.WhyWhat) = (last.Why, last.WhyWhat);
+        left.Who.Appearance = agent.Appearance;
         foreach (var other in world.Agents)
             if (other.Id != id && other.Life is { } life)
                 for (var n = 0; n < life.Wants.Count; n++) if (life.Wants[n].Target == id) left.Wants.Add(new LeftWant { Of = other.Id, At = n, Want = life.Wants[n] });
@@ -122,6 +127,7 @@ public static class Believed
         var id = left.Who.Id;
         if (world.Agents.Exists((agent) => agent.Id == id)) return;
         world.Agents.Insert(At(left.At, world.Agents.Count), left.Who);
+        if (left.Who.Life is { } life) (life.Why, life.WhyWhat) = (left.Why ?? "", left.WhyWhat ?? "");
         if (Households.HouseholdById(world, left.Who.HouseholdId) is { } home && !home.MemberIds.Contains(id))
         {
             var members = home.MemberIds;
