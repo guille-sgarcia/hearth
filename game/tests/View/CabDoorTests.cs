@@ -1,7 +1,7 @@
 using System;
 using Godot;
 using Hearth.Core.Sim;
-using Hearth.Play;
+using Hearth.People;
 using Xunit;
 
 namespace Hearth.Core.Tests.View;
@@ -33,7 +33,7 @@ public class CabDoorTests
             (at, yaw, sits, hips, floor) = CabDoor.Place(stage, t, Seat, new Vector2(x, z), MathF.PI / 2, Perch, Pavement);
             opened = CabDoor.Open(stage, t);
             Assert.True(at.DistanceTo(was.at) < 4.2f * dt, $"{stage} {t:0.00}: {at.DistanceTo(was.at) / dt:0.0} m/s");
-            Assert.True(MathF.Abs(Placing.TurnBetween(was.yaw, yaw)) < 9 * dt, $"{stage} {t:0.00}: turns at {MathF.Abs(yaw - was.yaw) / dt:0.0} a second");
+            Assert.True(MathF.Abs(CabDoor.Turn(was.yaw, yaw)) < 9 * dt, $"{stage} {t:0.00}: turns at {MathF.Abs(yaw - was.yaw) / dt:0.0} a second");
             Assert.True(MathF.Abs(hips - was.hips) < 1.5f * dt && MathF.Abs(floor - was.floor) < 1.5f * dt && MathF.Abs(opened - was.opened) < 5 * dt, $"{stage} {t:0.00}: a jump");
             // In the doorway the door stands open, and they go through between its posts, sat.
             if (at.X > Outside - .2f && at.X < Outside + .2f)

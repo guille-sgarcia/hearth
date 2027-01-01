@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using Hearth.Build;
-using Hearth.Play;
+using Hearth.People;
 
 namespace Hearth.View;
 

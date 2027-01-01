@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using Godot;
 using Hearth.Core.Sim;
 using Hearth.View;
+using CabStage = Hearth.People.CabStage;
+using ICabs = Hearth.People.ICabs;
 using Time = Hearth.Core.Sim.Time;
 
 namespace Hearth.Play;

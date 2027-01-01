@@ -2,7 +2,7 @@ using System;
 using Godot;
 using Hearth.Core.Sim;
 
-namespace Hearth.Play;
+namespace Hearth.People;
 
 /// <summary>Somebody's place in a car this frame: the car in the world, the hips of whoever sits there in the car's own space, and what goes on.</summary>
 public struct CabSeat
@@ -45,6 +45,9 @@ public static class CabDoor
     public static readonly Vector2 Kerb = new(-1.32f, 0);
     public const float In = (float)Actions.GET_IN, Out = (float)Actions.GET_OUT;
 
+    /// <summary>The short way round from one heading to another.</summary>
+    public static float Turn(float from, float to) => Mathf.AngleDifference(from, to);
+
     static float Smooth(float v)
     {
         var x = Math.Clamp(v, 0, 1);
@@ -73,8 +76,8 @@ public static class CabDoor
         if (stage == CabStage.In)
         {
             var at = from.Lerp(Beside, Smooth(t / 0.5f)).Lerp(seat, Smooth((t - 0.85f) / 0.55f));
-            var yaw = turned + Placing.TurnBetween(turned, Turned) * Smooth((t - 0.15f) / 0.55f);
-            yaw += Placing.TurnBetween(yaw, 0) * Smooth((t - 1.3f) / 0.35f);
+            var yaw = turned + Turn(turned, Turned) * Smooth((t - 0.15f) / 0.55f);
+            yaw += Turn(yaw, 0) * Smooth((t - 1.3f) / 0.35f);
             var legs = Smooth((t - 1.25f) / 0.4f);
             return (at, yaw, t > 0.8f, Mathf.Lerp(pavement + perch, hips.Y, Smooth((t - 0.95f) / 0.35f)), Mathf.Lerp(pavement, CabinFloor, legs));
         }
