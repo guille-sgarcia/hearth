@@ -105,7 +105,7 @@ public partial class ModelAudit : Node
         }
         foreach (var error in errors) GD.PushError(error);
         GD.Print($"Checked {checkedModels} models including {copies} combined copies and {liners} house liners");
-        GetTree().Quit(errors.Count == 0 && copies > 0 ? 0 : 1);
+        WayOut.Quit(GetTree(), errors.Count == 0 && copies > 0 ? 0 : 1);
     }
 
     static void CheckLamp(Node3D model)

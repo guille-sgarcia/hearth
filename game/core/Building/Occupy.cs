@@ -39,6 +39,9 @@ public sealed record WalkField
     public List<SolidSpan> Solids { get; init; } = new();
     /// <summary>The solids that are walls (no furniture, no rails): what stops a look as well as a step.</summary>
     public List<SolidSpan> Walls { get; init; } = new();
+    /// <summary>What a happening has on the Green now (<see cref="Hearth.Core.Sim.OnTheGreen"/>), and the ground it takes. Not among the solids: those belong to houses, and lift whoever is near onto a foundation.</summary>
+    public List<Hearth.Core.Sim.Standing> Standing { get; init; } = new();
+    public List<SolidSpan> StandingSolids { get; init; } = new();
     public List<FloorPlate> Floors { get; init; } = new();
     public List<StairPortal> Stairs { get; init; } = new();
     public List<FieldTerrain> Terrain { get; init; } = new();
@@ -131,6 +134,10 @@ public static class Occupy
     }
 
     public static void SetWalkField(WalkField? next) => published = WithAshLoft(next ?? new WalkField());
+
+    /// <summary>The same ground with these things on it. A new field, so that every answer kept about the old one goes.</summary>
+    internal static void PutUp(List<Hearth.Core.Sim.Standing> standing, List<SolidSpan> solids) =>
+        published = published with { Standing = standing, StandingSolids = solids };
 
     public static WalkField WalkField() => field;
 
@@ -350,6 +357,41 @@ public static class Occupy
         return null;
     }
 
+    // Sampling every five centimetres along a path used to visit every solid in
+    // every house. Index the whole published field, including neighbouring lots.
+    // Clamp outlying coordinates into the edge buckets so no span is lost.
+    sealed class NearbySolids
+    {
+        public const double Margin = 0.5;
+        readonly Dictionary<int, List<SolidSpan>> cells = new();
+        public readonly List<SolidSpan> Source;
+        static int Cell(double v) => (int)Math.Floor(Math.Clamp(v, -256, 256) / 2);
+        static int Key(int x, int z) => x + z * 257;
+
+        public NearbySolids(List<SolidSpan> solids)
+        {
+            Source = solids;
+            foreach (var span in solids)
+            {
+                var pad = span.Thickness / 2 + Margin + 1e-6;
+                var right = Cell(Math.Max(span.A.X, span.B.X) + pad);
+                var bottom = Cell(Math.Max(span.A.Z, span.B.Z) + pad);
+                for (int z = Cell(Math.Min(span.A.Z, span.B.Z) - pad); z <= bottom; z++)
+                    for (int x = Cell(Math.Min(span.A.X, span.B.X) - pad); x <= right; x++)
+                    {
+                        var key = Key(x, z);
+                        if (!cells.TryGetValue(key, out var list)) cells[key] = list = new();
+                        list.Add(span);
+                    }
+            }
+        }
+
+        public List<SolidSpan>? At(Vec2 point) => cells.GetValueOrDefault(Key(Cell(point.X), Cell(point.Z)));
+    }
+
+    [ThreadStatic] static NearbySolids? liveSolids;
+    [ThreadStatic] static NearbySolids? previewSolids;
+
     /// <summary>True when the city point cannot be stepped on at this story.</summary>
     public static bool LiveBlocked(Vec2 point, double story, double radius = 0)
     {
@@ -359,11 +401,21 @@ public static class Occupy
             foreach (var plate in field.Floors) if (plate.Story == story && Geom.PointInPolygon(point, plate.Polygon)) { inside = true; break; }
             if (!inside && OnStair(point, story) == null) return true;
         }
-        foreach (var span in field.Solids)
+        var solids = field.Solids;
+        if (radius <= NearbySolids.Margin && solids.Count >= 16)
+        {
+            ref var index = ref (preview == null ? ref liveSolids : ref previewSolids);
+            if (index?.Source != solids) index = new NearbySolids(solids);
+            if (index.At(point) is not { } near) return false;
+            solids = near;
+        }
+        foreach (var span in solids)
         {
             if (span.Story != story) continue;
             if (HitsSpan(span, point, radius)) return true;
         }
+        if (story == 0)
+            foreach (var span in field.StandingSolids) if (HitsSpan(span, point, radius)) return true;
         return false;
     }
 

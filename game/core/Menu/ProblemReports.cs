@@ -150,6 +150,13 @@ public sealed class ProblemReports
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { return false; }
     }
 
+    /// <summary>Whether another copy that left its mark is open now.</summary>
+    public bool AnotherOpen()
+    {
+        try { return Directory.Exists(root) && Directory.GetFiles(root, $"{RUNNING}-*.txt").Any((path) => path != Own && StillRunning(File.ReadAllText(path))); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     /// <summary>The game closes as it should: this copy's own mark goes. One that left none takes nobody else's away.</summary>
     public void Ended()
     {
