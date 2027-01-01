@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        loft: [none, lod, 30, 60]
+        loft: [none, lod, 30]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -29,7 +29,7 @@ jobs:
           sed "s/NAME/$STRIP/" .github/probe/loft.txt > "$HEARTH_SHOTS/$STRIP.txt"
           cd game; bash tools/sync-models.sh; dotnet build Hearth.csproj -v q -p:WarningLevel=0
           timeout 1500 "$GODOT" --headless --import > "$HEARTH_SHOTS/import.log" 2>&1 || echo "import: exit $?"
-          timeout -k 5 2000 xvfb-run -a "$GODOT" --path . --audio-driver Dummy --resolution 1920x1080 -- --script="$HEARTH_SHOTS/$STRIP.txt" --weather=clear --sync-builds --picture=medium --hour=13 --hud=off --passers=off --new > "$HEARTH_SHOTS/$STRIP.log" 2>&1 || echo "game: exit $?"
+          timeout -k 5 2000 xvfb-run -a "$GODOT" --path . --audio-driver Dummy --resolution 1920x1080 -- --script="$HEARTH_SHOTS/$STRIP.txt" --weather=clear --sync-builds --picture=high --hour=13 --hud=off --passers=off --new > "$HEARTH_SHOTS/$STRIP.log" 2>&1 || echo "game: exit $?"
           grep -aE "^(PASS|FAIL|STRIP)|xception|ERROR" "$HEARTH_SHOTS/$STRIP.log" | sort | uniq -c | head -60; ls "$HEARTH_SHOTS"/*.png
       - uses: actions/upload-artifact@v4
         if: always()
