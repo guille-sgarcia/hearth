@@ -223,6 +223,45 @@ def cupboards():
         write_contract(path, SOURCE, 'furniture', stem, contacts={'floor': [0, 0, 0], 'top': [0, h, 0]})
 
 
+def dresser():
+    """The dresser of seven houses (1.28 x 0.54 x 0.875 m): six drawers between turned feet and a moulded top."""
+    p = FurnPiece('dresser')
+    b = p.box
+    wood = p.material('DresserOak', .46, relief='oak', diffuse='grain', base_color=OAK_LIGHT)
+    brass = p.material('Brass', .29, .68, base_color=BRASS_HI)
+    p.part(wood, 'wood')
+    w, back, face = 1.220, -.245, .222
+    deep, mid = face - back, (face + back) / 2
+    for s in (-1, 1):
+        for z in (back + .050, face - .050):
+            p.turned(wood, OAK_DARK, s * (w / 2 - .060), 0, z, [(.020, 0), (.026, .010), (.034, .050), (.040, .085), (.030, .108), (.042, .122), (.042, .136)], count=14, shade_lo=.8)
+    b(wood, OAK_DARK, 0, .156, mid, w + .010, .044, deep + .014, .010)
+    b(wood, OAK_DARK, 0, .500, mid - .004, w - .030, .660, deep - .014)
+    # Framed ends, close on the case.
+    for s in (-1, 1):
+        x = s * (w / 2 - .012)
+        for z in (back + .030, face - .030):
+            b(wood, OAK, x, .506, z, .026, .664, .060, .006, upright=True)
+        for y in (.212, .506, .802):
+            b(wood, OAK, x, y, mid, .024, .070, deep - .110)
+        for y in (.359, .654):
+            b(wood, OAK_LIGHT, x - s * .004, y, mid, .016, .190, deep - .150, .007)
+    for x in (-w / 2 + .022, 0, w / 2 - .022):
+        b(wood, OAK, x, .506, face - .004, .044, .664, .022, .006, upright=True)
+    for y, h in ((.279, .186), (.487, .186), (.708, .208)):
+        for s in (-1, 1):
+            x, dw = s * (w - .044) / 4, (w - .132) / 2 - .012
+            b(wood, OAK, x, y, face + .006, dw, h, .024, .008)
+            b(wood, OAK_LIGHT, x, y, face + .015, dw - .070, h - .070, .014, .008)
+            for side in (-1, 1):
+                p.cup_pull(brass, BRASS_HI, x + side * .140, y + .002, face + .022, w=.080, h=.030, d=.020)
+    b(wood, OAK, 0, .838, mid + .006, w + .012, .020, deep + .024)
+    b(wood, OAK_LIGHT, 0, .860, 0, 1.280, .030, .540, .012)
+    path = 'public/models/props/bedroom/dresser.glb'
+    p.save(path, dict(hearth_id='dresser', hearth_kind='bedroom_prop'), lead=brass)
+    write_contract(path, SOURCE, 'furniture', 'bedroom/dresser', contacts={'floor': [0, 0, 0], 'top': [0, .875, 0]})
+
+
 def pantry():
     """The kit's pantry (0.82 x 0.59 x 1.54 m): an open shelf of stores between panelled doors below and a pair above.
 
@@ -509,6 +548,7 @@ def rugs():
 if __name__ == '__main__':
     bed()
     cupboards()
+    dresser()
     pantry()
     record_player()
     rugs()

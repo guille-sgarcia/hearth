@@ -1,0 +1,19 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/rowan.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "handle": [
+      0.05,
+      1.18,
+      0.398
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "kitchen/fridge",
+  "front": "+Z"
+}
