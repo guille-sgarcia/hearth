@@ -96,6 +96,7 @@ public partial class PlayBuild : Node
         CheckRow buy = null!, sell = null!;
         VBoxContainer rows = null!;
         int request;
+        double pace;
 
         public HomesModal(PlaySession session, Action<string?> openLot, System.Action closed)
         {
@@ -132,6 +133,9 @@ public partial class PlayBuild : Node
 
             // (The game behind it gets no key while it is up: neither the camera, nor the next person, nor Build.)
             Nav.Alone = this;
+            // (And the day is held: it lies over the questions that do not wait.)
+            pace = session.Sim.Pace;
+            session.Sim.Pace = 0;
             GetViewport().SizeChanged += Relayout;
             Relayout();
             Kit.Show(sheet, true);
@@ -147,6 +151,8 @@ public partial class PlayBuild : Node
 
         public void Dismiss()
         {
+            // (Here, not when it has left the tree: building, opened from it, notes the pace to go back to.)
+            if (session.Sim.Pace == 0) session.Sim.Pace = pace;
             closed();
             QueueFree();
         }

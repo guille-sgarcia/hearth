@@ -27,6 +27,7 @@ ended() { # name, seconds, command...: run it, never longer than that
   cat "$logs/$name.out" "$logs/$name.err" "$logs/$name.log" | grep -E '^(PASS|FAIL|Script|Hearth|Godot Engine|People: .* (came with the game|kept from before|cut here|s after it was opened))|ERROR|Unhandled|rror:' | sort -u | head -60 || true
   [ "$code" = 0 ] || { echo "$name did not run to its end"; tail -n 40 "$logs/$name.out" "$logs/$name.err"; exit 1; }
   ! grep -hq '^FAIL' "$logs/$name.out" "$logs/$name.log" || { echo "$name: a step failed"; exit 1; }
+  shaders "$logs/$name.out" "$logs/$name.err" "$logs/$name.log" || exit 1
 }
 
 ended new 300 "$@" --headless --log-file "$(own "$logs/new.log")" -- --new "--script=$(own "$here/scripts/starts.txt")"

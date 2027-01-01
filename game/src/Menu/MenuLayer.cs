@@ -21,7 +21,7 @@ public sealed partial class MenuLayer : CanvasLayer
     readonly IMenuHost host = null!;
     Control root = null!, stage = null!, asks = null!;
     Dimmer shade = null!;
-    ColorRect askShade = null!;
+    Dimmer askShade = null!;
     GlassSheet column = null!, sheet = null!, ask = null!;
     VBoxContainer choices = null!, body = null!, askBody = null!, sheetFoot = null!;
     HeadingBar titleBar = null!, pauseBar = null!, sheetBar = null!, askBar = null!;
@@ -89,7 +89,7 @@ public sealed partial class MenuLayer : CanvasLayer
         sheetFoot = Kit.Column(10);
         inner.AddChild(sheetFoot);
 
-        askShade = new ColorRect { Color = new Color(Kit.Ink, 0.52f), MouseFilter = Control.MouseFilterEnum.Stop, MouseForcePassScrollEvents = false, Visible = false };
+        askShade = new Dimmer { Name = "AskShade", MouseFilter = Control.MouseFilterEnum.Stop, MouseForcePassScrollEvents = false, Visible = false };
         root.AddChild(askShade);
         asks = new Control { Name = "Asks", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
         root.AddChild(asks);
@@ -309,6 +309,7 @@ public sealed partial class MenuLayer : CanvasLayer
         else row.QueueFree();
         askAway = ShutAsk;
         askShade.Visible = true;
+        askShade.Dim(0.52f);
         asks.Visible = true;
         Relayout();
         SnapHide(ask);
@@ -335,6 +336,7 @@ public sealed partial class MenuLayer : CanvasLayer
         askAway = null;
         SnapHide(ask);
         asks.Visible = askShade.Visible = false;
+        askShade.Dim(0);
         if (Nav.On && before != null && IsInstanceValid(before) && before.IsVisibleInTree()) before.GrabFocus();
         else GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
     }

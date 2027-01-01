@@ -146,6 +146,9 @@ public sealed class ActionCard
         Draw();
     }
 
+    /// <summary>Something has come that the choices must not lie under: they are laid out again.</summary>
+    internal void Again() { if (Root.Visible && shown != null && coming == null) Draw(); }
+
     void Freeze()
     {
         frame = hud.FrameSize;
