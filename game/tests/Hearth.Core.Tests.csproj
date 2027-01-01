@@ -2,10 +2,10 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
-    <IsPackable>false</IsPackable>
+    <IsPackable>false</IsPackable><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
-  <ItemGroup>
+  <ItemGroup><Compile Include="Sim/ZzUse.cs" /></ItemGroup><ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
@@ -16,20 +16,8 @@
   <ItemGroup>
     <!-- Dressed people in motion, skinned and measured on the CPU (tools/motion): Godot's own maths types and no engine. -->
     <PackageReference Include="GodotSharp" Version="4.7.2" />
-    <Compile Include="../src/People/**/*.cs" Link="ViewLogic/People/%(RecursiveDir)%(Filename)%(Extension)" />
-    <Compile Include="../tools/motion/Mannequin.cs;../tools/motion/Meter.cs;../tools/motion/Raster.cs;../tools/motion/Looks.cs;../tools/motion/Glb.cs;../tools/motion/Contact.cs;../tools/motion/Leaps.cs;../tools/motion/Pairs.cs" Link="Motion/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <!-- The view's Godot-free logic (clips, blending, faces, sound rules) is compiled in and tested here. -->
-    <Compile Include="../src/Anim/**/*.cs" Link="ViewLogic/Anim/%(RecursiveDir)%(Filename)%(Extension)" />
-    <Compile Include="../src/Audio/SoundRules.cs" Link="ViewLogic/Audio/SoundRules.cs" />
-    <Compile Include="../src/Audio/VoiceIdentity.cs" Link="ViewLogic/Audio/VoiceIdentity.cs" />
-    <Compile Include="../src/Audio/SpeechLanguage.cs" Link="ViewLogic/Audio/SpeechLanguage.cs" />
-    <Compile Include="../src/Audio/VoiceSynth.cs" Link="ViewLogic/Audio/VoiceSynth.cs" />
-    <Compile Include="../src/Audio/VoiceWorker.cs" Link="ViewLogic/Audio/VoiceWorker.cs" />
-    <Compile Include="../src/Audio/ActivityRules.cs" Link="ViewLogic/Audio/ActivityRules.cs" />
-    <Compile Include="../src/Hud/HudCapture.cs;../src/Hud/HudState.cs;../src/Hud/JournalCapture.cs;../src/Hud/FamilyCapture.cs;../src/Hud/Work/WorkCapture.cs" Link="ViewLogic/Hud/%(Filename)%(Extension)" />
-    <Compile Include="../src/Hud/CardPlace.cs" Link="ViewLogic/Hud/CardPlace.cs" />
-    <Compile Include="../src/Hud/Kit/KitRules.cs" Link="ViewLogic/Hud/KitRules.cs" />
   </ItemGroup>
 </Project>
