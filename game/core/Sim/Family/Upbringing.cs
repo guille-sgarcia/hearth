@@ -152,7 +152,7 @@ public static class Upbringing
         {
             // The player sends themselves; once there they take their place.
             if (ofDay == 8 * 60) Actions.Notify(world, "School starts at nine");
-            if (ofDay >= SCHOOL_START - 30 && AtSchool(agent)) Sit(world, agent, school);
+            if (ofDay >= SCHOOL_START - 30 && AtSchool(agent) && Consent.Yields(agent, Consent.Breaks.Wish)) Sit(world, agent, school);
             return;
         }
         // Something from home in their bag, for noon or for whoever skipped breakfast.

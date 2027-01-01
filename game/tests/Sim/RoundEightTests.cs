@@ -118,7 +118,8 @@ public class RoundEightTests : IDisposable
                 foreach (var one in open.ToList())
                 {
                     var who = P(w, one.Who);
-                    var running = Channels.RunningActivities(who);
+                    // (Stopped for a greeting, they are still on the way.)
+                    var running = Channels.ActivitiesOf(who).ToList();
                     if (running.Any((a) => a.ObjectId == one.Thing && a.Type == "use")) { open.Remove(one); continue; }
                     if (who.Queue?.Any((q) => q.ObjectId == one.Thing) == true || who.Life!.Aside?.Any((q) => q.ObjectId == one.Thing) == true || running.Any((a) => a.Next?.ObjectId == one.Thing) || w.Objects.All((o) => o.Id != one.Thing)) continue;
                     open.Remove(one);
@@ -140,6 +141,22 @@ public class RoundEightTests : IDisposable
         }
         output.WriteLine($"{given} given, {lost.Count} lost\n{string.Join("\n", lost)}");
         Assert.True(given > 30 && lost.Count <= given * 0.03, $"{lost.Count} of {given} lost\n{string.Join("\n", lost.Take(12))}");
+    }
+
+    /// <summary>A child of the player's told to sit at home at noon leaves class for it, as told, and is not sat down again at the door.</summary>
+    [Fact]
+    public void WhatAChildIsToldComesBeforeTheClassroom()
+    {
+        var w = NewGames.Begin(new NewGame(NewGames.FRESH, 3) { Own = HouseholdPlan.Fresh(3).Add(2, 31).Add(4, 9).Relate(0, 1, "partners").Relate(0, 2, "parent") }, 0.4);
+        w.Clock.TimeScale = Time.PACE_SCALE[3];
+        var kid = w.Agents.First((a) => LifeGoals.Played(w, a) && !Grown.Is(a));
+        while (!(w.Clock.Day >= 2 && w.Clock.Minute is > 11 * 60 and < 13 * 60 && Upbringing.AtSchool(kid))) SimLoop.Simulate(w, 0.3);
+        Consent.Control(w, kid);
+        var chair = w.Objects.First((x) => x.ChunkId == kid.HomeChunkId && ObjectActions.FixtureOf(x) == "seat");
+        Assert.True(Actions.QueueUse(w, kid, chair.Id, ObjectActions.OffersFor(chair)[0].Id).Ok);
+        for (var i = 0; i < 60; i++) SimLoop.Simulate(w, 0.05);
+        Assert.Equal(chair.Id, kid.Action?.Next?.ObjectId ?? kid.Action?.ObjectId ?? kid.Queue!.First().ObjectId);
+        Assert.NotEqual("linger", kid.Action?.Type);
     }
 
     [Fact]
