@@ -141,6 +141,8 @@ public sealed partial class GlassPanel : Surface
 
     /// <summary>There is no x on the heading: it is not for closing.</summary>
     public bool Stays { get => !close.Visible; set => close.Visible = !value; }
+    /// <summary>How far down it is scrolled.</summary>
+    public int Down { get => scroll.ScrollVertical; set => scroll.ScrollVertical = value; }
 
     /// <summary>Back to the top of it.</summary>
     public void Rewind() => scroll.ScrollVertical = 0;
