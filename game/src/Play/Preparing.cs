@@ -97,7 +97,9 @@ public sealed partial class Preparing : Node
     {
         if (!Needed)
         {
-            Build(0, 0.95, STEPS);
+            // (Also what is kept has to be read and handed to the card: beside the building, as at a first start.)
+            if (!Ahead) LookAside();
+            Build(0, 0.95, STEPS + LATER + 4);
             return;
         }
         _page.Say("Preparing the graphics");
@@ -207,22 +209,16 @@ public sealed partial class Preparing : Node
 
     /// <summary>
     /// All of it stands. The first picture of it would wait for whatever is not made yet, so nothing of it is drawn before that is (<see cref="LookAside"/>):
-    /// the bar goes on until the workers are through. Then, on Windows and Linux, until the picture runs smoothly.
+    /// the bar goes on until the workers are through. Then, at a first start on Windows and Linux, until the picture runs smoothly.
     /// </summary>
     /// <param name="settled">Everybody is there, and nothing is left to put in place.</param>
     /// <param name="ready">What the player looks at first is there.</param>
     public async Task Look(Func<bool> settled, Func<bool> ready)
     {
         Built();
-        if (!Needed)
-        {
-            (_base, _span, _done, _all) = (0.95, 0.05, 1, 1);
-            await _page.Lift(ready);
-            return;
-        }
         if (Ahead)
         {
-            (_base, _span, _done, _all) = (Shaders + 0.2, 0.1, 0, HOUSES + 6);
+            if (Needed) (_base, _span, _done, _all) = (Shaders + 0.2, 0.1, 0, HOUSES + 6);
             LookAside();
         }
         _page.Say("Opening the shutters");
@@ -244,7 +240,7 @@ public sealed partial class Preparing : Node
             _done++;
         }
         GD.Print($"Preparing: the street is seen after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s");
-        if (!Ahead) await Smooth(settled);
+        if (Needed && !Ahead) await Smooth(settled);
         await _page.Lift(ready);
     }
 
