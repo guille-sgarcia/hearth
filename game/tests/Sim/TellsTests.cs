@@ -56,6 +56,23 @@ public class TellsTests : IDisposable
     /// <summary>What each sort of clue weighs, by what can be read of it, against the one who did it and against others.</summary>
     readonly Dictionary<string, (SortedSet<double> Doer, SortedSet<double> Other)> _weighs = new(StringComparer.Ordinal);
 
+    void Weigh(World world, Case item, Clue clue)
+    {
+        // (How far off in time it was may count where the sentence has the hour in it, and only there: of a print nobody can read when it was made.)
+        var when = !Regex.IsMatch(clue.Text, "[0-9]:[0-9]") ? "" : Math.Abs(clue.At - item.At) switch { <= 12 => ", then", <= 25 => ", about then", _ => ", another time" };
+        var heavy = $"{clue.Kind}{when}: {Shape(world, clue.Text, clue.Points, item.Victim)}";
+        if (!_weighs.TryGetValue(heavy, out var weighs)) _weighs[heavy] = weighs = (new(), new());
+        (clue.Points == item.Doer ? weighs.Doer : weighs.Other).Add(clue.Strength);
+    }
+
+    void WeighTheSame(params string[] kinds)
+    {
+        var both = _weighs.Where((row) => row.Value.Doer.Count > 0 && row.Value.Other.Count > 0).ToList();
+        foreach (var kind in kinds) Assert.Contains(both, (row) => row.Key.StartsWith(kind, StringComparison.Ordinal));
+        var uneven = both.Where((row) => !row.Value.Doer.SetEquals(row.Value.Other)).Select((row) => $"{row.Key}  (against the one who did it {string.Join(" ", row.Value.Doer)}, against others {string.Join(" ", row.Value.Other)})").ToList();
+        Assert.True(uneven.Count == 0, "Weighs more against one side:\n" + string.Join("\n", uneven));
+    }
+
     void Say(string shape, bool doer)
     {
         var had = _said.GetValueOrDefault(shape);
@@ -70,11 +87,7 @@ public class TellsTests : IDisposable
             // (A mistaken witness speaks of somebody else than they saw; "I took it for" is said of nobody but by mistake, and says so.)
             if (clue.Mistaken == true || clue.Points == null) continue;
             var seen = Crime.View(clue);
-            // (How far off in time it was may count where the sentence has the hour in it, and only there: of a print nobody can read when it was made.)
-            var when = !Regex.IsMatch(clue.Text, "[0-9]:[0-9]") ? "" : Math.Abs(clue.At - item.At) switch { <= 12 => ", then", <= 25 => ", about then", _ => ", another time" };
-            var heavy = $"{clue.Kind}{when}: {Shape(world, clue.Text, clue.Points, item.Victim)}";
-            if (!_weighs.TryGetValue(heavy, out var weighs)) _weighs[heavy] = weighs = (new(), new());
-            (clue.Points == item.Doer ? weighs.Doer : weighs.Other).Add(clue.Strength);
+            Weigh(world, item, clue);
             if (seen.NeedsLab)
             {
                 // (And once the lab has had it: then it has a name to it, and must have it in the same words for everybody.)
@@ -150,10 +163,7 @@ public class TellsTests : IDisposable
         var telling = Telling(_said).ToList();
         Assert.True(telling.Count == 0, "Said of one side alone:\n" + string.Join("\n", telling));
         // Nor does the same thing weigh more against one than against another: the points on the board would say it.
-        var both = _weighs.Where((row) => row.Value.Doer.Count > 0 && row.Value.Other.Count > 0).ToList();
-        foreach (var kind in new[] { "print", "trace", "seen", "manner", "quarrel" }) Assert.Contains(both, (row) => row.Key.StartsWith(kind, StringComparison.Ordinal));
-        var uneven = both.Where((row) => !row.Value.Doer.SetEquals(row.Value.Other)).Select((row) => $"{row.Key}  (against the one who did it {string.Join(" ", row.Value.Doer)}, against others {string.Join(" ", row.Value.Other)})").ToList();
-        Assert.True(uneven.Count == 0, "Weighs more against one side:\n" + string.Join("\n", uneven));
+        WeighTheSame("print", "manner", "quarrel");
         // And the evidence that is left out by name is truly there to be found, or the list is out of date.
         Assert.Contains(_said.Keys, (key) => Shows(key[(key.IndexOf(": ", StringComparison.Ordinal) + 2)..]));
     }
@@ -177,6 +187,7 @@ public class TellsTests : IDisposable
                 world.Clock.TimeScale = Time.PACE_SCALE[3];
                 var item = Crime.CaseOf(world, real.CaseId)!;
                 while (Life.Now(world) < item.At + 190) SimLoop.Simulate(world, 1);
+                foreach (var clue in Crime.StateOf(world).Clues.Where((clue) => clue.CaseId == real.CaseId && clue.Points != null && clue.Mistaken != true)) Weigh(world, item, clue);
                 foreach (var clue in Crime.StateOf(world).Clues.Where((clue) => clue.CaseId == real.CaseId && clue.Points != null && clue.Mistaken != true && Regex.IsMatch(clue.Text, "[0-9]:[0-9]")))
                 {
                     var shape = Shape(world, clue.Text, clue.Points!, item.Victim);
@@ -198,6 +209,7 @@ public class TellsTests : IDisposable
             }
         Assert.True(said.Values.Sum((row) => row.Doer.Count) > 20 && said.Values.Sum((row) => row.Other.Count) > 20);
         Assert.True(bad.Count == 0, string.Join("\n", bad));
+        WeighTheSame("trace", "seen");
     }
 
     /// <summary>Whoever is sent somewhere by a plan walks like anybody else, and what a dead man's list says is no more than that they have not been seen.</summary>
