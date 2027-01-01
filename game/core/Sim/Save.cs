@@ -271,14 +271,17 @@ public static class SaveFormat
         return world;
     }
 
+    /// <summary>How far before a workplace its bench, its barrow or the posts of its porch stand (m).</summary>
+    const double YARD = 1.45;
+
     /// <summary>A workplace has been furnished since: whoever was saved where a piece now stands is on the clear floor beside it, and who was at work there is at their work.</summary>
     static void ClearOfFittings(World world)
     {
         foreach (var agent in world.Agents)
         {
-            if ((agent.Story ?? 0) != 0 || Workplaces.WORK_SITES.FirstOrDefault(room => agent.X > room.MinX && agent.X < room.MaxX && agent.Z > room.MinZ && agent.Z < room.MaxZ) is not { } site) continue;
+            if ((agent.Story ?? 0) != 0 || Workplaces.WORK_SITES.FirstOrDefault(room => agent.X > room.MinX && agent.X < room.MaxX && agent.Z > room.MinZ - YARD && agent.Z < room.MaxZ) is not { } site) continue;
             if (site.Tools.Exists(tool => JsMath.Hypot(Math.Max(0, Math.Abs(agent.X - tool.X) - tool.Sx / 2), Math.Max(0, Math.Abs(agent.Z - tool.Z) - tool.Sz / 2)) < Grid.PINCH_RADIUS) &&
-                Actions.ClearSpot(world, agent, site.DoorX, site.UseZ - 1, 0) is { } clear) (agent.X, agent.Z) = (clear.X, clear.Z);
+                Actions.ClearSpot(world, agent, site.DoorX, agent.Z > site.MinZ ? site.UseZ - 1 : site.MinZ - YARD, 0) is { } clear) (agent.X, agent.Z) = (clear.X, clear.Z);
             if (WorkSpots.Has(site) && agent.Action is { Type: "shift" } shift && shift.WorkplaceId == site.Id &&
                 !WorkSpots.Stands(site).Any(at => JsMath.Hypot(agent.X - at.X, agent.Z - at.Z) < .6)) Careers.Beside(world, agent, site);
         }

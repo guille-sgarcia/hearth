@@ -5,22 +5,22 @@ using Hearth.Core.Sim;
 namespace Hearth.View;
 
 /// <summary>
-/// The workplaces that are buildings of their own, from <c>art/fittings/shops.py</c> (and the reading room from
-/// <c>art/sculta</c>), stood in the city before that is indexed (<see cref="LaneIndex"/>) with each part marked as the
+/// The workplaces that are buildings of their own, from <c>art/fittings/shops.py</c>, stood in the city before that is indexed (<see cref="LaneIndex"/>) with each part marked as the
 /// baked lane's are. So the cutaway, the reflections, the lamps, the collision and the batches take them for any other
 /// building. What the baked lane had on the site is taken away.
 /// </summary>
 public static class WorkplaceShells
 {
     /// <summary>The sites drawn from a shell rather than the baked lane.</summary>
-    public static readonly IReadOnlyList<string> Sites = new[] { "bakery", "clinic", "reading-room" };
+    public static readonly IReadOnlyList<string> Sites = new[] { "bakery", "clinic", "reading-room", "ellison-stall" };
 
     /// <summary>Their lamps, from the middle of the plan: one over the work that burns by day too, one for the room.</summary>
     static readonly Dictionary<string, (Vector3 At, string Lamp)[]> Lamps = new()
     {
         ["bakery"] = new[] { (new Vector3(1.05f, 1.86f, 0.3f), "work"), (new Vector3(-1.1f, 2.1f, -0.7f), ""), (new Vector3(0, 1.1f, 1.35f), "fire") },
         ["clinic"] = new[] { (new Vector3(0.55f, 2.4f, 0.3f), "work"), (new Vector3(-1.5f, 2.4f, -0.3f), "") },
-        ["reading-room"] = new[] { (new Vector3(0, 2.4f, 0.3f), "work") },
+        ["reading-room"] = new[] { (new Vector3(1.2f, 2.1f, 0.3f), "work"), (new Vector3(-1.95f, 1.95f, 0.5f), "") },
+        ["ellison-stall"] = new[] { (new Vector3(-1.4f, 1.95f, 0.4f), "work"), (new Vector3(1.7f, 1.95f, -0.4f), "") },
     };
 
     public static string PathOf(string siteId) => $"res://models/shells/{siteId}.glb";
@@ -52,8 +52,7 @@ public static class WorkplaceShells
             {
                 var mesh = (MeshInstance3D)node;
                 Share(mesh, sheets);
-                if (id == "reading-room") MarkRoom(shell, mesh, id);
-                else MarkPart(shell, mesh, id);
+                MarkPart(shell, mesh, id);
             }
             foreach (var (at, lamp) in Lamps[id])
             {
@@ -143,20 +142,5 @@ public static class WorkplaceShells
         mesh.Owner = null;
         door.AddChild(mesh);
         mesh.Transform = at;
-    }
-
-    /// <summary>The reading room's parts have names of their own.</summary>
-    static void MarkRoom(Node3D shell, MeshInstance3D mesh, string id)
-    {
-        var name = mesh.Name.ToString()["room_".Length..];
-        var face = name switch { "east" or "glass_e" or "corner_ne" => "e", "west" or "glass_w" or "corner_nw" => "w", "north" or "glass_n" => "n", _ => "s" };
-        if (name is "east" or "west" or "north" or "south") Mark(mesh, id, "wall", face, true);
-        else if (name.StartsWith("glass") || name.StartsWith("corner") || name.StartsWith("head") || name.StartsWith("sill")) Mark(mesh, id, "wall", face, true);
-        else if (name is "roof" or "ceiling") Mark(mesh, id, name);
-        else if (name.StartsWith("door") || name.StartsWith("handle") || name.StartsWith("pane") || name.StartsWith("sign") || name.StartsWith("page")) Mark(mesh, id, "trim");
-        else if (name == "floor") { Mark(mesh, id, "floor"); mesh.Name = id + "_floor"; }
-        else Mark(mesh, id, "furniture");
-        // (The index knows a window by its name.)
-        if (name.StartsWith("glass") || name.StartsWith("pane")) mesh.Name = $"{id}_{name}_glass";
     }
 }

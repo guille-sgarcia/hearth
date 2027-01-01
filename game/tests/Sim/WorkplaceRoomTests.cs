@@ -34,6 +34,8 @@ public class WorkplaceRoomTests
     [Theory]
     [InlineData("bakery")]
     [InlineData("clinic")]
+    [InlineData("reading-room")]
+    [InlineData("ellison-stall")]
     public void SomebodySavedWhereAPieceNowStandsIsClearOfItAndWalksOut(string id)
     {
         var site = Site(id);
@@ -74,6 +76,8 @@ public class WorkplaceRoomTests
     [Theory]
     [InlineData("bakery")]
     [InlineData("clinic")]
+    [InlineData("reading-room")]
+    [InlineData("ellison-stall")]
     public void TheyStandOrSitAtTheEdgeOfTheirPiece(string id)
     {
         var site = Site(id);
@@ -103,6 +107,8 @@ public class WorkplaceRoomTests
     [Theory]
     [InlineData("bakery")]
     [InlineData("clinic")]
+    [InlineData("reading-room")]
+    [InlineData("ellison-stall")]
     public void WhereverInTheRoomAShiftBeginsBothAreAtTheirWork(string id)
     {
         var site = Site(id);
@@ -123,6 +129,86 @@ public class WorkplaceRoomTests
             var (a, b) = (loaded.Agents.First(agent => agent.Id == player.Id), loaded.Agents.First(agent => agent.Id == other.Id));
             Assert.NotNull(WorkSpots.Of(At(a.X, a.Z)));
             Assert.NotEqual(WorkSpots.Of(At(a.X, a.Z)), WorkSpots.Of(At(b.X, b.Z)));
+        }
+    }
+
+    /// <summary>What stands before a workplace is gone round: nobody comes to its door through the bench, the barrow or a post.</summary>
+    [Theory]
+    [InlineData("reading-room")]
+    [InlineData("ellison-stall")]
+    public void WhoeverComesToTheDoorGoesRoundWhatStandsBeforeIt(string id)
+    {
+        var site = Site(id);
+        var yard = site.Tools.Where(tool => tool.Z < site.MinZ).ToList();
+        Assert.NotEmpty(yard);
+        foreach (var (x, z) in new[] { (site.DoorX - 9, 1.7), (site.DoorX - 9, -.5), (site.DoorX + 9, 1.7), (site.DoorX + 9, -.5), (site.DoorX, -2.0) })
+        {
+            var (world, player) = Living();
+            (player.X, player.Z, player.Story, player.Action) = (x, z, 0, null);
+            Assert.True(Actions.QueueWalk(world, player, site.UseX, site.UseZ, 0).Ok);
+            for (var i = 0; i < 400 && player.Z < site.MinZ + .6; i++)
+            {
+                SimLoop.Simulate(world, .1);
+                Assert.DoesNotContain(yard, tool => Math.Abs(player.X - tool.X) < tool.Sx / 2 + .1 && Math.Abs(player.Z - tool.Z) < tool.Sz / 2 + .1);
+            }
+            Assert.True(player.Z >= site.MinZ + .6, $"{id}: from {x}, {z} no further than {player.X:0.00}, {player.Z:0.00}");
+        }
+    }
+
+    [Fact]
+    public void APupilHasASeatAtADeskAndNoTwoHaveTheSame()
+    {
+        var site = Site("reading-room");
+        var (world, player) = Living();
+        var lesson = new TownEvent { Id = "school-0", Kind = "school", Title = "At school", Venue = site.Id, X = 130.0, Z = 6.1, Radius = 1.7 };
+        var pupils = world.Agents.Take(5).ToList();
+        foreach (var pupil in pupils) (pupil.X, pupil.Z, pupil.Story) = (site.DoorX, 1.7, 0);
+        var taken = new HashSet<(float, float)>();
+        foreach (var pupil in pupils)
+        {
+            var place = Happenings.SpotFor(world, lesson, pupil);
+            Assert.False(Grid.BodyBlocked(place.X, place.Z, Grid.PINCH_RADIUS), $"{place}");
+            // Still at the lesson there, as the sim counts it (Actions.BeginEvent), and not shut in behind the bench.
+            Assert.True(Math.Sqrt(Math.Pow(place.X - lesson.X, 2) + Math.Pow(place.Z - lesson.Z, 2)) < lesson.Radius + .6);
+            Assert.True(WalksOut(world, pupil, site, place.X, place.Z), $"shut in at {place}");
+            (pupil.X, pupil.Z) = (place.X, place.Z);
+            Actions.CancelAction(world, pupil);
+            var seat = WorkSpots.Of(At(place.X, place.Z, "linger", "linger") with { LingerAt = "school" });
+            if (taken.Count == 4) { Assert.Null(seat); continue; }
+            Assert.NotNull(seat);
+            Assert.True(taken.Add((seat!.Value.X, seat.Value.Z)), "two on one seat");
+            // On the bench, which is solid, its desk before them toward the board.
+            Assert.NotNull(seat.Value.Seat);
+            Assert.Contains(site.Tools, tool => Math.Abs(seat.Value.X - tool.X) < tool.Sx / 2 && Math.Abs(seat.Value.Z - tool.Z) < tool.Sz / 2);
+            Assert.True(Math.Sin(seat.Value.Yaw) < -.9);
+        }
+        Assert.Equal(4, taken.Count);
+        // Whoever walks past a desk with nothing to do with the lesson does not sit down at it.
+        var (x, z) = WorkSpots.Seats().First();
+        Assert.Null(WorkSpots.Of(At(x, z, "idle", "idle")));
+    }
+
+    /// <summary>Somebody sitting in class does not step aside, so each has a way out with the other three at their places.</summary>
+    [Fact]
+    public void APupilLeavesWhileTheOthersSit()
+    {
+        var site = Site("reading-room");
+        var seats = WorkSpots.Seats().ToList();
+        foreach (var from in seats)
+        {
+            bool Free(double x, double z) => !Grid.BodyBlocked(x, z, Grid.PINCH_RADIUS + .01) && !seats.Any(other => other != from && Math.Sqrt(Math.Pow(x - other.X, 2) + Math.Pow(z - other.Z, 2)) < .6);
+            var seen = new HashSet<(int, int)> { (0, 0) };
+            var queue = new Queue<(int X, int Z)>(seen);
+            var away = false;
+            while (!away && queue.TryDequeue(out var at))
+                foreach (var next in new[] { (at.X + 1, at.Z), (at.X - 1, at.Z), (at.X, at.Z + 1), (at.X, at.Z - 1) })
+                {
+                    var (x, z) = (from.X + next.Item1 * .05, from.Z + next.Item2 * .05);
+                    if (x < site.MinX || x > site.MaxX || z < site.MinZ || z > site.MaxZ || !Free(x, z) || !seen.Add(next)) continue;
+                    if (away = Math.Sqrt(Math.Pow(x - site.UseX, 2) + Math.Pow(z - site.UseZ, 2)) < .3) break;
+                    queue.Enqueue(next);
+                }
+            Assert.True(away, $"shut in by the others at {from}");
         }
     }
 

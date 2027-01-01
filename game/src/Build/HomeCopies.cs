@@ -59,7 +59,7 @@ public static class HomeCopies
         or "town-cab" or "town-patrol" or "table" or "dining/dining-chair" or "television" or "living/television"
         or "club/bar" or "club/bike" or "club/board" or "club/cooler" or "club/desk" or "club/dumbbells" or "club/lockers" or "club/mat"
         or "club/press" or "club/pullup" or "club/punchbag" or "club/shower" or "club/sofa" or "club/treadmill"
-        or "shells/bellows-club" or "shells/bakery" or "shells/clinic";
+        or "shells/bellows-club" or "shells/bakery" or "shells/clinic" or "shells/reading-room" or "shells/ellison-stall";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish, bool propTint = false)

@@ -121,6 +121,8 @@ public static class OnTheGreen
     public static List<Spot> Places(TownEvent item)
     {
         var places = new List<Spot>();
+        // (A class has its desks.)
+        if (item.Kind == "school") foreach (var (x, z) in WorkSpots.Seats()) places.Add(new Spot(x, z));
         if (item.Kind != "planting") return places;
         foreach (var bed in For(item))
             foreach (var z in new[] { bed.Front + ROOM + 0.04, bed.Back - ROOM - 0.04 })
