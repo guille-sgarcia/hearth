@@ -2,37 +2,39 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Hearth.Core.Creator;
 using Hearth.Hud;
-using static Hearth.Hud.HudParts;
+using Hearth.Hud.Glass;
+using Control = Godot.Control;
 
 namespace Hearth.Menu;
 
 /// <summary>
-/// The title screen, the pause menu and what opens from them: a new game, the saved games, the settings. A column of
-/// choices on the left and one sheet beside it, over the live street. All of it goes by mouse, by keys (arrows, Enter,
-/// Escape) and by gamepad (stick or pad, A, B, the shoulder buttons between the settings' pages). While it is open nothing
-/// reaches the game: a full shade takes the mouse and every other key stops here.
-///
-/// <para>It is built from the HUD's own parts (<see cref="HudParts"/>, the variations of <see cref="HudTheme"/>), so it
-/// looks as they do. The game behind it is <see cref="IMenuHost"/>.</para>
+/// The title screen, the pause menu and what opens from them: a new game, the saved games, the settings.
+/// Built entirely in The Thread's cloth-and-thread language (<see cref="GlassSheet"/>, <see cref="Pill"/>,
+/// <see cref="GlassCard"/>, <see cref="Dimmer"/>), over the live Cinder Lane street. All of it goes by mouse,
+/// keyboard (arrows, Tab, Enter, Escape) and gamepad (stick/D-pad, A, B, shoulders between settings tabs).
 /// </summary>
 public sealed partial class MenuLayer : CanvasLayer
 {
-    const float ColumnWidth = 330, SheetWidth = 760, Edge = 28, Gap = 16;
+    const float ColumnWidth = 390, SheetWidth = 920, Edge = 34, Gap = 20;
 
     readonly IMenuHost host = null!;
     Control root = null!, stage = null!, asks = null!;
-    ColorRect shade = null!, askShade = null!;
-    PanelContainer column = null!, sheet = null!, ask = null!;
+    Dimmer shade = null!;
+    Dimmer askShade = null!;
+    GlassSheet column = null!, sheet = null!, ask = null!;
     VBoxContainer choices = null!, body = null!, askBody = null!, sheetFoot = null!;
-    VBoxContainer sheetHead = null!;
+    HeadingBar titleBar = null!, pauseBar = null!, sheetBar = null!, askBar = null!;
     Label status = null!;
+    /// <summary>A day is being opened, and how far it is. It lies over the foot of the menu, so that nothing in the menu moves for it.</summary>
+    GlassSheet opening = null!;
+    Label openingWords = null!;
+    Bar openingBar = null!;
     ScrollContainer scroll = null!, columnScroll = null!;
     bool title, busy;
     string page = "";
-    /// <summary>What Escape does in the question that is open.</summary>
     Action? askAway;
-    /// <summary>What had the keyboard before a question or a sheet opened.</summary>
     Control? before;
 
     public MenuLayer() { }
@@ -44,7 +46,6 @@ public sealed partial class MenuLayer : CanvasLayer
         ProcessMode = ProcessModeEnum.Always;
     }
 
-    /// <summary>The title screen or the pause menu is up.</summary>
     public bool Active => root.Visible;
     /// <summary>It is in the middle of something: opening a day, saving one, or on the way out.</summary>
     public bool Busy => busy || parting;
@@ -53,79 +54,89 @@ public sealed partial class MenuLayer : CanvasLayer
 
     public override void _Ready()
     {
-        root = new Control { Name = "Root", TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps, Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+        root = new Control { Name = "Root", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Kit.Theme() };
         AddChild(root);
-        shade = Shade(0.24f);
+
+        shade = new Dimmer { MouseFilter = Control.MouseFilterEnum.Stop, MouseForcePassScrollEvents = false };
         root.AddChild(shade);
+
         stage = new Control { Name = "Stage", MouseFilter = Control.MouseFilterEnum.Ignore };
         root.AddChild(stage);
-        column = Make<PanelContainer>("Sheet", "Choices");
-        stage.AddChild(column);
-        columnScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
-        column.AddChild(columnScroll);
-        choices = Column(8);
-        choices.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        columnScroll.AddChild(Inset(choices));
 
-        sheet = Make<PanelContainer>("Sheet", "Page");
-        sheet.Visible = false;
+        // (The same rim round the heading as a panel of the HUD has.)
+        column = new GlassSheet(14) { Name = "Choices" };
+        stage.AddChild(column);
+        var lines = Kit.Column(6);
+        column.AddChild(lines);
+        lines.AddChild(titleBar = new HeadingBar("Hearth", "house-line", large: true));
+        lines.AddChild(pauseBar = new HeadingBar("Paused"));
+        titleBar.Close.Visible = pauseBar.Close.Visible = false;
+        choices = Kit.Column(10);
+        columnScroll = Fields.Scroll(choices, 0, 8);
+        // (The bar's room is kept whether it is there or not: nothing gets narrower when it comes.)
+        columnScroll.VerticalScrollMode = ScrollContainer.ScrollMode.Reserve;
+        lines.AddChild(columnScroll);
+
+        sheet = new GlassSheet(14) { Name = "Page", Visible = false };
         stage.AddChild(sheet);
-        var inner = Column(12);
+        var inner = Kit.Column(12);
         sheet.AddChild(inner);
-        sheetHead = Column(0);
-        inner.AddChild(sheetHead);
-        tabs = Row(6);
+        sheetBar = new HeadingBar("");
+        sheetBar.Close.Tip = "Close (Esc)";
+        sheetBar.Close.Pressed += CloseSheet;
+        inner.AddChild(sheetBar);
+        tabs = Kit.Row(8);
         inner.AddChild(tabs);
-        scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = Control.SizeFlags.ExpandFill, FollowFocus = true };
-        body = Column(10);
-        body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        scroll.AddChild(Inset(body));
+        body = Kit.Column(10);
+        scroll = Fields.Scroll(body, 0);
+        scroll.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        scroll.VerticalScrollMode = ScrollContainer.ScrollMode.Reserve;
         inner.AddChild(scroll);
-        status = Text("NoteLabel", "", wrap: true);
+        status = Kit.Words("", 18, 560, Kit.Soft, wrap: true, most: 760);
         inner.AddChild(status);
-        sheetFoot = Column(0);
+        sheetFoot = Kit.Column(10);
         inner.AddChild(sheetFoot);
 
-        asks = new Control { Name = "Asks", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
-        askShade = Shade(0.4f);
-        askShade.Visible = false;
+        askShade = new Dimmer { Name = "AskShade", MouseFilter = Control.MouseFilterEnum.Stop, MouseForcePassScrollEvents = false, Visible = false };
         root.AddChild(askShade);
+        asks = new Control { Name = "Asks", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
         root.AddChild(asks);
-        ask = Make<PanelContainer>("Sheet", "Question");
+        ask = new GlassSheet(14) { Name = "Question" };
         asks.AddChild(ask);
-        askBody = Column(12);
-        ask.AddChild(askBody);
+        var asking = Kit.Column(12);
+        ask.AddChild(asking);
+        asking.AddChild(askBar = new HeadingBar(""));
+        askBar.Close.Visible = false;
+        askBody = Kit.Column(12);
+        asking.AddChild(askBody);
+
+        opening = new GlassSheet(18) { Name = "Opening", Visible = false };
+        root.AddChild(opening);
+        var coming = Kit.Column(12);
+        opening.AddChild(coming);
+        coming.AddChild(openingWords = Kit.Words("", 20, 640, Kit.Ink));
+        coming.AddChild(openingBar = new Bar { CustomMinimumSize = new Vector2(340, 17) });
 
         PadActions();
         // (A wrapped line's height is known only once it has its width, a frame or two after it is written.)
-        foreach (var part in new Control[] { choices, askBody }) part.MinimumSizeChanged += Settle;
-        GetViewport().SizeChanged += Relayout;
-        Prefs.Changed += Relayout;
+        foreach (var part in new Control[] { choices, body, sheetFoot, status, askBody }) part.MinimumSizeChanged += Settle;
+        GetViewport().SizeChanged += Anew;
+        Prefs.Changed += OnPrefsChanged;
         Relayout();
     }
 
     public override void _ExitTree()
     {
-        GetViewport().SizeChanged -= Relayout;
-        Prefs.Changed -= Relayout;
+        GetViewport().SizeChanged -= Anew;
+        Prefs.Changed -= OnPrefsChanged;
     }
 
-    static ColorRect Shade(float strength) => new() { Color = new Color(HudTheme.InkDeep, strength), MouseFilter = Control.MouseFilterEnum.Stop };
-
-    /// <summary>Room on the right of what scrolls, for the bar.</summary>
-    static MarginContainer Inset(Control inside)
+    void OnPrefsChanged()
     {
-        var margin = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        margin.AddThemeConstantOverride("margin_right", 12);
-        // (A focus ring or a button that grows under the pointer is not cut by the scroller's edge.)
-        margin.AddThemeConstantOverride("margin_left", 5);
-        margin.AddThemeConstantOverride("margin_top", 5);
-        margin.AddThemeConstantOverride("margin_bottom", 5);
-        margin.AddChild(inside);
-        return margin;
+        Kit.Theme();
+        Anew();
     }
 
-    /// <summary>The gamepad's own buttons for yes, no and the way about, where the project has none.</summary>
     static void PadActions()
     {
         foreach (var (action, button) in new[] { ("ui_accept", JoyButton.A), ("ui_cancel", JoyButton.B), ("ui_up", JoyButton.DpadUp), ("ui_down", JoyButton.DpadDown), ("ui_left", JoyButton.DpadLeft), ("ui_right", JoyButton.DpadRight) })
@@ -137,7 +148,6 @@ public sealed partial class MenuLayer : CanvasLayer
 
     // ---- Opening and shutting
 
-    /// <summary>The title screen.</summary>
     public void OpenTitle()
     {
         title = true;
@@ -145,7 +155,6 @@ public sealed partial class MenuLayer : CanvasLayer
         Begin(TitleChoices);
     }
 
-    /// <summary>The pause menu, over the day it holds; with a page of it open at once ("settings", "load", "save").</summary>
     public void OpenPause(string open = "")
     {
         title = false;
@@ -154,28 +163,40 @@ public sealed partial class MenuLayer : CanvasLayer
         if (open.Length > 0) Open(open);
     }
 
+    static void SnapHide(Control c)
+    {
+        if (c.HasMeta("kit_shown")) c.RemoveMeta("kit_shown");
+        c.Visible = false;
+        c.Modulate = new Color(1, 1, 1, 1);
+    }
+
     /// <summary>Only a question, over whatever is open; the asker follows with it.</summary>
     public void OpenQuestion()
     {
         title = false;
+        // (What it stands over does not hear the keys: no sheet, no invitation, no tool.)
+        Nav.Alone = this;
+        GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
+        before = null;
         Begin(() => { });
-        column.Visible = false;
+        SnapHide(column);
     }
 
     void Begin(Action fill)
     {
         busy = parting = false;
         page = "";
-        sheet.Visible = false;
+        SnapHide(sheet);
         ShutAsk();
-        Clear(choices);
+        HudParts.Clear(choices);
+        top = null;
+        (titleBar.Visible, pauseBar.Visible) = (title, !title);
         fill();
         Relayout();
         root.Visible = true;
-        HudParts.Show(column, true, new Vector2(0, column.Size.Y / 2));
-        column.Modulate = new Color(1, 1, 1, Prefs.Now.ReducedMotion ? 1 : 0);
-        shade.Modulate = column.Modulate;
-        shade.CreateTween().TweenProperty(shade, "modulate:a", 1f, Prefs.Now.ReducedMotion ? 0.001f : Ease);
+        shade.Dim(title ? 0f : 0.42f);
+        SnapHide(column);
+        Kit.Show(column, true, new Vector2(-18, 0));
         FocusFirst(choices);
     }
 
@@ -183,11 +204,14 @@ public sealed partial class MenuLayer : CanvasLayer
     {
         GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
         ShutAsk();
+        SnapHide(sheet);
+        SnapHide(column);
         page = "";
         root.Visible = false;
+        Nav.Leave(this);
     }
 
-    /// <summary>Open a page beside the choices: "new", "load", "save", "settings" (or "settings:controls").</summary>
+    /// <summary>Open a page beside the choices: "new" (or "new:fresh", "new:own"), "load", "save", "settings" (or "settings:controls").</summary>
     public void Open(string what)
     {
         var parts = what.Split(':');
@@ -196,31 +220,38 @@ public sealed partial class MenuLayer : CanvasLayer
         status.Text = "";
         capturing = null;
         fillSaves = null;
-        Clear(tabs);
-        Clear(body);
-        Clear(sheetFoot);
+        HudParts.Clear(tabs);
+        HudParts.Clear(body);
+        HudParts.Clear(sheetFoot);
         switch (page)
         {
-            case "new": NewPage(); break;
+            case "new": NewPage(parts.Length > 1 ? parts[1] : ""); break;
             case "load": LoadPage(); break;
             case "save": SavePage(); break;
             case "settings": SettingsPage(parts.Length > 1 ? parts[1] : "picture"); break;
             default: page = ""; return;
         }
         tabs.Visible = tabs.GetChildCount() > 0;
-        foreach (var button in choices.GetChildren().OfType<BaseButton>()) button.SetPressedNoSignal(button.GetMeta("page", "").AsString() == page);
+        MarkPageButtons();
+        shade.Dim(title && page == "new" ? 0.06f : title ? 0.24f : 0.42f);
         Relayout();
         scroll.ScrollVertical = 0;
-        if (Prefs.Now.ReducedMotion) (sheet.Visible, sheet.Modulate, sheet.Scale) = (true, Colors.White, Vector2.One);
-        else HudParts.Show(sheet, true, new Vector2(0, sheet.Size.Y / 2));
-        FocusFirst(tabs.Visible ? tabs : body);
+        SnapHide(sheet);
+        Kit.Show(sheet, true, new Vector2(18, 0));
+        // (By keys one begins on the way to begin that is open, not on the first.)
+        FocusFirst(tabs.Visible ? tabs.GetChildren().OfType<Pill>().FirstOrDefault((one) => page == "new" && one.On) ?? (Control)tabs : body);
     }
 
-    void Head(string icon, string name)
+    void MarkPageButtons()
     {
-        Clear(sheetHead);
-        sheetHead.AddChild(Header(icon, Text("PanelTitle", name), CloseSheet));
+        foreach (var child in choices.GetChildren())
+            if (child is Pill btn && btn.HasMeta("page"))
+                btn.On = btn.GetMeta("page").AsString() == page;
+            else if (child is GlassCard card && card.HasMeta("page"))
+                card.On = card.GetMeta("page").AsString() == page;
     }
+
+    void Head(string name) => sheetBar.Title.Text = name;
 
     void CloseSheet()
     {
@@ -229,17 +260,21 @@ public sealed partial class MenuLayer : CanvasLayer
         page = "";
         capturing = null;
         fillSaves = null;
-        HudParts.Show(sheet, false, new Vector2(0, sheet.Size.Y / 2));
-        foreach (var button in choices.GetChildren().OfType<BaseButton>()) button.SetPressedNoSignal(false);
-        if (KeyboardNav) (choices.GetChildren().OfType<Control>().FirstOrDefault((c) => c.GetMeta("page", "").AsString() == was) ?? FirstFocus(choices))?.GrabFocus();
+        Kit.Show(sheet, false, new Vector2(18, 0));
+        shade.Dim(title ? 0f : 0.42f);
+        MarkPageButtons();
+        if (title && was == "new") host.FocusHome("", null);
+        if (Nav.On) (choices.GetChildren().OfType<Control>().FirstOrDefault((c) => c.FocusMode == Control.FocusModeEnum.All && c.HasMeta("page") && c.GetMeta("page").AsString() == was) ?? First(choices))?.GrabFocus();
     }
 
-    static void FocusFirst(Control inside)
+    void FocusFirst(Control inside)
     {
-        if (KeyboardNav) Callable.From(() => { if (IsInstanceValid(inside)) FirstFocus(inside)?.GrabFocus(); }).CallDeferred();
+        if (Nav.On) Callable.From(() => { if (IsInstanceValid(inside)) First(inside)?.GrabFocus(); }).CallDeferred();
     }
 
-    /// <summary>Say how something went, under the page (or as the only line of the column).</summary>
+    /// <summary>Where keys and pad begin in there. On the title that is Continue, also as long as the saves are read and it is not known whether there is anything to go on with.</summary>
+    Control? First(Control inside) => inside == choices && title && Reading ? Offered("Continue") : HudParts.FirstFocus(inside);
+
     void Say(string line)
     {
         status.Text = line;
@@ -247,33 +282,48 @@ public sealed partial class MenuLayer : CanvasLayer
     }
 
     /// <summary>Run something that takes a moment; the menu waits, and says what went wrong.</summary>
-    async void Do(string doing, Func<System.Threading.Tasks.Task<string?>> work, Action? done = null, Action? failed = null)
+    async void Do(string doing, Func<System.Threading.Tasks.Task<string?>> work, Action? done = null, Action? failed = null, bool day = false)
     {
         if (busy) return;
         busy = true;
-        Say(doing);
+        if (day) Coming(doing);
+        else Say(doing);
         string? wrong;
         try { wrong = await work(); }
         catch (Exception error) { wrong = error.Message; }
         busy = false;
         if (!IsInstanceValid(this) || !IsInsideTree()) return;
+        opening.Visible = false;
         if (wrong != null) failed?.Invoke();
         if (wrong == null) { Say(""); done?.Invoke(); }
         else if (page.Length > 0) Say(wrong);
         else Ask("That did not work", wrong, ("Close", null));
     }
 
-    // ---- A question over it all
+    void Coming(string words)
+    {
+        openingWords.Text = words;
+        openingBar.Share = 0;
+        opening.Visible = true;
+        Relayout();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (opening.Visible && host.Opening is { } share) openingBar.Share = share;
+    }
+
+    // ---- Confirmation modal over everything
 
     void Ask(string heading, string text, params (string Label, Action? Press)[] answers) => Ask(heading, text, null, answers);
 
-    /// <param name="edit">The words in a line to type in, or null for none. The answers read it from <see cref="Typed"/>.</param>
     void Ask(string heading, string text, string? edit, params (string Label, Action? Press)[] answers)
     {
         if (!asks.Visible) before = GetViewport().GuiGetFocusOwner();
-        Clear(askBody);
-        askBody.AddChild(Text("CardTitle", heading, wrap: true));
-        if (text.Length > 0) askBody.AddChild(Text("BodyLabel", text, wrap: true));
+        HudParts.Clear(askBody);
+        var askW = Mathf.Min(480, Mathf.Max(340, root.Size.X - Edge * 2)) - 56;
+        askBar.Title.Text = heading;
+        if (text.Length > 0) askBody.AddChild(Kit.Words(text, 19, 560, Kit.Ink, wrap: true, most: askW));
         typed = null;
         if (edit != null)
         {
@@ -282,26 +332,35 @@ public sealed partial class MenuLayer : CanvasLayer
             askBody.AddChild(typed);
         }
         var row = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        row.AddThemeConstantOverride("h_separation", 8);
+        row.AddThemeConstantOverride("h_separation", 10);
         row.AddThemeConstantOverride("v_separation", 8);
-        foreach (var (label, press) in answers) row.AddChild(Button("SheetButton", label, () => { ShutAsk(); press?.Invoke(); }));
+        for (var i = 0; i < answers.Length; i++)
+        {
+            var (label, press) = answers[i];
+            var btn = new Pill(label, i == 0 ? Kit.Green : Kit.Clear, 19, i == 0 ? 700 : 640) { High = 46, Pad = 18 };
+            btn.Pressed += () => { ShutAsk(); press?.Invoke(); };
+            row.AddChild(btn);
+        }
         if (answers.Length > 0) askBody.AddChild(row);
         else row.QueueFree();
         askAway = ShutAsk;
         askShade.Visible = true;
+        askShade.Dim(0.52f);
         asks.Visible = true;
         Relayout();
-        HudParts.Show(ask, true);
-        if (typed is { } field) Later(field, () => { field.GrabFocus(); field.SelectAll(); });
+        SnapHide(ask);
+        Kit.Show(ask, true);
+        if (typed is { } field) HudParts.Later(field, () => { field.GrabFocus(); field.SelectAll(); });
+        else if (answers.Length == 0) return;
         else FocusFirst(row);
     }
 
-    LineEdit? typed;
+    TextField? typed;
     string Typed { get; set; } = "";
 
-    static LineEdit Line(string text)
+    static TextField Line(string text)
     {
-        var line = new LineEdit { Text = text, MaxLength = 40, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34), Name = "Naming" };
+        var line = new TextField("") { Text = text, MaxLength = 40, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Name = "Naming" };
         return line;
     }
 
@@ -311,12 +370,13 @@ public sealed partial class MenuLayer : CanvasLayer
         Typed = typed?.Text ?? "";
         typed = null;
         askAway = null;
+        SnapHide(ask);
         asks.Visible = askShade.Visible = false;
-        if (KeyboardNav && before != null && IsInstanceValid(before) && before.IsVisibleInTree()) before.GrabFocus();
+        askShade.Dim(0);
+        if (Nav.On && before != null && IsInstanceValid(before) && before.IsVisibleInTree() && before.FocusMode == Control.FocusModeEnum.All) before.GrabFocus();
         else GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
     }
 
-    /// <summary>One step back: the question, the page, then the menu itself (a day goes on; the title stays).</summary>
     public void Back()
     {
         if (busy) return;
@@ -325,27 +385,28 @@ public sealed partial class MenuLayer : CanvasLayer
         else if (!title) host.Resume();
     }
 
-    // ---- Keys and the pad
+    // ---- Keyboard & gamepad
 
     public override void _Input(InputEvent e)
     {
         if (!Active) return;
+        Nav.See(e, GetViewport(), open: true);
         if (capturing != null)
         {
             if (Capture(e)) GetViewport().SetInputAsHandled();
             return;
         }
-        if (e is InputEventMouseButton { Pressed: true }) KeyboardNav = false;
+        if (e is InputEventMouseButton { Pressed: true }) HudParts.KeyboardNav = false;
         var pad = e is InputEventJoypadButton { Pressed: true } or InputEventJoypadMotion { AxisValue: > 0.5f or < -0.5f };
         var ways = e is InputEventKey { Pressed: true, Keycode: Key.Tab or Key.Up or Key.Down or Key.Left or Key.Right } || pad;
         if (ways)
         {
-            KeyboardNav = true;
-            // (Nothing has the keyboard yet: the first press only takes it.)
+            HudParts.KeyboardNav = true;
+            Nav.On = true;
             var held = GetViewport().GuiGetFocusOwner();
-            if (held == null || !held.IsVisibleInTree())
+            if (held == null || !held.IsVisibleInTree() || !root.IsAncestorOf(held))
             {
-                (asks.Visible ? FirstFocus(askBody) : !column.Visible ? null : page.Length > 0 ? FirstFocus(body) ?? FirstFocus(sheet) : FirstFocus(choices))?.GrabFocus();
+                (asks.Visible ? HudParts.FirstFocus(askBody) : !column.Visible ? null : page.Length > 0 ? HudParts.FirstFocus(body) ?? HudParts.FirstFocus(sheet) : First(choices))?.GrabFocus();
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -367,23 +428,27 @@ public sealed partial class MenuLayer : CanvasLayer
         }
     }
 
-    /// <summary>What the menu's own controls did not want goes no further.</summary>
     public override void _ShortcutInput(InputEvent e)
     {
         if (Active) GetViewport().SetInputAsHandled();
     }
 
-    // ---- Where it all goes
+    // ---- Layout (native 1080p Kit scale)
 
     void Relayout()
     {
         if (root == null) return;
         var window = GetViewport().GetVisibleRect().Size;
-        var scale = Prefs.ScaleFor(window);
+        var scale = Kit.ScaleFor(window);
+        Kit.Sharpen(scale);
         Scale = new Vector2(scale, scale);
-        root.Theme = Prefs.Theme();
+        root.Theme = Kit.Theme();
         var size = window / scale;
-        foreach (var part in new Control[] { root, shade, stage, askShade, asks }) (part.Position, part.Size) = (Vector2.Zero, size);
+        foreach (var part in new Control[] { root, shade, stage, askShade, asks })
+        {
+            part.AnchorLeft = part.AnchorTop = part.AnchorRight = part.AnchorBottom = 0;
+            (part.Position, part.Size) = (Vector2.Zero, size);
+        }
         status.Visible = status.Text.Length > 0;
         sheetFoot.Visible = sheetFoot.GetChildCount() > 0;
         Place(size);
@@ -399,59 +464,96 @@ public sealed partial class MenuLayer : CanvasLayer
         Callable.From(() => { placing = false; if (IsInstanceValid(root)) Place(root.Size); }).CallDeferred();
     }
 
+    /// <summary>Where the column's top stays, once something has come late: what is added then goes under what is there. Null: it stands in the middle.</summary>
+    float? top;
+
+    void Stay() { if (Active) top ??= column.Position.Y; }
+
+    /// <summary>Another window, or other sizes: everything finds its place again.</summary>
+    void Anew()
+    {
+        top = null;
+        Relayout();
+    }
+
     void Place(Vector2 size)
     {
         var tall = size.Y - Edge * 2;
-        var wide = Mathf.Min(ColumnWidth * (float)Math.Sqrt(Prefs.Now.TextSize), size.X * 0.36f);
-        columnScroll.CustomMinimumSize = Vector2.Zero;
-        column.Size = new Vector2(wide, 0);
-        var frame = column.GetCombinedMinimumSize().Y;
-        var high = Mathf.Min(tall, frame + ((Control)columnScroll.GetChild(0)).GetCombinedMinimumSize().Y);
-        column.Size = new Vector2(wide, high);
-        column.Position = new Vector2(Edge, (size.Y - high) / 2);
+        var wide = Mathf.Min(ColumnWidth * (float)Math.Sqrt(Prefs.Now.TextSize), size.X * 0.34f);
+        var held = top is { } stays ? Mathf.Clamp(stays, Edge, size.Y / 2) : Edge;
+        Room(columnScroll, column, size.Y - Edge - held);
+        column.Size = new Vector2(wide, column.GetCombinedMinimumSize().Y);
+        column.Position = new Vector2(Edge, top == null ? (size.Y - column.Size.Y) / 2 : held).Round();
+
         var x = Edge + wide + Gap;
-        var w = Mathf.Min(SheetWidth * (float)Math.Sqrt(Prefs.Now.TextSize), size.X - x - Edge);
-        sheet.Size = new Vector2(w, Mathf.Min(tall, 760));
-        sheet.Position = new Vector2(x, (size.Y - sheet.Size.Y) / 2);
-        var askWide = Mathf.Min(420, size.X - Edge * 2);
+        var baseSheetW = page == "new" ? 640f : SheetWidth;
+        var w = Mathf.Min(baseSheetW * (float)Math.Sqrt(Prefs.Now.TextSize), size.X - x - Edge);
+        var most = Mathf.Min(tall, 860);
+        Room(scroll, sheet, most);
+        sheet.Size = new Vector2(w, sheet.GetCombinedMinimumSize().Y);
+        // (Its top is the same for every page, so that the row of tabs does not move under the pointer.)
+        sheet.Position = new Vector2(x, (size.Y - most) / 2).Round();
+
+        var askWide = Mathf.Min(500, size.X - Edge * 2);
         ask.Size = new Vector2(askWide, 0);
         ask.Size = new Vector2(askWide, ask.GetCombinedMinimumSize().Y);
-        ask.Position = (size - ask.Size) / 2;
+        ask.Position = ((size - ask.Size) / 2).Round();
+
+        opening.Size = opening.GetCombinedMinimumSize();
+        opening.Position = new Vector2((size.X - opening.Size.X) / 2, size.Y - Edge - opening.Size.Y).Round();
     }
 
-    /// <summary>What does not fit just now (<see cref="HudFit"/>), for the preview's <c>--fit</c>.</summary>
+    /// <summary>A sheet's list is as high as what is in it, and scrolls when that is more than there is room for.</summary>
+    static void Room(ScrollContainer list, Control on, float most)
+    {
+        list.CustomMinimumSize = Vector2.Zero;
+        var around = on.GetCombinedMinimumSize().Y;
+        list.CustomMinimumSize = new Vector2(0, KitRules.ScrollHigh(list.GetChild<Control>(0).GetCombinedMinimumSize().Y, around, most));
+    }
+
     internal List<string> Fit() => !Active ? new() : HudFit.Check(asks.Visible ? asks : stage);
 
-    /// <summary>The preview's <c>--menu</c>: "title", "pause", or a page ("settings:controls", "load"; "+title" on the end opens it from the title screen).</summary>
     internal void Preview(string what, bool asking)
     {
         var from = what.EndsWith("+title");
         if (from) what = what[..^6];
         if (what == "title" || from) OpenTitle(); else OpenPause();
+        if (what == "new:own:many") own = HouseholdPlan.Fresh(4).Add(5, 31).Add(6, 66).Add(7, 9).Add(8, 2).Relate(0, 1, "partners").Relate(2, 0, "parent").Relate(0, 3, "parent").Relate(0, 4, "parent");
         if (what is not ("title" or "pause")) Open(what);
         if (asking) Ask("Save over this one?", "Before the move across the lane: Mara Venn, Tuesday, 14:20.", "Before the move", ("Save here", null), ("Cancel", null));
     }
 
-    // ---- Pieces the pages share
+    // ---- Shared pieces
 
-    /// <summary>A wide row to press, with a line under its name when there is more to say; the first of a menu stands out as a card.</summary>
-    static Button Choice(string label, string icon, string note, Action press, string opens = "", bool first = false)
+    /// <summary>A menu choice button: bold woven label (or warm hero card when <paramref name="note"/> is present).</summary>
+    static Control Choice(string label, string icon, string note, Action press, string opens = "", bool first = false, bool plum = false)
     {
-        var words = Column(1);
-        words.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        words.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        words.AddChild(Text("GoalTitle", label));
-        if (note.Length > 0) words.AddChild(Text("NoteLabel", note, wrap: true));
-        var face = Row(10);
-        face.AddChild(HudIcons.Icon(icon, 20, HudTheme.Green));
-        face.AddChild(words);
-        // (A plain row's pressed look keeps its words dark; a card's turns the ground dark and would hide them.)
-        var button = Composed(first ? "GoalCard" : "CardItem", face, press);
-        button.Name = label.Replace(" ", "");
-        button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        button.ToggleMode = opens.Length > 0;
-        if (opens.Length > 0) button.SetMeta("page", opens);
-        return button;
+        var nodeName = label.Replace(" ", "");
+        if (note.Length > 0)
+        {
+            var words = Kit.Column(2);
+            words.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            words.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            words.AddChild(Kit.Words(label, 22, 760, Kit.Ink));
+            words.AddChild(Kit.Words(note, 18, 540, Kit.Soft, wrap: true, most: 260));
+            var face = Kit.Row(12);
+            face.AddChild(Kit.Icon(icon, 24, Kit.Ink));
+            face.AddChild(words);
+            var card = new GlassCard(face, press) { Name = nodeName, On = first, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            if (opens.Length > 0) card.SetMeta("page", opens);
+            return card;
+        }
+        var ground = first ? Kit.Green : plum ? Kit.Clear : Kit.Clear;
+        var btn = new Pill(label, ground, first ? 21 : 20, first ? 740 : 660)
+        {
+            Name = nodeName,
+            Icon = icon,
+            High = first ? 52 : 48,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+        };
+        btn.Pressed += press;
+        if (opens.Length > 0) btn.SetMeta("page", opens);
+        return btn;
     }
 
     /// <summary>A picture kept in a file, or null when it is not there or does not read.</summary>

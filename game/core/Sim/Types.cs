@@ -128,6 +128,10 @@ public sealed class QueuedUse : JsObject
     public double Hold { get; set; }
     public bool? UntilRested { get; set; }
     public FloorPoint? To { get; set; }
+    /// <summary>Waits until this is over: "work", "school" or "event" (<see cref="NeedOrder.Bound"/>). Absent: until they are free.</summary>
+    public string? After { get; set; }
+    /// <summary>The sim minute they began to wait outside a bathroom for this (<see cref="Washroom"/>); null otherwise.</summary>
+    public double? Since { get; set; }
 }
 
 /// <summary>`{ place: "work", workplaceId } | { place: "home" }`.</summary>
@@ -255,6 +259,11 @@ public sealed class Action : JsObject
     // ride
     public CommuteAim? Aim { get => _aim; set { if (value != null) JsJson.NoteKey(this, "aim"); _aim = value; } }
     CommuteAim? _aim;
+    // ride on the lane (Road/Actions.Rides.cs): metres driven and metres a second. Absent in saves from before cars kept to the road.
+    public double? Along { get => _along; set { if (value != null) JsJson.NoteKey(this, "along"); _along = value; } }
+    double? _along;
+    public double? Speed { get => _speed; set { if (value != null) JsJson.NoteKey(this, "speed"); _speed = value; } }
+    double? _speed;
     // linger (Town/Happenings): the happening this person is at
     public string? EventId { get => _eventId; set { if (value != null) JsJson.NoteKey(this, "eventId"); _eventId = value; } }
     string? _eventId;
@@ -485,7 +494,6 @@ public sealed class Watch : JsObject
 
 public sealed class World : JsObject
 {
-    internal readonly Dictionary<(double From, double To), double> RideDistances = new();
     public double SchemaVersion { get; set; } = SimSchema.SCHEMA_VERSION;
     public double Seed { get; set; }
     public double Rng { get; set; }

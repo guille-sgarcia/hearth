@@ -22,6 +22,7 @@ public partial class HouseholdView
         Draws = null;
         Replaced.Clear();
         _recut.Clear();
+        _recutTurn++;
     }
 
     /// <summary>Choose the original parts for both Build and Play. A closed house still shows its outside paint.</summary>

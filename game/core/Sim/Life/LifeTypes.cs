@@ -73,11 +73,19 @@ public sealed class AgentLife : JsObject
     public List<string>? Traits { get; set; }
     /// <summary>The current activity (including its walk and followups) belongs to free will, not a player order.</summary>
     public bool? SelfDirected { get; set; }
+    /// <summary>The player told them to do what they are at, and has gone on to control somebody else (<see cref="Consent"/>).</summary>
+    public bool? Told { get; set; }
+    /// <summary>What they were told to do and had to leave for something that could not wait, oldest first: taken up again after (<see cref="Consent"/>).</summary>
+    public List<QueuedUse>? Aside { get; set; }
     public double? IdleSince { get; set; }
     public double? PracticeDay { get; set; }
     public Dictionary<string, double>? PracticeGains { get; set; }
     /// <summary>Leaving a conversation once the line in progress ends (a polite interrupt): why, or null.</summary>
     public string? Leaving { get; set; }
+    /// <summary>The urgent need they have already been stopped for, while it lasts; or null.</summary>
+    public string? Urged { get; set; }
+    /// <summary>When a plate of food was last brought to them (<see cref="Hunger"/>).</summary>
+    public double? Plate { get; set; }
     /// <summary>Something carried for a while (groceries from the market), and the sim minute it is put away.</summary>
     public string? Carry { get; set; }
     /// <summary>Minutes of conversation lately (rises while talking, ebbs after); "talked out" past a while.</summary>
@@ -105,20 +113,26 @@ public sealed class AgentLife : JsObject
     public double? Expecting { get; set; }
     /// <summary>The day they stay home from work: a little one, a birth, a loss.</summary>
     public double? OffDay { get; set; }
+    /// <summary>The day the player had them leave their shift: they do not go back to it by themselves (<see cref="Shift.Leave"/>).</summary>
+    public double? LeftWork { get; set; }
+    /// <summary>What they had worked of an hour when they left, in the economy's seconds, and where: their next shift there goes on from it.</summary>
+    public double? PartHour { get; set; }
+    public string? PartHourAt { get; set; }
     /// <summary>Growing up: school, habits, how home has been. Null once grown.</summary>
     public Youth? Youth { get; set; }
     /// <summary>Got up for a crying little one: until this sim minute that comes first.</summary>
     public double? Tend { get; set; }
-    /// <summary>In bed asleep while the lane has little ones (<see cref="Care"/>): nobody bumps into them.</summary>
+    /// <summary>In bed asleep (<see cref="Care"/>): nobody bumps into them.</summary>
     public bool? Abed { get; set; }
 
     /// <summary>The last thing they did about someone they saw (a wave, a look away), for the view (core/Sim/Live/Reactions). Not saved.</summary>
     [JsonIgnore] public Reaction? React { get; set; }
 
+    /// <summary>How they feel, as the last life minute had it: what they do goes by it, so a loaded day must not work it out afresh. Null on older saves.</summary>
+    public Emotion? Feeling { get; set; }
+    public double Mood { get; set; }
     // Derived each life minute; not saved.
-    [JsonIgnore] public double Mood { get; set; }
     [JsonIgnore] public List<Moodlet> Shown { get; set; } = new();
-    [JsonIgnore] public Emotion? Feeling { get; set; }
     /// <summary>Why the last thing chosen on their own was chosen: the top two reasons ("Hungry · Close by"). Not saved.</summary>
     [JsonIgnore] public string Why { get; set; } = "";
     /// <summary>What that choice was ("Eat", "Talk to Jonah"). Not saved.</summary>
@@ -210,6 +224,8 @@ public sealed class LifeState : JsObject
     public WorksState? Works { get; set; }
     /// <summary>The families: the tree, little ones, those on the way (core/Sim/Family). Null until the lane's first life tick.</summary>
     public FamilyState? Family { get; set; }
+    /// <summary>What has come up between people, what is on its way because of it, and how their goals ended (core/Sim/Story). Null until the lane's first life tick.</summary>
+    public StoryState? Story { get; set; }
 }
 
 /// <summary>A house whose rooms an edit lifted: from what score to what, since when, and who has seen it.</summary>

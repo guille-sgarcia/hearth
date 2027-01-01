@@ -8,6 +8,12 @@
     <!-- Running from the editor or the command line uses the Debug build: it is compiled optimised too, since the figure
          cutter, the poses and the sim are all maths (unoptimised they took about twice as long). -->
     <Optimize>true</Optimize>
+    <!-- The plan and station rules are delivered independently of the glass HUD. -->
+    <DefineConstants Condition="Exists('core/Sim/Crime/Crime.cs')">$(DefineConstants);HEARTH_CASES</DefineConstants>
+    <DefineConstants Condition="Exists('core/Sim/Crime/PlotCards.cs')">$(DefineConstants);HEARTH_PLOTS</DefineConstants>
+    <DefineConstants Condition="Exists('core/Sim/Work/Investigation.cs')">$(DefineConstants);HEARTH_POLICE</DefineConstants>
+    <DefineConstants Condition="Exists('core/Sim/Crime/Jail.cs')">$(DefineConstants);HEARTH_JAIL</DefineConstants>
+    <DefineConstants Condition="Exists('core/Sim/Work/PoliceLeads.cs')">$(DefineConstants);HEARTH_LEADS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <!-- The simulation is its own Godot-free library so it runs headless under dotnet test. -->

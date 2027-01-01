@@ -60,6 +60,60 @@ public partial class OrbitCamera : Camera3D
         _pullLeft = seconds;
     }
 
+    /// <summary>How near <see cref="Approach"/> goes: a grown person is half as high as the picture there, seen from their own eyes' height.</summary>
+    public const float CloseUp = 3.6f;
+    const float ClosePitch = 0.17f;
+    /// <summary>The height (and the way off) it came down from, for the wheel to go back to; no number: it did not.</summary>
+    float _fromPitch = float.NaN, _fromFar;
+    float _low = ClosePitch;
+    float _toPitch = float.NaN, _toYaw = float.NaN;
+
+    /// <summary>Down to someone's face: near, low, and in front of them (<paramref name="facing"/>, their yaw) where no wall is in the way. In bed they are looked at from above the foot of it.</summary>
+    public void Approach(float facing, bool lying = false)
+    {
+        _low = lying ? 0.75f : ClosePitch;
+        if (lying) facing += Mathf.Pi;
+        Cinematic = false;
+        if (float.IsNaN(_fromPitch)) (_fromPitch, _fromFar) = (Mathf.Max(Pitch, 0.45f), Mathf.Clamp(TargetDistance, 7.5f, 14f));
+        TargetDistance = CloseUp;
+        _toPitch = _low;
+        _toYaw = Yaw + Mathf.AngleDifference(Yaw, Front(facing));
+        if (!Menu.Prefs.Now.ReducedMotion) return;
+        (Pitch, Yaw) = (_toPitch, _toYaw);
+        _toPitch = _toYaw = float.NaN;
+        Snap();
+    }
+
+    /// <summary>A little to one side of their face, the side nearer to where the camera is; further round when that is walled off.</summary>
+    float Front(float facing)
+    {
+        var side = Mathf.AngleDifference(facing, Yaw) < 0 ? -1 : 1;
+        float best = facing + 0.45f * side, room = -1;
+        if (GetWorld3D()?.DirectSpaceState is not { } space) return best;
+        foreach (var by in new[] { 0.45f, -0.45f, 0f, 0.9f, -0.9f, 1.4f, -1.4f })
+        {
+            var yaw = facing + by * side;
+            _sight.Transform = new Transform3D(Basis.Identity, Focus);
+            _sight.Motion = new Vector3(Mathf.Sin(yaw) * Mathf.Cos(_low), Mathf.Sin(_low), Mathf.Cos(yaw) * Mathf.Cos(_low)) * CloseUp;
+            _sight.CollisionMask = SightMask;
+            _sight.Exclude = _sightIgnore = Ignore;
+            var hit = space.CastMotion(_sight);
+            var free = hit.Length == 2 ? hit[0] : 1;
+            if (free >= 1) return yaw;
+            if (free > room) (best, room) = (yaw, free);
+        }
+        return best;
+    }
+
+    /// <summary>The wheel away from a close-up lifts the camera back to where it came from.</summary>
+    void Rise()
+    {
+        if (float.IsNaN(_fromPitch)) return;
+        var back = Mathf.Clamp((TargetDistance - CloseUp) / (_fromFar - CloseUp), 0, 1);
+        _toPitch = Mathf.Lerp(_low, Mathf.Max(_low, _fromPitch), Mathf.SmoothStep(0, 1, back));
+        if (back >= 1) _fromPitch = float.NaN;
+    }
+
     /// <summary>Go to the framing asked for at once, with no glide.</summary>
     public void Snap()
     {
@@ -77,10 +131,11 @@ public partial class OrbitCamera : Camera3D
             case InputEventMouseButton b when b.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown:
                 var step = b.ButtonIndex == MouseButton.WheelUp ? 0.88f : 1.14f;
                 TargetDistance = Mathf.Clamp(TargetDistance * step, ZoomNear, ZoomFar);
+                Rise();
                 break;
             case InputEventMouseButton b when b.ButtonIndex is MouseButton.Right or MouseButton.Middle:
                 _dragging = b.Pressed;
-                if (b.Pressed) Cinematic = false;
+                if (b.Pressed) { Cinematic = false; _toPitch = _toYaw = _fromPitch = float.NaN; }
                 break;
             case InputEventMouseMotion m when _dragging:
                 Yaw -= m.Relative.X * 0.006f;
@@ -123,6 +178,18 @@ public partial class OrbitCamera : Camera3D
         _fy.Step(aim.Y, FollowHalfLife * 1.6f, dt);
         _fz.Step(aim.Z, FollowHalfLife, dt);
         var focus = new Vector3(_fx.Value, _fy.Value, _fz.Value);
+
+        // On the way to a close-up, or back from one.
+        if (!float.IsNaN(_toYaw))
+        {
+            Yaw = Mathf.Lerp(Yaw, _toYaw, Mathf.Min(1, dt * 5));
+            if (Mathf.Abs(Yaw - _toYaw) < 0.002f) _toYaw = float.NaN;
+        }
+        if (!float.IsNaN(_toPitch))
+        {
+            Pitch = Mathf.Lerp(Pitch, _toPitch, Mathf.Min(1, dt * 5));
+            if (Mathf.Abs(Pitch - _toPitch) < 0.002f) _toPitch = float.NaN;
+        }
 
         if (Cinematic && !_dragging)
         {

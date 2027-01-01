@@ -36,6 +36,7 @@ public partial class LaneView : Node3D
     readonly List<(Node3D Node, bool Visible, ProcessModeEnum Mode)> _retired = new();
 
     string? _ignored = "";
+    IReadOnlyList<Hearth.Core.Building.FieldTerrain>? _lawn;
     float _wet = -1;
     float _lastDark = -1;
 
@@ -56,7 +57,7 @@ public partial class LaneView : Node3D
         Materials = new LaneMaterials(Lane);
         AddChild(Materials.Land = new Land(Lane));
         AddChild(Materials.Tufts = new Tufts(Lane));
-        AddChild(Materials.Flora = new Flora.FloraView(Lane));
+        AddChild(Materials.Flora = new Flora.FloraView(Lane, Materials.Tufts));
         Collision = new LaneCollision(Lane);
         Doors = new LaneDoors(Lane);
         Lights = new LaneLights(Lane, this);
@@ -148,9 +149,11 @@ public partial class LaneView : Node3D
         }
 
         Doors.Update(State.Bodies, inside, eye, dt);
-        Lights.Update(State, dark, viewed ?? inside);
+        // Warm indoor windows and lanterns glow at dusk/night and also on gloomy rainy days.
+        var glow = Mathf.Max(dark, look.Wet ? 0.72f : 0f);
+        Lights.Update(State, glow, viewed ?? inside);
+        Materials.SetWindowGlow(glow);
         Probes.WindowLight((float)Core.Sim.Time.SunAltitude(State.Hour * 60), Air.CloudCover);
-        Materials.SetWindowGlow(dark);
 
         // The street wets through over half a minute of rain and dries more slowly.
         var wantWet = look.Wet ? 1f : 0f;
@@ -163,6 +166,9 @@ public partial class LaneView : Node3D
         Rain.Stir(eye, Wind.Now, look.Wet, look.Storm);
 
         foreach (var (node, _, _) in _retired) if (GodotObject.IsInstanceValid(node)) node.Visible = false;
+        // (Only when another one is published: just out of build mode the lawn is ahead of it, by as long as the sim takes.)
+        var lawn = Hearth.Core.Building.Occupy.WalkField().Terrain;
+        if (!ReferenceEquals(lawn, _lawn)) Materials.Land?.Shape(_lawn = lawn, Materials.Tufts, Materials.Flora);
         Materials.Tufts?.Follow(Camera, Wind.Now);
         Materials.Flora?.Follow(State, eye, dt, dark, _wet);
         Batches.Update(eye, viewed, inside ?? beside);

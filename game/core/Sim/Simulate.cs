@@ -43,7 +43,7 @@ public static class SimLoop
         if (Moments.Speaking(world, agent)) return;
         var (running, only) = Channels.Running(agent);
         var stroll = running == 1 && only!.Type == "go" && only.Next!.Type == "idle" &&
-            (only.Next.Label != "Go here" || !Rhythm.On(world)) ? only : null;
+            (only.Next.Label != "Go here" && !Consent.Told(agent) || !Rhythm.On(world)) ? only : null;
         var due = NowMinutes(world) >= agent.ThinkAt;
         var pulledAt = PULLED_AT.GetValue(world, _ => new Dictionary<string, double>());
         var last = pulledAt.TryGetValue(agent.Id, out var at) ? at : double.NegativeInfinity;
@@ -56,6 +56,13 @@ public static class SimLoop
             agent.ThinkAt = NowMinutes(world) + 5;
             return;
         }
+        // Out on something a story has them do: it goes before whatever they might fancy, after what they need.
+        if (Errands.Holds(world, agent))
+        {
+            agent.ThinkAt = NowMinutes(world) + 1;
+            return;
+        }
+        Consent.Free(agent);
         var intent = Decisions.ChooseIntent(world, agent);
         if (!Autonomy.Allows(world, agent, intent))
         {
@@ -139,10 +146,10 @@ public static class SimLoop
             if (agent.Role == "player") Actions.NoteLateOrder(world, agent, simMinutes);
             MaybeDecide(world, agent);
             // Booked trips follow the timetable even at fast speed.
-            // Direct steering and ordinary clicks still run in real time.
+            // Direct steering and ordinary clicks still run in real time. (Not whoever rides: others drive behind them.)
             var step = agent.Role == "player" && !Autonomy.PlayingSelf(agent) &&
                 !(Rhythm.On(world) && (Commute.WorkTrip(agent.Action) ||
-                    agent.Action is { Type: "go", EventId: not null })) ? realSeconds : residentMotion;
+                    agent.Action is { Type: "ride" } or { Type: "go", EventId: not null })) ? realSeconds : residentMotion;
             if (seen)
             {
                 // (With nothing in hand, what is listed still has to be looked at: a bed that was taken when they came to it,

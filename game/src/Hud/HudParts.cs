@@ -16,13 +16,25 @@ public sealed class HudPopups
     {
         root.VisibilityChanged += () =>
         {
-            order.Remove(root);
+            // (Only one that was seen: a part made hidden, or hidden with the whole HUD behind a menu, has not just gone.)
+            if (order.Remove(root) && !root.Visible) gone = Godot.Time.GetTicksMsec();
             if (root.IsVisibleInTree()) order.Add(root);
         };
         root.TreeExiting += () => order.Remove(root);
     }
 
-    public Control? Latest => order.Count == 0 ? null : order[^1];
+    /// <summary>The topmost: the one opened last. (One on its way out is gone already: Escape goes to what is under it.)</summary>
+    public Control? Latest => order.FindLast(Glass.Kit.Shown);
+
+    /// <summary>How long after a panel has gone Escape is still taken for that panel (milliseconds).</summary>
+    const ulong Late = 250;
+    ulong gone;
+
+    /// <summary>
+    /// A panel is on its way out or has gone this moment: by itself (whom the ring was over walked off), or by the press before. An Escape
+    /// that comes now was meant for it, and must not go on to what is behind: with nothing open that is the pause menu.
+    /// </summary>
+    public bool JustShut => gone != 0 && Godot.Time.GetTicksMsec() - gone < Late || popups.Exists((p) => p.Root.IsVisibleInTree() && !Glass.Kit.Shown(p.Root));
 
     public void Register(Control root, Action<bool> toggle)
     {
@@ -47,11 +59,18 @@ public sealed class HudPopups
         foreach (var (root, _) in popups) if (root.Visible) yield return root;
     }
 
+    /// <summary>The pop-up this belongs to, or null.</summary>
+    public Control? Of(Control part)
+    {
+        foreach (var (root, _) in popups) if (root == part || root.IsAncestorOf(part)) return root;
+        return null;
+    }
+
     public bool AnyOpen()
     {
         foreach (var (root, _) in popups)
         {
-            if (root.Visible && root.Modulate.A > 0.01f) return true;
+            if (Glass.Kit.Shown(root) && root.IsVisibleInTree()) return true;
         }
         return false;
     }
@@ -62,7 +81,7 @@ public static class HudParts
 {
     public const float Quick = 0.14f;
     /// <summary>True while the player moves through the HUD with the keyboard: focus rings show only then.</summary>
-    public static bool KeyboardNav { get => Cloth.Nav.On; set => Cloth.Nav.On = value; }
+    public static bool KeyboardNav { get => Glass.Nav.On; set => Glass.Nav.On = value; }
     public const float Ease = 0.22f;
 
     public static T Make<T>(string? variation = null, string? name = null) where T : Control, new()
@@ -172,6 +191,7 @@ public static class HudParts
     {
         var tween = control.HasMeta("hud_tween") ? control.GetMeta("hud_tween").As<Tween>() : null;
         tween?.Kill();
+        control.SetMeta("hud_leaving", !open);
         if (!control.IsInsideTree() || Menu.Prefs.Now.ReducedMotion)
         {
             control.Visible = open;

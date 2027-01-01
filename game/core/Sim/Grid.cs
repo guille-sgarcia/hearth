@@ -212,6 +212,17 @@ public static class Grid
         }
     }
 
+    /// <summary>A pocket this large is a room of its own, not a gap in the grid.</summary>
+    const int POCKET = 40;
+
+    /// <summary>The few cells someone here can get to, when the half-metre grid knows no way out of them; null in the open.</summary>
+    internal static HashSet<(int Ix, int Iz)>? PocketAt(double x, double z, double story)
+    {
+        var cells = new HashSet<(int, int)>();
+        Flood(new Spot(x, z), story, (ix, iz) => cells.Count > POCKET || cells.Contains((ix, iz)), (ix, iz) => cells.Add((ix, iz)));
+        return cells.Count is > 0 and <= POCKET ? cells : null;
+    }
+
     static FieldCache CacheFor(double story)
     {
         var current = Occupy.WalkField();
@@ -562,6 +573,32 @@ public static class Grid
         if (!backwards) points.Reverse();
         if (!EndBlocked(x1, z1, story)) points.Add(new PathPoint(x1, z1));
         return points;
+    }
+
+    /// <summary>Whether a walker here (on the lane) is shut in: fewer than this many cells they could walk to, all told.</summary>
+    public static bool ShutIn(double x, double z, double story, int least = 48)
+    {
+        if (NearestFreeFrom(x, z, story) is not { } start) return true;
+        var cache = CacheFor(story);
+        var seen = new HashSet<int> { Index(start.Ix, start.Iz) };
+        var todo = new Queue<int>(seen);
+        while (todo.Count > 0 && seen.Count < least)
+        {
+            var current = todo.Dequeue();
+            foreach (var (dx, dz) in DIRS)
+            {
+                var (nx, nz) = (current % COLS + dx, current / COLS + dz);
+                if (!Inside(nx, nz)) continue;
+                var nid = Index(nx, nz);
+                if (seen.Contains(nid) || CellBlocked(nx, nz, story) || WallBetween(cache, current, nid, story) || story == 0 && CellStepBlocked(cache.Height, current, nid)) continue;
+                int room = cache.Room[nid];
+                if (room == 255) room = CellRoom(nx, nz, story);
+                if (room == 2 && !Squeezes(cache, nx, nz, story)) continue;
+                seen.Add(nid);
+                todo.Enqueue(nid);
+            }
+        }
+        return seen.Count < least;
     }
 
     public static bool BodyBlocked(double x, double z, double radius = BODY_RADIUS, double story = 0)

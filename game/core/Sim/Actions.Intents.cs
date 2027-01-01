@@ -16,6 +16,17 @@ public static partial class Actions
     {
         if (intent.OfferId == WAIT_FOR_SHOWER)
         {
+            // (At the bathroom's door, where it has one.)
+            if (world.Objects.FirstOrDefault(o => o.ChunkId == agent.HomeChunkId && o.Kind == "shower" && o.Unreachable != true) is { } shower &&
+                Washroom.WaitAt(world, agent, shower) is { } spot)
+            {
+                if (JsMath.Hypot(agent.X - spot.X, agent.Z - spot.Z) > 0.3 || StoryOf(agent) != StoryOf(shower))
+                {
+                    WaitBeside(world, agent, spot.X, spot.Z, StoryOf(shower), WAIT_FOR_SHOWER);
+                    if (agent.Action?.Type == "go") return;
+                }
+                else agent.Yaw = spot.Yaw;
+            }
             Take(agent, new Action { Type = "linger", Label = WAIT_FOR_SHOWER, Remaining = 3 });
             return;
         }
@@ -39,13 +50,14 @@ public static partial class Actions
         if (intent.Type == "wander")
         {
             var state = world.Rng;
+            var indoors = Care.Keeps(world, agent);
             for (var i = 0; i < 8; i++)
             {
                 var rollX = Rng.RangeRng(state, Math.Max(Layout.BOUNDS.MinX + 1, agent.X - 7), Math.Min(Layout.BOUNDS.MaxX - 1, agent.X + 7));
                 state = rollX.State;
                 var rollZ = Rng.RangeRng(state, Math.Max(Layout.BOUNDS.MinZ + 1, agent.Z - 7), Math.Min(Layout.BOUNDS.MaxZ - 1, agent.Z + 7));
                 state = rollZ.State;
-                if (!Grid.BodyBlocked(rollX.Value, rollZ.Value, 0.05, StoryOf(agent)))
+                if (!Grid.BodyBlocked(rollX.Value, rollZ.Value, 0.05, StoryOf(agent)) && (!indoors || Layout.InsideClosedHouse(rollX.Value, rollZ.Value)?.Id == agent.HomeChunkId))
                 {
                     world.Rng = state;
                     Go(world, agent, rollX.Value, rollZ.Value, Followup.Idle());
@@ -191,6 +203,7 @@ public static partial class Actions
 
     static bool CanLeaveForWork(World world, Agent agent, bool beforeOpening = false)
     {
+        if (!Consent.Yields(agent, Consent.Breaks.Wish) && !Consent.Waits(world, agent)) return false;
         var action = PostureOf(agent);
         // A bored walker can reset ThinkAt every minute. Check the work
         // deadline on the minute tick even if their next stroll isn't due.
@@ -252,8 +265,8 @@ public static partial class Actions
             agent.Action = null;
             return;
         }
+        if (Rhythm.On(world)) { Board(world, agent, aim, goal.Value); return; }
         var stops = Commute.RideStops(agent.X, stop.Value.X);
-        Workday.LastStop(world, agent, aim, stops);
         Spot? only = stops.Count == 1 ? stops[0] : null;
         var already = only != null && JsMath.Hypot(only.Value.X - agent.X, only.Value.Z - agent.Z) < 0.7 && Math.Abs(agent.Z - StreetMap.LANE_Z) < 1.3;
         if (stops.Count == 0 || already)
@@ -282,6 +295,13 @@ public static partial class Actions
         if (mode == "walk")
         {
             Go(world, agent, goal.Value.X, goal.Value.Z, new Followup { Type = "arrive", Aim = aim, By = "walk" });
+            return;
+        }
+        if (Rhythm.On(world))
+        {
+            var kerb = KerbFor(agent);
+            if (Math.Abs(agent.Z - kerb.Z) + Math.Abs(agent.X - kerb.X) < 1) StartRide(world, agent, aim);
+            else Go(world, agent, kerb.X, kerb.Z, new Followup { Type = "board", Aim = aim });
             return;
         }
         if (Math.Abs(agent.Z - StreetMap.LANE_Z) > 1.35)
@@ -318,6 +338,8 @@ public static partial class Actions
             if (SocialStories.ReservedHour(world, agent)) continue;
             // At home today: a little one, a birth, a loss (core/Sim/Family). Nobody holds it against them.
             if (agent.Life?.OffDay == world.Clock.Day) continue;
+            // The player had them leave their shift today, and plays someone else now.
+            if (agent.Life?.LeftWork == world.Clock.Day) continue;
             var self = Autonomy.MayThink(world, agent);
             // Weekends (Town): Sunday off for everyone, Saturday for all but the bakery and the market.
             if (!Town.WorkDay(job.Site.CareerId, world.Clock.Day)) continue;
@@ -342,6 +364,8 @@ public static partial class Actions
                 }
                 var leavingWork = PostureOf(agent)?.Type == "shift" || GoingTo(agent, toWork) || Commute.AtWorkplace(agent, job.Site);
                 if (!leavingWork || !self || Commute.AtHome(agent)) continue;
+                // (At something there that the player told them, once the day is over, they are not sent home from it, and back, and home.)
+                if (!Consent.Yields(agent, Consent.Breaks.Wish) && PostureOf(agent)?.Type != "shift" && !GoingTo(agent, toWork)) continue;
                 var toHome = CommuteAim.Home();
                 if (!GoingTo(agent, toHome) && !Headway.Avoids(world, agent, "home"))
                 {
@@ -385,7 +409,12 @@ public static partial class Actions
         if (next.Type == "board")
         {
             Commit(world, agent, replacing, null);
-            StartRide(world, agent, next.Aim!);
+            // (Somewhere else since they left their car: back to the kerb first.)
+            var off = Rhythm.On(world) ? Math.Abs(agent.Z - Road.WaitZ(Road.North(agent.Z))) : 0;
+            if (off > 1.6) Depart(world, agent, next.Aim!, "ride");
+            else if (off > 0.3 && replacing?.Stage == AFTER_TALK)
+                Go(world, agent, agent.X, Road.WaitZ(Road.North(agent.Z)), new Followup { Type = "board", Aim = next.Aim });
+            else StartRide(world, agent, next.Aim!);
             return;
         }
         if (next.Type == "arrive")
@@ -590,6 +619,7 @@ public static partial class Actions
             (next.Clip, next.Label) = ("eat", "Eat");
         var remaining = next.Hold ??
             (next.Verb == "sleep" ? Math.Max(8, (96 - agent.Needs.Energy) / 2.2) : next.Verb == "eat" ? 6 : next.Verb == "work" ? 18 : 10);
+        remaining = ObjectActions.HoldIn(world, next.Clip, remaining);
         if (next.Clip == "bathe") remaining /= 1 + HomePurse.HygieneBonus * HomePurse.Grade(world, obj.Id);
         Commit(world, agent, replacing, new Action
         {

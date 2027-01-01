@@ -41,6 +41,8 @@ public partial class TownLife : Node3D
     public bool Passers { get; init; } = true;
     /// <summary>At most this many passer figures (--max-passers=; a memory cap for stills).</summary>
     public int MaxPassers { get; init; } = Townsfolk.CAP;
+    /// <summary>The figures of those passing through, for whoever must keep clear of them.</summary>
+    public PeopleView Walking => _passers;
     /// <summary>A still's forced snow on the ground, 0..1 (--snow=).</summary>
     public float? ForceCover { get; init; }
 
@@ -72,6 +74,7 @@ public partial class TownLife : Node3D
 
     /// <summary>The snapshot's pieces when the furnishings were last stood: how many, and of which world.</summary>
     (int Count, long World) _furnished = (-1, -1);
+    internal event System.Action? Furnished;
 
     /// <summary>The houses' own extra pieces, and the beds of anyone who has moved in since.</summary>
     void PlaceFurnishings(SimSnapshot snap)
@@ -82,6 +85,7 @@ public partial class TownLife : Node3D
         foreach (var obj in snap.Objects) pieces.Add(obj.Id);
         FurnishProps.Place(_view.Lane, this, pieces, _furnished.World >= 0 && _furnished.World != now.WorldVersion);
         _furnished = now;
+        Furnished?.Invoke();
     }
 
     public override void _Process(double delta)

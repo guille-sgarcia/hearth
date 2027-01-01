@@ -142,6 +142,7 @@ public static partial class Actions
             if (channels.Get(channel) == finished) channels.Set(channel, null);
             channels.Paused = channels.Paused.Where(item => item.Action != finished).ToList();
             if (finished.Type == "use") ReleaseUse(world, agent, finished);
+            StepOut(world, agent, finished);
             if (next == null && finished.Type == "go" && finished.Next!.Type == "use") ReleaseFollowup(world, agent, finished.Next);
         }
         if (next != null) Channels.Place(channels, next, next.Type == "go");
@@ -167,6 +168,7 @@ public static partial class Actions
             {
                 if (action.Type == "use") ReleaseUse(world, agent, action);
             });
+        if (lived && channels.Posture is { Type: "ride", Along: null, Aim: { } aim }) channels.Set("posture", AnotherCar(aim));
         if (wake)
         {
             var posture = channels.Posture;
@@ -250,6 +252,7 @@ public static partial class Actions
 
     public static void CancelAction(World world, Agent agent)
     {
+        Consent.SetAside(agent);
         if (agent.Life != null) agent.Life.SelfDirected = null;
         var talk = Channels.LiveTalk(agent);
         var running = Channels.RunningActivities(agent);
@@ -257,8 +260,10 @@ public static partial class Actions
         var slept = running.Any(action => action.Type == "use" && action.Verb == "sleep");
         var shifted = running.Any(action => action.Type == "shift");
         if (talk != null) EndPartnerTalk(world, agent, talk);
+        foreach (var shift in running.Concat(agent.Channels?.Paused.Select(item => item.Action) ?? []).Where(action => action.Type == "shift")) Shift.KeepPart(world, agent, shift);
         ReleaseObject(world, agent);
         agent.Queue = new List<QueuedUse>();
+        StepOut(world, agent, PostureOf(agent));
         Channels.ClearChannels(agent);
         if (calling?.Type == "use") EndAnswers(world, calling.ObjectId!);
         if (slept) Dress.ChangeInto(world, agent, "everyday", "wake");
@@ -307,8 +312,10 @@ public static partial class Actions
     /// The player's Stop: a walk ends where the person is, and a use is got out of with its own
     /// get-up. The queue behind it is dropped. A get-up already under way plays out.
     /// </summary>
-    public static void StopAction(World world, Agent agent)
+    /// <param name="asked">The player pressed it: a shift is then left for the day (<see cref="Shift.Leave"/>).</param>
+    public static void StopAction(World world, Agent agent, bool asked = false)
     {
+        Consent.SetAside(agent);
         if (agent.Role == "player" && agent.Life != null)
         {
             agent.Life.IdleSince = null;
@@ -319,37 +326,73 @@ public static partial class Actions
         var channels = Channels.EnsureChannels(agent);
         var dropped = channels.Paused.ToList();
         channels.Paused.Clear();
-        foreach (var item in dropped)
-        {
-            if (item.Action.Type == "talk") EndPausedTalk(world, agent, item.Action);
-            else if (item.Action.Type == "use") ReleaseUse(world, agent, item.Action);
-            else if (item.Action.Type == "go" && item.Action.Next!.Type == "use") ReleaseFollowup(world, agent, item.Action.Next);
-        }
+        foreach (var item in dropped) Forget(world, agent, item.Action);
         var running = new[] { channels.Posture, channels.Hands, channels.Attention }.Where(action => action != null).Select(action => action!).ToList();
         foreach (var action in running)
         {
-            if (Commute.WorkTrip(action) && Commute.MarkLeft(agent)) RememberLeftTrip(world, agent);
-            if (action.Type == "talk")
-            {
-                LeaveTalk(world, agent);
-                continue;
-            }
-            if (action.Type == "use" && action.Clip != "answer")
-            {
-                var clip = action.Clip ?? ObjectActions.ClipFor(action.Verb!);
-                var stage = action.Stage ?? "hold";
-                if (stage == "exit") continue;
-                var into = stage == "enter" ? Math.Min(1, (action.StageTime ?? 0) / ObjectActions.ENTER_SECONDS[clip]) : 1;
-                action.Stage = "exit";
-                action.StageTime = ObjectActions.EXIT_SECONDS[clip] * (1 - into);
-                action.Remaining = 0;
-                if (clip == "call") EndAnswers(world, action.ObjectId!);
-                continue;
-            }
-            Commit(world, agent, action, null);
+            End(world, agent, action);
+            if (asked && action.Type == "shift") Shift.Leave(world, agent, action);
         }
         ReleaseUnheld(world, agent);
         Channels.Mirror(agent);
+    }
+
+    /// <summary>
+    /// Stop on one of several things a person does at once ("posture", "hands" or "attention"): the rest goes on, a chat over a meal without
+    /// the meal, and what waits keeps waiting. With nothing else running it is Stop itself, which empties the list too.
+    /// </summary>
+    public static void StopOne(World world, Agent agent, string channel)
+    {
+        var channels = Channels.EnsureChannels(agent);
+        // (It ended by itself a moment before, or was pressed twice: then there is nothing to stop.)
+        if (channels.Get(channel) is not { } action) return;
+        if (Channels.RunningActivities(agent).Count < 2) { StopAction(world, agent, asked: true); return; }
+        // (What it had pushed aside does not come back for it.)
+        var dropped = channels.Paused.FindAll(item => item.Channel == channel);
+        channels.Paused.RemoveAll(item => item.Channel == channel);
+        foreach (var item in dropped) Forget(world, agent, item.Action);
+        End(world, agent, action);
+        if (action.Type == "shift") Shift.Leave(world, agent, action);
+        ReleaseUnheld(world, agent);
+        Channels.Mirror(agent);
+    }
+
+    /// <summary>Something paused is not taken up again.</summary>
+    static void Forget(World world, Agent agent, Action action)
+    {
+        if (action.Type == "talk") EndPausedTalk(world, agent, action);
+        else if (action.Type == "shift") Shift.KeepPart(world, agent, action);
+        else if (action.Type == "use") ReleaseUse(world, agent, action);
+        else if (action.Type == "go" && action.Next!.Type == "use") ReleaseFollowup(world, agent, action.Next);
+    }
+
+    /// <summary>Something running ends: a walk where they are, a talk for both, a use with its own get-up.</summary>
+    static void End(World world, Agent agent, Action action)
+    {
+        if (Commute.WorkTrip(action) && Commute.MarkLeft(agent)) RememberLeftTrip(world, agent);
+        if (action.Type == "talk")
+        {
+            LeaveTalk(world, agent);
+            return;
+        }
+        if (action.Type == "use" && action.Clip != "answer")
+        {
+            var clip = action.Clip ?? ObjectActions.ClipFor(action.Verb!);
+            var stage = action.Stage ?? "hold";
+            if (stage == "exit") return;
+            var into = stage == "enter" ? Math.Min(1, (action.StageTime ?? 0) / ObjectActions.ENTER_SECONDS[clip]) : 1;
+            action.Stage = "exit";
+            action.StageTime = ObjectActions.EXIT_SECONDS[clip] * (1 - into);
+            action.Remaining = 0;
+            if (clip == "call") EndAnswers(world, action.ObjectId!);
+            return;
+        }
+        Commit(world, agent, action, null);
+        if (action.Type == "shift")
+        {
+            Shift.KeepPart(world, agent, action);
+            Dress.Redress(world, agent);
+        }
     }
 
     /// <summary>Where a stair takes the person from the floor they are on: up from its foot, down from its top.</summary>
@@ -446,7 +489,9 @@ public static partial class Actions
         // Ambient repositioning must not stack new strolls over a suspended route.
         if (next.Type == "idle" && TouchPause.Active(agent)) return;
         BuildLife.PublishHousehold(world);
+        if (OnTheWay(world, agent, x, z, next, story)) return;
         ReleaseSupersededWalk(world, agent, next);
+        StepOut(world, agent, PostureOf(agent));
         var answering = next.Type == "use" && next.Clip == "answer";
         if (next.Type == "use" && !answering)
         {
@@ -471,6 +516,14 @@ public static partial class Actions
         if (Commute.WorkTrip(current) && !continuing && Commute.MarkLeft(agent)) RememberLeftTrip(world, agent);
         Take(agent, new Action { Type = "go", Waypoints = waypoints, Next = next, Stuck = 0 }, true);
     }
+
+    /// <summary>
+    /// Chosen again on the way there, by its name: they walk on. (Whoever goes to a happening thinks again every few minutes, and a
+    /// new way starts at the nearest corner of the street: at the fastest pace one was called back to it each time, all evening.)
+    /// </summary>
+    static bool OnTheWay(World world, Agent agent, double x, double z, Followup next, double story) =>
+        Rhythm.On(world) && next is { Type: "idle", Label: { } label } && PostureOf(agent) is { Type: "go", Next: { Type: "idle" } going, Waypoints: { Count: > 0 } way } walk &&
+        going.Label == label && (walk.Replans ?? 0) == 0 && (way[^1].Story ?? 0) == story && JsMath.Hypot(way[^1].X - x, way[^1].Z - z) < 1.3;
 
     // Also used before surrendering a self-chosen act: no reservations, queue changes or notifications.
     static List<Waypoint>? PlanWalk(World world, Agent agent, double x, double z, Followup next, string? spotId, double story)
@@ -506,6 +559,7 @@ public static partial class Actions
             var around = open ?? FloorPath(world, agent, agent.X, agent.Z, x, z, story);
             if (around == null && story == 0 && Rhythm.On(world) && Layout.InsideClosedHouse(agent.X, agent.Z) == null)
                 around = StepBackToStreet(world, agent, x, z);
+            if (around == null && Rhythm.On(world)) around = ThreadOut(world, agent, x, z, story);
             waypoints = around != null ? AtStory(around, story) : null;
         }
         if (waypoints != null && waypoints.Count == 1 && JsMath.Hypot(waypoints[0].X - agent.X, waypoints[0].Z - agent.Z) > 1.2)
@@ -540,7 +594,7 @@ public static partial class Actions
             climbed.AddRange(onward.Select(point => new Waypoint(point.X, point.Z, story)));
             waypoints = climbed;
         }
-        return waypoints is { Count: > 0 } ? SmoothWaypoints(waypoints) : null;
+        return waypoints is { Count: > 0 } ? SmoothWaypoints(world, agent, waypoints) : null;
     }
 
     // A pedestrian can squeeze between a tree and a hedge, then find no
@@ -564,6 +618,60 @@ public static partial class Actions
         return null;
     }
 
+    // Between the yard bench and the hedge at Ash there is a gap a person can edge
+    // through, round a corner and off the grid, so no route and no straight step led
+    // out of it. From a pocket like that, look for the way by the decimetre.
+    static List<PathPoint>? ThreadOut(World world, Agent a, double x, double z, double story)
+    {
+        if (Grid.PocketAt(a.X, a.Z, story) is not { } pocket) return null;
+        const int reach = 25;
+        Spot At((int X, int Z) at) => new(a.X + at.X * .1, a.Z + at.Z * .1);
+        bool Open(Spot from, Spot to) => SegmentClear(from.X, from.Z, to.X, to.Z, story, Grid.PINCH_RADIUS);
+        // (Pressed against something, the first step may be as tight as they already stand.)
+        var tight = Math.Min(Grid.PINCH_RADIUS, ClearRadius(a.X, a.Z, story));
+        var parent = new Dictionary<(int X, int Z), (int X, int Z)>();
+        var queue = new Queue<(int X, int Z)>();
+        for (var dx = -2; dx <= 2; dx++)
+        for (var dz = -2; dz <= 2; dz++)
+        {
+            var p = At((dx, dz));
+            if (!GapFits(p.X, p.Z, story) || Bodies.BlockedByBody(world, a, p.X, p.Z) || !SegmentClear(a.X, a.Z, p.X, p.Z, story, tight)) continue;
+            parent[(dx, dz)] = (dx, dz);
+            queue.Enqueue((dx, dz));
+        }
+        while (queue.TryDequeue(out var cell))
+        {
+            var here = At(cell);
+            if (!pocket.Contains(Grid.CellOf(here.X, here.Z)) && !Grid.BodyBlocked(here.X, here.Z, Grid.BODY_RADIUS, story) && Grid.PocketAt(here.X, here.Z, story) == null)
+            {
+                var rest = FloorPath(world, a, here.X, here.Z, x, z, story);
+                if (rest == null) return null;
+                var last = here;
+                rest.Insert(0, new PathPoint(here.X, here.Z));
+                for (var at = cell; at != parent[at]; at = parent[at])
+                {
+                    if (Open(At(parent[at]), last)) continue;
+                    last = At(at);
+                    rest.Insert(0, new PathPoint(last.X, last.Z));
+                }
+                var first = cell;
+                while (first != parent[first]) first = parent[first];
+                rest.Insert(0, new PathPoint(At(first).X, At(first).Z));
+                return rest;
+            }
+            foreach (var (dx, dz) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
+            {
+                var next = (X: cell.X + dx, Z: cell.Z + dz);
+                if (Math.Abs(next.X) > reach || Math.Abs(next.Z) > reach || parent.ContainsKey(next)) continue;
+                var p = At(next);
+                if (!GapFits(p.X, p.Z, story) || Bodies.BlockedByBody(world, a, p.X, p.Z)) continue;
+                parent[next] = cell;
+                queue.Enqueue(next);
+            }
+        }
+        return null;
+    }
+
     static CommuteAim AimOf(Action? action)
     {
         if (action?.Type == "ride") return action.Aim!;
@@ -579,7 +687,38 @@ public static partial class Actions
         return turn;
     }
 
-    static List<Waypoint> SmoothWaypoints(List<Waypoint> points)
+    /// <summary>Those standing about on a story, to be walked round. (On the lane only: the base sim keeps its recorded walks.)</summary>
+    static List<Avoid>? Standing(World? world, Agent? agent, double story, Waypoint goal, List<Waypoint> run)
+    {
+        if (world == null || agent == null || run.Count < 3 || !Rhythm.On(world)) return null;
+        // (Only those by the way: most ways have nobody standing near them.)
+        double left = double.PositiveInfinity, right = double.NegativeInfinity, near = double.PositiveInfinity, far = double.NegativeInfinity;
+        foreach (var point in run) (left, right, near, far) = (Math.Min(left, point.X), Math.Max(right, point.X), Math.Min(near, point.Z), Math.Max(far, point.Z));
+        List<Avoid>? list = null;
+        foreach (var other in world.Agents)
+        {
+            if (other.X < left - 2 || other.X > right + 2 || other.Z < near - 2 || other.Z > far + 2 || other.Id == agent.Id || StoryOf(other) != story || other.Life?.Abed == true || other.Action?.Type is "go" or "ride" || JsMath.Hypot(other.X - goal.X, other.Z - goal.Z) < 0.35) continue;
+            (list ??= new()).Add(new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.02));
+        }
+        return list;
+    }
+
+    /// <summary>Straight from a to b goes through somebody: nearer to them than there is room for, and than it starts out.</summary>
+    static bool Through(List<Avoid>? bodies, Waypoint a, Waypoint b)
+    {
+        if (bodies == null) return false;
+        var (dx, dz) = (b.X - a.X, b.Z - a.Z);
+        var length = dx * dx + dz * dz;
+        foreach (var body in bodies)
+        {
+            var t = length < 1e-9 ? 0 : Math.Clamp(((body.X - a.X) * dx + (body.Z - a.Z) * dz) / length, 0, 1);
+            var near = JsMath.Hypot(a.X + dx * t - body.X, a.Z + dz * t - body.Z);
+            if (near < body.R && near < JsMath.Hypot(a.X - body.X, a.Z - body.Z) - 0.01) return true;
+        }
+        return false;
+    }
+
+    static List<Waypoint> SmoothWaypoints(World world, Agent agent, List<Waypoint> points)
     {
         var output = new List<Waypoint>();
         var run = new List<Waypoint>();
@@ -587,7 +726,7 @@ public static partial class Actions
         void Flush()
         {
             if (run.Count == 0) return;
-            output.AddRange(SmoothRun(run, story ?? 0));
+            output.AddRange(SmoothRun(world, agent, run, story ?? 0, Standing(world, agent, story ?? 0, points[^1], run)));
             run = new List<Waypoint>();
         }
         foreach (var point in points)
@@ -603,7 +742,9 @@ public static partial class Actions
         return output;
     }
 
-    static List<Waypoint> SmoothRun(List<Waypoint> points, double story)
+    // (The way round somebody is a corner like any other, and was cut off like any other: straight through them, again each
+    // time a new way was looked for. One stood an evening against a neighbour, with the whole lane free on the other side of a tree.)
+    static List<Waypoint> SmoothRun(World world, Agent agent, List<Waypoint> points, double story, List<Avoid>? bodies)
     {
         if (points.Count <= 2) return points;
         var pulled = new List<Waypoint> { points[0] };
@@ -611,7 +752,9 @@ public static partial class Actions
         while (i < points.Count - 1)
         {
             var j = points.Count - 1;
-            while (j > i + 1 && !SegmentClear(points[i].X, points[i].Z, points[j].X, points[j].Z, story, Grid.BODY_RADIUS)) j -= 1;
+            while (j > i + 1 && (Through(bodies, points[i], points[j]) || !SegmentClear(points[i].X, points[i].Z, points[j].X, points[j].Z, story, Grid.BODY_RADIUS) ||
+                // (The way round a car that stands is not pulled straight again, through it.)
+                CarBetween(world, agent, points[i].X, points[i].Z, points[j].X, points[j].Z, story))) j -= 1;
             pulled.Add(points[j]);
             i = j;
         }
@@ -630,7 +773,7 @@ public static partial class Actions
             var outLen = JsMath.Hypot(outDx, outDz);
             if (inLen < 1e-4 || outLen < 1e-4) continue;
             var dot = (inDx / inLen) * (outDx / outLen) + (inDz / inLen) * (outDz / outLen);
-            if (dot > 0.985 && SegmentClear(prev.X, prev.Z, next.X, next.Z, story, Grid.BODY_RADIUS)) continue;
+            if (dot > 0.985 && !Through(bodies, prev, next) && SegmentClear(prev.X, prev.Z, next.X, next.Z, story, Grid.BODY_RADIUS)) continue;
             var placed = false;
             foreach (var reach in new[] { 0.62, 0.34, 0.18 })
             {
@@ -638,6 +781,7 @@ public static partial class Actions
                 if (trim < 0.08) continue;
                 var a = new Waypoint(corner.X - (inDx / inLen) * trim, corner.Z - (inDz / inLen) * trim, corner.Story);
                 var b = new Waypoint(corner.X + (outDx / outLen) * trim, corner.Z + (outDz / outLen) * trim, corner.Story);
+                if (Through(bodies, a, b)) continue;
                 if (!SegmentClear(prev.X, prev.Z, a.X, a.Z, story, Grid.BODY_RADIUS)) continue;
                 if (!SegmentClear(a.X, a.Z, b.X, b.Z, story, Grid.BODY_RADIUS)) continue;
                 if (!SegmentClear(b.X, b.Z, next.X, next.Z, story, Grid.BODY_RADIUS)) continue;
@@ -761,10 +905,11 @@ public static partial class Actions
         var avoid = new List<Avoid>();
         foreach (var other in world.Agents)
         {
-            if (other.Id == agent.Id || StoryOf(other) != story) continue;
+            if (other.Id == agent.Id || StoryOf(other) != story || other.Life?.Abed == true) continue;
             if (JsMath.Hypot(other.X - goalX, other.Z - goalZ) < 0.35) continue;
             avoid.Add(new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.06));
         }
+        AvoidCars(world, agent, story, goalX, goalZ, avoid);
         return avoid;
     }
 
@@ -781,6 +926,12 @@ public static partial class Actions
     static bool RouteCrowded(World world, Agent agent, List<PathPoint> points, double story)
     {
         var goal = points.Count > 0 ? points[^1] : null;
+        var (fromX, fromZ) = (agent.X, agent.Z);
+        foreach (var point in points)
+        {
+            if (CarBetween(world, agent, fromX, fromZ, point.X, point.Z, story)) return true;
+            (fromX, fromZ) = (point.X, point.Z);
+        }
         foreach (var other in world.Agents)
         {
             if (other.Id == agent.Id || StoryOf(other) != story) continue;
@@ -824,7 +975,7 @@ public static partial class Actions
     const double STREET_RADIUS = 0.3;
 
     /// <summary>True when a straight walk from a to b stays off walls and furniture.</summary>
-    static bool SegmentClear(double ax, double az, double bx, double bz, double story, double radius = LINE_RADIUS)
+    internal static bool SegmentClear(double ax, double az, double bx, double bz, double story, double radius = LINE_RADIUS)
     {
         var length = JsMath.Hypot(bx - ax, bz - az);
         var slices = Math.Max(1, Math.Ceiling(length / 0.1));
@@ -953,6 +1104,7 @@ public static partial class Actions
         while (queue.Count > 0)
         {
             var next = queue[0];
+            if (next?.After != null && NeedOrder.Keeps(NeedOrder.Bound(world, agent))) return;
             if (next?.To != null)
             {
                 if (Channels.EnsureChannels(agent).Posture != null) return;
@@ -1005,6 +1157,8 @@ public static partial class Actions
             if (blocking.Length > 0 && Rhythm.On(world) && (channels.Posture != null || channels.Hands != null)) return;
             if (blocking.Length == 0 && !here && channels.Posture != null) return;
             if (blocking.Length == 0 && (channels.Get(channel) != null || Channels.IsBlocked(channels, channel))) return;
+            // (Off the list it is no longer known how long they waited: their turn is theirs until they are on the way.)
+            Washroom.LetIn(agent, next.Since != null ? obj.Id : null);
             queue.RemoveAt(0);
             agent.Queue = queue;
             if (here)
@@ -1016,6 +1170,7 @@ public static partial class Actions
                 continue;
             }
             Go(world, agent, approach.X, approach.Z, followup, obj.Id, StoryOf(obj));
+            Washroom.LetIn(agent, null);
             var posture = agent.Channels?.Posture;
             var started =
                 (posture?.Type == "go" && posture.Next!.Type == "use" && posture.Next.ObjectId == obj.Id) ||
@@ -1052,7 +1207,7 @@ public static partial class Actions
     }
 
     /// <summary>The cafe counter serves only while the green is open.</summary>
-    static bool CafeShut(World world, SimObject obj) =>
+    internal static bool CafeShut(World world, SimObject obj) =>
         obj.Id == "green-counter" && !Calendar.PlaceOpen("cinder-green", world.Clock.Day, world.Clock.Minute);
 
     /// <summary>The bakery counter serves only while its door is open.</summary>
@@ -1078,7 +1233,11 @@ public static partial class Actions
         if (offer.Clip == "cook" && obj.Servings <= 0) return Outcome.Fail($"{obj.Label} is empty");
         var source = obj;
         obj = Kitchen.Station(world, agent, obj, offer);
-        if (ObjectActions.ApplyOffer(obj, offer)) return Outcome.Done;
+        // (A lamp is switched by hand: they walk to it. At once only where it hangs from the ceiling or nobody can get to it, where somebody sits under it already,
+        // and in the worlds replayed against the first sim.)
+        var switches = offer.Light != null && Rhythm.On(world) && obj.Unreachable != true && !ObjectActions.Overhead(obj) &&
+            (OnList(agent).Contains(obj.Id) || !AlreadyListed(world, agent, obj.Id) && !ObjectActions.PieceTaken(world, obj.Id, agent.Id));
+        if (!switches && ObjectActions.ApplyOffer(obj, offer)) return Outcome.Done;
         if (obj.Unreachable == true) return Outcome.Fail($"Nowhere to stand at the {obj.Label.ToLowerInvariant()}");
         if (offer.Verb == "eat" && OutOfFood(obj, agent)) return Outcome.Fail($"{obj.Label} is empty");
         if (CafeShut(world, obj))
@@ -1089,7 +1248,9 @@ public static partial class Actions
             return Outcome.Fail("The counter is closed");
         }
         if (!Autonomy.PlayingSelf(agent) && AlreadyListed(world, agent, obj.Id)) return Outcome.Fail("Already on your list");
-        if (ObjectActions.ReservedBy(world, obj.Id, agent.Id))
+        // (The bathroom is somebody's, not the piece: it goes on their list and they wait outside. Whoever plans for themselves does something else.)
+        var waits = !Autonomy.PlayingSelf(agent) && !ObjectActions.PieceTaken(world, obj.Id, agent.Id);
+        if (!waits && ObjectActions.ReservedBy(world, obj.Id, agent.Id))
         {
             var holder = ObjectActions.UsedBy(world, obj.Id, agent.Id);
             return Outcome.Fail(holder != null ? $"{holder.Name.Split(' ')[0]} is using the {obj.Label.ToLowerInvariant()}" : "Someone is already using that");
@@ -1116,12 +1277,32 @@ public static partial class Actions
         return Outcome.Done;
     }
 
+    /// <summary>
+    /// Put a use on the list without breaking off what they are at, whoever's idea that was (<see cref="QueueUse"/> stops what
+    /// they chose themselves). <paramref name="after"/>: see <see cref="QueuedUse.After"/>.
+    /// </summary>
+    internal static Outcome ListUse(World world, Agent agent, string objectId, string actionId, string? after)
+    {
+        var obj = FindObject(world, objectId);
+        if (obj == null || ObjectActions.OffersFor(obj).FirstOrDefault(item => item.Id == actionId) is not { } offer) return Outcome.Fail("Nothing to do there");
+        if (AlreadyListed(world, agent, obj.Id)) return Outcome.Fail("Already on your list");
+        var item = ObjectActions.ToQueued(obj, offer);
+        item.After = after;
+        agent.Queue = new List<QueuedUse>(agent.Queue ?? new List<QueuedUse>()) { item };
+        if (agent.Role == "player") Guide.Do(world, "use");
+        return Outcome.Done;
+    }
+
+    /// <summary>To a place to wait at, keeping what is on their list.</summary>
+    internal static void WaitBeside(World world, Agent agent, double x, double z, double story, string label) => Go(world, agent, x, z, Followup.Idle(label), null, story);
+
     /// <summary>A shift ends where the person stands.</summary>
     static void EndShift(World world, Agent agent)
     {
         var channels = Channels.EnsureChannels(agent);
         var posture = channels.Posture;
         if (posture?.Type != "shift") return;
+        Shift.KeepPart(world, agent, posture);
         channels.Posture = null;
         channels.Paused = channels.Paused.Where(item => item.Action != posture).ToList();
         Channels.Mirror(agent);

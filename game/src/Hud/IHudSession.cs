@@ -50,8 +50,11 @@ public abstract record HudCommand(string Kind)
     public sealed record Pace(double Scale) : HudCommand("pace");
     /// <summary>Use an object: an offer id from its card.</summary>
     public sealed record Use(string AgentId, string ObjectId, string ActionId) : HudCommand("use");
+    /// <summary>A need was pressed: go for the best thing for it (<see cref="NeedOrder"/>).</summary>
+    public sealed record SeeTo(string AgentId, string Need, bool Now = false) : HudCommand("seeTo");
     /// <summary>Stop what the agent does now (or a household member's trip).</summary>
-    public sealed record Stop(string AgentId) : HudCommand("stop");
+    /// <param name="Channel">Only this of several things they do at once ("posture", "hands", "attention"); empty: all of it.</param>
+    public sealed record Stop(string AgentId, string Channel = "") : HudCommand("stop");
     /// <summary>Take a waiting use off the agent's list.</summary>
     public sealed record Drop(string AgentId, int Index) : HudCommand("drop");
     public sealed record Stairs(string AgentId, string StairId) : HudCommand("stairs");
@@ -94,7 +97,8 @@ public abstract record HudCommand(string Kind)
     /// <summary>Turn the camera to a place (an alert's person).</summary>
     public sealed record Look(double X, double Z, double Story) : HudCommand("look");
     /// <summary>Camera follows the controlled person.</summary>
-    public sealed record Follow(bool On) : HudCommand("follow");
+    /// <param name="Near">Come near as well, when it is far off.</param>
+    public sealed record Follow(bool On, bool Near = false) : HudCommand("follow");
     /// <summary>Look at the ground floor (0) or the upper floor (1).</summary>
     public sealed record Floor(int Story) : HudCommand("floor");
     /// <summary>The camera goes to someone and stays with them until it is sent elsewhere (a journal entry pressed).</summary>
@@ -115,6 +119,8 @@ public abstract record HudCommand(string Kind)
     public sealed record Span(string Length) : HudCommand("span");
     /// <summary>Anything of the work panel's (WorkCapture.Apply): an answer at work, a way to go about it, a sale, a lesson.</summary>
     public sealed record Work(string AgentId, string What, string Target) : HudCommand("work");
+    /// <summary>Answer what has come up (<c>HudState.Story</c>): its id, and which of its choices.</summary>
+    public sealed record StoryReply(string AskId, string AnswerId) : HudCommand("storyReply");
     /// <summary>Send someone young off to school.</summary>
     public sealed record ToSchool(string AgentId) : HudCommand("toSchool");
 }

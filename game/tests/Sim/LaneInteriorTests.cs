@@ -17,6 +17,30 @@ public class LaneInteriorTests : IDisposable
         Occupy.SetWalkField(null);
     }
 
+    /// <summary>A shower stall's door folds out a quarter of a metre: nothing may stand there, and whoever showers stands clear of it.</summary>
+    [Fact]
+    public void TheDoorOfEveryShowerStallHasRoomToFold()
+    {
+        var w = Worlds.CreateFurnishedLane(11);
+        var stalls = 0;
+        foreach (var home in w.Buildings.Values)
+            foreach (var stall in home.Furniture.Where(p => p.Catalog == "bathroom/shower-stall"))
+            {
+                stalls++;
+                // (The glass is 0.34 m before the piece's middle; the leaves reach 0.21 m further, and a hand's breadth.)
+                var (s, c) = (Math.Sin(stall.Rotation), Math.Cos(stall.Rotation));
+                foreach (var other in home.Furniture.Where(p => p != stall && (p.Story ?? 0) == (stall.Story ?? 0) && Catalog.MountOf(p) is not ("flat" or "wall" or "ceiling" or "top")))
+                {
+                    var (dx, dz) = (other.Position.X - stall.Position.X, other.Position.Z - stall.Position.Z);
+                    var (x, z) = (dx * c - dz * s, dx * s + dz * c);
+                    var side = Math.Abs(Math.Cos(other.Rotation - stall.Rotation)) > 0.7;
+                    var (half, deep) = side ? (other.Footprint.Width / 2, other.Footprint.Depth / 2) : (other.Footprint.Depth / 2, other.Footprint.Width / 2);
+                    Assert.False(Math.Abs(x) - half < 0.44 && z + deep > 0.34 && z - deep < 0.58, $"{home.ResidencePlaceId}: {other.Id} at {x:0.00}, {z:0.00} is where the door of {stall.Id} folds");
+                }
+            }
+        Assert.Equal(5, stalls);
+    }
+
     [Fact]
     public void RebuildOnlyTheEditedLotAndKeepItsNeighboursAcrossUndoAndLoad()
     {
@@ -66,6 +90,37 @@ public class LaneInteriorTests : IDisposable
         w = SaveFormat.LoadWorld(saved);
         Show();
         Assert.Empty(changes);
+    }
+
+    [Fact]
+    public void AHillThatCrossesIntoTheNextLotDrawsThatYardAgainToo()
+    {
+        // An older save may hold such a hill, and what stands on the neighbour's side of it has to come down with it.
+        var w = NewGames.Begin(11, "ash");
+        var views = new BuildingViews<object>();
+        var changes = new List<string>();
+        void Show()
+        {
+            changes.Clear();
+            views.Sync(w.Buildings.Values.Where(Occupy.Placed).ToList(), true, () => new object(), (_, m) => changes.Add(m.ResidencePlaceId), _ => { });
+        }
+        Show();
+        var home = w.Buildings["birch-house"];
+        var lot = Hearth.Core.Sim.Layout.ChunkById(home.AdoptedStructureId!)!.Bounds;
+        var next = w.Buildings.Values.Where(m => m != home && Occupy.Placed(m) && m.AdoptedStructureId != null)
+            .OrderBy(m => Math.Abs(Hearth.Core.Sim.Layout.ChunkById(m.AdoptedStructureId!)!.Bounds.MinX - lot.MaxX)).First();
+        var there = Hearth.Core.Sim.Layout.ChunkById(next.AdoptedStructureId!)!.Bounds;
+        void Hill(double x, double z)
+        {
+            w.Buildings[home.ResidencePlaceId] = w.Buildings[home.ResidencePlaceId] with { Terrain = new() { new() { Id = "hill", X = x, Z = z, Radius = 1, Height = .5 } } };
+            Show();
+        }
+        Hill((lot.MinX + lot.MaxX) / 2, (lot.MinZ + lot.MaxZ) / 2);
+        Assert.Equal(home.ResidencePlaceId, Assert.Single(changes));
+        Hill((there.MinX + there.MaxX) / 2, (there.MinZ + there.MaxZ) / 2);
+        Assert.Equal(new[] { home.ResidencePlaceId, next.ResidencePlaceId }.Order(), changes.Order());
+        Hill((lot.MinX + lot.MaxX) / 2, (lot.MinZ + lot.MaxZ) / 2);
+        Assert.Equal(new[] { home.ResidencePlaceId, next.ResidencePlaceId }.Order(), changes.Order());
     }
 
     [Fact]
@@ -153,7 +208,8 @@ public class LaneInteriorTests : IDisposable
         {
             var before = Travel(id, false);
             var after = Travel(id, true);
-            Assert.True(after <= before, $"{id} took {after:F1} minutes, was {before:F1}");
+            // (A cab comes every so often: a bed turned to have its head to a wall is a step further from the door, and may cost one.)
+            Assert.True(after <= before + 5, $"{id} took {after:F1} minutes, was {before:F1}");
         }
     }
 

@@ -81,6 +81,12 @@ switch (args.FirstOrDefault())
         break;
     case "contact":
     {
+        // ("do pull ups, new": how a beginner does it; only the hands.)
+        if (names.Contains(", new"))
+        {
+            foreach (var (name, look) in looks) { var parts = FigureParts.Of(look).Dress(); foreach (var script in Scripts()) { var (far, where) = Contact.Worst(parts, script); Console.WriteLine($"{name,-12} {script.Name,-24} worst {far * 1000,4:0} {where}"); } }
+            break;
+        }
         // The hands against what they work with (mm): the mean in the bare pose people were in before acts, the mean and the worst now, and the feet's slide.
         foreach (var (name, look) in looks)
         {
@@ -96,6 +102,15 @@ switch (args.FirstOrDefault())
         }
         break;
     }
+    case "stops":
+        // Each hand at each stop of a loop, at the moment it is due there (mm).
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var move in names.Split(';'))
+                Console.WriteLine($"{name,-12} {move,-20} " + string.Join("  ", Contact.Stops(parts, MotionScript.Find("do " + move), move).Select(s => $"{(s.Side > 0 ? "L" : "R")}{s.T:0.00}:{s.Off * 1000:0}")));
+        }
+        break;
     case "holes":
     {
         // Leg seen through a skirt or a dress, from eight sides: the worst side of each frame.
@@ -505,19 +520,79 @@ switch (args.FirstOrDefault())
         }
         break;
     case "quick":
-        // The furthest a hand, a foot, the head or the hips go in one frame of a touch, and when.
+        // The furthest a hand or a foot goes in one frame of a touch, and the sharpest change of its way: left to end of itself, asked to end, and dropped, at several moments.
         foreach (var kind in Get("kinds", string.Join(",", PairActs.All.Keys)).Split(','))
         {
-            bool child = kind == "pick up"; var run = new Pairs(kind, "soren", child ? "pia" : "mira"); (float Far, float At, string What) most = default; Vector3[]? last = null;
-            int[] bones = [Bone.Hips, Bone.Head, Bone.HandL, Bone.HandR, Bone.FootL, Bone.FootR];
-            while (run.Time < run.Act.In + run.Act.Seconds + run.Act.Out)
+            var act = PairActs.For(kind)!; float whole = act.In + MathF.Min(act.Seconds, 3) + act.Out;
+            foreach (var pair in Get("pairs", kind == "pick up" ? "soren/pia" : "soren/mira,mira/soren,tall/short,short/tall,shortm/tallw").Split(','))
             {
-                run.Step(); var now = new[] { run.A.Puppet, run.B.Puppet }.SelectMany(p => { var g = p.Posing.Frames(); return bones.Select(b => p.Skeleton * g[b].Origin); }).ToArray();
-                if (last is not null && run.Time > 0.1f) for (int i = 0; i < now.Length; i++) if ((now[i] - last[i]).Length() is var d && d > most.Far) most = (d, run.Time, (i < bones.Length ? "first's " : "second's ") + Bone.Names[bones[i % bones.Length]]);
-                last = now;
+                var who = pair.Split('/'); var line = new System.Text.StringBuilder($"{kind,-11}{pair,-13}");
+                void Say(string how, Pairs.Ending end, float at) { var q = Pairs.Quickest(kind, who[0], who[1], end, at); line.Append($" {how} {q.Far * 1000:0}/{q.Jolt * 1000:0}"); if (q.Far > 0.07f || q.Jolt > 0.03f) line.Append($" ({q.What}; {q.Where})"); }
+                Say("own", Pairs.Ending.Own, 0);
+                foreach (var share in new[] { 0.1f, 0.2f, 0.4f, 0.6f, 0.85f }) { Say($"| end {share * whole:0.0}", Pairs.Ending.Asked, share * whole); Say($"drop", Pairs.Ending.Dropped, share * whole); }
+                Console.WriteLine(line);
             }
-            Console.WriteLine($"{kind,-11} {most.Far * 1000,4:0} mm at {most.At:0.00} s ({run.Time:0.0} long): {most.What}");
         }
+        break;
+    case "breaks":
+        // Leaps that are as far at 480 frames a second as at 60: of the drawing, not of the moving.
+        foreach (var kind in Get("kinds", string.Join(",", PairActs.All.Keys)).Split(','))
+            foreach (var pair in opt.ContainsKey("pairs") ? Get("pairs", "").Split(',') : kind == "pick up" ? new[] { "soren/pia", "tall/tot" } : new[] { "soren/mira", "mira/soren", "tall/short", "short/tall", "shortm/tallw" })
+            {
+                var who = pair.Split('/'); var act = PairActs.For(kind)!; float whole = act.In + act.Seconds + act.Out; var ends = new List<(Pairs.Ending, float)> { (Pairs.Ending.Own, 0) };
+                if (Get("own", "") != "1") foreach (float at in new[] { 0.4f, 0.7f, 1f, 1.3f, 1.8f, 2.5f }) if (at < whole) { ends.Add((Pairs.Ending.Asked, at)); ends.Add((Pairs.Ending.Dropped, at)); }
+                foreach (var (how, at) in ends) { var q = Pairs.Quickest(kind, who[0], who[1], how, at, 1 / Val("fps", 480)); if (q.Far > 0.035f) Console.WriteLine($"{kind,-11}{pair,-13}{how} {at}: {q.Far * 1000:0} {q.What}"); }
+            }
+        break;
+    case "sat":
+        // Dropped with an order to sit in the same frame: the furthest a foot or a hand goes in a sixtieth of a second.
+        foreach (var kind in Get("kinds", string.Join(",", PairActs.All.Keys)).Split(','))
+            foreach (var pair in Get("pairs", kind == "pick up" ? "soren/pia,tall/boy" : "soren/mira,short/tall").Split(','))
+            {
+                var who = pair.Split('/'); var act = PairActs.For(kind)!; var line = new List<string>();
+                for (float at = 0.1f; at < act.In + MathF.Min(act.Seconds, 2) + act.Out; at += 0.1f) { var q = Pairs.Quickest(kind, who[0], who[1], Pairs.Ending.Sat, at); if (q.Far > 0.1f) line.Add($"{at:0.0}: {q.Far * 1000:0} {q.What}"); }
+                Console.WriteLine($"{kind,-11}{pair,-12} {string.Join(" | ", line)}");
+            }
+        break;
+    case "steps":
+        // Feet only, let go of at every fiftieth of a second: a foot in the air when the place it goes to changes.
+        foreach (var kind in Get("kinds", "hug,kiss,dance").Split(','))
+            foreach (var pair in Get("pairs", "soren/mira,short/tall,tallw/shortm").Split(','))
+            {
+                var who = pair.Split('/'); float most = 0; string what = ""; foreach (var how in new[] { Pairs.Ending.Asked, Pairs.Ending.Dropped }) for (float at = 0.2f; at < 2.2f; at += 0.02f) { var q = Pairs.Quickest(kind, who[0], who[1], how, at, 1 / 240f, true); if (q.Far > most) (most, what) = (q.Far, $"{how} {at:0.00}: {q.What}"); }
+                Console.WriteLine($"{kind,-10}{pair,-14}{most * 1000:0} {what}");
+            }
+        break;
+    case "rates":
+        // How far the hands are from where they are at 240 frames a second, at lower and uneven rates: hands/feet in mm.
+        foreach (var kind in Get("kinds", string.Join(",", PairActs.All.Keys)).Split(','))
+            foreach (var pair in Get("pairs", kind == "pick up" ? "soren/pia" : "soren/mira,short/tall").Split(','))
+            {
+                var who = pair.Split('/'); var act = PairActs.For(kind)!; float whole = act.In + MathF.Min(act.Seconds, 3) + act.Out;
+                foreach (var (how, at) in new[] { (Pairs.Ending.Own, 0f), (Pairs.Ending.Asked, 0.5f * whole), (Pairs.Ending.Dropped, 0.5f * whole) })
+                {
+                    if (Get("own", "") == "1" && how != Pairs.Ending.Own) continue;
+                    Console.WriteLine($"{kind,-11}{pair,-12}{how,-8} " + string.Join(" | ", Pairs.Rates.Select(r => { var a = Pairs.Apart(kind, who[0], who[1], r.Long, how, at, r.Name == "far off" ? 0.03f : 0); return $"{r.Name} {a.Hands * 1000,4:0}/{a.Feet * 1000,3:0}{(a.Hands > 0.1f ? $" ({a.What})" : "")}"; })));
+                }
+            }
+        break;
+    case "skirts":
+        // How deep a skirt is in who its wearer stands against, all through a touch and as they part.
+        foreach (var kind in Get("kinds", "hug,long hug,kiss,dance,comfort").Split(','))
+            foreach (var pair in Get("pairs", "short/tallw,tallw/shortm,mira/soren,short/tall,mira/short").Split(','))
+            {
+                var who = pair.Split('/'); var run = new Pairs(kind, who[0], who[1]); float most = 0, at = 0, sum = 0, own = 0; int n = 0; string into = "";
+                float whole = run.Act.In + MathF.Min(run.Act.Seconds, 4) + run.Act.Out + 0.6f; bool asked = false;
+                while (run.Time < whole)
+                {
+                    if (!asked && run.Time > run.Act.In + 4) { asked = true; run.Touch.End(); }
+                    if (run.Touch.Done) run.Touch.Release();
+                    for (int k = 0; k < 3; k++) run.Step(); run.Skin(); n++; float now = 0; foreach (var m in new[] { run.A, run.B }) foreach (var swing in m.Swings) if (swing is SkirtCloth skirt) own = MathF.Max(own, skirt.Solver.DeepestInside());
+                    foreach (var (a, b) in new[] { (run.A, run.B), (run.B, run.A) }) foreach (var (piece, found) in run.Inside(a, b)) if (piece is "skirt" or "dress") { now = MathF.Max(now, found.Deep); if (found.Deep > most) (most, at, into) = (found.Deep, run.Time, found.In); }
+                    sum += now;
+                }
+                Console.WriteLine($"{kind,-10}{pair,-14} most {most,3:0} mm at {at:0.00} of {whole:0.0} s ({into}), mean {sum / n:0.0}; {own * 1000:0.0} mm nearer its own wearer than it is cut");
+            }
         break;
     case "leaps":
     {
@@ -724,12 +799,14 @@ switch (args.FirstOrDefault())
                     float dist = 3.9f / zoom;
                     raster.Look(focus + new Vector3(MathF.Sin(yaw) * dist, Val("rise", 0.12f) * dist, MathF.Cos(yaw) * dist), focus);
                     if (script.Seat is { } seat) raster.Box(new(-0.25f, 0, -0.28f), new(0.25f, seat, 0.18f), new Rgb(0.3f, 0.22f, 0.15f));
-                    if (script.Top is > 0.3f and var top) raster.Box(new(-0.5f, script.Seat is null ? 0 : top - 0.03f, script.Seat is null ? 0.17f : 0.2f), new(0.5f, top, 0.75f), new Rgb(0.42f, 0.36f, 0.28f));
+                    if (script.Top is > 0.3f and var top && !m.Puppet.Anim.Acts.Move.Contains("drum") && !m.Puppet.Anim.Acts.Move.Contains("dial") && !m.Puppet.Anim.Acts.Move.Contains("in hands")) raster.Box(new(-0.5f, script.Seat is null ? 0 : top - 0.03f, script.Seat is null ? 0.17f : 0.2f), new(0.5f, top, 0.75f), new Rgb(0.42f, 0.36f, 0.28f));
                     if (script.Bed is { } bed) raster.Box(new(-0.45f, 0, -1.15f), new(0.45f, bed, 0.95f), new Rgb(0.6f, 0.58f, 0.52f));
                     if (script.Name == "stairs") for (int k = 0; k < 8; k++) raster.Box(new(-0.4f, 0, 0.6f + k * 0.29f), new(0.4f, (k + 1) * 0.17f, 0.6f + (k + 1) * 0.29f), new Rgb(0.45f, 0.4f, 0.35f));
+                    Props.Washroom(raster, script.Name);
+                    if (!script.Name.StartsWith("visit ")) Props.Machine(raster, !script.Name.StartsWith("do ") ? "do " + m.Puppet.Anim.Acts.Move : script.Name, m.Puppet.Anim.Acts.Round);
                     foreach (var s in m.Meshes)
                         raster.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided);
-                    foreach (var with in m.Puppet.Anim.Acts.With) Props.Draw(raster, m.Puppet.Skeleton * m.Puppet.Posing.ToolAt(Tools.For(with)), Tools.For(with));
+                    if (m.Puppet.Anim.Acts.Has) foreach (var with in m.Puppet.Anim.Acts.With) Props.Draw(raster, m.Puppet.Skeleton * m.Puppet.Posing.ToolAt(Tools.For(with)), Tools.For(with));
                     raster.Into(sheet, cols * w, shot * w, row * h);
                     shot++;
                 }

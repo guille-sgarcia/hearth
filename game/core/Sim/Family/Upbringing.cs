@@ -24,6 +24,9 @@ public static class Upbringing
 
     public static bool AtSchool(Agent agent) => Workplaces.WorkSiteById(SCHOOL) is { } site && Commute.AtWorkplace(agent, site);
 
+    /// <summary>Has school to go to today.</summary>
+    internal static bool Pupil(World world, Agent agent) => Minor(agent) && Aging.YearsOf(agent) >= 5 && SchoolDay(world.Clock.Day) && Today(world) is { State: "planned" or "on" };
+
     static string EventId(double day) => FormattableString.Invariant($"school-{Math.Floor(day)}");
 
     static Youth? YouthOf(Agent agent) => agent.Life == null ? null : agent.Life.Youth ??= new Youth();
@@ -149,7 +152,7 @@ public static class Upbringing
         {
             // The player sends themselves; once there they take their place.
             if (ofDay == 8 * 60) Actions.Notify(world, "School starts at nine");
-            if (ofDay >= SCHOOL_START - 30 && AtSchool(agent)) Sit(world, agent, school);
+            if (ofDay >= SCHOOL_START - 30 && AtSchool(agent) && Consent.Yields(agent, Consent.Breaks.Wish)) Sit(world, agent, school);
             return;
         }
         // Something from home in their bag, for noon or for whoever skipped breakfast.
@@ -158,9 +161,11 @@ public static class Upbringing
             youth.Lunch = world.Clock.Day;
             agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + 50);
         }
-        if (ofDay < SET_OUT || ofDay > SCHOOL_END - 60 || !Autonomy.MayThink(world, agent)) return;
+        // (What the player has told them comes first, and school after it.)
+        if (ofDay < SET_OUT || ofDay > SCHOOL_END - 60 || !Autonomy.MayThink(world, agent) || !Consent.Yields(agent, Consent.Breaks.Wish) && !Consent.Waits(world, agent)) return;
         if (AtSchool(agent)) Sit(world, agent, school);
-        else if (agent.Needs.Hunger > 35 || ofDay > 9.5 * 60) Actions.Travel(world, agent, CommuteAim.Work(SCHOOL));
+        // (Late for breakfast is late for school: an hour on the ferry with nothing inside them is worse.)
+        else if (agent.Needs.Hunger > 35 || ofDay > 9.5 * 60 && agent.Needs.Hunger > 18) Actions.Travel(world, agent, CommuteAim.Work(SCHOOL));
     }
 
     /// <summary>In class in school hours: whatever else comes to mind waits (for <see cref="Decisions"/>).</summary>

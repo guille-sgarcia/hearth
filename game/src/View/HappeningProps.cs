@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using Hearth.Build;
@@ -165,13 +166,13 @@ public partial class HappeningProps : Node3D
         root.AddChild(prop);
     }
 
-    static List<Standing> Places(HappeningSpot spot) => OnTheGreen.For(spot.Kind, spot.X, spot.Z, spot.Radius, spot.Covered);
+    static List<Standing> Stands(HappeningSpot spot) => OnTheGreen.For(spot.Kind, spot.X, spot.Z, spot.Radius, spot.Covered);
 
     /// <summary>The stalls of a market, each facing its middle; on a cider afternoon the one with the cask.</summary>
     static Node3D Market(HappeningSpot spot)
     {
         var root = new Node3D { Name = $"Market_{spot.Id}" };
-        var places = Places(spot);
+        var places = Stands(spot);
         for (var i = 0; i < places.Count; i++) Put(root, Prop(spot.Kind == "cider" ? "cider-stall" : Stalls[i % Stalls.Length]), spot, places[i]);
         return root;
     }
@@ -238,7 +239,7 @@ public partial class HappeningProps : Node3D
     Node3D Lanterns(HappeningSpot spot)
     {
         var root = new Node3D { Name = $"Lanterns_{spot.Id}" };
-        var posts = Places(spot);
+        var posts = Stands(spot);
         for (var i = 0; i < posts.Count; i++) Put(root, Lantern(Paper[i % Paper.Length]), spot, posts[i]);
         var light = new OmniLight3D { Position = new Vector3(0, 1.6f, 0), LightColor = new Color(1f, 0.75f, 0.45f), LightEnergy = 1.2f, OmniRange = 5.5f };
         root.AddChild(light);
@@ -246,8 +247,38 @@ public partial class HappeningProps : Node3D
         return root;
     }
 
-    /// <summary>A few blankets on the grass, a hamper and lunch on each.</summary>
-    static Node3D Blankets(HappeningSpot spot)
+    static readonly Dictionary<(string Kind, float X, float Z, bool Covered), (Vector2 At, float Yaw)[]> _places = new();
+
+    /// <summary>
+    /// The places to be at what a happening puts out (<see cref="OnTheGreen"/>), in the city, and the way to face there: two on
+    /// each blanket, clear of its hamper and toward the middle; two on either side of each bed, near enough to have the hands in it.
+    /// </summary>
+    public static (Vector2 At, float Yaw)[] Places(HappeningSpot spot)
+    {
+        var key = (spot.Kind, spot.X, spot.Z, spot.Covered);
+        if (_places.TryGetValue(key, out var known)) return known;
+        if (_places.Count > 16) _places.Clear();
+        var all = new List<(Vector2, float)>();
+        void Put(Standing thing, double x, double z, double turn)
+        {
+            var at = thing.At(x, z);
+            all.Add((new Vector2((float)at.X, (float)at.Z), (float)(thing.Yaw + turn)));
+        }
+        if (spot.Kind == "picnic")
+            foreach (var blanket in OnTheGreen.Blankets(spot.X, spot.Z, spot.Covered))
+            {
+                Put(blanket, -0.34, 0.12, Math.PI - 0.2);
+                // (In front of the hamper, which stands on this side.)
+                Put(blanket, 0.36, -0.34, Math.PI + 0.2);
+            }
+        else if (spot.Kind == "planting")
+            foreach (var bed in OnTheGreen.For(spot.Kind, spot.X, spot.Z, spot.Radius, spot.Covered))
+                foreach (var x in new[] { -0.4, 0.4 }) { Put(bed, x, 0.68, Math.PI); Put(bed, x, -0.68, 0); }
+        return _places[key] = all.ToArray();
+    }
+
+    /// <summary>A few blankets on the grass with a basket each.</summary>
+    Node3D Blankets(HappeningSpot spot)
     {
         var root = new Node3D { Name = $"Picnic_{spot.Id}" };
         var places = OnTheGreen.Blankets(spot.X, spot.Z, spot.Covered);
@@ -259,7 +290,7 @@ public partial class HappeningProps : Node3D
     static Node3D Beds(HappeningSpot spot)
     {
         var root = new Node3D { Name = $"Beds_{spot.Id}" };
-        foreach (var place in Places(spot)) Put(root, Prop("planting-bed"), spot, place);
+        foreach (var place in Stands(spot)) Put(root, Prop("planting-bed"), spot, place);
         return root;
     }
 

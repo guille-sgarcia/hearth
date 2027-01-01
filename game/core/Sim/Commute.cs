@@ -69,7 +69,7 @@ public static class Commute
 
     internal static CommuteJob? Today(World world, Agent agent)
     {
-        if (world.LifeOff || !Rhythm.On(world) || agent.Life?.OffDay == world.Clock.Day ||
+        if (world.LifeOff || !Rhythm.On(world) || agent.Life?.OffDay == world.Clock.Day || agent.Life?.LeftWork == world.Clock.Day ||
             Jobs.LettingShiftRun(world, agent.Id) || Schedule(world, agent) is not { } job ||
             !Town.WorkDay(job.Site.CareerId, world.Clock.Day)) return null;
         return job;
@@ -105,12 +105,18 @@ public static class Commute
         var minutes = distance * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
         if (mode == "ride")
         {
-            var stopX = Math.Clamp(from.X, -40, 118);
-            var walk = Math.Abs(stopX - from.X) + Math.Abs(from.Z - StreetMap.LANE_Z) + Math.Abs(site.UseZ - StreetMap.LANE_Z);
-            // Stops follow the road. From Alder, the first stop can be in
-            // the opposite direction, so straight-line time misses half the ride.
-            var ride = RideDistance(world, stopX, site.DoorX);
-            minutes = Time.DEFAULT_TIMESCALE * (walk / Actions.WALK_SPEED + ride / Actions.RIDE_SPEED);
+            var north = Road.North(from.Z);
+            var pickUp = Road.PickUpX(from.X);
+            var toNorth = Road.North(site.UseZ);
+            var setDown = Road.SetDownX(pickUp, site.DoorX, toNorth);
+            var route = new Road.Route(pickUp, north, setDown, toNorth);
+            // (Too near to pull out and in again: they walk it.)
+            if (route.Fits)
+            {
+                var walk = Math.Abs(pickUp - from.X) + Math.Abs(from.Z - Road.WaitZ(north)) +
+                    Math.Abs(site.UseX - setDown) + Math.Abs(site.UseZ - Road.WaitZ(toNorth));
+                minutes = Time.DEFAULT_TIMESCALE * (walk / Actions.WALK_SPEED + route.Seconds);
+            }
         }
         var margin = agent.Role != "player" ? 4 + 12 * Needs.TraitAxis(agent.Traits.Diligence, .5) : 18;
         // Keep the same deadline in rain. On a fine day any time actually
@@ -119,22 +125,6 @@ public static class Commute
             margin += 15;
         var lead = Math.Max(COMMUTE_LEAD_MINUTES, 5 * Math.Ceiling((minutes + margin) / 5));
         return new WorkJourney(job, mode, minutes, job.Start - lead);
-    }
-
-    // The street graph is fixed. Keep the distance, not the mutable stops
-    // that a passenger consumes. Bound transient origins along a walk.
-    static double RideDistance(World world, double from, double to)
-    {
-        var distances = world.RideDistances;
-        if (distances.TryGetValue((from, to), out var ride)) return ride;
-        var last = new Spot(from, StreetMap.LANE_Z);
-        foreach (var stop in RideStops(from, to))
-        {
-            ride += JsMath.Hypot(stop.X - last.X, stop.Z - last.Z);
-            last = stop;
-        }
-        if (distances.Count >= 512) distances.Clear();
-        return distances[(from, to)] = ride;
     }
 
     internal readonly record struct DepartureKey(double Minute, CommuteJob Job, double X, double Z,

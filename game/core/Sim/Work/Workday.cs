@@ -21,7 +21,7 @@ internal static class Workday
         var offer = offers.FirstOrDefault(o => o.Id == intent.OfferId) ?? LiveOffers.Find(w, a, obj, intent.OfferId)
             ?? offers.FirstOrDefault(o => o.Verb == intent.Type) ?? offers.FirstOrDefault();
         if (offer == null) return false;
-        var hold = Disposition.Stay(w, a, offer);
+        var hold = ObjectActions.HoldIn(w, offer.Clip, Disposition.Stay(w, a, offer));
         if (offer.Clip == "bathe") hold /= 1 + HomePurse.HygieneBonus * HomePurse.Grade(w, obj.Id);
         var duration = UseMinutes(offer.Clip, hold);
         // Taking a snack out of the fridge queues the eating itself.
@@ -36,7 +36,7 @@ internal static class Workday
     {
         if (a.Role != "resident" || act.Stage != "hold" || act.Verb is "sleep" or "care" ||
             act.Clip is not ("sit" or "recline" or "work" or "dance" or "listen" or "watch" or "read" or "tidy" or "strum" or "admire" or "exercise") ||
-            a.Queue is { Count: > 0 } || a.Channels?.Hands != null || Commute.Today(w, a) is not { } job ||
+            a.Queue is { Count: > 0 } || !Consent.Yields(a, Consent.Breaks.Wish) || a.Channels?.Hands != null || Commute.Today(w, a) is not { } job ||
             w.Clock.Minute < job.Start - 120 || w.Clock.Minute >= job.Start ||
             SocialModel.GroupOf(w, a.Id) != null || Channels.LiveTalk(a) != null ||
             w.Agents.Any(other => Channels.LiveTalk(other)?.PartnerId == a.Id) ||
@@ -55,28 +55,24 @@ internal static class Workday
         var left = job.Start - w.Clock.Minute;
         var metres = Math.Abs(job.Site.UseX - a.X) + Math.Abs(a.Z) + job.Site.UseZ;
         var spare = left - metres * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
-        if (spare < -3 || spare > 7 + 10 * Needs.TraitAxis(a.Traits.Diligence, .5)) return false;
+        // Allow four sim minutes for corners and the entrance before committing to a walk.
+        if (spare < 4 || spare > 7 + 10 * Needs.TraitAxis(a.Traits.Diligence, .5)) return false;
         return !Weathers.WeatherOf(w).Wet && a.Motives is not { Hygiene: < 20 };
     }
 
     // When a whole walk didn't fit, use spare time for a stretch on foot
-    // instead of sitting in the break room. Only change the final straight leg.
-    internal static void LastStop(World w, Agent a, CommuteAim aim, System.Collections.Generic.List<Spot> stops)
+    // instead of sitting in the break room: the car stops that much sooner.
+    internal static double LastStop(World w, Agent a, CommuteAim aim, double from, double to, double seconds)
     {
         if (aim.Place != "work" || a.Role != "resident" || a.Commute?.Status != "going" ||
             !Autonomy.Full(a) || a.Needs.Hunger < 25 || Weathers.WeatherOf(w).Wet ||
-            Commute.Today(w, a) is not { } job || stops.Count == 0) return;
-        var left = job.Start - w.Clock.Minute;
-        var last = new Spot(a.X, a.Z);
-        foreach (var stop in stops)
-        {
-            left -= double.Hypot(stop.X - last.X, stop.Z - last.Z) * Time.DEFAULT_TIMESCALE / Actions.RIDE_SPEED;
-            last = stop;
-        }
-        var from = stops.Count > 1 ? stops[^2].X : a.X;
-        var extra = Math.Min(Math.Abs(last.X - from) - 1, (left - 11) / (Time.DEFAULT_TIMESCALE *
+            Commute.Today(w, a) is not { } job) return to;
+        // (From the stop by the door they still go in, round a corner or two, and sit down to it.)
+        var inside = Math.Abs(job.Site.UseX - to) + Math.Abs(job.Site.UseZ - Road.WaitZ(Road.North(job.Site.UseZ)));
+        var left = job.Start - w.Clock.Minute - (seconds + inside / Actions.WALK_SPEED) * Time.DEFAULT_TIMESCALE;
+        var extra = Math.Min(Math.Abs(to - from) - 2 * Road.SwerveX - 1, (left - 6) / (Time.DEFAULT_TIMESCALE *
             (1 / Actions.WALK_SPEED - 1 / Actions.RIDE_SPEED)));
-        if (extra > 5) stops[^1] = new Spot(last.X + Math.Sign(from - last.X) * extra, last.Z);
+        return extra > 5 ? to + Math.Sign(from - to) * extra : to;
     }
 
     internal static void Minute(World w, Agent a, double minute)
@@ -112,7 +108,7 @@ internal static class Workday
         foreach (var b in w.Agents)
         {
             if (a == b || !OnFoot(b) || !Sight.Between(a, b, indoors ? 4 : 5) ||
-                Works.Did(w, greeting + b.Id) || SocialStories.NeedsSpace(w, a, b) ||
+                Works.Did(w, greeting + b.Id) || SocialStories.NeedsSpace(w, a, b) || Headway.Avoids(w, a, b.Id) || Headway.Avoids(w, b, a.Id) ||
                 SocialModel.GroupOf(w, b.Id) != null || SocialStories.ReservedHour(w, a) || SocialStories.ReservedHour(w, b) ||
                 SocialModel.Feelings(w, a.Id, b.Id).Resentment >= 30) continue;
             if (a.HouseholdId != b.HouseholdId && indoors &&

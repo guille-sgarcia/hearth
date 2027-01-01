@@ -281,6 +281,8 @@ public class LifeGoalsTests
             if (def.After != null) me.Life!.Goals = new GoalBook { Held = { new HeldGoal { Key = def.After, Finished = 1 } } };
             Assert.True(LifeGoals.Choose(w, me, key));
             Assert.Equal(key, LifeGoals.Current(me));
+            // (Where it forks, this goes the first way: the second is GoalForksTests'.)
+            if (LifeGoals.StepsOf(w, me, key)[^1].Label.StartsWith("Then a choice", StringComparison.Ordinal)) me.Life!.Goals!.Held.First((h) => h.Key == key).Path = "a";
             var ways = Ways()[id];
             var steps = LifeGoals.StepsOf(w, me, key);
             Assert.InRange(steps.Count, 3, 4);
@@ -342,6 +344,7 @@ public class LifeGoalsTests
         Assert.DoesNotContain(steps, (s) => s.Label.Contains("someone else"));
         var tess = P(w, "tess");
         Assert.True(LifeGoals.Choose(w, tess, "work"));
+        tess.Life!.Goals!.Held.First((h) => h.Key == "work").Path = "a";
         Assert.Equal("Keep 10 shifts running", LifeGoals.StepsOf(w, tess, "work")[2].Label);
         for (var i = 0; i < 10; i++) Life.OnShiftKept(w, tess);
         while (LifeGoals.Check(w, tess)) { }

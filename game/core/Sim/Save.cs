@@ -252,19 +252,24 @@ public static class SaveFormat
         // (Someone made or born before faces were kept with people: theirs is worked out once, from who they are and whose child.)
         foreach (var agent in world.Agents) if (Heads.Fill(world, agent.Id, agent.Look)) LookApply.SetLook(agent, agent.Look);
         foreach (var infant in world.Life?.Family?.Infants ?? new()) Heads.Fill(world, infant.Id, infant.Look);
+        foreach (var infant in world.Life?.Family?.Infants ?? new()) if (infant.Look != null) PlayWardrobe.RefreshNight(infant.Look);
         Town.Ensure(world);
         BuildLife.SettleBath(world);
         BuildLife.SyncBuiltins(world, loading: true);
         if (Broken(world) is { } broken) throw new InvalidDataException($"Save is damaged ({broken})");
         Upkeep.Labels(world);
         RunNote.Restore(world);
+        Actions.JoinRoads(world);
         // (Their mood is worked out once a sim minute and not saved: worked out again now, not nought until the next.)
         foreach (var agent in world.Agents)
         {
             if (agent.Life == null) continue;
-            var felt = agent.Emotion;
+            // (What they feel, though, is as it was: from a memory faded since by a hair, someone came back sad, and the
+            // whole lane's day went another way.)
+            var (felt, feeling, mood) = (agent.Emotion, agent.Life.Feeling, agent.Life.Mood);
             Moods.Refresh(world, agent);
             agent.Emotion = felt;
+            if (feeling != null) (agent.Life.Feeling, agent.Life.Mood) = (feeling, mood);
         }
         return world;
     }
@@ -334,6 +339,7 @@ public static class SaveFormat
         CleanMind(agent);
         CleanSkills(agent);
         var look = LookValidate.ValidateLook(Has(agent, "look") ? agent.Look : null, LookData.CATALOGUE).Value;
+        PlayWardrobe.RefreshNight(look);
         agent.Wearing = LookApply.ValidateWearing(Has(agent, "wearing") ? agent.Wearing : null, look);
         agent.LastWorn = CleanLastWorn(agent.LastWorn);
         if (agent.LastWorn == null) Delete(agent, "lastWorn");
@@ -399,7 +405,7 @@ public static class SaveFormat
     static bool Whole(Action? action) => action == null || (action.Type switch
     {
         "go" => action.Next is { } next && Whole(next) && Walkable(action.Waypoints),
-        "ride" => Whole(action.Aim) && Walkable(action.Waypoints),
+        "ride" => Whole(action.Aim) && Walkable(action.Waypoints) && Actions.OnItsWay(action),
         "use" => action.ObjectId != null && action.Verb != null && (action.Clip == null || ObjectActions.ENTER_SECONDS.ContainsKey(action.Clip)) && Finite(action.Remaining) && (action.StageTime == null || Finite(action.StageTime)),
         "talk" => action.PartnerId != null && Finite(action.Remaining),
         "shift" => action.WorkplaceId != null && Finite(action.Banked),

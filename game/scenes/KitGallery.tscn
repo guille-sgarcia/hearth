@@ -1,6 +1,6 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://src/Hud/Kit/Gallery.cs" id="1"]
+[ext_resource type="Script" path="res://src/Hud/Glass/Gallery.cs" id="1"]
 
 [node name="KitGallery" type="CanvasLayer"]
 script = ExtResource("1")

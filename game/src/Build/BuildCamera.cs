@@ -16,7 +16,8 @@ public partial class BuildCamera : Camera3D
     public float Distance { get; set; } = 14f;
     public bool TopDown { get; set; }
     /// <summary>Keyboard panning is off while a text box or the HUD has the keys.</summary>
-    public bool KeysEnabled { get; set; } = true;
+    /// <summary>Q/E camera orbit is yielded when BuildMode is cycling finishes on a ghost or selected piece.</summary>
+    public bool AllowRotateKeys { get; set; } = true;
 
     Vector3 _focus;
     float _yaw, _pitch, _distance;
@@ -78,15 +79,19 @@ public partial class BuildCamera : Camera3D
     {
         if (!Current) return;
         var dt = (float)delta;
-        if (KeysEnabled && !Input.IsKeyPressed(Key.Ctrl))
+        if (Hearth.Hud.Glass.Nav.Has(GetViewport()) is not (Hearth.Hud.Glass.Nav.Holder.Field or Hearth.Hud.Glass.Nav.Holder.Sheet) && !Input.IsKeyPressed(Key.Ctrl))
         {
             var move = Vector3.Zero;
-            if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move += Ahead();
-            if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move -= Ahead();
-            if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) move += Right();
-            if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) move -= Right();
-            if (Input.IsKeyPressed(Key.Q)) Yaw += dt * 1.4f;
-            if (Input.IsKeyPressed(Key.E)) Yaw -= dt * 1.4f;
+            // Arrow keys belong to BuildMode's world cursor; WASD pans the camera independently.
+            if (Input.IsKeyPressed(Key.W)) move += Ahead();
+            if (Input.IsKeyPressed(Key.S)) move -= Ahead();
+            if (Input.IsKeyPressed(Key.D)) move += Right();
+            if (Input.IsKeyPressed(Key.A)) move -= Right();
+            if (AllowRotateKeys)
+            {
+                if (Input.IsKeyPressed(Key.Q)) Yaw += dt * 1.4f;
+                if (Input.IsKeyPressed(Key.E)) Yaw -= dt * 1.4f;
+            }
             if (move != Vector3.Zero) Focus += move.Normalized() * dt * Mathf.Max(4f, Distance * 0.9f);
         }
         if (!_snapped) Snap();

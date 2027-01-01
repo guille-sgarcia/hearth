@@ -33,9 +33,11 @@ public static class Edit
     public static WallHit? HitWall(HouseholdModel model, Ray ray, double? story = null)
     {
         WallHit? best = null;
+        var groundTop = Stories.GroundWallTop(model);
         foreach (var wall in model.Walls)
         {
-            if (story != null && Stories.StoryOf(wall.Story) != story) continue;
+            var wallStory = Stories.StoryOf(wall.Story);
+            if (story != null && wallStory != story) continue;
             if (Geom.WallFrame(wall.A, wall.B) is not { } frame) continue;
             var nx = -frame.Uz;
             var nz = frame.Ux;
@@ -48,8 +50,9 @@ public static class Edit
             var z = ray.Origin.Z + ray.Direction.Z * t;
             var along = (x - wall.A.X) * frame.Ux + (z - wall.A.Z) * frame.Uz;
             if (along < -0.08 || along > frame.Length + 0.08) continue;
-            if (y < -0.05 || y > wall.Height + 0.05) continue;
-            if (best == null || t < best.T) best = new WallHit(wall.Id, along, y, t);
+            var localY = y - Stories.StoryBaseY(wallStory, groundTop);
+            if (localY < -0.05 || localY > wall.Height + 0.05) continue;
+            if (best == null || t < best.T) best = new WallHit(wall.Id, along, localY, t);
         }
         return best;
     }
@@ -58,8 +61,8 @@ public static class Edit
         model.Openings.FirstOrDefault((opening) =>
             opening.WallId == wallId && along >= opening.Along - 0.02 && along <= opening.Along + opening.Width + 0.02);
 
-    public static Room? RoomAt(HouseholdModel model, Vec2 point) =>
-        Rooms.DeriveRooms(model).FirstOrDefault((room) => Geom.PointInPolygon(point, room.Polygon));
+    public static Room? RoomAt(HouseholdModel model, Vec2 point, double story = 0) =>
+        Rooms.DeriveRooms(model, story).FirstOrDefault((room) => Geom.PointInPolygon(point, room.Polygon));
 
     internal static bool InFootprint(Vec2 point, Vec2 position, double rotation, double width, double depth)
     {
@@ -93,8 +96,10 @@ public static class Edit
         (model.Floors ?? new List<FloorSpan>()).FirstOrDefault((span) =>
             Stories.StoryOf(span.Story) == story && Geom.PointInPolygon(point, Stories.FloorPolygon(span)));
 
-    public static StairRun? StairAt(HouseholdModel model, Vec2 point) =>
-        model.Stairs.FirstOrDefault((stair) => InFootprint(point, stair.Position, stair.Rotation, stair.Run, stair.Width));
+    public static StairRun? StairAt(HouseholdModel model, Vec2 point, double? story = null) =>
+        model.Stairs.FirstOrDefault((stair) =>
+            (story == null || Stories.StoryOf(stair.Story) == story) &&
+            InFootprint(point, stair.Position, stair.Rotation, stair.Run, stair.Width));
 
     public static string CycleFinish(string? current)
     {
@@ -130,12 +135,13 @@ public static class Edit
         return JsMath.Hypot(point.X - (roof.A.X + dx * t), point.Z - (roof.A.Z + dz * t));
     }
 
-    public static RoofSpan? RoofAt(HouseholdModel model, Vec2 point)
+    public static RoofSpan? RoofAt(HouseholdModel model, Vec2 point, double? story = null)
     {
         RoofSpan? best = null;
         var bestDistance = double.PositiveInfinity;
         foreach (var roof in model.Roofs ?? new List<RoofSpan>())
         {
+            if (story != null && Stories.StoryOf(roof.Story) != story) continue;
             var dx = roof.B.X - roof.A.X;
             var dz = roof.B.Z - roof.A.Z;
             var len2 = dx * dx + dz * dz;

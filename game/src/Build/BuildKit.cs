@@ -38,16 +38,48 @@ public sealed class BuildKit
 
     /// <summary>Where the audit, which runs without an import, takes the models from.</summary>
     internal static System.Func<string, PackedScene?>? Source;
+    /// <summary>Those being read beside the game (<see cref="Ask"/>).</summary>
+    readonly HashSet<string> _asked = new();
+
+    static string PathOf(string stem)
+    {
+        var path = Folder + stem + ".glb";
+        return ResourceLoader.Exists(path) ? path : PropFolder + stem + ".glb";
+    }
+
+    /// <summary>Has a kit file read on another thread. True once it can be made without a wait, or is not there at all.</summary>
+    public bool Ask(string stem)
+    {
+        if (_scenes.ContainsKey(stem)) return true;
+        var path = PathOf(stem);
+        if (_asked.Contains(stem)) return ResourceLoader.LoadThreadedGetStatus(path) != ResourceLoader.ThreadLoadStatus.InProgress;
+        if (!ResourceLoader.Exists(path) || ResourceLoader.LoadThreadedRequest(path, "PackedScene") != Error.Ok) return true;
+        _asked.Add(stem);
+        return false;
+    }
 
     PackedScene? Scene(string stem)
     {
+        People.MainThread.Only(stem);
         if (_scenes.TryGetValue(stem, out var found)) return found;
         if (Source != null) return _scenes[stem] = Source(stem);
-        var path = Folder + stem + ".glb";
-        if (!ResourceLoader.Exists(path)) path = PropFolder + stem + ".glb";
-        var scene = ResourceLoader.Exists(path) ? ResourceLoader.Load<PackedScene>(path) : null;
+        var path = PathOf(stem);
+        // (One that is still being read is waited for: whoever needs it now cannot do without.)
+        var scene = _asked.Remove(stem) ? ResourceLoader.LoadThreadedGet(path) as PackedScene
+            : ResourceLoader.Exists(path) ? ResourceLoader.Load<PackedScene>(path) : null;
         _scenes[stem] = scene;
         return scene;
+    }
+
+    /// <summary>How many bytes the imported model takes: another number means another version of it (0 when it is missing).</summary>
+    public static long SizeOf(string stem)
+    {
+        var path = Folder + stem + ".glb";
+        if (!ResourceLoader.Exists(path)) path = PropFolder + stem + ".glb";
+        using var from = new ConfigFile();
+        if (from.Load(path + ".import") != Error.Ok) return 0;
+        using var file = FileAccess.Open(from.GetValue("remap", "path", "").AsString(), FileAccess.ModeFlags.Read);
+        return file == null ? 0 : (long)file.GetLength();
     }
 
     /// <summary>A fresh instance of a kit file (its glTF scene root), or null when it is missing.</summary>

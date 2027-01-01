@@ -310,7 +310,7 @@ public static class Feedback
             var cause = agent.Life.Shown.FirstOrDefault((m) => m.Value > 0 == good)?.Label ?? "";
             desk.Waiting.RemoveAll((w) => w.Kind == "mood" && w.AgentId == agent.Id);
             var name = feeling.Name.Length > 0 ? char.ToUpperInvariant(feeling.Name[0]) + feeling.Name[1..] : "";
-            desk.Waiting.Add(new Item { Kind = "mood", AgentId = agent.Id, Text = good ? "A little brighter" : name, Note = !good && string.Equals(cause, name, StringComparison.OrdinalIgnoreCase) ? "" : cause, Good = good });
+            desk.Waiting.Add(new Item { Kind = "mood", AgentId = agent.Id, Text = agent.Role == "player" ? good ? "A little brighter" : name : $"{Life.NameOf(world, agent.Id)} is {(good ? "a little brighter" : feeling.Name)}", Note = !good && string.Equals(cause, name, StringComparison.OrdinalIgnoreCase) ? "" : cause, Good = good });
         }
     }
 }

@@ -62,15 +62,23 @@ public static class LifeSave
         if (life.Autonomy != null && life.Autonomy is not ("low" or "off")) life.Autonomy = null;
         if (life.IdleSince is double idle && (!double.IsFinite(idle) || idle < 0)) life.IdleSince = null;
         if (life.Autonomy == "off") { life.SelfDirected = null; life.IdleSince = null; }
+        life.Aside = life.Aside?.Where((one) => one != null && double.IsFinite(one.Hold) && (one.To == null ? !string.IsNullOrEmpty(one.ObjectId) && !string.IsNullOrEmpty(one.Verb) : double.IsFinite(one.To.X) && double.IsFinite(one.To.Z) && double.IsFinite(one.To.Story))).ToList();
+        if (life.Aside?.Count == 0) life.Aside = null;
         if (life.PracticeDay is not double day || !double.IsFinite(day)) life.PracticeDay = null;
         life.PracticeGains = life.PracticeGains?.Where(p => Skills.Known(p.Key) && double.IsFinite(p.Value))
             .ToDictionary(p => p.Key, p => Math.Clamp(p.Value, 0, Skills.DailyLimit));
         if (life.Carry != null && (life.Carry is not ("groceries" or "baby") || life.CarryUntil is not double until || !double.IsFinite(until))) { life.Carry = null; life.CarryUntil = null; }
+        if (life.Feeling is { } feeling && (string.IsNullOrEmpty(feeling.Name) || !double.IsFinite(feeling.Strength))) life.Feeling = null;
+        life.Mood = Finite(life.Mood, 0);
+        if (life.Plate is double plate && !double.IsFinite(plate)) life.Plate = null;
+        if (life.Urged != null && life.Urged is not ("Starving" or "Exhausted")) life.Urged = null;
         if (life.Carry == null) life.CarryUntil = null;
         if (life.Talked is double talked && (!double.IsFinite(talked) || talked <= 0)) life.Talked = null;
         if (life.Chased is double chased && (!double.IsFinite(chased) || chased <= 0)) life.Chased = null;
         else if (life.Chased is double many && many > Live.CHASE_TRIES) life.Chased = Live.CHASE_TRIES;
         if (life.Worked is double worked && !double.IsFinite(worked)) life.Worked = null;
+        if (life.LeftWork is double leftWork && !double.IsFinite(leftWork)) life.LeftWork = null;
+        if (life.PartHour is not double part || !double.IsFinite(part) || part <= 0 || Workplaces.WorkSiteById(life.PartHourAt ?? "") == null) { life.PartHour = null; life.PartHourAt = null; }
         LifeGoals.Clean(life);
         Careers.Clean(life);
         FamilySave.CleanAgent(agent, life);
@@ -85,6 +93,27 @@ public static class LifeSave
             if (life.Avoid.Count == 0) life.Avoid = null;
         }
         if (life.Walk is { } walk && (walk.Key == null || !new[] { walk.Left, walk.Round, walk.Lost, walk.X, walk.Z, walk.Story, walk.Pressed }.All(double.IsFinite))) life.Walk = null;
+    }
+
+    /// <summary>
+    /// Somebody has left the lane, or a home has: what names them in the lane's odds and ends (a repair asked for, a table
+    /// kept, who has seen the new kitchen) goes too, as it would when the day is next opened.
+    /// </summary>
+    internal static void LetGo(World world)
+    {
+        if (world.Life is not { } state) return;
+        var ids = new HashSet<string>(world.Agents.Select((agent) => agent.Id));
+        var homes = new HashSet<string>(world.Households.Select((home) => home.Id));
+        foreach (var bond in state.Bonds)
+        {
+            if (bond.Mover != null && !ids.Contains(bond.Mover)) bond.Mover = null;
+            if (bond.LeftHome != null && !homes.Contains(bond.LeftHome)) bond.LeftHome = null;
+        }
+        WorksSave.Clean(world, state, ids, homes);
+        HomePurse.Clean(state, homes);
+        foreach (var renovation in state.Renovations ?? new()) renovation.Seen.RemoveAll((id) => !ids.Contains(id));
+        if (state.Meals != null && state.Meals.RemoveAll((meal) => !homes.Contains(meal.HouseholdId)) > 0 && state.Meals.Count == 0) state.Meals = null;
+        StorySave.Clean(world, state);
     }
 
     public static void CleanWorld(World world)
@@ -164,6 +193,7 @@ public static class LifeSave
         Journal.Repair(state);
         ReactionHistory.Repair(state);
         FamilySave.Clean(world, state);
+        StorySave.Clean(world, state);
         if (state.Scenes != null)
         {
             state.Scenes = state.Scenes.Where((s) => s != null && (s.Kind is "row" or "breakup" or "flirt" or "kiss" || SocialStories.Known(s.Kind)) && ids.Contains(s.A ?? "") && ids.Contains(s.B ?? "") && double.IsFinite(s.At))

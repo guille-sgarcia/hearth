@@ -52,7 +52,7 @@ public static class HomeCopies
 
     public static bool Has(string stem) => stem.StartsWith("home/") || stem is "phone" or "kitchen/sink" or "kitchen/counter" or "kitchen/stove" or "kitchen/fridge" or "bathroom/arched-mirror" or "bathroom/basin-vanity" or "bathroom/linen-column" or "living/bookshelf" or "bedroom/dresser" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
         or "market-stall" or "market-stall-orchard" or "market-stall-garden" or "cider-stall"
-        or "bench" or "yard-bench" or "garden-bench" or "patio-table" or "mailbox" or "curb-bin" or "planter" or "grill" or "flower-bed"
+        or "bench" or "yard-bench" or "garden-bench" or "patio-table" or "mailbox" or "curb-bin" or "planter" or "grill" or "lidded-grill" or "flower-bed"
         or "planting-bed" or "garden-lantern" or "picnic-blanket" or "picnic-blanket-blue" or "picnic-blanket-gold" or "picnic-blanket-green"
         or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub"
         or "bedroom/single-bed" or "bedroom/nightstand" or "bedroom/bedside-lamp" or "bedroom/floor-lamp"
@@ -60,14 +60,19 @@ public static class HomeCopies
         or "living/table-lamp" or "living/floor-lamp" or "living/side-table" or "living/loveseat"
         or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table"
         or "bed" or "pantry" or "cupboard" or "stereo" or "desk" or "seat" or "larder" or "hood" or "microwave" or "wall-oven" or "dishwasher" or "bin" or "dining/host-chair" or "study/office-chair" or "study/guitar" or "acts/fork" or "acts/knife" or "acts/turner" or "acts/pen" or "acts/toothbrush"
-        or "table" or "dining/dining-chair" or "television" or "living/television";
+        or "town-cab" or "town-patrol" or "bathroom/shower-stall" or "table" or "dining/dining-chair" or "television" or "living/television"
+        // (Held while something is done with them: <see cref="AddHeld"/>.)
+        or "acts/apple" or "acts/barbell" or "acts/camera" or "acts/chessman" or "acts/dough" or "acts/dumbbell" or "acts/griddle" or "acts/handcuffs" or "acts/lap-towel" or "acts/laundry" or "acts/lowered-trousers" or "acts/notepad" or "acts/paddle" or "acts/pot" or "acts/sample-card" or "acts/sprigs" or "acts/swab";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish, bool propTint = false)
     {
+        People.MainThread.Only(stem);
         var meshes = BuildKit.Meshes(node).Where((m) => m.Mesh != null && !Comes(m)).ToList();
         if (HasDistanceMesh(meshes)) return;
+        KeepPaint(meshes, stem);
         var key = (stem, finish, finish != null && propTint);
+        // (On the main thread only, those of things in hand too: <see cref="People.Person.FetchNext"/>.)
         if (!Made.TryGetValue(key, out var copy)) Made[key] = copy = Join(node, meshes, stem);
         if (copy is not { } made) return;
         // One culling decision for the entire assembly, including independently pivoted doors.
@@ -131,6 +136,63 @@ public static class HomeCopies
     }
 
     /// <summary>
+    /// Godot 4.7.2's glTF reader forgets the vertex colours of the first surface of every mesh, unless its material comes up
+    /// again later in the file: washing and an apple were white. Put right only where a piece was painted with that in mind;
+    /// the older fittings were judged as they are drawn without.
+    /// </summary>
+    static void KeepPaint(List<MeshInstance3D> meshes, string stem)
+    {
+        foreach (var mesh in meshes)
+            if (stem.StartsWith("acts/") || mesh.Name == "Load" && stem is ("washer" or "dryer"))
+                for (int i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
+                    if (mesh.Mesh is ArrayMesh made && (made.SurfaceGetFormat(i) & Mesh.ArrayFormat.FormatColor) != 0 && made.SurfaceGetMaterial(i) is BaseMaterial3D { VertexColorUseAsAlbedo: false } paint)
+                        paint.VertexColorUseAsAlbedo = true;
+    }
+
+    /// <summary>A thing in somebody's hands (<c>props/acts/cup.glb</c>): the same copy, and nothing at all from further than its size tells (<paramref name="until"/>). False: it has none.</summary>
+    public static bool AddHeld(Node3D node, string model, System.Func<Aabb, float> until)
+    {
+        var stem = model.StartsWith("props/") ? model["props/".Length..^".glb".Length] : model;
+        if (!Has(stem)) return false;
+        var box = new Aabb();
+        foreach (var mesh in BuildKit.Meshes(node)) if (mesh.Mesh != null) box = box.Merge(Under(mesh, node) * mesh.GetAabb());
+        Add(node, stem, null);
+        // (What hangs on a copy is drawn only while the copy is too near to be: past its end neither is.)
+        if (node.GetNodeOrNull<MeshInstance3D>("Far") is { } far) far.VisibilityRangeEnd = until(box);
+        return true;
+    }
+
+    /// <summary>
+    /// A piece with a door open or a part turning. Its copy is made of it at rest, so until it is at rest again the piece
+    /// itself is drawn from any distance, and throws its own shadow.
+    /// </summary>
+    public static void Moved(Node3D piece, bool moved)
+    {
+        if (piece.FindChild("Far", true, false) is not MeshInstance3D far) return;
+        far.VisibilityRangeBegin = moved ? 1e5f : Far;
+        if (far.GetParent().GetNodeOrNull<MeshInstance3D>("Shade") is { } shade) shade.Visible = !moved;
+        foreach (var mesh in BuildKit.Meshes(far.GetParent<Node3D>()))
+            if (!mesh.VisibilityParent.IsEmpty && mesh.Name != "Shade")
+                mesh.CastShadow = moved ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+    }
+
+    /// <summary>
+    /// Pieces known by something small or thin that goes when close corners are made one: a bright arm, the hanging ends of a
+    /// cloth, the hearts of flowers, the mortar between bricks. Their copy keeps every corner and is thinned by its size on the screen alone.
+    /// </summary>
+    static readonly HashSet<string> Whole = new() { "town-cab", "town-patrol", "home/record-player", "home/table-good", "home/vase-flowers", "home/brick-grill", "acts/handcuffs" };
+
+    /// <summary>Clear glass at least this dense is kept as a pane far off. A thinner one shows what is behind it.</summary>
+    public const float Smoked = .35f;
+
+    /// <summary>What a smoked pane looks like past a few metres: its own colour over the dark inside, and the sky on it.</summary>
+    public static Color Pane(BaseMaterial3D glass)
+    {
+        var (own, dark) = (glass.AlbedoColor, new Color(.25f, .29f, .32f));
+        return dark.Lerp(own with { A = 1 }, Mathf.Clamp(own.A + .1f, 0, 1)) with { A = 1 };
+    }
+
+    /// <summary>
     /// Every mesh under <paramref name="root"/> as one, in root's frame: the plain surfaces in one with their colours in the
     /// corners, a lit one (a lamp's shade) kept in its own material, glass left out. Whole, and with its bevels taken off.
     /// </summary>
@@ -154,6 +216,9 @@ public static class HomeCopies
                     // Keep the frosted band when the clear glass drops away. It casts no solid shadow up close.
                     if (material.ResourceName == "Mist" || material.AlbedoColor.A is >= .9f and < 1f)
                         (privacy ??= new Gathered()).Add(mesh.Mesh.SurfaceGetArrays(i), at, Colors.White, true, !material.VertexColorIsSrgb);
+                    // Smoked glass turns into the pane it looks like from there. Without it a car has holes for windows.
+                    else if (material.AlbedoColor.A >= Smoked)
+                        (privacy ??= new Gathered()).Add(mesh.Mesh.SurfaceGetArrays(i), at, Pane(material), material.VertexColorUseAsAlbedo, !material.VertexColorIsSrgb);
                     continue;
                 }
                 if (material.EmissionEnabled)
@@ -175,7 +240,7 @@ public static class HomeCopies
         foreach (var (material, part) in lit) made.Add((part, material));
         if (made.Count == 0) return null;
         var whole = Lighter(made);
-        var far = made.Select((m) => (m.Item1.Fewer(), m.Item2)).ToList();
+        var far = made.Select((m) => (Whole.Contains(stem) ? m.Item1.Copy() : m.Item1.Fewer(), m.Item2)).ToList();
         if (privacy != null && plain.Index.Count > 0)
         {
             var band = far[0].Item1;
@@ -303,7 +368,8 @@ public static class HomeCopies
 
         bool wash = stem == "washer";
         float centre = wash ? .441f : .44f;
-        float radius = wash ? .167f : .164f;
+        // (The dryer's stays inside its dark seal, which shows round it.)
+        float radius = wash ? .167f : .15f;
         var glass = wash ? "#233745" : "#687c86";
         Point(0,centre,.345f,glass);
         for (int i = 0; i < 20; i++)
@@ -349,6 +415,16 @@ public static class HomeCopies
             }
             if (index.Length == 0) for (var i = 0; i < at.Length; i++) Index.Add(first + i);
             else foreach (var i in index) Index.Add(first + i);
+        }
+
+        public Gathered Copy()
+        {
+            var same = new Gathered();
+            same.At.AddRange(At);
+            same.Normal.AddRange(Normal);
+            same.Tint.AddRange(Tint);
+            same.Index.AddRange(Index);
+            return same;
         }
 
         /// <summary>

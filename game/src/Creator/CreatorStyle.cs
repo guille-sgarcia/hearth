@@ -1,130 +1,135 @@
 using System;
 using Godot;
 using Hearth.Hud;
+using Hearth.Hud.Glass;
 
 namespace Hearth.Creator;
 
 /// <summary>
-/// The creator's look: the HUD theme (res://ui/hearth.theme, paper and ink, Outfit and Bricolage Grotesque)
-/// plus the creator's own kinds (creator.css: the bar, rail, drawer, tiles, swatches, strip).
-/// The HUD's files are left alone; the creator duplicates the theme and adds to the copy.
+/// The creator's look in the light Apple liquid glass palette (Outfit typography, navy ink #17324d,
+/// steel-blue icons #1f4a73, frosted white-blue panels, bright green primary accent #4db845).
 /// </summary>
 public static class CreatorStyle
 {
-    public static readonly Color Ink = HudTheme.Ink, InkDeep = HudTheme.InkDeep, Cream = HudTheme.Cream, Green = HudTheme.Green;
-    public static readonly Color Paper = HudTheme.Paper;
-    public static readonly Color Warn = HudTheme.Low;
-    public static Color InkA(float a) => HudTheme.InkA(a);
+    public static readonly Color Ink = Kit.Ink, InkDeep = Kit.Ink, Cream = Kit.White, Green = Color.FromHtml("#4db845");
+    public static readonly Color Paper = Color.FromHtml("#f4f9fe");
+    public static readonly Color Warn = Kit.Low;
+    public static Color InkA(float a) => new(Kit.Ink, a);
 
     static Theme? cached;
 
     public static Theme Get()
     {
         if (cached != null) return cached;
-        var t = (Theme)HudTheme.Get().Duplicate(true);
-        var text = HudTheme.Face(false, 380);
-        var mid = HudTheme.Face(false, 560);
-        var bold = HudTheme.Face(false, 650);
-        var serif = HudTheme.Face(true, 700);
+        var t = (Theme)Kit.Theme().Duplicate(true);
+        var text = HudTheme.Face(false, 420);
+        var mid = HudTheme.Face(false, 580);
+        var bold = HudTheme.Face(false, 700);
+        var heading = HudTheme.Face(false, 740);
 
-        Label(t, "CrTitle", serif, 22, InkDeep);
-        Label(t, "CrCrumb", bold, 11, InkA(0.62f));
-        Label(t, "CrHead", bold, 12, InkA(0.72f));
-        Label(t, "CrNote", text, 12, InkA(0.7f));
-        Label(t, "CrWarn", mid, 12, HudTheme.RentRed);
-        Label(t, "CrSmall", text, 12, InkA(0.7f));
+        Label(t, "CrTitle", heading, 23, InkDeep);
+        Label(t, "CrCrumb", bold, 12, Kit.Soft);
+        Label(t, "CrHead", bold, 13, Kit.IconInk);
+        Label(t, "CrNote", text, 13, Kit.Soft);
+        Label(t, "CrWarn", mid, 13, Kit.Red);
+        Label(t, "CrSmall", text, 12, Kit.Soft);
         Label(t, "CrValue", mid, 13, Ink);
-        Label(t, "CrStrong", serif, 16, Ink);
-        Label(t, "CrHint", mid, 13, Cream);
-        Label(t, "CrRail", mid, 11, Ink);
-        Label(t, "CrKey", bold, 10, InkA(0.6f));
+        Label(t, "CrStrong", heading, 16, Ink);
+        Label(t, "CrHint", mid, 13, Ink);
+        Label(t, "CrRail", mid, 12, Ink);
+        Label(t, "CrKey", bold, 11, Kit.Soft);
 
-        Panel(t, "CrBar", Shadowed(Box(new Color(Paper, 0.96f), 0, 16, 10, InkA(0.07f), 0), 0.10f, 14, 3));
-        Panel(t, "CrRailPanel", Shadowed(Box(new Color(Paper, 0.94f), 18, 8, 10, InkA(0.07f), 1), 0.12f, 16, 6));
-        Panel(t, "CrDrawer", Shadowed(Box(new Color(Paper, 0.97f), 18, 0, 0, InkA(0.07f), 1), 0.16f, 22, 8));
-        Panel(t, "CrStrip", Shadowed(Box(new Color(Paper, 0.95f), 18, 14, 8, InkA(0.07f), 1), 0.12f, 16, 6));
-        Panel(t, "CrGlass", Box(new Color(Paper, 0.78f), 999, 4, 4, InkA(0.08f), 1));
-        Panel(t, "CrMenu", Shadowed(Box(new Color(Paper, 0.99f), 14, 14, 12, InkA(0.08f), 1), 0.2f, 20, 8));
-        Panel(t, "CrDialog", Shadowed(Box(new Color(Paper, 1f), 18, 22, 18), 0.3f, 30, 12));
-        Panel(t, "CrHintPanel", Box(new Color(14 / 255f, 24 / 255f, 32 / 255f, 0.78f), 12, 14, 8));
-        Panel(t, "CrRow", Box(new Color(1, 1, 1, 0.55f), 12, 10, 8, InkA(0.08f), 1));
+        var glassFill = new Color(Colors.White, 0.90f);
+        var glassRim = new Color(Kit.IconInk, 0.16f);
+        Panel(t, "CrBar", Shadowed(Box(glassFill, 0, 16, 10, glassRim, 1), 0.10f, 16, 3));
+        Panel(t, "CrRailPanel", Shadowed(Box(glassFill, 20, 8, 10, glassRim, 1), 0.12f, 18, 6));
+        Panel(t, "CrDrawer", Shadowed(Box(new Color(Colors.White, 0.93f), 22, 0, 0, glassRim, 1), 0.14f, 22, 8));
+        Panel(t, "CrStrip", Shadowed(Box(glassFill, 22, 14, 8, glassRim, 1), 0.12f, 18, 6));
+        Panel(t, "CrGlass", Box(new Color(Colors.White, 0.84f), 999, 6, 4, glassRim, 1));
+        Panel(t, "CrMenu", Shadowed(Box(new Color(Colors.White, 0.97f), 16, 14, 12, glassRim, 1), 0.18f, 20, 8));
+        Panel(t, "CrDialog", Shadowed(Box(new Color(Colors.White, 0.98f), 22, 22, 18, glassRim, 1), 0.25f, 30, 12));
+        Panel(t, "CrHintPanel", Box(new Color(Colors.White, 0.90f), 14, 14, 8, new Color(Kit.Ink, 0.14f), 1));
+        Panel(t, "CrRow", Box(new Color(Colors.White, 0.82f), 14, 10, 8, new Color(Kit.Ink, 0.12f), 1));
         Panel(t, "CrSection", Box(Colors.Transparent, 0, 18, 6));
 
         var clear = Colors.Transparent;
-        ButtonKind(t, "CrTab", mid, 13, 8, 12, 6, clear, InkA(0.07f), Ink, InkA(0.7f), Ink, Cream);
-        ButtonKind(t, "CrSeg", mid, 12, 7, 11, 5, clear, InkA(0.06f), Paper, InkA(0.7f), Ink, Ink, null, InkA(0.14f), 0.1f);
-        ButtonKind(t, "CrZone", mid, 12, 14, 6, 8, clear, InkA(0.06f), Green, Ink, Ink, Cream);
-        ButtonKind(t, "CrTile", mid, 12, 12, 8, 8, new Color(1, 1, 1, 0.62f), Colors.White, new Color(Green, 0.1f), Ink, Ink, InkDeep,
-            InkA(0.1f), Green, 0, 2);
-        ButtonKind(t, "CrPrimary", bold, 13, 8, 16, 7, Green, Green.Lightened(0.1f), Green.Darkened(0.15f), Cream, Cream, Cream, null, null, 0.16f);
-        ButtonKind(t, "CrQuiet", mid, 13, 8, 12, 6, clear, InkA(0.07f), InkA(0.12f), Ink, Ink, Ink);
-        ButtonKind(t, "CrSoft", mid, 12, 8, 11, 5, new Color(1, 1, 1, 0.55f), Colors.White, Ink, Ink, Ink, Cream, InkA(0.14f));
-        ButtonKind(t, "CrIcon", mid, 12, 999, 7, 7, clear, InkA(0.08f), new Color(Green, 0.16f), Ink, Ink, Green);
-        ButtonKind(t, "CrGlassIcon", mid, 12, 999, 7, 7, new Color(Paper, 0.82f), Colors.White, Ink, Ink, Ink, Cream, InkA(0.1f));
-        ButtonKind(t, "CrMember", mid, 13, 999, 5, 4, clear, InkA(0.06f), new Color(Green, 0.12f), Ink, Ink, InkDeep, null, Green);
-        ButtonKind(t, "CrPip", bold, 12, 999, 9, 4, new Color(1, 1, 1, 0.6f), Colors.White, Ink, Ink, Ink, Cream, InkA(0.14f));
-        ButtonKind(t, "CrOcc", mid, 12, 999, 8, 4, clear, InkA(0.06f), clear, InkA(0.62f), Ink, Green);
-        ButtonKind(t, "CrDanger", bold, 13, 8, 16, 7, HudTheme.RentRed, HudTheme.RentRed.Lightened(0.1f), HudTheme.RentRed, Cream, Cream, Cream);
-        ButtonKind(t, "CrLink", mid, 12, 6, 4, 2, clear, InkA(0.05f), clear, Green, Green.Darkened(0.2f), Green);
+        var softHover = new Color(Kit.IconInk, 0.08f);
+        var chosenFill = Color.FromHtml("#b3ee97");
+        var chosenRim = Color.FromHtml("#359634");
+        ButtonKind(t, "CrTab", mid, 13, 14, 12, 6, clear, softHover, chosenFill, Kit.Soft, Ink, Ink, null, chosenRim, 0, 2);
+        ButtonKind(t, "CrSeg", mid, 12, 12, 11, 5, clear, softHover, Colors.White, Kit.Soft, Ink, Ink, null, new Color(Kit.IconInk, 0.24f), 0.08f);
+        ButtonKind(t, "CrZone", mid, 12, 16, 6, 8, clear, softHover, Green, Ink, Ink, Kit.White);
+        ButtonKind(t, "CrTile", mid, 12, 14, 8, 8, new Color(Colors.White, 0.88f), Color.FromHtml("#f2f8ff"), chosenFill, Ink, Ink, InkDeep,
+            new Color(Kit.Ink, 0.12f), chosenRim, 0, 2);
+        ButtonKind(t, "CrPrimary", bold, 13, 99, 18, 7, Green, Color.FromHtml("#5ec854"), Color.FromHtml("#33983a"), Kit.White, Kit.White, Kit.White, null, null, 0.16f);
+        ButtonKind(t, "CrQuiet", mid, 13, 99, 12, 6, clear, softHover, new Color(Kit.IconInk, 0.14f), Ink, Ink, Ink);
+        ButtonKind(t, "CrSoft", mid, 12, 99, 12, 5, new Color(Colors.White, 0.88f), Color.FromHtml("#f0f7ff"), chosenFill, Ink, Ink, Ink, new Color(Kit.Ink, 0.15f), chosenRim);
+        ButtonKind(t, "CrIcon", mid, 12, 999, 7, 7, clear, softHover, chosenFill, Kit.IconInk, Ink, Ink);
+        ButtonKind(t, "CrGlassIcon", mid, 12, 999, 7, 7, new Color(Colors.White, 0.90f), Color.FromHtml("#f0f7ff"), Green, Kit.IconInk, Ink, Kit.White, new Color(Kit.Ink, 0.14f));
+        ButtonKind(t, "CrMember", mid, 13, 999, 8, 4, clear, softHover, chosenFill, Ink, Ink, InkDeep, null, chosenRim);
+        ButtonKind(t, "CrPip", bold, 12, 999, 10, 4, new Color(Colors.White, 0.88f), Color.FromHtml("#f0f7ff"), chosenFill, Ink, Ink, Ink, new Color(Kit.Ink, 0.15f), chosenRim);
+        ButtonKind(t, "CrOcc", mid, 12, 999, 10, 4, clear, softHover, chosenFill, Kit.Soft, Ink, Ink, null, chosenRim);
+        ButtonKind(t, "CrDanger", bold, 13, 99, 16, 7, Kit.Red, Kit.Red.Lightened(0.08f), Kit.Red.Darkened(0.1f), Kit.White, Kit.White, Kit.White);
+        ButtonKind(t, "CrLink", mid, 12, 8, 4, 2, clear, softHover, clear, Kit.IconInk, Kit.Focus, Kit.IconInk);
 
-        // Sliders: a thin rounded track, a green fill and a cream knob.
+        // Sliders: rounded cool glass track, green fill, crisp white knob with navy ring.
         t.SetTypeVariation("CrSlider", "HSlider");
-        var track = Box(InkA(0.13f), 99);
-        track.ContentMarginTop = track.ContentMarginBottom = 2;
+        var track = Box(new Color(Kit.Ink, 0.18f), 99);
+        track.ContentMarginTop = track.ContentMarginBottom = 3;
         t.SetStylebox("slider", "CrSlider", track);
         var fill = Box(Green, 99);
-        fill.ContentMarginTop = fill.ContentMarginBottom = 2;
+        fill.ContentMarginTop = fill.ContentMarginBottom = 3;
         t.SetStylebox("grabber_area", "CrSlider", fill);
         t.SetStylebox("grabber_area_highlight", "CrSlider", fill);
-        t.SetIcon("grabber", "CrSlider", Knob(18, Colors.White, Green));
-        t.SetIcon("grabber_highlight", "CrSlider", Knob(18, Colors.White, Green.Lightened(0.15f)));
-        t.SetIcon("grabber_disabled", "CrSlider", Knob(18, Paper, InkA(0.3f)));
+        t.SetIcon("grabber", "CrSlider", Knob(18, Colors.White, Kit.IconInk));
+        t.SetIcon("grabber_highlight", "CrSlider", Knob(18, Colors.White, Kit.Focus));
+        t.SetIcon("grabber_disabled", "CrSlider", Knob(18, Kit.Off, Kit.OffInk));
         t.SetStylebox("focus", "CrSlider", FocusBox(8));
 
         t.SetTypeVariation("CrInput", "LineEdit");
-        t.SetStylebox("normal", "CrInput", Box(new Color(1, 1, 1, 0.7f), 10, 10, 6, InkA(0.14f), 1));
-        t.SetStylebox("focus", "CrInput", Box(Colors.White, 10, 10, 6, Green, 2));
+        t.SetStylebox("normal", "CrInput", Box(new Color(Colors.White, 0.88f), 12, 10, 6, new Color(Kit.Ink, 0.24f), 1));
+        t.SetStylebox("focus", "CrInput", Box(Colors.White, 12, 10, 6, Kit.Focus, 2));
         t.SetFont("font", "CrInput", mid);
         t.SetFontSize("font_size", "CrInput", 14);
         t.SetColor("font_color", "CrInput", Ink);
-        t.SetColor("font_placeholder_color", "CrInput", InkA(0.4f));
-        t.SetColor("caret_color", "CrInput", Green);
-        t.SetColor("selection_color", "CrInput", new Color(Green, 0.25f));
+        t.SetColor("font_placeholder_color", "CrInput", Kit.Soft);
+        t.SetColor("caret_color", "CrInput", Kit.Ink);
+        t.SetColor("selection_color", "CrInput", new Color(Kit.Green, 0.35f));
 
         t.SetTypeVariation("CrName", "LineEdit");
-        t.SetStylebox("normal", "CrName", Box(Colors.Transparent, 8, 6, 4));
-        t.SetStylebox("focus", "CrName", Box(Colors.White, 8, 6, 4, Green, 2));
-        t.SetFont("font", "CrName", serif);
+        t.SetStylebox("normal", "CrName", Box(Colors.Transparent, 10, 8, 4));
+        t.SetStylebox("focus", "CrName", Box(Colors.White, 10, 8, 4, Kit.Focus, 2));
+        t.SetFont("font", "CrName", heading);
         t.SetFontSize("font_size", "CrName", 20);
         t.SetColor("font_color", "CrName", InkDeep);
-        t.SetColor("caret_color", "CrName", Green);
+        t.SetColor("caret_color", "CrName", Kit.Ink);
 
         t.SetTypeVariation("CrArea", "TextEdit");
-        t.SetStylebox("normal", "CrArea", Box(new Color(1, 1, 1, 0.7f), 10, 10, 6, InkA(0.14f), 1));
-        t.SetStylebox("focus", "CrArea", Box(Colors.White, 10, 10, 6, Green, 2));
+        t.SetStylebox("normal", "CrArea", Box(new Color(Colors.White, 0.88f), 12, 10, 6, new Color(Kit.Ink, 0.24f), 1));
+        t.SetStylebox("focus", "CrArea", Box(Colors.White, 12, 10, 6, Kit.Focus, 2));
         t.SetFont("font", "CrArea", text);
-        t.SetFontSize("font_size", "CrArea", 12);
+        t.SetFontSize("font_size", "CrArea", 13);
         t.SetColor("font_color", "CrArea", Ink);
-        t.SetColor("font_placeholder_color", "CrArea", InkA(0.4f));
+        t.SetColor("font_placeholder_color", "CrArea", Kit.Soft);
 
         t.SetTypeVariation("CrCheck", "CheckBox");
         t.SetFont("font", "CrCheck", mid);
-        t.SetFontSize("font_size", "CrCheck", 12);
+        t.SetFontSize("font_size", "CrCheck", 13);
         t.SetColor("font_color", "CrCheck", Ink);
         t.SetColor("font_hover_color", "CrCheck", Ink);
         t.SetColor("font_pressed_color", "CrCheck", Ink);
         t.SetColor("font_hover_pressed_color", "CrCheck", Ink);
         t.SetColor("font_focus_color", "CrCheck", Ink);
-        t.SetColor("font_disabled_color", "CrCheck", InkA(0.4f));
+        t.SetColor("font_disabled_color", "CrCheck", Kit.OffInk);
         foreach (var s in new[] { "normal", "hover", "pressed", "hover_pressed", "disabled" }) t.SetStylebox(s, "CrCheck", Box(Colors.Transparent, 8, 4, 3));
         t.SetStylebox("focus", "CrCheck", FocusBox(8));
 
-        t.SetStylebox("panel", "PopupPanel", Shadowed(Box(new Color(Paper, 0.99f), 14, 12, 10, InkA(0.08f), 1), 0.2f, 18, 8));
-        var grabber = Box(InkA(0.18f), 99);
+        t.SetStylebox("panel", "PopupPanel", Shadowed(Box(new Color(Colors.White, 0.96f), 16, 12, 10, glassRim, 1), 0.18f, 18, 8));
+        var grabber = Box(new Color(Kit.Soft, 0.45f), 99);
         grabber.ContentMarginLeft = grabber.ContentMarginRight = 3;
         t.SetStylebox("grabber", "VScrollBar", grabber);
-        t.SetStylebox("grabber_highlight", "VScrollBar", Box(InkA(0.3f), 99));
-        t.SetStylebox("grabber_pressed", "VScrollBar", Box(InkA(0.4f), 99));
+        t.SetStylebox("grabber_highlight", "VScrollBar", Box(new Color(Kit.Soft, 0.7f), 99));
+        t.SetStylebox("grabber_pressed", "VScrollBar", Box(Kit.Soft, 99));
         var scrollTrack = Box(Colors.Transparent, 99);
         scrollTrack.ContentMarginLeft = scrollTrack.ContentMarginRight = 3;
         t.SetStylebox("scroll", "VScrollBar", scrollTrack);

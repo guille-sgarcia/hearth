@@ -39,8 +39,8 @@ def washer():
     seal = p.material('Gasket',.72)
     glass = p.material('Porthole',.11,.22,.32)
     fabric = p.material('Laundry',.89,relief='linen')
-    b(shell,ENAMEL,0,.463,-.024,.632,.816,.571,.023)
     b(seal,INK,0,.875,-.014,.618,.014,.573)
+    b(shell,ENAMEL,0,.463,-.024,.632,.816,.571,.023)
     b(shell,WHITE,0,.905,-.016,.64,.05,.594,.012)
     for x in [-.249,.249]:
         for z in [-.225,.22]:
@@ -55,22 +55,31 @@ def washer():
     c(shell,WHITE,.224,.195,.289,.039,.003,24)
     # An opaque shadow well behind the convex window gives the drum visual depth.
     for m,col,profile in [
-        (steel,STEEL,[(.226,.283),(.229,.301),(.221,.32),(.207,.328),(.201,.32)]),
-        (seal,INK,[(.202,.318),(.198,.332),(.171,.335),(.156,.31),(.154,.302)]),
-        (steel,'8b999c',[(.157,.31),(.148,.303),(.13,.291),(0,.291)]),
-        (glass,'72adc1',[(.157,.311),(.143,.329),(.101,.341),(.048,.348),(0,.349)])]:
+        (seal,INK,[(.2,.283),(.198,.306),(.171,.31),(.157,.31),(.154,.302)]),
+        (steel,'8b999c',[(.157,.31),(.148,.303),(.13,.291),(0,.291)])]:
         t(m,col,0,.441,0,profile,48)
     c(seal,'152735',0,.441,.292,.133,.002,40)
     for i in range(36):
         a = tau*i/36
         c(seal,INK,.143*cos(a),.441+.143*sin(a),.302,.005,.001,6)
+    # The lifters turn with the washing. Nickel is shared with the fixed drum,
+    # so the load can keep the corner colours of all three pieces of cloth.
+    p.hinge('Load',(0,.441,.314))
     for i in range(3):
         a = tau*i/3
         b(steel,STEEL,.115*cos(a),.441+.115*sin(a),.303,.057,.023,.013,.006,a)
     laundry(p,fabric,['bc735e','539aad','efd5a3'],.319)
+    # The door: node Door, hung on -X.
+    p.hinge('Door',(-.223,.441,.305))
+    for m,col,profile in [
+        (steel,STEEL,[(.2,.297),(.226,.297),(.229,.306),(.221,.32),(.207,.328),(.201,.32)]),
+        (seal,INK,[(.202,.318),(.198,.332),(.171,.335),(.156,.315),(.156,.303),(.2,.299)]),
+        (glass,'72adc1',[(.157,.311),(.143,.329),(.101,.341),(.048,.348),(0,.349)])]:
+        t(m,col,0,.441,0,profile,48)
     b(steel,STEEL,-.223,.441,.308,.033,.112,.035,.007)
     b(seal,INK,.205,.441,.329,.029,.106,.029,.01)
     b(steel,STEEL,.207,.441,.342,.022,.094,.014,.006)
+    p.fixed()
     b(shell,ENAMEL,0,.806,.264,.619,.128,.044,.009)
     b(seal,'829192',-.194,.807,.287,.199,.096,.009)
     b(shell,WHITE,-.194,.809,.293,.191,.086,.014,.005)

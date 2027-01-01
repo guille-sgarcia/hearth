@@ -663,10 +663,8 @@ public static class BuildLife
             var action = agent.Action;
             if (action?.Type == "use" && ids.Contains(action.ObjectId!))
             {
-                var queue = agent.Queue;
                 before.TryGetValue(action.ObjectId!, out var was);
-                Actions.StopAction(world, agent);
-                agent.Queue = queue;
+                Consent.Ended(world, agent);
                 Actions.ReleaseObject(world, agent);
                 if (agent.Action?.Type == "use" && was != null)
                 {

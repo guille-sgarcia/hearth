@@ -81,7 +81,8 @@ uniform int motif = 0;
 			float arm = dot(vec2(x - cuff.x, cuff.y - rest.y), vec2(sin(cuff.z), cos(cuff.z)));
 			float sleeve = cuff.w > 0.0 ? smoothstep(panel.z, panel.z + 0.05, x) : 0.0;
 			float hem = 1.0 - smoothstep(0.019 - aa, 0.019 + aa, rest.y - trim.x);
-			float wrist = smoothstep(cuff.w - 0.028 - aa, cuff.w - 0.028 + aa, arm);
+			// (No sleeve goes on past its cuff: a wide hip further down was dyed as one.)
+			float wrist = smoothstep(cuff.w - 0.028 - aa, cuff.w - 0.028 + aa, arm) * (1.0 - smoothstep(cuff.w + 0.03, cuff.w + 0.05, arm));
 			vec3 knit = pal_top * 0.57 + accent * 0.22;
 			c = mix(c, pal_top * 0.62, hem * (1.0 - sleeve));
 			c = mix(c, panel.x == 1.0 || panel.x == 5.0 ? accent : knit, wrist * sleeve);

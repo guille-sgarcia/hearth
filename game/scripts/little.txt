@@ -25,7 +25,7 @@ wait 300
 shot little-cry.png
 given still soren
 given at soren 30,-6
-given use mira ash-cot baby-comfort
+given use mira raised-newcomer-cot-1 baby-comfort
 expect touch mira pick up
 wait 60
 wait 200

@@ -51,7 +51,8 @@ public static class Autonomy
     {
         if (agent.Role != "player" || agent.Life is not { } life) return;
         life.IdleSince = null;
-        if (!PlayingSelf(agent) && !WeddingReception.Here(world, agent) && !TouchPause.Active(agent) &&
+        // (Sent about by a story, also with autonomy off, they turn round for the player.)
+        if (!PlayingSelf(agent) && !(agent.Action?.Type == "go" && Errands.At(world, agent)) && !WeddingReception.Here(world, agent) && !TouchPause.Active(agent) &&
             agent.Action is not { Type: "go", EventId: not null }) return;
         life.SelfDirected = null;
         life.Why = life.WhyWhat = "";
@@ -82,7 +83,7 @@ public static class Autonomy
     internal static string? OfferWork(World world, Agent agent, Action<double, Intent> consider, out double? leaveIn)
     {
         leaveIn = null;
-        if (agent.Role != "player" || !Grown.Is(agent) || agent.Life?.OffDay == world.Clock.Day ||
+        if (agent.Role != "player" || !Grown.Is(agent) || agent.Life?.OffDay == world.Clock.Day || agent.Life?.LeftWork == world.Clock.Day ||
             Jobs.LettingShiftRun(world, agent.Id) || Careers.JobNow(world, agent.Id) is not { } job ||
             !Town.WorkDay(job.CareerId, world.Clock.Day)) return null;
         if (!Shift.CareerWindowOpen(world.Clock.Minute, job.CareerId))
@@ -297,8 +298,9 @@ public static class Autonomy
                 else if (urge == null && agent.Life.Leaving != null) agent.Life.Leaving = null;
                 continue;
             }
+            if (urge == null && agent.Life.Urged != null) agent.Life.Urged = null;
             if (urge == null && !stormy) continue;
-            if (!Acts(agent)) continue;
+            if (!Acts(agent) || !Consent.Yields(agent, Consent.Breaks.Need)) continue;
             // Someone who went to bed before the shared kitchen was free
             // can wake for food once rested. Finish the get-up normally.
             if (urge == "Starving" && Rhythm.On(world) && agent.Needs.Energy >= 80 &&
@@ -339,6 +341,10 @@ public static class Autonomy
             var running = Channels.RunningActivities(agent);
             if (running.Count == 0) continue;
             if (running.Any((a) => !Breakable(a, urge))) continue;
+            // Once for each time it comes on. What they take up after that was the best to be had (no food in, and the
+            // café shut), and stopping that every minute would leave them doing nothing at all.
+            if (agent.Life.Urged == urge) continue;
+            agent.Life.Urged = urge;
             Actions.StopAction(world, agent);
             agent.ThinkAt = Life.Now(world);
         }

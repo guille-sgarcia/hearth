@@ -77,6 +77,14 @@ public static partial class Life
         }
         foreach (var agent in world.Agents) EnsureAgent(world, agent);
         Family.Ensure(world);
+        // (How they feel is kept in the save, so it is there from the first.)
+        foreach (var agent in world.Agents)
+        {
+            if (agent.Life!.Feeling != null) continue;
+            var shown = agent.Emotion;
+            Moods.Refresh(world, agent);
+            agent.Emotion = shown;
+        }
         return state;
     }
 
@@ -129,6 +137,7 @@ public static partial class Life
         Works.Tick(world);
         Family.Tick(world, minute, crossed, halfHour, newDay);
         LifeGoals.Tick(world, halfHour);
+        Director.Tick(world, halfHour);
         if (halfHour)
         {
             KeepPromises(world);
@@ -213,7 +222,8 @@ public static partial class Life
             Fade = fade ?? (heard != null ? HEARD_FADE : NOTABLE_FADE),
         };
         // A reply and its evidence must coexist at least through this exchange.
-        var reaction = kind is "warn" or "apology_for" ? world.Life?.RecentReactions?.LastOrDefault() : null;
+        // (So must a decision between two and what it was made on: getting back together pushed out the memory of the evening that brought it about.)
+        var reaction = kind is "warn" or "apology_for" or "reconcile" or "breakup" ? world.Life?.RecentReactions?.LastOrDefault() : null;
         Memories.Keep(agent, memory, reaction?.Kind == kind && reaction.At == now ? reaction.Causes : null);
         Journal.FromMemory(world, agent, memory);
         return memory;
@@ -239,7 +249,24 @@ public static partial class Life
         if (state.Log.Count > 40) state.Log.RemoveAt(0);
         // The lane's feed (Town) carries every story line, toasted or not, for the neighbourhood board.
         Town.Post(world, "life", text, about.ToList());
-        if (notice) Actions.Notify(world, text);
+        if (notice && Concerns(world, about, kind)) Actions.Notify(world, text);
+    }
+
+    /// <summary>How well somebody of the household has to know them for their news to be worth a notice. (The journal and the board have all of it.)</summary>
+    const double KNOWN = 22;
+
+    /// <summary>Is this a notice for the one playing? What happens to their own is, and what happens to somebody one of them knows; who is whose friend at other people's houses is not.</summary>
+    internal static bool Concerns(World world, List<string> about, string kind)
+    {
+        Agent? player = null;
+        foreach (var agent in world.Agents) if (agent.Role == "player") { player = agent; break; }
+        if (player == null || about.Count == 0) return true;
+        var home = new List<Agent>();
+        foreach (var agent in world.Agents) if (agent.HouseholdId == player.HouseholdId) home.Add(agent);
+        foreach (var id in about) foreach (var one in home) if (one.Id == id) return true;
+        if (kind is "friends" or "drift" or "rivals" or "feud") return false;
+        foreach (var id in about) foreach (var one in home) if (SocialModel.Feelings(world, one.Id, id).Familiarity >= KNOWN) return true;
+        return false;
     }
 
     /// <summary>Notable memories about another person feel like this: the sum of slant × weight, firsthand counting double.</summary>

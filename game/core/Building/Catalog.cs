@@ -69,6 +69,9 @@ public static class Catalog
         S("erase", "Erase", "erase", 0),
     }.Concat(Joinery.All.Select(d => S(d.Id, d.Label, d.Kind, Cost.OpeningPrice(d.Kind)))).ToList();
 
+    /// <summary>What the yard's shelf holds, in its order (and the garden bench, which is a piece).</summary>
+    public static readonly IReadOnlyList<string> YARD_SHELF = new[] { "path", "rail", "picket", "wood-fence", "hedge", "plant", "terrain", "garden-bench" };
+
     const string ANY = "wood+fabric+paint";
 
     public static readonly IReadOnlyList<ShelfEntry> KIT_SHELF = new[]
@@ -198,6 +201,10 @@ public static class Catalog
         return (support, top);
     }
 
+    /// <summary>The piece this one stands on, null when it is on the floor.</summary>
+    public static FurniturePiece? SupportOf(HouseholdModel model, FurniturePiece item) =>
+        Support(model, item.Position, Stories.StoryOf(item.Story)).Piece is { } piece && piece.Id != item.Id ? piece : null;
+
     /// <summary>Use the same support as the drawing so that a piece on the floor or another story stays put.</summary>
     public static IEnumerable<FurniturePiece> CarriedBy(HouseholdModel model, FurniturePiece surface)
     {
@@ -217,6 +224,10 @@ public static class Catalog
     public static List<ShelfEntry> PropsOnShelf(IEnumerable<string> stems) => stems
         .Select((stem) => K($"prop-{stem}", Regex.Replace(stem, "[-_]", " "), "prop", "prop", M.prop, "prop", stem, 0.6, 0.6))
         .ToList();
+
+    /// <summary>Whether a card stays when no picture of it could be made: the yard's tools work without one. A piece
+    /// of furniture without a model cannot be placed, and the other tools without a picture are not cards of their own.</summary>
+    public static bool ShownWithoutPicture(string id) => YARD_SHELF.Contains(id) && STRUCTURE_SHELF.Any(entry => entry.Id == id);
 
     public static List<ShelfEntry> BuildShelf(IEnumerable<string> propStems) =>
         STRUCTURE_SHELF.Concat(KIT_SHELF).Concat(CITY_SHELF).Concat(FURNISH_SHELF).Concat(PropsOnShelf(propStems)).ToList();

@@ -1,7 +1,8 @@
 using Godot;
 using Hearth.Hud;
-using Hearth.Hud.Cloth;
-using Caption = Hearth.Hud.Cloth.Caption;
+using Hearth.Hud.Glass;
+using Hearth.Hud.Rest;
+using Caption = Hearth.Hud.Glass.Caption;
 using Control = Godot.Control;
 
 namespace Hearth.Menu;
@@ -31,7 +32,7 @@ public sealed partial class Hints : CanvasLayer
     public override void _Ready()
     {
         panel = new Caption(14, 9) { Name = "Hint", Theme = Kit.Theme() };
-        words = Kit.Words("", 18, 560, Kit.Cream);
+        words = Kit.Words("", 18, 560, Kit.Ink);
         panel.AddChild(words);
         panel.Visible = false;
         AddChild(panel);
@@ -51,13 +52,18 @@ public sealed partial class Hints : CanvasLayer
         var (at, said) = Said(focus ?? view.GuiGetHoveredControl());
         if (at != over || said != text)
         {
-            (over, text, waited) = (at, said, 0);
+            // (Only its words are new, a need that fell by one, say: it stays, and says so.)
+            var same = at == over && at != null && said.Length > 0 && panel.Visible;
+            (over, text) = (at, said);
+            if (same) { Place(view.GetVisibleRect().Size, focus != null); return; }
+            waited = 0;
             panel.Visible = false;
         }
         if (at == null || said.Length == 0 || panel.Visible && waited >= Delay) return;
         waited += delta;
         panel.Visible = waited >= Delay;
-        if (panel.Visible) Place(view.GetVisibleRect().Size, focus != null);
+        if (!panel.Visible) return;
+        Place(view.GetVisibleRect().Size, focus != null);
     }
 
     static (Control? At, string Text) Said(Control? control)
@@ -68,6 +74,26 @@ public sealed partial class Hints : CanvasLayer
             if (c.MouseFilter == Control.MouseFilterEnum.Stop) break;
         }
         return (null, "");
+    }
+
+    static Rect2 On(Control c) => c.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, c.Size);
+
+    /// <summary>The block that what is pointed at stands in (<see cref="Kit.Block"/>): the whole of it on the screen, and whether a hint goes beside it (a list) or over it.</summary>
+    (Rect2 At, bool Beside)? Block()
+    {
+        for (var c = over; c != null; c = c.GetParent() as Control)
+        {
+            if (c is LabelColumn) return (On(c), true);
+            foreach (var side in new[] { Kit.BlockOf + "left", Kit.BlockOf + "right" })
+            {
+                if (!c.IsInGroup(side)) continue;
+                var whole = On(c);
+                foreach (var node in GetTree().GetNodesInGroup(side))
+                    if (node is Control { Size: { X: > 1, Y: > 1 } } part && part.IsVisibleInTree()) whole = whole.Merge(On(part));
+                return (whole, false);
+            }
+        }
+        return null;
     }
 
     void Place(Vector2 window, bool byKeys)
@@ -90,6 +116,17 @@ public sealed partial class Hints : CanvasLayer
         panel.Size = panel.GetCombinedMinimumSize();
         var size = panel.Size * scale;
         var box = over!.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, over.Size);
+        if (Block() is { } block)
+        {
+            // Clear of the whole block, over it or beside it.
+            var middle = box.GetCenter();
+            var spot = block.Beside && block.At.Position.X - size.X - 14 * scale > 6 ? new Vector2(block.At.Position.X - 14 * scale - size.X, middle.Y - size.Y / 2)
+                : new Vector2(middle.X - Mathf.Min(size.X / 2, 70 * scale), block.At.Position.Y - 12 * scale - size.Y);
+            foreach (var node in GetTree().GetNodesInGroup(Kit.KeepOff))
+                if (node is Control stands && stands.IsVisibleInTree() && On(stands) is var there && there.Intersects(new Rect2(spot, size))) spot.X = there.End.X + 10 * scale;
+            panel.Position = new Vector2(Mathf.Clamp(spot.X, 6, Mathf.Max(6, window.X - size.X - 6)), Mathf.Clamp(spot.Y, 6, Mathf.Max(6, window.Y - size.Y - 6))).Round();
+            return;
+        }
         // Under the pointer or the control, or over it where there is no room below.
         var to = byKeys ? new Vector2(box.Position.X, box.End.Y + 8 * scale) : mouse + new Vector2(10, 20) * scale;
         // (Low on the screen it goes over it: what stands there is read on.)

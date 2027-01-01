@@ -101,6 +101,7 @@ public static class Town
         Happenings.Advance(world);
         var minuteTurned = Math.Floor(now) != Math.Floor(before);
         if (!minuteTurned) return;
+        Washroom.Tick(world);
         Happenings.Count(world);
         Happenings.MaybeHost(world);
         Chill(world);

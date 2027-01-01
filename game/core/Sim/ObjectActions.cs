@@ -130,12 +130,23 @@ public static class ObjectActions
         return offers.Where((offer) => offer.Light != on).ToList();
     }
 
+    /// <summary>A bath in a lived world: time to get in, wash and lie back. (The worlds replayed against the first sim keep the offer's eight.)</summary>
+    public const double BATH = 20;
+    public static double HoldIn(World world, string? clip, double hold) => clip == "soak" && Rhythm.On(world) ? Math.Max(BATH, hold) : hold;
+
     public static bool ApplyOffer(SimObject obj, ObjectOffer offer)
     {
         if (offer.Light == null) return false;
         obj.Lit = offer.Light;
         return true;
     }
+
+    /// <summary>A light that hangs from the ceiling: its switch is on the wall, and it has no place to stand at (BuildLife gives it its own).</summary>
+    public static bool Overhead(SimObject obj) => FixtureOf(obj) == "lamp" && obj.UseX == obj.X && obj.UseZ == obj.Z;
+
+    /// <summary>Somebody's hand is at this lamp to do what the offer of that name says; false: it is no lamp.</summary>
+    public static bool Switched(SimObject? obj, string? label) =>
+        obj != null && FixtureOf(obj) == "lamp" && OFFERS["lamp"].FirstOrDefault((offer) => offer.Label == label) is { } offer && ApplyOffer(obj, offer);
 
     static readonly string[] SEAT_FIXTURES = { "seat", "bench", "lounge" };
 
@@ -281,7 +292,12 @@ public static class ObjectActions
     static List<string> IdsAround(World world, string objectId, SimObject? obj) =>
         obj != null ? SpotMates(world, obj).Select((item) => item.Id).ToList() : new List<string> { objectId };
 
-    public static bool ReservedBy(World world, string objectId, string exceptId)
+    /// <summary>Somebody else has it, or is alone in the bathroom it stands in (<see cref="Washroom"/>).</summary>
+    public static bool ReservedBy(World world, string objectId, string exceptId) =>
+        PieceTaken(world, objectId, exceptId) || Rhythm.On(world) && Find(world, objectId) is { } obj && Washroom.Holder(world, obj, exceptId) != null;
+
+    /// <summary>Somebody else is at the piece itself, on the way to it, or has it on their list.</summary>
+    public static bool PieceTaken(World world, string objectId, string exceptId)
     {
         var obj = Find(world, objectId);
         var ids = IdsAround(world, objectId, obj);
@@ -324,7 +340,7 @@ public static class ObjectActions
             var holder = !string.IsNullOrEmpty(piece?.OccupantId) && piece!.OccupantId != exceptId ? world.Agents.FirstOrDefault((agent) => agent.Id == piece.OccupantId) : null;
             if (holder != null) return holder;
         }
-        return null;
+        return obj != null ? Washroom.Holder(world, obj, exceptId) : null;
     }
 
     public static void ClaimWatchSeat(World world, SimObject screen, string agentId)

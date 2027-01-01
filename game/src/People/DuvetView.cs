@@ -57,7 +57,7 @@ public sealed partial class DuvetView : MeshInstance3D
     public const string StandIn = "hearth_standin";
 
     readonly MadeBed _made;
-    readonly Covers _covers;
+    readonly Covers? _covers;
     readonly SkirtCloth? _skirt;
     readonly ArrayMesh _mesh = new();
     readonly List<(MeshInstance3D Mesh, Transform3D At)> _hidden = new();
@@ -71,13 +71,19 @@ public sealed partial class DuvetView : MeshInstance3D
     float _left = -1;
     const float Leaving = 0.65f;
 
-    public DuvetView(MadeBed made, Person person, bool asleep)
+    /// <summary>Over somebody who lies in the bed.</summary>
+    public DuvetView(MadeBed made, Person person, bool asleep) : this(made, person)
     {
-        Name = "Duvet";
-        _made = made;
         _covers = new Covers(person.Figure!.Person);
         _covers.Restart(asleep);
         _skirt = person.Figure.Swings.OfType<SkirtCloth>().FirstOrDefault();
+    }
+
+    /// <summary>Nobody in it: <paramref name="person"/> makes the bed (<see cref="Air"/>).</summary>
+    public DuvetView(MadeBed made, Person person)
+    {
+        Name = "Duvet";
+        _made = made;
         Of = person;
         var duvet = made.Duvet!;
         var (mesh, surface) = made.Aside[0];
@@ -199,13 +205,23 @@ public sealed partial class DuvetView : MeshInstance3D
     {
         if (!lying)
         {
-            if (_left < 0) { _left = 0; _covers.TurnDown(); }
+            if (_left < 0) { _left = 0; _covers!.TurnDown(); }
             _left += dt;
             if (_left > Leaving && !on) return false;
         }
-        else if (_left >= 0) { _left = -1; _covers.Restart(false); }
-        if (_covers.Lay(_made.Duvet!, person.Puppet, dt, _skirt)) Draw();
+        else if (_left >= 0) { _left = -1; _covers!.Restart(false); }
+        if (_covers!.Lay(_made.Duvet!, person.Puppet, dt, _skirt)) Draw();
         return true;
+    }
+
+    Airing? _airing;
+
+    /// <summary>One frame of the bed being made: the cover goes with the hands that throw it, and lies smooth where they have been.</summary>
+    public void Air(string move, float round, float done, bool over, Vector3 left, Vector3 right, Vector2 way, float dt)
+    {
+        var duvet = _made.Duvet!;
+        _airing ??= new Airing();
+        if (_airing.Step(duvet, move, round, done, over, left, right, way, dt)) { duvet.Lay(default, duvet.Start - 0.085f, 1, air: _airing); Draw(); }
     }
 
     void Draw()

@@ -31,6 +31,8 @@ given need mira energy 20
 given need mira hunger 80
 given at mira 10.6,5.4
 see 11,6,0.6,0.95,9
+# (A card of the day's own stories would lie over the bed.)
+given story none
 click object ash-bed
 click hud ActionCard/Sleep
 expect doing mira sleep
@@ -44,14 +46,14 @@ shot script-14-recap-open.png
 
 # The journal, and a line that leads to someone.
 key J
-expect open Journal
+expect open JournalSheet
 expect not open Recap
 shot script-15-journal.png
-click hud Journal/Jonah
-click hud Journal/See Jonah
-expect not open Journal
+click hud JournalSheet/Jonah
+click hud JournalSheet/See Jonah
+expect not open JournalSheet
 expect near jonah
 key J
-expect open Journal
+expect open JournalSheet
 key Escape
-expect not open Journal
+expect not open JournalSheet

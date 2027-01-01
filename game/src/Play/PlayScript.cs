@@ -19,23 +19,30 @@ namespace Hearth.Play;
 /// go through the HUD and the picker. Each step prints PASS or FAIL (SKIP for a picture when there is no screen) and the run ends with a count; the exit code is 1
 /// when a step failed. One step a line, <c>#</c> for a note:
 /// <code>
+/// press hud NAME        the same with the button held down a moment; type TEXT, into whatever has the keyboard
 /// click hud NAME        a button by its text, tooltip or node name; "Guide/Skip" looks inside the node named Guide
 /// click person ID       someone drawn on screen; click object ID, a piece of furniture; click ground x,z
 /// click ground x,z      in build mode too: a spot of the floor being edited, seen by build mode's own camera
 /// click empty           the pointer let go over nothing in particular
 /// hover hud NAME        only move there
+/// twice hud NAME        a double click on it
 /// close                 the window's own button (or the system's Quit)
 /// key B                 any Godot key name, "Shift+Tab" too
 /// drag right DX,DY      the mouse dragged with a button down; wheel up|down [N]
+/// strict                from here on the script stops at the first step that fails
 /// wait N                N frames; wait N minutes, of the sim; wait N seconds, of the clock on the wall; wait N seconds after the start
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
 /// picture PRESET        the picture's preset, not kept; recipe CHANGES, some of it changed (PictureRecipe.With)
 /// elsewhere write|remove ID   another copy of the game does that to the saves
 /// given ...             set the world up (not input): see <see cref="Given"/>
+/// set window W,H        its size; set text 1.3, the words'; set glass full|less|off
 /// expect ...            wait for something to be so, up to 40 seconds: see <see cref="Holds"/>; "expect not ..." too
+/// portraits ID N        make their picture N times while the camera moves about; every one must be a face ("expect portrait ID": the one shown)
+/// first STEP            do a step and say how long the slowest frame of the next 40 took (what opens for the first time)
+/// pad BUTTON            a button of the pad: Up, Down, Left, Right, A, B, X, Y, Start
+/// inspect ID            open this person's ring where something is refused, with its reason; inspect close to dismiss
 /// play N                N real minutes of the day at its highest speed, going from person to person and saving now and then; a line on the memory each minute (game/tools/memory.sh)
 /// turn N NAME           the camera turns slowly, and each of N frames is saved: what shimmers shows only in motion (with --fixed-fps 60)
-/// inspect ID            open this person's live refusal drawer; inspect bottom checks the pinned heading, inspect close to dismiss
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
 /// </summary>
@@ -44,6 +51,8 @@ public partial class PlayScript : Node
     const double PATIENCE = 40;
     /// <summary>Longer for what somebody has to walk to or do first.</summary>
     const double DOING = 180;
+    /// <summary>And for two who have to come face to face in a day of their own, which is another each time.</summary>
+    const double MEETING = 300;
     readonly PlaySession _session;
     readonly PlayInput _input;
     readonly PlayBuild _build;
@@ -71,6 +80,8 @@ public partial class PlayScript : Node
     }
 
     bool _waiting, _playing;
+    /// <summary>A strip is being taken: bodies and sim at one speed.</summary>
+    bool _filming;
     ulong _frameAt;
 
     /// <summary>
@@ -84,7 +95,7 @@ public partial class PlayScript : Node
         var took = Math.Max(1, now - _frameAt) / 1000.0;
         _frameAt = now;
         if (_playing) _session.Sim.Pace = 1;
-        else if (_session.Sim.Pace > 0) _session.Sim.Pace = Math.Clamp((_waiting ? 0.3 : 0.02) / took, 0.002, 1);
+        else if (_session.Sim.Pace > 0) _session.Sim.Pace = Math.Clamp((_waiting ? 0.3 : _filming ? 0.12 : 0.02) / took, 0.002, 1);
     }
 
     public async void Run()
@@ -97,16 +108,20 @@ public partial class PlayScript : Node
             GD.Print($"Script: no screen, the window is taken as {GetViewport().GetVisibleRect().Size}");
         }
         GD.Print($"Script: {_steps.Count} steps");
+        var strict = false;
         for (var i = 0; i < _steps.Count; i++)
         {
             string? wrong;
+            var (began, drawn) = (Godot.Time.GetTicksMsec(), Engine.GetProcessFrames());
+            if (_steps[i] == "strict") { strict = true; _passed++; GD.Print($"PASS {i + 1} strict"); continue; }
             try { wrong = await Do(_steps[i]); }
             catch (Exception error) { wrong = $"{error.GetType().Name}: {error.Message}"; }
             if (!IsInsideTree()) return;
             if (wrong == SKIP) { _skipped++; GD.Print($"SKIP {i + 1} {_steps[i]}  ({wrong})"); continue; }
             if (wrong == null) _passed++;
             else _failed++;
-            GD.Print($"{(wrong == null ? "PASS" : "FAIL")} {i + 1} {_steps[i]}{(wrong == null ? "" : $"  ({wrong})")}");
+            GD.Print($"{(wrong == null ? "PASS" : "FAIL")} {i + 1} {_steps[i]}{(wrong == null ? "" : $"  ({wrong})")}{FormattableString.Invariant($"  [{(Godot.Time.GetTicksMsec() - began) / 1000.0:0.0} s, {Engine.GetProcessFrames() - drawn} frames]")}");
+            if (strict && wrong != null) { GD.Print("Script: stopped at the first step that failed"); break; }
         }
         GD.Print($"Script: {_passed} passed, {_failed} failed{(_skipped > 0 ? $", {_skipped} skipped (pictures, without a screen)" : "")}");
         var code = _failed > 0 ? 1 : 0;
@@ -123,9 +138,20 @@ public partial class PlayScript : Node
         return null;
     }
 
+    /// <summary>Frames that take longer than this many milliseconds are printed (0: none): <c>slow MS</c>.</summary>
+    double _slow, _drawn;
+    ulong _slowAt;
+
     async Task Frames(int count)
     {
-        for (var i = 0; i < count; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        for (var i = 0; i < count; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (_slow <= 0) continue;
+            var now = Godot.Time.GetTicksUsec();
+            if (now - _slowAt > _slow * 1000 && _slowAt > 0) GD.Print($"Script: frame of {(now - _slowAt) / 1000.0:0} ms at {now / 1e6:0.00} s, {Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw) - _drawn:0} pipelines at the draw");
+            (_slowAt, _drawn) = (now, Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw));
+        }
     }
 
     static double Num(string text) => double.Parse(text, CultureInfo.InvariantCulture);
@@ -138,22 +164,22 @@ public partial class PlayScript : Node
         switch (verb)
         {
             case "click" or "hover": return await Click(kind, rest, verb == "click");
+            case "twice": return await Click(kind, rest, true, twice: true);
+            case "first": return await Slowest($"{kind} {rest}".Trim());
             case "inspect":
                 if (kind == "close") { _hud.CloseCard(); return null; }
-                if (kind == "bottom")
-                {
-                    var scroll = Controls(_hud.card.Root).OfType<ScrollContainer>().FirstOrDefault(c => c.Name == "RefusalChoices");
-                    if (scroll == null) return "no scrolling drawer";
-                    scroll.ScrollVertical = (int)scroll.GetVScrollBar().MaxValue;
-                    await Frames(3);
-                    return scroll.ScrollVertical > 0 && Controls(scroll).Any(c => c.Name == "RefusalReason" &&
-                        Math.Abs(c.GlobalPosition.Y - scroll.GlobalPosition.Y) < 1) ? null : "refusal heading scrolled away";
-                }
                 _hud.OpenCard(SocialOffers.PERSON_TARGET + kind);
-                var missing = await Until(() => Find("ActionCard/Refusals") == null ? "no refusals" : null, 4);
-                if (missing == null) _hud.card.ShowRefusals();
-                return missing;
+                return await Until(() => _hud.card.Root.Visible && _hud.card.ShowRefusals() ? null : "no refusals", 4);
+            case "press": return await Hold(kind, rest);
+            case "type":
+                foreach (var letter in $"{kind} {rest}".Trim())
+                {
+                    foreach (var down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { Unicode = down ? letter : 0, Pressed = down });
+                    await Frames(1);
+                }
+                return null;
             case "key": return await Press(kind);
+            case "pad": return await Pad(kind);
             // (As the window's own button does it.)
             case "close": GetTree().Root.PropagateNotification((int)NotificationWMCloseRequest); return null;
             // (The two ways the picture changes: the player's settings, and a recipe as --bench-tries has them. Nothing is kept.)
@@ -178,6 +204,7 @@ public partial class PlayScript : Node
             }
             case "wait": await Frames((int)Num(kind)); return null;
             case "see": return await See(kind, rest);
+            case "set": return await Set(kind, rest);
             case "elsewhere":
             {
                 var other = new Hearth.Core.Menu.SaveSlots(_session.SaveDirectory);
@@ -195,8 +222,11 @@ public partial class PlayScript : Node
                 {
                     var wrong = Holds(what);
                     return not ? wrong == null ? "it is so" : null : wrong;
-                }, !not && kind is "doing" or "reaction" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
+                }, !not && kind == "reaction" ? MEETING : !not && kind is "doing" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
             }
+            case "play": return await Play(Num(kind));
+            case "cost": return await HudCost((int)Num(kind));
+            case "build" or "lay" or "perform" or "strip" or "attend" or "alone" or "shift" or "slow" or "next" or "during" or "every": return await Film(step);
             // smooth SECONDS MS: that long, and no frame longer than that (the worst is printed)
             case "smooth":
             {
@@ -225,8 +255,9 @@ public partial class PlayScript : Node
                 for (var i = 0; i < taken.Count; i++) taken[i].SavePng(System.IO.Path.Combine(folder, $"{kind}-{i:00}.png"));
                 return null;
             }
-            case "play": return await Play(Num(kind));
-            case "cost": return await HudCost((int)Num(kind));
+            // (By hand, after the art has changed: tools/portraits.sh.)
+            case "portraits" when rest == "ship": return Hearth.Hud.Glass.Faces.Source is FaceStudio all ? await Until(() => all.Ship(_hud.State?.People.Keys.ToList() ?? []), 900) : "no pictures here";
+            case "portraits": return await Portraits(kind, (int)Num(rest));
             case "shot":
             {
                 await Frames(2);
@@ -252,6 +283,35 @@ public partial class PlayScript : Node
                 return null;
         }
         return "no such step";
+    }
+
+    /// <summary>
+    /// <c>portraits ID N</c>: their picture is made N times over while the camera turns, comes close and goes away, and every one
+    /// must be a face. (It once was an eye or a wall now and then: the studio's camera was drawn on its way.)
+    /// </summary>
+    async Task<string?> Portraits(string id, int rounds)
+    {
+        if (Hearth.Hud.Glass.Faces.Source is not FaceStudio studio) return "no pictures here";
+        var (yaw, far, refused) = (_camera.Yaw, _camera.TargetDistance, studio.Refused);
+        var bad = new List<string>();
+        for (var i = 0; i < rounds; i++)
+        {
+            studio.Again(id);
+            for (var f = 0; !studio.Settled(id); f++)
+            {
+                if (f > 3000) return $"picture {i + 1} never came";
+                _camera.Yaw += 0.06f;
+                _camera.TargetDistance = 6 + 5 * MathF.Sin(f * 0.21f + i);
+                // (And a machine that is short of breath now and then.)
+                if ((f + i) % 3 == 0) OS.DelayMsec(i % 4 * 30);
+                await Frames(1);
+            }
+            if (studio.FaultOf(id) is { } wrong) bad.Add($"{i + 1}: {wrong}");
+            if (System.Environment.GetEnvironmentVariable("HEARTH_SHOTS") is { } folder) (studio.Of(id) as ImageTexture)?.GetImage().SavePng(System.IO.Path.Combine(folder, $"portrait-{id}-{i + 1}.png"));
+        }
+        (_camera.Yaw, _camera.TargetDistance) = (yaw, far);
+        GD.Print($"Cost: portraits of {id}: {rounds} made, {bad.Count} no face, {studio.Refused - refused} taken and refused before they were shown");
+        return bad.Count == 0 ? null : string.Join("; ", bad);
     }
 
     async Task<string?> Play(double minutes)
@@ -303,6 +363,8 @@ public partial class PlayScript : Node
         var view = GetTree().Root.GetViewportRid();
         RenderingServer.ViewportSetMeasureRenderTime(view, true);
         var sums = new double[2, 4];
+        // (The card's time from the middle of each turn, against that of the turns beside it: the picture itself changes meanwhile.)
+        var turns = new List<double>();
         // What draws itself again while it is only looked at.
         var drawn = new Dictionary<string, int>();
         foreach (var part in Controls(_hud))
@@ -311,6 +373,8 @@ public partial class PlayScript : Node
             part.Draw += () => drawn[name] = drawn.GetValueOrDefault(name) + 1;
         }
         var script = (Total: 0.0, Frames: 0, Longest: 0.0);
+        var (painted, laid) = (_hud.Painted, _hud.Laid);
+        _hud.Slowest = default;
         // (From the start of a frame's scripts to its drawing: everything they, the layout and the redrawing take.)
         ulong began = 0;
         var side = 0;
@@ -320,11 +384,13 @@ public partial class PlayScript : Node
             began = 0;
         }
         RenderingServer.FramePreDraw += Drawn;
-        for (var round = 0; round < 8; round++)
+        for (var round = 0; round < 17; round++)
         {
             var with = round % 2 == 0 ? 0 : 1;
+            var card = new List<double>();
             _hud.Visible = with == 0;
-            await Frames(20);
+            Hearth.Hud.Glass.Haze.Shows(with == 0);
+            await Frames(12);
             if (round == 0) drawn.Clear();
             _hud.Cost = (0, 0, 0);
             for (var i = 0; i < frames; i++)
@@ -333,22 +399,80 @@ public partial class PlayScript : Node
                 began = Godot.Time.GetTicksUsec();
                 side = with;
                 sums[with, 0] += RenderingServer.ViewportGetMeasuredRenderTimeCpu(view);
-                sums[with, 1] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view);
+                card.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(view));
+                sums[with, 1] += card[^1];
                 sums[with, 2] += RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
             }
             if (with == 0 && _hud.Cost is { } cost) script = (script.Total + cost.Total, script.Frames + cost.Frames, Math.Max(script.Longest, cost.Longest));
             _hud.Cost = null;
+            turns.Add(card.Order().ElementAt(card.Count / 2));
             if (round == 0) GD.Print($"Cost: drawn again in {frames} frames: {string.Join(", ", drawn.OrderByDescending((d) => d.Value).Take(8).Select((d) => $"{d.Key} {d.Value}"))}");
         }
         RenderingServer.FramePreDraw -= Drawn;
         _hud.Visible = true;
+        Hearth.Hud.Glass.Haze.Shows(true);
         RenderingServer.ViewportSetMeasureRenderTime(view, false);
-        double Each(int with, int what) => sums[with, what] / (4.0 * frames);
+        double Each(int with, int what) => sums[with, what] / ((with == 0 ? 9.0 : 8.0) * frames);
         string[] names = ["render CPU ms", "render GPU ms", "draw calls", "whole process ms"];
         for (var i = 0; i < 4; i++) GD.Print($"Cost: {names[i]}: {Each(0, i):0.000} with the HUD, {Each(1, i):0.000} without, {Each(0, i) - Each(1, i):0.000} its own");
-        if (Hearth.Hud.Cloth.Faces.Source is FaceStudio faces) GD.Print($"Cost: portraits made {faces.Made}, the slowest step {faces.Slowest:0.0} ms of one frame");
-        GD.Print($"Cost: HUD script {script.Total / Math.Max(1, script.Frames):0.0000} ms a frame, the longest {script.Longest:0.00} ms, over {script.Frames} frames");
+        var own = Enumerable.Range(1, 15).Select((i) => (i % 2 == 0 ? 1 : -1) * (turns[i] - (turns[i - 1] + turns[i + 1]) / 2)).Order().ToList();
+        GD.Print($"Cost: the card's own time for the HUD, turn against turn: {own[7]:0.00} ms (half of them {own[3]:0.00} to {own[11]:0.00}) of {turns.Order().ElementAt(8):0.0}");
+        GD.Print($"Cost: in that time the HUD was painted {_hud.Painted - painted} times and laid out {_hud.Laid - laid} times");
+        if (Hearth.Hud.Glass.Faces.Source is FaceStudio faces) GD.Print($"Cost: portraits made {faces.Made}, the slowest step {faces.Slowest:0.0} ms of one frame");
+        GD.Print($"Cost: HUD script {script.Total / Math.Max(1, script.Frames):0.0000} ms a frame, the longest {script.Longest:0.00} ms, over {script.Frames} frames; slowest part {_hud.Slowest.Part} {_hud.Slowest.Took:0.00} ms{(_hud.Slowest.Cleared ? ", while memory was cleared up" : "")}");
         return null;
+    }
+
+    /// <summary><c>first STEP</c>: the longest a frame's own work (scripts, layout, the HUD's drawing) takes while something opens, against the usual.</summary>
+    async Task<string?> Slowest(string step)
+    {
+        // (Without a screen nothing is drawn and no frame can be timed: the step is taken all the same, for those after it.)
+        if (Blind) return await Do(step) ?? SKIP;
+        ulong began = 0;
+        var took = new List<double>(128);
+        long local = 0, peakAllocation = 0;
+        double peak = 0, peakPause = 0;
+        System.TimeSpan pause = default;
+        void Begin()
+        {
+            pause = GC.GetTotalPauseDuration();
+            local = GC.GetAllocatedBytesForCurrentThread();
+            began = Godot.Time.GetTicksUsec();
+        }
+        void Drawn()
+        {
+            if (began > 0)
+            {
+                double ms = (Godot.Time.GetTicksUsec() - began) / 1000.0;
+                if (_hud.Cost != null && ms > peak)
+                {
+                    peak = ms;
+                    peakPause = (GC.GetTotalPauseDuration() - pause).TotalMilliseconds;
+                    peakAllocation = GC.GetAllocatedBytesForCurrentThread() - local;
+                }
+                took.Add(ms);
+            }
+            began = 0;
+        }
+        GetTree().ProcessFrame += Begin;
+        RenderingServer.FramePreDraw += Drawn;
+        await Frames(40);
+        var usual = took.OrderBy((t) => t).ElementAt(took.Count / 2);
+        // (The pointer goes there first: finding the way is this script's own work.)
+        var press = step.StartsWith("click ", StringComparison.Ordinal);
+        var wrong = press ? await Do("hover" + step[5..]) : null;
+        await Frames(4);
+        took.Clear();
+        _hud.Cost = (0, 0, 0);
+        if (press && wrong == null) Push(MouseButton.Left);
+        else if (!press) wrong = await Do(step);
+        await Frames(40);
+        GetTree().ProcessFrame -= Begin;
+        RenderingServer.FramePreDraw -= Drawn;
+        GD.Print($"Peak frame: {peakPause:F2} ms GC pause, {peakAllocation} bytes allocated on main thread");
+        GD.Print($"Cost: first {step}: the slowest frame {took.Max():0.0} ms ({took.IndexOf(took.Max())} in, then {string.Join(", ", took.OrderByDescending((t) => t).Skip(1).Take(3).Select((t) => $"{t:0.0}"))}) where {usual:0.0} is usual; the HUD's own script {_hud.Cost?.Longest ?? 0:0.0} ms of one");
+        _hud.Cost = null;
+        return wrong;
     }
 
     double Minutes() => _session.Snapshot.Day * 1440 + _session.Snapshot.Minute;
@@ -375,10 +499,10 @@ public partial class PlayScript : Node
     /// <summary>A viewport point as the window has it, where input events begin.</summary>
     Vector2 InWindow(Vector2 at) => GetViewport().GetFinalTransform() * at;
 
-    void Push(MouseButton button)
+    void Push(MouseButton button, bool twice = false)
     {
         foreach (var down in new[] { true, false })
-            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = down, Position = InWindow(_mouse), GlobalPosition = InWindow(_mouse), ButtonMask = down && button <= MouseButton.Middle ? (MouseButtonMask)(1 << ((int)button - 1)) : 0 });
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = down, DoubleClick = twice && down, Position = InWindow(_mouse), GlobalPosition = InWindow(_mouse), ButtonMask = down && button <= MouseButton.Middle ? (MouseButtonMask)(1 << ((int)button - 1)) : 0 });
     }
 
     async Task Move(Vector2 to, MouseButtonMask held = 0)
@@ -396,10 +520,35 @@ public partial class PlayScript : Node
         if (key == Key.None) return "no such key";
         foreach (var down in new[] { true, false })
         {
-            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = down, ShiftPressed = parts.Contains("Shift"), CtrlPressed = parts.Contains("Ctrl") });
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = down && key is >= Key.A and <= Key.Z or >= Key.Key0 and <= Key.Key9 ? char.ToLowerInvariant((char)key) : 0, Pressed = down, ShiftPressed = parts.Contains("Shift"), CtrlPressed = parts.Contains("Ctrl") });
             await Frames(1);
         }
         return null;
+    }
+
+    /// <summary>A button of the pad: Up, Down, Left, Right, A, B, X, Y, Start.</summary>
+    async Task<string?> Pad(string name)
+    {
+        if (!Enum.TryParse<JoyButton>(name is "Up" or "Down" or "Left" or "Right" ? "Dpad" + name : name, out var button)) return "no such button";
+        foreach (var down in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = button, Pressed = down, Pressure = down ? 1 : 0 });
+            await Frames(1);
+        }
+        return null;
+    }
+
+    /// <summary>From where the focus is, by the four directions alone: null when every button showing can be got to, else those that cannot.</summary>
+    string? Unreached()
+    {
+        if (GetViewport().GuiGetFocusOwner() is not { } start) return "nothing has the focus";
+        var seen = new HashSet<Control> { start };
+        var open = new Queue<Control>(seen);
+        while (open.TryDequeue(out var at))
+            foreach (var side in new[] { Side.Left, Side.Top, Side.Right, Side.Bottom })
+                if (at.FindValidFocusNeighbor(side) is { } next && seen.Add(next)) open.Enqueue(next);
+        var left = Controls(_hud).Where((c) => c.FocusMode == Control.FocusModeEnum.All && c is not BaseButton { Disabled: true } && Clear(c) && !seen.Contains(c)).Select((c) => $"{Path(c)} ({TextOf(c)}{c.TooltipText})").ToList();
+        return left.Count == 0 ? Said($"{seen.Count} parts within reach") : $"{left.Count} of {left.Count + seen.Count} out of reach: {string.Join(", ", left)}";
     }
 
     async Task<string?> Drag(MouseButton button, float[] by)
@@ -415,7 +564,19 @@ public partial class PlayScript : Node
         return null;
     }
 
-    async Task<string?> Click(string kind, string rest, bool press, int repeats = 0)
+    /// <summary>A click as a hand gives it: the button is down for a few frames. (What is drawn anew in between takes the click with it.)</summary>
+    async Task<string?> Hold(string kind, string rest)
+    {
+        if (await Click(kind, rest, false) is { } wrong) return wrong;
+        foreach (var down in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = InWindow(_mouse), GlobalPosition = InWindow(_mouse), ButtonMask = down ? MouseButtonMask.Left : 0 });
+            await Frames(down ? 6 : 3);
+        }
+        return null;
+    }
+
+    async Task<string?> Click(string kind, string rest, bool press, bool twice = false)
     {
         Func<(Vector2? At, string Wrong)> where = kind switch
         {
@@ -423,7 +584,9 @@ public partial class PlayScript : Node
             "person" => () => OnPerson(rest),
             "object" => () => OnObject(rest),
             "ground" => () => OnGround(rest),
-            "empty" => () => (GetViewport().GetVisibleRect().Size * new Vector2(0.5f, 0.06f), ""),
+            // At 720p a long need pill can cross the old parking spot. Hover above
+            // the HUD; leave clicks on the same piece of ground as before.
+            "empty" => () => (GetViewport().GetVisibleRect().Size * new Vector2(0.5f, press ? 0.06f : 0.01f), ""),
             _ => () => (null, "click what?"),
         };
         // It may still be on its way (a card opening), or off screen until the camera comes.
@@ -433,6 +596,17 @@ public partial class PlayScript : Node
         await Move(at!.Value);
         // Aimed again: people walk and the camera follows.
         for (var tries = 0; tries < 6 && where().At is { } now && now.DistanceTo(_mouse) > 3; tries++) await Move(now);
+        // A hover lasts through the label's dwell. Six frames can be just a few
+        // milliseconds headless, while the camera is still settling on the person.
+        if (!press && kind == "person")
+        {
+            var until = Godot.Time.GetTicksMsec() + 500;
+            while (Godot.Time.GetTicksMsec() < until)
+            {
+                await Frames(2);
+                if (where().At is { } next && next.DistanceTo(_mouse) > 3) await Move(next);
+            }
+        }
         var over = GetViewport().GuiGetHoveredControl();
         // (A panel painted this very frame has not been hovered yet, or its buttons are not in their places: look again, as a hand would.)
         bool On() => Find(rest) is { } button && over != null && (over == button || button.IsAncestorOf(over));
@@ -441,6 +615,18 @@ public partial class PlayScript : Node
             await Move(again + new Vector2(1 - 2 * (tries % 2), 0));
             over = GetViewport().GuiGetHoveredControl();
         }
+        // (A ring whose next parts are on their way changes places with them in a moment.)
+        for (var tries = 0; tries < 30 && kind == "hud" && _hud.card.Changing; tries++) await Frames(1);
+        // (Nor is anything pressed that is still sliding into its place.)
+        if (kind == "hud")
+            for (var (tries, was) = (0, where().At); tries < 30; tries++)
+            {
+                await Frames(1);
+                var now = where().At;
+                if (now == was) break;
+                was = now;
+                if (now is { } to) await Move(to);
+            }
         if (kind == "hud")
         {
             var target = Find(rest);
@@ -450,15 +636,18 @@ public partial class PlayScript : Node
         }
         else if (over is { MouseFilter: Control.MouseFilterEnum.Stop }) return $"{Path(over)} is in the way";
         if (!press) return null;
-        // (Has the panel been painted again just before the click, so that its button is another one now, a hand clicks again. It is said, as it should be rare.)
         var button = kind == "hud" ? Find(rest) as BaseButton : null;
         var took = false;
         if (button != null) button.Pressed += () => took = true;
         Push(MouseButton.Left);
         await Frames(2);
-        if (button == null || took || repeats > 2 || IsInstanceValid(button) && button.IsInsideTree()) return null;
-        GD.Print($"Script: {rest} was painted again under the pointer");
-        return await Click(kind, rest, press, repeats + 1);
+        // (Not clicked again: whoever plays would have lost that click as well.)
+        if (button != null && !took)
+            return $"the click was lost: {(IsInstanceValid(button) && button.IsInsideTree() ? $"the button is at {button.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, button.Size)} now, the pointer at {_mouse}, over {(GetViewport().GuiGetHoveredControl() is { } there ? Path(there) : "nothing")}" : "the button was painted again under the pointer")}";
+        if (!twice) return null;
+        Push(MouseButton.Left, twice: true);
+        await Frames(2);
+        return null;
     }
 
     static string Path(Node node)
@@ -489,6 +678,7 @@ public partial class PlayScript : Node
     static string TextOf(Control control) => control switch
     {
         Button { Text.Length: > 0 } b => b.Text,
+        LinkButton l => l.Text,
         Label l => l.Text,
         BaseButton => string.Join(" ", Controls(control).OfType<Label>().Select((l) => l.Text)),
         _ => "",
@@ -515,7 +705,11 @@ public partial class PlayScript : Node
 
     (Vector2?, string) OnControl(string name)
     {
-        if (Find(name) is not { } control) return (null, "no such control on screen");
+        if (Find(name) is not { } control)
+            return (null, "no such control on screen; there are: " + string.Join(", ", Controls(GetTree().Root).Where((c) => c is BaseButton && Clear(c)).Select((c) => TextOf(c) is { Length: > 0 } t ? t : c.Name.ToString()).Distinct().Take(60)));
+        // (Scrolled to, as a hand would.)
+        for (var up = control.GetParent(); up != null; up = up.GetParent())
+            if (up is ScrollContainer list && !list.GetGlobalRect().Encloses(control.GetGlobalRect())) list.EnsureControlVisible(control);
         var at = control.GetGlobalTransformWithCanvas() * (control.Size / 2);
         return OnScreen(at) ? (at, "") : (null, $"it is off screen at {at.X:0},{at.Y:0}");
     }
@@ -534,7 +728,8 @@ public partial class PlayScript : Node
             if (!OnScreen(screen)) continue;
             // What a click there would really take: someone else may stand in front.
             var hit = _input.Aim(screen);
-            if (hit.PersonId == id) return (screen, "");
+            if (hit.PersonId == id && !Covered(screen)) return (screen, "");
+            if (hit.PersonId == id) { why = "a panel is over them"; continue; }
             why = $"a click there takes {hit.PersonId ?? hit.ObjectId ?? "the floor"}";
         }
         return (null, why);
@@ -583,6 +778,20 @@ public partial class PlayScript : Node
         return hit.Ground != null ? (screen, "") : (null, $"a click there takes {hit.PersonId ?? hit.ObjectId ?? "nothing"}");
     }
 
+    async Task<string?> Set(string kind, string rest)
+    {
+        switch (kind)
+        {
+            case "window" when rest.Split(',') is [var w, var h]: GetWindow().Size = new Vector2I((int)Num(w), (int)Num(h)); break;
+            case "scale": Hearth.View.PictureSettings.SetScale(GetViewport(), (float)Num(rest)); break;
+            case "text": Hearth.Menu.Prefs.Now.TextSize = Num(rest); Hearth.Menu.Prefs.Save(); break;
+            case "glass": Hearth.Menu.Prefs.Now.Glass = rest; Hearth.Menu.Prefs.Save(); break;
+            default: return "cannot set that";
+        }
+        await Frames(20);
+        return null;
+    }
+
     async Task<string?> See(string kind, string rest)
     {
         if (kind == "follow") { _look(null); await Frames(4); return null; }
@@ -611,6 +820,12 @@ public partial class PlayScript : Node
             if (n.Length > 4) _camera.TargetDistance = n[4];
         }
         await Frames(6);
+        // (It glides there: what is clicked next is aimed at where it stands then.)
+        for (var (was, tries) = (Transform3D.Identity, 0); tries < 90 && !was.IsEqualApprox(_camera.GlobalTransform); tries++)
+        {
+            was = _camera.GlobalTransform;
+            await Frames(2);
+        }
         return null;
     }
 
@@ -648,6 +863,18 @@ public partial class PlayScript : Node
             var me = world.Agents.First((a) => a.Role == "player");
             switch (w[0])
             {
+                // given question none: nobody is asking the played person anything (a housemate may, whenever they like).
+                case "question" when w[1] == "none":
+                    Life.Ensure(world).Question = null;
+                    return null;
+                // (Something comes up for the played person now, if it holds: core/Sim/Story/Situations.)
+                // (given story none: nothing waits for an answer now. Something may again at the next half hour.)
+                case "story" when w[1] == "none":
+                {
+                    Director.StateOf(world).Open.Clear();
+                    return null;
+                }
+                case "story": return Director.Start(world, w[1], me.Id) ? null : $"{w[1]} does not hold for {me.Id}";
                 // Run a conversation beat through live memory, bond and feedback rules.
                 case "beat" when Who(w[1]) is { } listener && listener != me &&
                     w[2] is "deep" or "memory" or "joke" or "tease" or "complain" && w[3] is "lands" or "offends":
@@ -699,6 +926,22 @@ public partial class PlayScript : Node
                     who.Queue = new List<QueuedUse>();
                     who.ThinkAt = Life.Now(world) + 240;
                     return null;
+                // given shift ID WORKPLACE: at work there, gone of their own accord.
+                case "shift" when Who(w[1]) is { } who && Workplaces.WorkSiteById(w[2]) is { } site:
+                    (who.X, who.Z, who.Story) = (site.UseX, site.UseZ, 0);
+                    if (who.Life is { } own) own.SelfDirected = true;
+                    Shift.BeginShift(who, site.Id, world);
+                    return null;
+                // given household N: so many live in the played house, the nearest neighbours moved in.
+                case "household":
+                    foreach (var one in world.Agents.Where((a) => a.HouseholdId != me.HouseholdId).Take(Math.Max(0, (int)Num(w[1]) - world.Agents.Count((a) => a.HouseholdId == me.HouseholdId))).ToList())
+                    {
+                        foreach (var home in world.Households) home.MemberIds.Remove(one.Id);
+                        world.Households.First((home) => home.Id == me.HouseholdId).MemberIds.Add(one.Id);
+                        one.HouseholdId = me.HouseholdId;
+                    }
+                    HudCapture.Invalidate(world);
+                    return null;
                 case "use" when Who(w[1]) is { } who:
                 {
                     var result = Actions.QueueUse(world, who, w[2], w[3]);
@@ -732,6 +975,9 @@ public partial class PlayScript : Node
                     return Actions.OfferSocial(world, who, w[2], w[3]) is var line && SocialModel.SharedGroup(world, w[1], w[2]) != null ? null : line;
                 case "mood" when Who(w[1]) is { } who: who.Emotion = new Emotion { Name = w[2], Strength = 0.9 }; return null;
                 case "bond": SocialModel.Nudge(world, me.Id, w[1], ("friendship", Num(w[2]))); return null;
+                case "insult" when Who(w[1]) is { } speaker:
+                    Life.OnAccepted(world, speaker, me, "insult");
+                    return null;
                 // given wedding adele jonah: the played person, their intended, and a guest.
                 case "wedding" when Who(w[1]) is { } partner && Who(w[2]) is { } guest:
                 {
@@ -769,6 +1015,13 @@ public partial class PlayScript : Node
                     Family.Pair(world, w[1], w[2]);
                     return null;
                 }
+                // given autonomy ID full|low|off; given meeting ID: the played person and they are seeing each other, and meet on the Green tonight at six
+                case "autonomy" when Who(w[1]) is { } who: return Autonomy.Set(world, who, w[2]) || Autonomy.LevelOf(who) == w[2] ? null : "no such level";
+                case "meeting" when Who(w[1]) is { } other && LifeStages.RomanceFits(world, other, me):
+                    Life.Couple(world, me, other, "dating");
+                    Life.BondOf(world, me.Id, other.Id)!.MeetingId = Happenings.HostGathering(world, other.Id, "plan_date",
+                        $"Date with {Life.First(other)}", world.Clock.Day, 1080, 1260, "cinder-green", [me.Id])?.Id;
+                    return null;
                 // given vows mira soren ellis,wren,...: those two at their wedding here and now, the others stood round them; then: given wed mira soren
                 case "vows" when Who(w[1]) is { } one && Who(w[2]) is { } two:
                 {
@@ -798,11 +1051,45 @@ public partial class PlayScript : Node
                     Reactions.Stage(world, "married", world.Agents.First((a) => a.Id == w[1]), world.Agents.First((a) => a.Id == w[2]));
                     return null;
                 case "child": return Expect.Give(world, w[1], w[2], Num(w[3]), w.Length > 4 ? char.ToUpperInvariant(w[4][0]) + w[4][1..] : null, w.Length > 5 ? w[5] == "girl" ? "feminine" : "masculine" : null) != null ? null : "no child came";
+                // given repaint shower oak: a piece of the house drawn anew; given beside shower home/plant-floor 0,1.1: something new next to it (its own way round)
+                case "repaint" or "beside":
+                {
+                    foreach (var (key, house) in world.Buildings)
+                    {
+                        if (house.Furniture.LastOrDefault((p) => p.Builtin == w[1] || p.Id.StartsWith(w[1], StringComparison.Ordinal)) is not { } piece) continue;
+                        if (w[0] == "repaint") world.Buildings[key] = house with { Furniture = house.Furniture.Select((p) => p == piece ? p with { Finish = w[2] } : p).ToList() };
+                        else
+                        {
+                            var off = w[3].Split(',').Select(Num).ToArray(); double sin = Math.Sin(piece.Rotation), cos = Math.Cos(piece.Rotation);
+                            world.Buildings[key] = house with { Furniture = [.. house.Furniture, new Hearth.Core.Building.FurniturePiece { Id = $"given-{house.Furniture.Count}", Kind = "prop", Catalog = w[2], Story = piece.Story, Footprint = new(0.4, 0.4),
+                                Position = new(piece.Position.X + cos * off[0] + sin * off[1], piece.Position.Z - sin * off[0] + cos * off[1]) }] };
+                        }
+                        world.BuildRevision += 1;
+                        BuildLife.PublishHousehold(world);
+                        return null;
+                    }
+                    return $"no such piece; there are {string.Join(" ", world.Buildings.Values.SelectMany((h) => h.Furniture).Select((p) => p.Id))}";
+                }
                 // given hungry otto: awake and ready for a feed, the other little ones content
                 case "hungry":
                     foreach (var infant in Family.StateOf(world).Infants)
                         (infant.Asleep, infant.Fed, infant.Comfort, infant.Clean, infant.Rest) = (false, infant.Id == w[1] ? 22 : 90, 85, 90, 90);
                     return null;
+                // Start a real cot use before another adult can take the job.
+                case "feeding" when Who(w[1]) is { } carer && Care.CotOf(world, carer.HouseholdId) is { } cot:
+                {
+                    if (ObjectActions.UsedBy(world, cot.Id, carer.Id) is { } other) Actions.CancelAction(world, other);
+                    Actions.CancelAction(world, carer);
+                    (carer.X, carer.Z, carer.Story) = (cot.UseX, cot.UseZ, cot.Story ?? 0);
+                    var order = Actions.QueueUse(world, carer, cot.Id, "baby-feed");
+                    if (!order.Ok) return order.Reason;
+                    for (int i = 0; i < 60; i++)
+                    {
+                        Actions.ProgressAction(world, carer, 0.1, 0.1);
+                        if (carer.Action is { Label: Care.FEED, Stage: "hold" }) return null;
+                    }
+                    return "The feed did not start";
+                }
                 // given rung 1 (they rise that far where they work); given skill painting 3; given broken ash-sink; given asked late; given good painting 0.7
                 case "rung":
                     while (Life.JobStep(world, me.Id) < Num(w[1])) if (!Life.Promote(world, me)) return "no higher post";
@@ -815,8 +1102,10 @@ public partial class PlayScript : Node
                     return null;
                 case "asked":
                 {
-                    if (Careers.JobOf(world, me.Id) is not { } job) return "no job";
-                    var book = me.Life!.Work ??= new WorkBook();
+                    // (given asked late mira: somebody else of the household.)
+                    var whose = w.Length > 2 ? Who(w[2]) : me;
+                    if (whose == null || Careers.JobOf(world, whose.Id) is not { } job) return "no job";
+                    var book = whose.Life!.Work ??= new WorkBook();
                     (book.At, book.Day, book.Ask, book.AskUntil) = (job.CareerId, Math.Floor(world.Clock.Day), w[1], Life.Now(world) + 120);
                     return null;
                 }
@@ -840,12 +1129,12 @@ public partial class PlayScript : Node
     // ---- What should be so --------------------------------------------------------------------------
 
     /// <summary>
-    /// <c>guide STEP</c> done · <c>guide gone</c> · <c>goal KEY</c> (or none, any) of the played person · <c>open NAME</c>, a
+    /// <c>guide STEP</c> done · <c>guide gone</c> · <c>goal KEY</c> (or none, any) of the played person · <c>ready NAME</c> or <c>grey NAME</c>, a button that can be pressed or not just now · <c>open NAME</c>, a
     /// node of that name showing · <c>text TEXT</c> readable somewhere · <c>alert PREFIX</c> · <c>pop ID</c>, a line over that
     /// person's head · <c>card NAME</c>, the card's title · <c>near ID</c>, the camera on that person · <c>doing ID WHAT</c>
     /// (a verb, clip or piece; nothing) · <c>listed WHAT</c> in the action list · <c>pace N</c> · <c>build on|off</c> ·
     /// <c>built KIND [N]</c>, pieces of this kind the house holds that were put there (in build mode, and back in play) · <c>piece ID</c>, a piece of the
-    /// sim by the start of its id · <c>saved</c>, a save in the slot · <c>upstairs ID</c> · <c>hour H</c>, the clock past it today · <c>playing ID</c> · <c>picture ID</c>, their portrait is made · <c>reaction A B</c>, A just did something on seeing B · <c>clear A B</c>, two showing nodes that do not overlap.
+    /// sim by the start of its id · <c>begun</c>, the last day opened had all it needs when it was shown (<see cref="Hearth.Menu.Readiness"/>) · <c>saved</c>, a save in the slot · <c>upstairs ID</c> · <c>hour H</c>, the clock past it today · <c>playing ID</c> · <c>picture ID</c>, their portrait is made · <c>reaction A B</c>, A just did something on seeing B · <c>clear A B</c>, two showing nodes that do not overlap · <c>reach</c>, every button showing can be got to from the focus by the four directions · <c>focus NAME</c>, the focus is on that part.
     /// </summary>
     string? Holds(string what)
     {
@@ -854,6 +1143,8 @@ public partial class PlayScript : Node
         var state = _hud.State;
         // (On the title screen there is no HUD, only things to see.)
         if (w[0] == "open") return Named(arg) != null ? null : "it is not showing";
+        if (w[0] is "ready" or "grey") return Named(arg) is not BaseButton one ? "it is not showing" : one.Disabled == (w[0] == "grey") ? null : one.Disabled ? "it is greyed out" : "it is not greyed out";
+        if (w[0] == "focus") return GetViewport().GuiGetFocusOwner() is { } on ? Path(on).Contains(arg, StringComparison.OrdinalIgnoreCase) || TextOf(on).Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"it is on {Path(on)}" : "nothing has the focus";
         if (w[0] == "text") return Controls(GetTree().Root).Any((c) => Clear(c) && TextOf(c).Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : "it is not there";
         if (state == null) return "the HUD has nothing yet";
         switch (w[0])
@@ -870,9 +1161,12 @@ public partial class PlayScript : Node
             }
             case "purse": return state.Marks == Num(arg) ? null : $"it is {state.Marks}";
             case "alert": return state.Alerts.Exists((a) => a.Id.StartsWith(arg, StringComparison.Ordinal)) ? null : $"alerts: {string.Join(", ", state.Alerts.Select((a) => a.Id))}";
-            case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : "nothing over them";
+            case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : _hud.pops.Missing(arg);
+            case "reach": return Unreached();
+            case "ring": return _hud.card.Misplaced(arg);
             case "card": return state.Card != null && _hud.card.Root.Visible && state.Card.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the card is \"{state.Card?.Title ?? "shut"}\"";
-            case "picture": return Hearth.Hud.Cloth.Faces.Source?.Of(arg) != null ? null : "no picture of them yet";
+            case "picture": return Hearth.Hud.Glass.Faces.Source?.Of(arg) != null ? null : "no picture of them yet";
+            case "portrait": return Hearth.Hud.Glass.Faces.Source is not FaceStudio studio ? "no pictures here" : studio.FaultOf(arg);
             case "near":
             {
                 if (_session.Agent(arg) is not { } who) return "nobody of that name";
@@ -912,8 +1206,16 @@ public partial class PlayScript : Node
                 return _session.Agent(part[0]) is { } who && who.Held == part[1] ? null : "nothing of the kind in hand";
             }
             case "listed": return state.Queue.Exists((q) => q.Label.Contains(arg, StringComparison.OrdinalIgnoreCase) || q.Place.Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : $"list: {string.Join(", ", state.Queue.Select((q) => q.Label))}";
+            case "named": return _hud.Named == arg ? null : $"the pointer names {(_hud.Named.Length > 0 ? _hud.Named : "nobody")}";
+            case "bound": return state.Bound == arg ? null : $"they are bound by \"{state.Bound}\"";
+            case "begun": return GetParent<Main>().Ready is var ready && ready.Took == 0 ? "no day was waited for" : ready.Lacked == "" ? null : $"it was shown without {ready.Lacked}";
+            case "held": return _hud.Held ? null : "time runs";
+            case "warm": return _hud.Warmed ? null : "the letters are still being cut";
+            case "camera": return _camera.TargetDistance <= Num(arg) ? null : $"it is {_camera.TargetDistance:0.0} off";
             case "pace": return state.Pace == (int)Num(arg) ? null : $"it is {state.Pace}";
-            case "build": return _build.Build.Active == (arg == "on") ? null : _build.Active ? "it is open" : "it is shut";
+            case "build": return _build.Build.Active == (arg == "on") ? null : _build.Active
+                ? $"it is open; it says: {_build.Build.Said}" : "it is shut";
+            case "angle": return Math.Abs(_build.Build.AngleNow - Num(arg)) < 0.2 ? null : $"it stands at {_build.Build.AngleNow}";
             case "built":
             {
                 var ask = arg.Split(' ');

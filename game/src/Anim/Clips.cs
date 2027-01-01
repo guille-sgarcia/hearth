@@ -34,7 +34,7 @@ public static class Clips
         leg: [(0, -0.55f), (0.1f, -0.38f), (0.25f, 0.08f), (0.38f, 0.42f), (0.5f, 0.3f), (0.65f, -0.3f), (0.82f, -0.75f), (0.93f, -0.65f)],
         knee: [(0, 0.2f), (0.1f, 0.5f), (0.25f, 0.3f), (0.38f, 0.35f), (0.55f, 1.6f), (0.7f, 1.75f), (0.84f, 0.9f), (0.95f, 0.3f)],
         foot: [(0, -0.12f), (0.08f, 0), (0.22f, 0.1f), (0.36f, 0.8f), (0.5f, 0.7f), (0.7f, 0.1f), (0.88f, -0.1f)],
-        arm: 0.6f, elbow: -1.15f, elbowSwing: 0.18f, twist: 0.12f, tilt: 0.03f, shift: 0.008f, lean: 0.14f);
+        arm: 0.72f, elbow: -1.45f, elbowSwing: 0.2f, twist: 0.14f, tilt: 0.03f, shift: 0.008f, lean: 0.17f);
 
     /// <summary>The three gaits along the ground speed (m/s).</summary>
     public static readonly BlendSpace1D Locomotion = new((0.6f, Stroll), (1.5f, Walk), (3.4f, Run));

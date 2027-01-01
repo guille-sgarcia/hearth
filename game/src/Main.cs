@@ -127,6 +127,8 @@ public partial class Main : Node3D
                 case "--build": _buildOps = value; break;
                 case "--faces" when value != "sculpt": faces = value.Split(','); break;
                 case "--script": _script = value; break;
+                // (The script does not wait for the lane to be there: a player in a hurry.)
+                case "--at-once": _atOnce = true; break;
                 case "--pick": _pick = value; break;
                 case "--views":
                     foreach (var one in value.Split(';', System.StringSplitOptions.RemoveEmptyEntries))
@@ -219,6 +221,7 @@ public partial class Main : Node3D
         string? opened = null;
         void Warn(string line) => GD.PushWarning(opened = line);
         var world = title || slot != null ? OpenSlot(new Hearth.Core.Menu.SaveSlots(saves), slot, Warn) : null;
+        var ofSave = world != null;
         if (slot != null && world == null)
         {
             // (Asked for by name: never a new game in its place.)
@@ -271,7 +274,7 @@ public partial class Main : Node3D
         AddChild(_camera);
         _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
         _people.Faces.UnionWith(faces);
-        _people.Beds = new BedFinder(_view.Lane, GetTree().Root);
+        _people.Beds = new BedFinder(_view.Lane);
         AddChild(_people);
         AddChild(_little = new LittleOnes { Grown = _people });
         _sound = new Soundscape { Name = "Sound" };
@@ -294,24 +297,28 @@ public partial class Main : Node3D
         };
         _input.Followed += () => LookAt((Vector3?)null);
         // The pictures in the HUD's hoops.
-        _faces = new FaceStudio(Sitter, () => _people.BuildQueue > 0) { Name = "Faces" };
+        _faces = new FaceStudio(Sitter, () => _people.BuildQueue > 0 && !_menus.OnTitle && !_opening) { Name = "Faces", First = () => _session.ControlledId };
         AddChild(_faces);
-        Hearth.Hud.Cloth.Faces.Source = _faces;
+        Hearth.Hud.Glass.Faces.Source = _faces;
         AddHud(picture);
         if (_hudOff) _hud.Visible = false;
         // Build mode (B, or the HUD's Build): the sim holds and play's input, HUD and camera rest.
         _build = new PlayBuild(_session, _view, _camera, () => new Node[] { _input, _hud, _camera });
         AddChild(_build);
         // The household's house as build mode left it, drawn over the lane's.
-        AddChild(new PlayHouse(_session, _view, _build, _state));
+        var house = new PlayHouse(_session, _view, _build, _state, _people.Beds);
+        AddChild(house);
         // The living street: seasons, snow, cabs, happenings, passers-by.
         _street = new TownLife(_session, _view, _state) { Passers = passers, MaxPassers = maxPassers, ForceCover = snowCover };
+        _street.Furnished += house.RefreshPieces;
         AddChild(_street);
 
+        var playWalls = _state.Walls;
         _menus = new GameMenus(new GameMenus.Hooks
         {
-            Session = _session, Hud = _hud, Build = _build, Input = _input, Camera = _camera, Look = LookAt, Picture = ApplyPicture, Seed = seed,
+            Session = _session, Hud = _hud, Build = _build, Input = _input, Camera = _camera, Look = LookAt, Picture = ApplyPicture, Shown = Shown, Share = () => _opening ? Ready.Share : null, Seed = seed, OfSave = ofSave,
             AutosaveSeconds = autosave ?? (_script != null || _shot != null || bench != null ? 0 : null),
+            LeftTitle = () => _state.Walls = playWalls,
         });
         AddChild(_menus);
 
@@ -327,24 +334,42 @@ public partial class Main : Node3D
             _bench = new Bench(new Bench.Hooks { Session = _session, People = _people, Camera = _camera, View = _view, Air = _air, Look = (at) => _lookAt = at }, bench, benchShots, benchStops, benchFrames) { EffectCosts = benchEffects, Tries = benchTries, Moves = benchMoves };
             AddChild(_bench);
         }
-        picture.Apply(GetViewport(), _air.Env, _air.Sun);
+        ApplyPicture(picture);
+        bool Loading() => !_view.Batches.Done || _view.Materials.Flora is { Done: false } || PeopleView.Pending > 0 || _people.BuildQueue > 0;
+        _hud.Loading = Loading;
+        _hud.Unseen = () => IsInstanceValid(_cover) && !_cover.Lifting;
         // (A still and the bench want the same picture every time.)
-        if (_shot == null && bench == null)
-            AddChild(new FrameKeeper
-            {
-                Loading = () => !_view.Batches.Done || _view.Materials.Flora is { Done: false }
-                    || PeopleView.Pending > 0 || _people.BuildQueue > 0,
-            });
+        if (_shot == null && bench == null) AddChild(new FrameKeeper { Loading = Loading });
+        if (PeopleView.Timings) AddChild(new LongFrames());
         // (Nothing kept and nothing asked for: the card itself is asked.)
         if (_shot == null && bench == null && _script == null && !pictureChanged && picture.WantsTest(GetViewport())) AddChild(new FirstPicture(picture, () => _view.Batches.Done && _view.Materials.Flora is not { Done: false }, ApplyPicture));
         // A still's --picture is for that still: it does not change the player's saved choice.
         if (pictureChanged && _shot == null) picture.Save();
 
+        if (title)
+        {
+            _menus.Title();
+            _menus.TickTitle(0, _state);
+            _air.Hour = _state.Hour;
+            _air.Weather = _state.Weather;
+            _air.Settle();
+            _view.Settle();
+            focus = _camera.Focus;
+        }
         _people.Sync(Drawn, _session.ControlledId, focus, _state);
         // A still holds the day until its figures are cut (see _Process).
         if (_shot != null || _script != null) _session.Sim.Pace = 0;
         _session.Start();
-        if (title) _menus.Title();
+        // (Nobody is there yet, and no face in the hoop: a cover over it until they are.)
+        if (!title && _shot == null && bench == null && !_hudOff)
+        {
+            Ready.Begin();
+            // (The day stands still under it: nothing happens that nobody sees.)
+            _session.Sim.Pace = 0;
+            AddChild(_cover = new StartCover(Ready));
+            _menus.Covered = () => IsInstanceValid(_cover) && !_cover.Lifting;
+            _cover.Lifted += () => { if (_script == null) _session.Sim.Pace = 1; };
+        }
         if (opened != null) _menus.Tell(opened);
         Faults.Listen(OnFault);
         if (memEvery > 0 || _census) CallDeferred(nameof(PrintCensus));
@@ -401,11 +426,53 @@ public partial class Main : Node3D
     }
 
     /// <summary>What someone's picture is made from: as they are drawn on the lane.</summary>
-    FaceStudio.Sitter? Sitter(string id) => _session.Agent(id) is { } agent ? new(agent.Appearance, agent.LifeStage, agent.Emotion) : null;
+    FaceStudio.Sitter? Sitter(string id) => _session.Agent(id) is { } agent ? new(agent.Appearance, agent.DrawnStage, agent.Emotion)
+        : Hearth.Hud.Glass.Faces.GuestOf(id) is { } guest ? new(guest.Look, guest.Stage, "content", guest.Id) : null;
+
+    StartCover? _cover;
+    bool _atOnce;
+
+    /// <summary>When a day just put in may be seen: all of its conditions.</summary>
+    internal Readiness Ready => _ready ??= new Readiness(new Readiness.Hooks
+    {
+        Met = Met,
+        // (Those who pass by are cut in the same workshop.)
+        People = () => (_people.Built, _people.Agents, _people.BuildQueue == 0 && PeopleView.Pending == 0),
+        Lane = () => _view.Batches.Done && _view.Materials.Flora is not { Done: false },
+        Hud = () => _hudOff || _hud.Ahead && _hud.PaintedFor == _session.ControlledId,
+    });
+    Readiness? _ready;
+
+    (bool There, bool Face) Met()
+    {
+        if (_session.ControlledId is not { } id) return (false, false);
+        bool face = _faces.Settled(id), there = _people.Has(id);
+        if (face && !_metFace) GD.Print($"Start: the face at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");
+        if (there && !_metThere) GD.Print($"Start: the person at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");
+        (_metFace, _metThere) = (face, there);
+        return (there, face);
+    }
+    /// <summary>Something rang while nobody could see what: it rings when they can.</summary>
+    bool _alert;
+    bool _metFace, _metThere, _opening;
+
+    /// <summary>A day was put in from a menu, which stays over it until this is done.</summary>
+    async System.Threading.Tasks.Task Shown()
+    {
+        _faces.Forget();
+        await _session.CaptureDay();
+        _hud.Another();
+        _alert = false;
+        Ready.Begin();
+        _opening = true;
+        try { while (!Ready.Done()) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        finally { _opening = false; }
+    }
 
     void ApplyPicture(PictureSettings settings)
     {
         settings.Apply(GetViewport(), _air.Env, _air.Sun);
+        Hearth.Hud.Glass.Pane.Follow();
     }
 
     Bench? _bench;
@@ -422,21 +489,37 @@ public partial class Main : Node3D
         if (_census) GetTree().Quit();
     }
 
+    /// <summary>Everybody in the picture: residents, passers-by and small children on their feet.</summary>
+    IEnumerable<(string Id, Vector3 Face, Vector3 Feet)> Bodies()
+    {
+        foreach (var view in new[] { _people, _street?.Walking, _little.Walkers })
+        {
+            if (view == null) continue;
+            foreach (var (id, body) in view.People()) yield return (id, body.HeadWorld, body.GlobalPosition);
+        }
+    }
+
     /// <summary>The play HUD on the session: cards from clicks, the view's commands.</summary>
     void AddHud(PictureSettings picture)
     {
         _hud = new GameHud { Name = "Hud" };
         AddChild(_hud);
+        var haze = Hearth.Hud.Glass.Haze.On(_air.World, GetViewport());
+        if (haze != null) _hud.TreeExiting += haze.Leave;
         _hud.Attach(_session);
         _hud.Project = (p) => _camera.IsPositionBehind(p) ? null : _camera.UnprojectPosition(p);
         _hud.Anchor = (id) => _people.DrawnAt(id);
         _hud.FaceAt = _people.FaceAt;
+        _hud.Bodies = Bodies;
         _hud.PictureChanged += ApplyPicture;
         _hud.TopOf = _people.Beds!.TopOf;
+        _hud.PersonAt = _input.PersonAt;
+        _hud.Near = _input.Near;
+        _hud.HouseInView = HouseInView;
         _hud.ViewedFloor = () => _state.Player?.Y > 1.8f ? 1 : 0;
         _hud.UseReach = () => _session.Sim.SetControl(0, 0, interact: true);
         _hud.pops.Sounded += (sound) => _sound.Pop(sound);
-        _hud.aside.Alerted += () => _sound.Pop("alert");
+        _hud.aside.Alerted += () => _alert = true;
         // main.ts: a click on a piece, a person or the floor opens its card; on nothing, closes it.
         _session.Click += (click) =>
         {
@@ -454,6 +537,7 @@ public partial class Main : Node3D
                     _follow = follow.On;
                     _watch = null;
                     _lookAt = follow.On ? null : _state.Player;
+                    if (follow.Near && _session.Controlled is { } near) _camera.Approach((float)near.Yaw, near.Verb == "sleep" && near.Action == "use");
                     break;
                 case HudCommand.Focus focus:
                     // A journal entry pressed: watch that person until told otherwise.
@@ -467,7 +551,8 @@ public partial class Main : Node3D
                     _follow = false;
                     _hud.SetFollow(false);
                     var y = floor.Story > 0 ? (float)AshLoft.AshSlabTop() : (float)Stories.FINISHED_FLOOR;
-                    _lookAt = new Vector3(10, y, 8);
+                    // (Already looking into it: the same spot, a floor up or down.)
+                    _lookAt = HouseInView() is { Upper: true } && _state.Player is { } spot ? new Vector3(spot.X, y, spot.Z) : new Vector3(10, y, 8);
                     break;
                 case HudCommand.Walls walls:
                     _state.Walls = walls.Mode switch { "down" => WallMode.Down, "up" => WallMode.Up, _ => WallMode.Cut };
@@ -491,6 +576,17 @@ public partial class Main : Node3D
             if (_follow) _lookAt = null;
         };
     }
+
+    /// <summary>The house the camera looks into, from near enough to see in; null on the street.</summary>
+    Hearth.Hud.Rest.HouseSeen? HouseInView()
+    {
+        if (_state.Player is not { } at || _camera.TargetDistance > 34) return null;
+        foreach (var s in Hearth.Core.Sim.Layout.STRUCTURES)
+            if (s.Kind == "house" && at.X > s.MinX - 0.6 && at.X < s.MaxX + 0.6 && at.Z > s.MinZ - 0.6 && at.Z < s.MaxZ + 0.6)
+                return new Hearth.Hud.Rest.HouseSeen(s.Id, s.Id == "ash-house", at.Y > 1.5f ? 1 : 0);
+        return null;
+    }
+
     bool _follow = true;
     /// <summary>Someone the camera stays with instead of the played person (<see cref="HudCommand.Focus"/>).</summary>
     string? _watch;
@@ -549,21 +645,41 @@ public partial class Main : Node3D
             if (tv.IsVisibleInTree()) tv.Update(_session.Snapshot, _state.Hour, delta);
         foreach (var lamp in Lamps)
             if (lamp.IsVisibleInTree()) lamp.Update(_state);
-        if (Watched() is { } watched) _lookAt = watched;
-        // (Someone on the doorstep: the door leaf must not press the camera into their knees.)
-        _camera.Nearest = _follow ? OrbitCamera.MinPull : 4.2f;
-        var near = _lookAt ?? _state.Player ?? Vector3.Zero;
+        View.LampView.Share(Lamps);
+        // (The HUD gets ready while the title is up, and what is left of it while the day is opened.)
+        if (_opening || _menus.OnTitle) _hud.GetReady(_opening);
+        if (_alert && !_hud.Muted && _hud.Unseen?.Invoke() != true)
+        {
+            _alert = false;
+            _sound.Pop("alert");
+        }
+        if (_menus.OnTitle)
+        {
+            _menus.TickTitle((float)delta, _state);
+        }
+        else
+        {
+            if (Watched() is { } watched) _lookAt = watched;
+            // (Someone on the doorstep: the door leaf must not press the camera into their knees.)
+            _camera.Nearest = _follow ? OrbitCamera.MinPull : 4.2f;
+        }
+        var near = _menus.OnTitle ? _camera.Focus : (_lookAt ?? _state.Player ?? Vector3.Zero);
         _people.Sync(Drawn, _session.ControlledId, near, _state);
         _little.Sync(_session.Snapshot, near);
         Listen(delta);
-        FrameTalk();
-        WatchLook();
-        if (_lookAt is { } look) _state.Player = look;
-        else if (_session.ControlledId is { } id)
-            _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
+        if (!_menus.OnTitle)
+        {
+            FrameTalk();
+            WatchLook();
+            // (While a ring of choices is open the view rests, or the ring would leave what it is round.)
+            if (_hud.CardOpen && _state.Player != null) { }
+            else if (_lookAt is { } look) _state.Player = look;
+            else if (_session.ControlledId is { } id)
+                _state.Player = _people.DrawnAt(id) ?? (_session.Controlled is { } c ? new Vector3((float)c.X, 0, (float)c.Z) : null);
+        }
 
         // --script: a scripted player takes over once everyone is drawn (PlayScript).
-        if (_script is { } script && _people.BuildQueue == 0 && _people.Built >= _people.Agents)
+        if (_script is { } script && !IsInstanceValid(_cover) && (_atOnce || _people.BuildQueue == 0 && _people.Built >= _people.Agents))
         {
             _script = null;
             _session.Sim.Pace = 1;

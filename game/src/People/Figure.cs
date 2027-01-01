@@ -260,6 +260,19 @@ public partial class Figure : Node3D
                 if (piece.Recolour is { } recolour && mi.MaterialOverride is { } mat) recolour(mat, next);
     }
 
+    /// <summary>Hair and beard wet through (1) to dry (0): darker, and they shine.</summary>
+    public void Wet(float amount)
+    {
+        foreach (var (mi, piece) in _pieces)
+        {
+            if (piece.Recolour is not { } recolour || mi.MaterialOverride is not ShaderMaterial mat || mat.GetShaderParameter("hair_color").VariantType != Variant.Type.Vector3) continue;
+            recolour(mat, Look);
+            mat.SetShaderParameter("hair_color", mat.GetShaderParameter("hair_color").AsVector3() * (1 - 0.45f * amount));
+            mat.SetShaderParameter("roughness_base", 0.72f - 0.34f * amount);
+            mat.SetShaderParameter("shine", 0.6f + 0.7f * amount);
+        }
+    }
+
     System.Threading.Tasks.Task<FacePainting>? _facePaint;
     Appearance? _faceWant;
 

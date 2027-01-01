@@ -10,7 +10,7 @@ namespace Hearth.Core.Sim;
 /// home can, a relative or a friend comes over: a little one is always seen to in the end, and a family that
 /// leans on that too often is offered a day's rest from it.
 /// </summary>
-public static class Care
+public static partial class Care
 {
     public const string FEED = "Feed the baby", COMFORT = "Hold and comfort", CHANGE = "Change and wash", BED = "Put to bed", PLAY = "Play with the little one";
     public static readonly string[] LABELS = { FEED, COMFORT, CHANGE, BED, PLAY };
@@ -21,6 +21,8 @@ public static class Care
     const double WAKES = 6, HELP = 40, HERE = 80;
     /// <summary>So many times an outsider had to step in before the little one goes to stay with someone for a day.</summary>
     const double TOO_OFTEN = 2.5;
+    /// <summary>A need as low as this will not wait for whoever is at home to notice.</summary>
+    const double DIRE = 12;
 
     static Agent? Find(World world, string? id) => id == null ? null : world.Agents.FirstOrDefault((agent) => agent.Id == id);
 
@@ -76,10 +78,13 @@ public static class Care
     {
         var state = world.Life?.Family;
         if (state == null) return;
-        // While there are little ones on the lane, a sleeper is in the bed and out of the way of whoever gets up.
-        foreach (var agent in world.Agents) if (agent.Life != null) agent.Life.Abed = state.Infants.Count > 0 && AsleepNow(agent) ? true : null;
+        // A sleeper is in the bed and out of the way of whoever gets up, or goes to the bed beside it. (Left standing at the
+        // bedside for a body to walk round, one kept another from the next bed for two hours of the night.)
+        foreach (var agent in world.Agents) if (agent.Life != null) agent.Life.Abed = AsleepNow(agent) ? true : null;
         if (state.Infants.Count == 0) return;
         var now = Life.Now(world);
+        Mind(world, state, now, crossed);
+        Given(world, state, now);
         var ofDay = ((minute % 1440) + 1440) % 1440;
         foreach (var infant in state.Infants.ToList())
         {
@@ -97,7 +102,9 @@ public static class Care
             if (infant.StaysWith != null)
             {
                 (infant.Fed, infant.Comfort, infant.Clean, infant.Crying) = (80, 80, 80, null);
-                if (!Away(world, infant)) ComeHome(world, infant);
+                // (Or whoever has them is no longer on the lane.)
+                if (infant.Day == true) { if (!Away(world, infant) || infant.StaysWith != MINDER && Find(world, infant.StaysWith) == null) Back(infant); }
+                else if (!Away(world, infant) || Find(world, infant.StaysWith) == null) ComeHome(world, infant);
                 continue;
             }
             Hold(world, infant, now);
@@ -108,7 +115,8 @@ public static class Care
                 infant.Clean = Clamp(infant.Clean - 0.09 * tot * crossed);
                 infant.Comfort = Clamp(infant.Comfort - 0.02 * crossed);
                 infant.Rest = Clamp(infant.Rest + (night ? 0.2 : 0.55) * crossed);
-                if (infant.Fed < 26 || infant.Clean < 16 || (!night && infant.Rest >= 97)) infant.Asleep = false;
+                // (Worn out and hungry they sleep a little before the hunger wakes them.)
+                if ((infant.Fed < 26 || infant.Clean < 16) && infant.Rest > 10 || (!night && infant.Rest >= 97)) infant.Asleep = false;
             }
             else
             {
@@ -125,7 +133,11 @@ public static class Care
             if (infant.Asleep) infant.Crying = null;
             else if (infant.Crying == null && (Lowest(infant) < CRIES || infant.Rest < 8)) infant.Crying = now;
             else if (infant.Crying != null && Lowest(infant) >= CONTENT && infant.Rest >= 12) infant.Crying = null;
-            if (infant.Crying is { } since) Hear(world, infant, now, now - since, crossed);
+            // Being left is counted by the need and not by the noise: dropping off hungry, over and over, is no comfort.
+            // (Asleep and only wanting a change is not being left: nobody is got up for it, and it wakes them when it is time.)
+            if (Lowest(infant) >= CRIES || infant.Asleep && infant.Fed >= CRIES && infant.Comfort >= CRIES) infant.Low = null;
+            else infant.Low ??= infant.Crying ?? now;
+            if ((infant.Low ?? infant.Crying) is { } since) Hear(world, infant, now, now - since, crossed);
         }
     }
 
@@ -165,11 +177,10 @@ public static class Care
         var home = world.Agents.Where((agent) => HomeNow(agent, infant)).ToList();
         var first = infant.Name.Split(' ')[0];
         foreach (var agent in home)
-            if (agent.Life != null && !AsleepNow(agent)) Life.AddMoodlet(world, agent, "crying", $"{first} is crying", -4, "tense", 12);
+            if (infant.Crying != null && agent.Life != null && !AsleepNow(agent)) Life.AddMoodlet(world, agent, "crying", $"{first} is crying", -4, "tense", 12);
         var grown = home.Where((agent) => Grown.Is(agent)).ToList();
-        // Someone heading for a blocked cot isn't feeding the baby. Give
-        // the household first chance, but bound the wait by food left.
-        if (infant.Fed < 6 && crying >= WAKES)
+        // Too far gone to wait, whoever is at the cot with another of them, or on the way to it and held up.
+        if (Lowest(infant) < DIRE && crying >= HELP && infant.Held == null || infant.Fed < 6 && crying >= WAKES * 2)
         {
             SeenTo(world, infant, Helper(world, infant));
             return;
@@ -180,10 +191,12 @@ public static class Care
         if (played != null && crying - crossed < 1 && crying >= 0 && crying <= crossed + 1) Actions.Notify(world, $"{first} is {Word(infant)}");
         if (crying >= WAKES)
         {
+            // (Nobody is woken who is worn right out, nor twice in half an hour: they would lie down again, be
+            // got up again, and never sleep nor come. Somebody else hears it then.)
             // Whoever did not go last goes now. The played person gets up only when there is nobody else.
-            var able = grown.Where((agent) => agent.Role != "player" && Autonomy.MayThink(world, agent) &&
-                    agent.Needs.Hunger > 12 && agent.Needs.Energy > 18)
-                .OrderBy((agent) => (agent.Id == infant.Carer ? 1 : 0) + (Family.PersonOf(world, infant.Id)?.Parents.Contains(agent.Id) == true ? 0 : 2) + (AsleepNow(agent) ? 0.5 : 0))
+            // (At what the player told them, they are called from it only when nobody else has come, and go back to it after.)
+            var able = grown.Where((agent) => agent.Role != "player" && (Consent.Yields(agent, Consent.Breaks.Wish) || crying >= HELP / 2) && Autonomy.MayThink(world, agent) && agent.Needs.Hunger > 8 && agent.Needs.Energy > 6 && !(agent.Life?.Tend > now))
+                .OrderBy((agent) => (Consent.Told(agent) ? 8 : 0) + (agent.Id == infant.Carer ? 1 : 0) + (Family.PersonOf(world, infant.Id)?.Parents.Contains(agent.Id) == true ? 0 : 2) + (AsleepNow(agent) ? 0.5 : 0))
                 .ThenBy((agent) => agent.Id, StringComparer.Ordinal).FirstOrDefault();
             if (able != null)
             {
@@ -253,14 +266,16 @@ public static class Care
     static void SeenTo(World world, Infant infant, Agent? helper)
     {
         (infant.Fed, infant.Comfort, infant.Clean) = (88, 78, 88);
-        infant.Crying = null;
+        (infant.Crying, infant.Low) = (null, null);
         infant.CaredAt = Life.Now(world);
         var first = infant.Name.Split(' ')[0];
         if (helper == null) return;
         infant.Carer = helper.Id;
-        infant.Missed += 1;
-        infant.Dear[helper.Id] = (infant.Dear.TryGetValue(helper.Id, out var dear) ? dear : 0) + 2;
         var parents = Family.GrownAt(world, infant.HouseholdId);
+        // (At the player's own home it is counted only where it was the player's doing.)
+        var counts = !Family.Played(world, infant.HouseholdId) || ByThePlayer(world, infant);
+        if (counts) infant.Missed += 1;
+        infant.Dear[helper.Id] = (infant.Dear.TryGetValue(helper.Id, out var dear) ? dear : 0) + 2;
         Life.Remember(world, helper, "helped", $"Looked in on {first}, who was crying", null, 0.3, 40);
         foreach (var parent in parents)
         {
@@ -271,7 +286,7 @@ public static class Care
         }
         Journal.Note(world, "helped", 58, $"{Life.First(helper)} heard {first} crying and looked in", helper.Id, parents.FirstOrDefault()?.Id ?? helper.Id);
         if (Family.Played(world, infant.HouseholdId)) Actions.Notify(world, $"{Life.First(helper)} looked in on {first}");
-        if (infant.Missed >= TOO_OFTEN) TakenIn(world, infant, helper, parents);
+        if (counts) Left(world, infant, helper, parents);
     }
 
     /// <summary>The talk with the family: "let me have them for a day, and sleep".</summary>
@@ -340,8 +355,8 @@ public static class Care
         var cot = CotOf(world, agent.HouseholdId);
         if (cot == null || ObjectActions.ReservedBy(world, cot.Id, agent.Id)) return;
         var want = NeedOf(infant);
-        // Asleep and fine: let them sleep.
-        if (infant.Asleep) return;
+        // Asleep and fine: let them sleep. (Dropped off hungry, whoever is got up for it can feed them.)
+        if (infant.Asleep && infant.Low == null) return;
         var low = want == "baby-bed" ? infant.Rest : want == "baby-play" ? 62 : Lowest(infant);
         var score = 20 + (100 - low) * 0.85 + (infant.Crying != null ? 60 : 0);
         var relation = Family.Relation(world, agent.Id, infant.Id);
@@ -411,14 +426,7 @@ public static class Care
         var day = Math.Floor(world.Clock.Day);
         foreach (var row in state.Expecting)
             if (row.Kind == "pregnancy" && Find(world, row.A)?.Life is { } carrying && row.Due - Life.Now(world) < 1440) carrying.OffDay = day;
-        foreach (var home in state.Infants.Where((infant) => !Away(world, infant)).Select((infant) => infant.HouseholdId).Distinct().ToList())
-        {
-            var grown = Family.GrownAt(world, home).Where((agent) => agent.Life != null).ToList();
-            var working = grown.Where((agent) => Commute.LaneJob(world, agent) is { } job && Town.WorkDay(job.Site.CareerId, day)).ToList();
-            if (working.Count == 0 || working.Count < grown.Count || grown.Any((agent) => agent.Life!.OffDay == day)) continue;
-            // They take turns.
-            var stays = working.OrderBy((agent) => agent.Life!.OffDay ?? -1).ThenBy((agent) => agent.Id, StringComparer.Ordinal).First();
-            stays.Life!.OffDay = day;
-        }
+        state.MindedDay = day;
+        Today(world, state, day);
     }
 }

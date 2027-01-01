@@ -271,7 +271,7 @@ class Piece:
                                        material=list(self.materials).index(material)))
                 total += len(indices)//3
             g['scenes'][0]['nodes'].append(len(g['nodes']))
-            g['nodes'].append(dict(name=name,mesh=len(g['meshes']),translation=pivot,extras=extras if name==self.name else {}))
+            g['nodes'].append(dict(name=name,mesh=len(g['meshes']),translation=orient(pivot),extras=extras if name==self.name else {}))
             g['meshes'].append(dict(primitives=primitives))
         from standard import LIMITS
         minimum,maximum,cap,_ = LIMITS[model_class]

@@ -1,5 +1,5 @@
 {
-  "painted_metal": ["decor/watering-can/CanMetal", "lidded-grill/GrillEnamel"],
+  "painted_metal": ["decor/watering-can/CanMetal"],
   "little": ["kitchen/saucepan"],
   "pieces": {
     "ash-bed/ash-bed": {"BedCover": "cloth", "BedSheet": "none", "BedThrow": "none", "BedTimber": "wood", "Brass": "none"},
@@ -25,7 +25,7 @@
     "bathroom/pedal-bin": {"Brass": "none", "Porcelain": "body"},
     "bathroom/pedestal-sink": {"BathWater": "none", "Brass": "none", "Porcelain": "body"},
     "bathroom/pump-bottle": {"Brass": "none", "Porcelain": "body", "SageCloth": "cloth"},
-    "bathroom/shower-stall": {"BathGlass": "none", "BathTile": "body", "Brass": "none", "Porcelain": "body", "WarmStone": "none"},
+    "bathroom/shower-stall": {"BathBrass": "none", "BathPorcelain": "body", "BathTile": "body", "Crystal": "none", "Mist": "none", "Seal": "none"},
     "bathroom/skirted-toilet": {"BathWater": "none", "Brass": "none", "BrassDark": "none", "Porcelain": "body", "Seam": "none", "SeatPlastic": "body"},
     "bathroom/soaking-tub": {"BathWater": "none", "Brass": "none", "Porcelain": "body"},
     "bathroom/soap-dish": {"Porcelain": "body", "SageCloth": "cloth", "Soap": "none"},
@@ -116,7 +116,7 @@
     "dryer": {"Gasket": "none", "Nickel": "none", "Porcelain": "body", "Smoked port": "none", "Towels": "none"},
     "fridge": {"Gasket": "none", "Nickel": "none", "Porcelain": "body"},
     "garden-bench": {"Fixing": "none", "GardenTeak": "wood"},
-    "grill": {"BenchDark": "none", "GrillEnamel": "body", "GrillPaint": "none", "GrillWood": "none"},
+    "grill": {"GrillCoal": "none", "GrillEnamel": "body", "GrillIron": "none", "GrillSteel": "none", "GrillWood": "none"},
     "home/bath-fine": {"brass": "none", "midnight_enamel": "body", "white_enamel": "none"},
     "home/bath-good": {"book_cover": "none", "cup_glaze": "none", "oak_wood": "wood", "sage_lacquer": "body", "slate_plinth": "none", "steel": "none", "white_enamel": "none"},
     "home/bath-plain": {"blue_painted_wood": "wood", "kick_board": "wood", "soap": "none", "steel": "none", "towel_cloth": "none", "white_enamel": "none"},
@@ -207,7 +207,7 @@
     "kitchen/utensil-crock": {"Ceramic": "body", "Honey oak": "wood"},
     "kitchen/wall-cabinet": {"Brass": "none", "Cream paint": "wood"},
     "larder": {"Brass": "none", "LarderStores": "none", "LarderTimber": "wood", "LarderZinc": "none", "LoafCrust": "none"},
-    "lidded-grill": {"GrillBrass": "none", "GrillEnamel": "body", "GrillIron": "none", "GrillWood": "none"},
+    "lidded-grill": {"GrillCoal": "none", "GrillEnamel": "body", "GrillIron": "none", "GrillSteel": "none", "GrillWood": "none"},
     "living/armchair": {"armchair_brass": "none", "armchair_cloth": "cloth", "armchair_welt": "cloth", "armchair_wood": "wood"},
     "living/bookshelf": {"Brass": "none", "ShelfBooks": "none", "ShelfTimber": "wood"},
     "living/coffee-table": {"coffee_book": "none", "coffee_brass": "none", "coffee_dish": "none", "coffee_page": "none", "coffee_shelf": "wood", "coffee_wood": "wood"},

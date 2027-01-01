@@ -46,7 +46,11 @@ public sealed class WorkBook : JsObject
     public string? Ask { get; set; }
     public double? AskUntil { get; set; }
     public double? AskDay { get; set; }
+    /// <summary>The day the player last had a card about this one's work (optional: older saves have none).</summary>
+    public double? Carded { get; set; }
     public string? LastAsk { get; set; }
+    /// <summary>The last few that came up, oldest first, so none comes again soon. Null until one has.</summary>
+    public List<string>? Asks { get; set; }
     /// <summary>The last days at work, oldest first.</summary>
     public List<ShiftNote> Shifts { get; set; } = new();
     /// <summary>Career → the highest rung held there.</summary>

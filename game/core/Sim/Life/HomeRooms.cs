@@ -35,7 +35,8 @@ public static class HomeRooms
     }
 
     static readonly ConditionalWeakTable<World, Cache> CACHES = new();
-    static readonly Dictionary<(string House, bool Bath), HouseholdModel?> BAKED = new();
+    // (Read for everybody each minute, and written seven times in all: a new table takes the old one's place, and reading waits for nobody.)
+    static volatile Dictionary<(string House, bool Bath), HouseholdModel?> BAKED = new();
     static readonly object BAKED_LOCK = new();
 
     /// <summary>What a piece the house came with adds to a room (the shelf's decor for the same kind of piece).</summary>
@@ -52,13 +53,14 @@ public static class HomeRooms
     static HouseholdModel? Baked(World world, string structureId)
     {
         var bath = structureId == AshBath.HOUSE && BuildLife.AshBathOn(world);
+        if (BAKED.TryGetValue((structureId, bath), out var made)) return made;
         lock (BAKED_LOCK)
         {
             if (BAKED.TryGetValue((structureId, bath), out var known)) return known;
             HouseholdModel? model = null;
             if (Layout.StructureById(structureId) is { Kind: "house" })
                 model = BuildLife.AdoptStructure(Sample.CreateHousehold($"rooms-{structureId}", structureId), structureId, bath);
-            BAKED[(structureId, bath)] = model;
+            BAKED = new(BAKED) { [(structureId, bath)] = model };
             return model;
         }
     }
@@ -173,14 +175,17 @@ public static class HomeRooms
         }
     }
 
+    /// <summary>The walls and doors of the house at a place, as they stand (null: none, or the household's own lot).</summary>
+    internal static HouseholdModel? ModelAt(World world, double x, double z) =>
+        Layout.InsideClosedHouse(x, z) is { } house ? Edited(world, house.Id) ? world.Buildings[house.Id] : Baked(world, house.Id) : world.Buildings.GetValueOrDefault("cinder-green");
+
     /// <summary>The scored room a body stands in (city metres, story), or null outside every closed room.</summary>
     public static RoomScore? RoomAt(World world, double x, double z, double story)
     {
         var house = Layout.InsideClosedHouse(x, z);
         if (house != null)
         {
-            var model = Edited(world, house.Id) ? world.Buildings[house.Id] : Baked(world, house.Id);
-            if (model == null) return null;
+            if (ModelAt(world, x, z) is not { } model) return null;
             var local = Geom.CityToLocal(model.CityAnchor, new Vec2(x, z));
             return Of(world, house.Id).FirstOrDefault((room) => room.Story == story && Geom.PointInPolygon(local, room.Polygon));
         }

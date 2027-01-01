@@ -23,6 +23,10 @@ PARTS = {name: part for part, names in {
         tv_bezel tv_brass tv_screen white_cotton''',
 }.items() for name in names.split()}
 PARTS['Smoked port'] = 'none'
+PARTS['GrillEnamel'] = 'body'
+for name in ('BathBrass GrillIron GrillSteel GrillWood GrillCoal Grip Bar Washing Terry Trousers Ivory Leaf Food '
+             'Beech Dough Ash Clay Apple Body Lens Bud Card Steel Folded Border Blade Wheel Spine Stem Corn Cotton Clasp').split():
+    PARTS[name] = 'none'
 WORDS = ('wood', 'cloth', 'body', 'none')
 # Nobody owns these, so nobody paints them.
 UNPAINTED = ('street', 'vehicle', 'building')

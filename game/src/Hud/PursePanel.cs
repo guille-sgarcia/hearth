@@ -1,43 +1,35 @@
-using System.Collections.Generic;
+using System;
 using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
-using static Hearth.Hud.HudParts;
 
 namespace Hearth.Hud;
 
 /// <summary>
-/// The household's purse (core/Sim/Life/HomePurse), opened from the marks beside the name: what the last day
-/// brought in and the coming morning takes, the day's extras, and the better pieces to be had for the home.
+/// The household purse (<see cref="GlassPanel"/>, 492 units wide, single scrolling column):
+/// wages, rent and bills, home tenure (buy / sell), and today's treats and upgrades for the home.
 /// </summary>
 public sealed class PursePanel
 {
-    const float Width = 340;
     readonly GameHud hud;
-    public PanelContainer Root { get; }
-    readonly VBoxContainer body;
-    readonly ScrollContainer scroll;
+    public GlassPanel Root { get; }
+    readonly Label marksLabel;
     string stamp = "";
 
     public PursePanel(GameHud hud)
     {
         this.hud = hud;
-        Root = Make<PanelContainer>("Sheet", "PursePanel");
-        Root.Visible = false;
-        var column = Column(8);
-        Root.AddChild(column);
-        var title = Text("PanelTitle", "The purse");
-        column.AddChild(Header("coins", title, () => Toggle(false)));
-        scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        body = Column(6);
-        body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        var margin = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        margin.AddThemeConstantOverride("margin_right", 12);
-        margin.AddChild(body);
-        scroll.AddChild(margin);
-        column.AddChild(scroll);
+        Root = new GlassPanel("The purse", GlassPanel.Wide) { Name = "PursePanel", Visible = false };
+        Root.Closed += () => Toggle(false);
+
+        marksLabel = Kit.Words("0 marks", 19, 700, Kit.White, figures: true);
+        Kit.Lit(marksLabel, true);
+        Root.OnHeading(marksLabel);
     }
+
+    public bool Open => Kit.Shown(Root);
 
     public void Toggle(bool open)
     {
@@ -46,89 +38,129 @@ public sealed class PursePanel
             hud.ClosePopups(Root);
             stamp = "";
             if (hud.State != null) Fill(hud.State);
+            Root.Rewind();
+            hud.LayoutFixed();
         }
-        Show(Root, open, new Vector2(0, Root.Size.Y));
-        if (open && KeyboardNav) Callable.From(() => FirstFocus(Root)?.GrabFocus()).CallDeferred();
+        Kit.Show(Root, open);
+        if (open) Nav.Into(Root);
     }
 
     public void Paint(HudState s)
     {
-        if (Root.Visible) Fill(s);
+        if (Open) Fill(s);
     }
 
     void Fill(HudState s)
     {
         if (s.Purse is not { } purse) return;
-        var next = string.Join("|", s.AgentId, purse.Earned, s.TenureLabel, s.RentNote, s.PurseLabel, s.Owned, string.Join(",", purse.Costs.Select((c) => $"{c.Id}{c.Marks}")),
+        marksLabel.Text = $"{s.Marks:0} marks";
+        var next = string.Join("|", s.AgentId, s.Marks, purse.Earned, s.TenureLabel, s.RentNote, s.PurseLabel, s.Owned, s.Rent,
+            string.Join(",", purse.Costs.Select((c) => $"{c.Id}{c.Marks}")),
             string.Join(",", purse.Better.Concat(purse.Extras).Select((b) => $"{b.Kind}{b.Target}{b.Label}{b.Marks}{b.Why.Length > 0}")));
         if (next == stamp) return;
         stamp = next;
-        Clear(body);
-        Line("Wages, the last day", purse.Earned, true);
-        if (!s.Owned && s.Rent > 0) Line("Rent, tonight", s.Rent, false);
-        foreach (var cost in purse.Costs) Line(cost.Label, cost.Marks, false);
-        if (purse.Costs.Count > 0) body.AddChild(Text("FaintLabel", "Taken at six each morning. What the purse cannot meet is gone without, never owed.", wrap: true));
-        if (s.RentNote.Length > 0) body.AddChild(Text("RentNote", s.RentNote));
-        body.AddChild(Text("FaintLabel", s.PurseLabel));
-        if (s.TenureLabel.Length > 0) body.AddChild(Button("PillButton", s.TenureLabel, () => hud.Post(new HudCommand.Tenure()), "Buy the home (it ends the rent; a house wants a little upkeep), or sell it and rent again"));
+
+        var body = Root.Body;
+        var innerW = Root.Inner;
+        using var kept = Nav.Keep(Root);
+        HudParts.Clear(body);
+
+        var ledger = Kit.Column(6);
+        Line(ledger, "Wages, the last day", purse.Earned, true);
+        if (!s.Owned && s.Rent > 0) Line(ledger, "Rent, tonight", s.Rent, false);
+        foreach (var cost in purse.Costs) Line(ledger, cost.Label, cost.Marks, false);
+        if (purse.Costs.Count > 0)
+            ledger.AddChild(Kit.Words(!s.Owned && s.Rent > 0 ? "The rent goes at midnight; what is short of it stays owed. The rest goes at six in the morning; what the purse cannot meet is gone without." : "Taken at six each morning. What the purse cannot meet is gone without, never owed.", 18, 540, Kit.Soft, wrap: true, most: innerW));
+
+        if (s.RentNote.Length > 0)
+        {
+            var noteRow = Kit.Row(8);
+            noteRow.AddChild(Kit.Icon("warning", 19, Kit.LowInk));
+            noteRow.AddChild(Kit.Words(s.RentNote, 18, 660, Kit.LowInk, wrap: true, most: innerW - 30));
+            ledger.AddChild(noteRow);
+        }
+        if (s.PurseLabel.Length > 0)
+            ledger.AddChild(Kit.Words(s.PurseLabel, 18, 540, Kit.Soft, wrap: true, most: innerW));
+
+        if (s.TenureLabel.Length > 0)
+        {
+            double buyCost = 0;
+            if (s.TenureLabel.StartsWith("Buy") && s.TenureLabel.Split('·') is { Length: >= 2 } parts)
+                double.TryParse(parts[^1].Trim(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out buyCost);
+            var cantAfford = buyCost > 0 && s.Marks < buyCost;
+            if (s.Marks <= 0.5)
+                ledger.AddChild(Kit.Words("The purse is empty. Earn wages at work or sell a piece in build mode.", 18, 600, Kit.LowInk, wrap: true, most: innerW));
+            else if (cantAfford)
+                ledger.AddChild(Kit.Words($"Need {Math.Ceiling(buyCost - s.Marks):0} more marks to buy this home.", 18, 560, Kit.Soft, wrap: true, most: innerW));
+
+            var tenure = new Pill(s.TenureLabel, Kit.Clear, 18, 660)
+            {
+                Icon = "house-line",
+                High = 42,
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                Tip = cantAfford
+                    ? $"Need {Math.Ceiling(buyCost - s.Marks):0} more marks to buy the home"
+                    : "Buy the home (it ends the rent; a house wants a little upkeep), or sell it and rent again",
+            };
+            tenure.Refuse(cantAfford ? $"Need {Math.Ceiling(buyCost - s.Marks):0} more marks" : null);
+            tenure.Pressed += () => hud.Post(new HudCommand.Tenure());
+            ledger.AddChild(tenure);
+        }
+        body.AddChild(ledger);
+
         if (purse.Extras.Count > 0)
         {
-            body.AddChild(Text("SectionLabel", "Today"));
-            foreach (var buy in purse.Extras) body.AddChild(Offer(s.AgentId, buy));
+            body.AddChild(GlassSheet.Divider());
+            body.AddChild(Kit.Words("Today", 20, 720, Kit.Ink));
+            foreach (var buy in purse.Extras) body.AddChild(Offer(s.AgentId, buy, innerW));
         }
         if (purse.Better.Count > 0)
         {
-            body.AddChild(Text("SectionLabel", "For the home"));
-            foreach (var buy in purse.Better) body.AddChild(Offer(s.AgentId, buy));
+            body.AddChild(GlassSheet.Divider());
+            body.AddChild(Kit.Words("For the home", 20, 720, Kit.Ink));
+            foreach (var buy in purse.Better) body.AddChild(Offer(s.AgentId, buy, innerW));
         }
-        Callable.From(() => Layout(Root.GetParent<Control>().Size, hud.LeftShelf)).CallDeferred();
+        Callable.From(hud.LayoutFixed).CallDeferred();
     }
 
-    void Line(string label, double marks, bool gain)
+    static void Line(VBoxContainer into, string label, double marks, bool gain)
     {
-        var row = HudParts.Row(6);
-        var name = Text("BodyLabel", label);
+        var row = Kit.Row(8);
+        var name = Kit.Words(label, 18, 560, Kit.Ink);
         name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         row.AddChild(name);
-        var value = Text("BodyLabel", $"{(marks == 0 ? "" : gain ? "+" : "−")}{marks}");
-        value.AddThemeColorOverride("font_color", gain ? HudTheme.DutyGreen : HudTheme.RentRed);
+        var sign = marks == 0 ? "" : gain ? "+" : "−";
+        var value = Kit.Words($"{sign}{marks:0}", 18, 720, marks == 0 ? Kit.Soft : gain ? Kit.Plus : Kit.LowInk, figures: true);
         row.AddChild(value);
-        body.AddChild(row);
+        into.AddChild(row);
     }
 
-    Button Offer(string agentId, HomeBuy buy)
+    GlassCard Offer(string agentId, HomeBuy buy, float innerW)
     {
-        var face = Column(1);
-        var head = HudParts.Row(6);
-        var title = Text("GoalTitle", buy.Label, wrap: true);
-        title.CustomMinimumSize = new Vector2(Width - 128, 0);
+        var face = Kit.Column(2);
+        var head = Kit.Row(8);
+        var title = Kit.Words(buy.Label, 18, 680, Kit.Ink, wrap: true, most: innerW - 116);
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         head.AddChild(title);
-        var price = Text("SectionLabel", $"{buy.Marks} marks");
-        price.AddThemeColorOverride("font_color", HudTheme.Green);
+        var price = Kit.Words($"{buy.Marks:0} marks", 18, 720, Kit.Plus, figures: true);
         price.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         head.AddChild(price);
         face.AddChild(head);
-        var note = Text("NoteLabel", buy.Why.Length > 0 ? $"{buy.Effect}. {buy.Why}" : buy.Effect, wrap: true);
-        note.CustomMinimumSize = new Vector2(Width - 76, 0);
+        var note = Kit.Words(buy.Why.Length > 0 ? $"{buy.Effect}. {buy.Why}" : buy.Effect, 18, 540, Kit.Soft, wrap: true, most: innerW - 28);
         face.AddChild(note);
-        var card = Composed("GoalCard", face, () => hud.Post(new HudCommand.Buy(agentId, buy.Kind, buy.Target)), buy.Why.Length > 0 ? buy.Why : "Buy it");
-        card.Disabled = buy.Why.Length > 0;
-        if (card.Disabled) face.Modulate = new Color(1, 1, 1, 0.55f);
-        card.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+
+        var card = new GlassCard(face, () => hud.Post(new HudCommand.Buy(agentId, buy.Kind, buy.Target)), buy.Why.Length > 0 ? buy.Why : "Buy it")
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+        };
+        card.Refuse(buy.Why.Length > 0 ? buy.Why : null);
         return card;
     }
 
-    public void Layout(Vector2 size, float shelf)
+    /// <summary>Above the bottom-left block, within the HUD frame (units).</summary>
+    public void Place(Vector2 frame, float bottom)
     {
-        // Over the shelf, above the marks it opens from; the middle scrolls.
-        var most = size.Y - shelf - 32;
-        scroll.CustomMinimumSize = Vector2.Zero;
-        var around = Root.GetCombinedMinimumSize().Y;
-        scroll.CustomMinimumSize = new Vector2(0, Mathf.Clamp(body.GetCombinedMinimumSize().Y, 0, Mathf.Max(0, most - around)));
-        var width = Mathf.Min(Width, size.X - 32);
-        Root.Size = new Vector2(width, 0);
-        Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(16, size.Y - shelf - 12 - Root.Size.Y);
+        var width = Mathf.Min(GlassPanel.Wide, frame.X - 44);
+        Root.Fit(new Vector2(22 + width, bottom), Mathf.Max(220, bottom - 24));
     }
 }

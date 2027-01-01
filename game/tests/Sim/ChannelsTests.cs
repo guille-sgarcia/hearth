@@ -207,4 +207,95 @@ public class ChannelsTests
         Assert.Null(desk.OccupantId);
         Assert.Equal(mira.Id, seat.OccupantId);
     }
+
+    static (World World, Agent Mira) SittingAndEating()
+    {
+        var world = Worlds.CreateWorld(3);
+        var mira = PlayerOf(world);
+        Park(world, mira.Id);
+        var table = Obj(world, "ash-table");
+        var approach = ObjectActions.ApproachOf(world, table, mira.Id, "eat");
+        (mira.X, mira.Z, mira.Story) = (approach.X, approach.Z, table.Story ?? 0);
+        mira.Action = Sit(Obj(world, "ash-seat"), 30);
+        Obj(world, "ash-seat").OccupantId = mira.Id;
+        Actions.QueueUse(world, mira, table.Id, "eat");
+        Actions.ProgressAction(world, mira, 1, 0);
+        return (world, mira);
+    }
+
+    [Fact]
+    public void EachOfSeveralThingsAtOnceIsShownAndStopsByItself()
+    {
+        var (world, mira) = SittingAndEating();
+        mira.Queue = new List<QueuedUse> { new() { ObjectId = "ash-table", Verb = "eat", Label = "Eat again" } };
+        var shown = Hearth.Hud.HudCapture.QueueOf(world, mira);
+        Assert.Equal(new[] { "posture", "hands" }, shown.Where((item) => item.Kind == "stop").Select((item) => item.Channel));
+        Actions.StopOne(world, mira, "hands");
+        Assert.Equal("exit", mira.Channels!.Hands!.Stage);
+        Assert.Equal("hold", mira.Channels.Posture!.Stage);
+        Assert.Single(mira.Queue);
+        Actions.StopOne(world, mira, "posture");
+        Assert.Equal("exit", mira.Channels.Posture!.Stage);
+    }
+
+    /// <summary>The same on a housemate's card, where what the player told them outlasts a break of their own, but not the player's Stop.</summary>
+    [Fact]
+    public void OneThingStoppedOnAHousemateLeavesTheirOrdersAndTheLastOneDoesNot()
+    {
+        var (world, mira) = SittingAndEating();
+        Life.Ensure(world);
+        mira.Role = "resident";
+        mira.Queue = new List<QueuedUse> { new() { ObjectId = "ash-table", Verb = "eat", Label = "Eat again" } };
+        mira.Life!.Told = true;
+        Consent.Stop(world, mira, "hands");
+        Assert.Equal("exit", mira.Channels!.Hands!.Stage);
+        Assert.Equal("hold", mira.Channels.Posture!.Stage);
+        Assert.Single(mira.Queue);
+        Assert.True(Consent.Told(mira));
+        mira.Channels.Hands = null;
+        Consent.Stop(world, mira, "hands");
+        Assert.Single(mira.Queue);
+        Consent.Stop(world, mira, "posture");
+        Assert.Equal("exit", mira.Channels.Posture!.Stage);
+        Assert.Empty(mira.Queue);
+        Assert.Null(mira.Life.Aside);
+        Assert.False(Consent.Told(mira));
+    }
+
+    [Fact]
+    public void StoppingTheOnlyThingEmptiesTheListAsEver()
+    {
+        var (world, mira) = SittingAndEating();
+        mira.Channels!.Hands = null;
+        mira.Queue = new List<QueuedUse> { new() { ObjectId = "ash-table", Verb = "eat", Label = "Eat again" } };
+        Actions.StopOne(world, mira, "posture");
+        Assert.Equal("exit", mira.Channels.Posture!.Stage);
+        Assert.Empty(mira.Queue);
+    }
+
+    [Fact]
+    public void AStopPressedTwiceStopsNothingElse()
+    {
+        var (world, mira) = SittingAndEating();
+        mira.Queue = new List<QueuedUse> { new() { ObjectId = "ash-table", Verb = "eat", Label = "Eat again" } };
+        // The meal ended by itself just before its stop was pressed.
+        mira.Channels!.Hands = null;
+        Actions.StopOne(world, mira, "hands");
+        Assert.Equal("hold", mira.Channels.Posture!.Stage);
+        Assert.Single(mira.Queue);
+    }
+
+    [Fact]
+    public void ALunchAtWorkIsStoppedWithoutTheShift()
+    {
+        var (world, mira) = SittingAndEating();
+        var lunch = mira.Channels!.Hands;
+        Shift.BeginShift(mira, Workplaces.WORK_SITES[0].Id);
+        mira.Channels.Hands = lunch;
+        var shown = Hearth.Hud.HudCapture.QueueOf(world, mira).Where((item) => item.Kind == "stop").ToList();
+        Assert.Equal(new[] { "posture", "hands" }, shown.Select((item) => item.Channel));
+        Assert.Equal(("Working", Workplaces.WORK_SITES[0].Name, "Leave the shift"), (shown[0].Label, shown[0].Place, shown[0].Hint));
+        Actions.StopOne(world, mira, "hands");
+        Assert.Equal("shift", mira.Channels.Posture?.Type);
+    }
 }

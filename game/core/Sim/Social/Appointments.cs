@@ -101,10 +101,15 @@ public static partial class SocialStories
         foreach (var p in w.Agents)
         {
             if (p != first && p != second && item.Kind != "wedding") continue;
-            if (p.Role == "player" && !Autonomy.PlayingSelf(p) || p.Queue is { Count: > 0 } || Appointment(w, p) != item) continue;
+            if (p.Role == "player" && !Autonomy.PlayingSelf(p) || p.Queue is { Count: > 0 } || !Consent.Yields(p, Consent.Breaks.Wish) || Appointment(w, p) != item) continue;
             var act = p.Channels?.Posture ?? p.Action;
             if (act == null || act.EventId == item.Id || act.Next?.Label == $"To {Happenings.Named(w, item)}") continue;
-            if (act.Type == "use" && act.Verb == "eat" && p.Needs.Hunger < 30) continue;
+            if (p.Needs.Hunger < (act.Type == "use" ? 30 : Hunger.COMPANY + Hunger.LONG_WAY) && Hunger.Eating(w, p)) continue;
+            // (The meal before they leave, see Decisions.MealBefore: a plate begun is finished while that does not make them late.)
+            var spare = item.StartsAt - Life.Now(w) - Decisions.WalkMinutes(p, item.X, item.Z);
+            if (p.Needs.Hunger < 75 && (act.Type == "use" && act.Verb == "eat" ? spare > (act.Remaining ?? 0) :
+                act.Next?.Verb == "eat" ? spare > Decisions.MEAL_MINUTES - 10 :
+                act.Label == Actions.WAIT_FOR_KITCHEN && spare > Decisions.MEAL_MINUTES)) continue;
             SocialModel.DropMember(w, p.Id);
             Actions.CancelAction(w, p);
             p.ThinkAt = Life.Now(w);

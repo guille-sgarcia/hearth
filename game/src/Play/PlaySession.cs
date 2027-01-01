@@ -154,6 +154,8 @@ public sealed class PlaySession : IHudSession, IDisposable
             Sim.Post((world) =>
             {
                 foreach (var line in Actions.TakeNotices(world)) _notices.Enqueue(line);
+                // (Something to answer that will not wait long: the clock goes at its ordinary pace until it is answered.)
+                if (Director.Pace(Director.Pressing(world), world.Clock.TimeScale, ref _hurry, ref _pressing) is { } pace) world.Clock.TimeScale = pace;
                 foreach (var pop in Feedback.Take(world, Godot.Time.GetTicksMsec() / 1000.0)) _pops.Enqueue(pop);
                 world.Watch = new Watch { X = cameraX, Z = cameraZ };
                 return world;
@@ -171,6 +173,9 @@ public sealed class PlaySession : IHudSession, IDisposable
     bool _failed;
 
     /// <summary>Build the HUD's state on the sim thread (now, before the next substep).</summary>
+    double? _hurry;
+    bool _pressing;
+
     public void CaptureHud()
     {
         _capturing = true;
@@ -189,6 +194,27 @@ public sealed class PlaySession : IHudSession, IDisposable
             _capturing = false;
             return world;
         });
+    }
+
+    /// <summary>
+    /// The HUD's state of the world that is in now, for whoever is played in it, made new. Every state after it is of this world
+    /// too. (While the clock stands the same one is given again and again, so the next one to come says nothing.)
+    /// </summary>
+    public async Task CaptureDay()
+    {
+        try
+        {
+            await Sim.Ask((world) =>
+            {
+                HudCapture.Invalidate(world);
+                System.Threading.Volatile.Write(ref _hudState, HudCapture.Capture(world, null, null));
+                return true;
+            });
+        }
+        catch (Exception error)
+        {
+            Godot.GD.PushError($"HUD capture: {error.Message}");
+        }
     }
 
     /// <summary>A HUD command: sim ones run on the sim thread (<see cref="HudSimCommands.Apply"/>), the rest here.</summary>
@@ -238,8 +264,10 @@ public sealed class PlaySession : IHudSession, IDisposable
                 break;
             }
         }
-        Controlled = found;
         var id = found?.Id;
+        // (The lane has not heard yet of the one just chosen by Tab: until it has, it is still them, or the next Tab set out from the one before.)
+        if (_wanted != null && id != _wanted && Agent(_wanted) is { } coming && Godot.Time.GetTicksMsec() - _wantedAt < 2000) (Controlled, id) = (coming, _wanted);
+        else (Controlled, _wanted) = (found, null);
         if (id != ControlledId)
         {
             ControlledId = id;
@@ -302,7 +330,7 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     public void Walk(double x, double z, double story) => OnPlayer((world, agent) => Report(Actions.QueueWalk(world, agent, x, z, story)));
 
-    public void Stop(string? agentId = null) => OnPlayer((world, agent) => Actions.StopAction(world, agent), agentId);
+    public void Stop(string? agentId = null) => OnPlayer((world, agent) => Consent.Stop(world, agent), agentId);
 
     public void Drop(int index) => OnPlayer((_, agent) => Actions.DropQueued(agent, index));
 
@@ -317,34 +345,30 @@ public sealed class PlaySession : IHudSession, IDisposable
     public void Duty(DutyOrder order) => OnPlayer((world, agent) => Actions.PerformDuty(world, agent, order));
 
     /// <summary>Control this person instead (their household's member, or anyone's): roles move as switchHousehold moves them.</summary>
-    public void Control(string agentId) => Sim.Post((world) =>
+    public void Control(string agentId)
     {
-        var next = world.Agents.FirstOrDefault((item) => item.Id == agentId);
-        if (next == null || next.Role == "player") return world;
-        foreach (var agent in world.Agents)
+        _wanted = null;
+        Sim.Post((world) =>
         {
-            if (agent.Role != "player") continue;
-            agent.Role = "resident";
-            if (agent.Action?.Type == "go" && agent.Action.Next?.Type == "idle") agent.Action = null;
-        }
-        if (next.Action?.Type == "go") Actions.CancelAction(world, next);
-        next.Role = "player";
-        world.Control ??= new Hearth.Core.Sim.Control();
-        world.Control.WishX = 0;
-        world.Control.WishZ = 0;
-        return world;
-    });
+            var next = world.Agents.FirstOrDefault((item) => item.Id == agentId);
+            if (next != null) Consent.Control(world, next);
+            return world;
+        });
+    }
 
     /// <summary>The next person in a household (Tab): the controlled household's members first, then the other households'.</summary>
+    string? _round, _tabbed, _wanted;
+    ulong _wantedAt;
+
     public void ControlNext(int step = 1)
     {
-        var people = Snapshot.Agents.Where((agent) => agent.HouseholdId != "").OrderBy((agent) => agent.HouseholdId == Controlled?.HouseholdId ? 0 : 1).ThenBy((agent) => agent.HouseholdId, StringComparer.Ordinal).ToList();
-        if (people.Count == 0) return;
-        var at = people.FindIndex((agent) => agent.Id == ControlledId);
-        var next = people[((at < 0 ? 0 : at + step) % people.Count + people.Count) % people.Count];
-        Control(next.Id);
-        ControlledId = next.Id;
-        ControlledChanged?.Invoke(next.Id);
+        // (Come to by Tab, they are still on the round that began at the last household chosen some other way.)
+        if (_tabbed == null || _tabbed != ControlledId) _round = Controlled?.HouseholdId;
+        if (Consent.Next(Snapshot.Agents.Select((agent) => (agent.Id, agent.HouseholdId)), ControlledId, _round, step) is not { } next) return;
+        Control(next);
+        _tabbed = ControlledId = _wanted = next;
+        _wantedAt = Godot.Time.GetTicksMsec();
+        ControlledChanged?.Invoke(next);
     }
 
     /// <summary>The click's default: the first offer of a piece, or a walk to the floor point.</summary>
@@ -373,10 +397,14 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     // Saving. One save after another (SaveDesk), each game in slots of its own.
 
-    public async void QuickSave() => Say(await SaveTo(SaveSlots.QUICK, "", Picture?.Invoke()) is { } wrong ? $"Could not save: {wrong}" : "Saved");
+    public async void QuickSave() => Say(await (_quick = QuickSaved()) is { } wrong ? $"Could not save: {wrong}" : "Saved");
+
+    /// <summary>The quick save asked for last: it is not with the desk until its picture is there.</summary>
+    Task<string?> _quick = Task.FromResult<string?>(null);
+    async Task<string?> QuickSaved() => await SaveTo(SaveSlots.QUICK, "", Picture is { } take ? await take() : null);
 
     /// <summary>The picture a quick save is shown with, taken now (a small PNG).</summary>
-    public Func<byte[]?>? Picture { get; set; }
+    public Func<Task<byte[]?>>? Picture { get; set; }
 
     /// <summary>The saves on their way to the disk.</summary>
     public SaveDesk Saves { get; }
@@ -399,7 +427,8 @@ public sealed class PlaySession : IHudSession, IDisposable
     /// <summary>What is being written is on the disk; false when that takes too long to stand and wait for.</summary>
     async Task<bool> Written()
     {
-        var writing = Saves.Idle;
+        async Task All() { await _quick; await Saves.Idle; }
+        var writing = All();
         return await Task.WhenAny(writing, Task.Delay(15000)) == writing;
     }
 
