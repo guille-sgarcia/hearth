@@ -32,7 +32,11 @@ click hud Work/Well
 expect text This is how it is now
 click hud Work/Skills
 expect text Every mend holds
+expect not text Can look things over
 shot work-3-skills.png
+click hud Work/Handiness
+expect text Can look things over
+shot work-3b-skill-open.png
 click hud Work/Close
 expect not open Work
 

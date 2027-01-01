@@ -18,7 +18,7 @@
 - **Settings.** Picture (with "Test my graphics again"), Sound, Interface (size, text, lines over people, motion), Controls (window edge, camera speed, every
   key), Saving. Each is kept as it is changed.
 - **Hints** at the interface's own size, for the pointer and for keyboard focus.
-- **Camera keys**: W A S D or (when switched on) the window's edge move it, Q and R turn it, G follows again. E uses what is at hand.
+- **Camera keys**: W A S D or (when switched on) the window's edge move it, Q and R turn it, G follows again. E uses what is at hand; T (RB on a pad) opens its ring, or that of the nearest person, and again the next one's.
 
 Keys: arrows or Tab, Enter, Escape. Gamepad: stick or pad, A, B, the shoulder buttons between the settings' pages.
 In play an arrow key takes the keyboard to the HUD's shelf and Escape lets go of it.

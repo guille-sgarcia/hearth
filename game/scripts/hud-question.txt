@@ -1,0 +1,29 @@
+# A question from work beside an open panel, in a small window: it lies on neither the panel nor the played person's tile.
+# godot --path game -- --script=game/scripts/hud-question.txt --new --hour=7 --picture=low --max-people=3 --faces=mira,jonah --passers=off
+given still mira
+given autonomy mira off
+given at mira 10.6,5.4
+given still jonah
+given autonomy jonah off
+given at jonah 9.4,4.6
+see 10,5,0.6,0.95,9
+given question none
+set window 1100,620
+wait 30
+given asked late
+expect open WorkAsk
+key P
+wait 20
+expect open PeopleMenu
+expect clear WorkAsk PeopleMenu
+expect clear WorkAsk Who
+shot question-1-1100.png
+key Escape
+set window 1280,720
+wait 30
+key K
+wait 20
+expect clear WorkAsk Work
+shot question-2-1280.png
+click hud WorkAsk/Say no today
+expect not open WorkAsk

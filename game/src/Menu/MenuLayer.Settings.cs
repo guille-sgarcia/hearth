@@ -37,7 +37,7 @@ public sealed partial class MenuLayer
 
     void SettingsPage(string open)
     {
-        Head("gear-six", "Settings");
+        Head("Settings");
         tab = TABS.Any((one) => one.Id == open) ? open : "picture";
         foreach (var (id, label, icon) in TABS)
         {
@@ -118,8 +118,7 @@ public sealed partial class MenuLayer
                 Say(line);
             });
         };
-        body.AddChild(GlassSheet.Divider());
-        body.AddChild(again);
+        body.AddChild(GlassSheet.Card(again));
     }
 
     static void Full(bool on)
@@ -173,7 +172,6 @@ public sealed partial class MenuLayer
             ("Off", () => Set((g) => g.EdgePan = false), () => !Prefs.Now.EdgePan),
             ("Moves the camera", () => Set((g) => g.EdgePan = true), () => Prefs.Now.EdgePan));
         Slide("Camera speed", Prefs.Now.PanSpeed * 100, 50, 200, 10, (v) => $"{v:0}%", (v) => Set((g) => g.PanSpeed = v / 100));
-        body.AddChild(GlassSheet.Divider());
 
         var head = Kit.Row(12);
         var about = Kit.Words("Press a key's button, then the key you want. One that is taken trades places.", 18, 540, Kit.Soft, wrap: true, most: 480);
@@ -183,11 +181,12 @@ public sealed partial class MenuLayer
         var reset = new Pill("Put back the first keys", Kit.Clear, 18, 640) { High = 44, Pad = 14 };
         reset.Pressed += () => { Prefs.Keys.Reset(); Prefs.Save(); PaintKeys(); Say("The keys are as they were at first."); };
         head.AddChild(reset);
-        body.AddChild(head);
+        body.AddChild(GlassSheet.Card(head));
 
         foreach (var group in KeyBinds.ACTIONS.GroupBy((action) => action.Group))
         {
-            body.AddChild(Kit.Words(group.Key, 21, 720, Kit.Ink));
+            var keys = Kit.Column(8);
+            keys.AddChild(Kit.Words(group.Key, 21, 720, Kit.Ink));
             var grid = new GridContainer { Columns = 2, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
             grid.AddThemeConstantOverride("h_separation", 24);
             grid.AddThemeConstantOverride("v_separation", 8);
@@ -208,9 +207,10 @@ public sealed partial class MenuLayer
                 grid.AddChild(row);
             }
             if (group.Count() == 1) grid.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
-            body.AddChild(grid);
+            keys.AddChild(grid);
+            body.AddChild(GlassSheet.Card(keys));
         }
-        body.AddChild(Kit.Words("Always: Esc shuts what is open, then opens this menu. Drag with the right button to turn, wheel to come closer. On a gamepad, Start opens the menu.", 18, 540, Kit.Soft, wrap: true, most: 760));
+        body.AddChild(GlassSheet.Card(Kit.Words("Always: Esc shuts what is open, then opens this menu. Drag with the right button to turn, wheel to come closer. On a gamepad, Start opens the menu and the right shoulder button (RB or R1) shows all there is to do with what is at hand or who is near; again for the next person.", 18, 540, Kit.Soft, wrap: true, most: 720)));
         PaintKeys();
     }
 
@@ -258,7 +258,7 @@ public sealed partial class MenuLayer
     {
         Options("Autosave", $"After so much play, and whenever you leave. Each game keeps its last {SaveSlots.AUTOSAVES}, apart from your own saves.",
             GameSettings.AUTOSAVES.Select((minutes) => (minutes == 0 ? "Off" : $"{minutes:0} minutes", (Action)(() => { Prefs.Now.AutosaveMinutes = minutes; Prefs.Save(); }), (Func<bool>)(() => Prefs.Now.AutosaveMinutes == minutes))).ToArray());
-        body.AddChild(Kit.Words($"{Prefs.Keys.KeyOf("save")} makes this game's quick save and {Prefs.Keys.KeyOf("load")} opens it. Saves are in {ProjectSettings.GlobalizePath("user://")}", 18, 540, Kit.Soft, wrap: true, most: 760));
+        body.AddChild(GlassSheet.Card(Kit.Words($"{Prefs.Keys.KeyOf("save")} makes this game's quick save and {Prefs.Keys.KeyOf("load")} opens it. Saves are in {ProjectSettings.GlobalizePath("user://")}", 18, 540, Kit.Soft, wrap: true, most: 720)));
     }
 
     // ---- Shared row builders
@@ -279,7 +279,7 @@ public sealed partial class MenuLayer
             marks.Add((btn, on));
         }
         words.AddChild(flow);
-        if (note.Length > 0) words.AddChild(Kit.Words(note, 18, 540, Kit.Soft, wrap: true, most: 560));
+        if (note.Length > 0) words.AddChild(Kit.Words(note, 18, 540, Kit.Soft, wrap: true, most: 520));
         row.AddChild(words);
     }
 
@@ -303,13 +303,13 @@ public sealed partial class MenuLayer
 
     HBoxContainer Setting(string label)
     {
-        if (body.GetChildCount() > 0) body.AddChild(GlassSheet.Divider());
         var row = Kit.Row(18);
         var name = Kit.Words(label, 20, 700, Kit.Ink);
-        name.CustomMinimumSize = new Vector2(9.6f * Kit.SizeOf(20), 0);
+        // (As high as the buttons beside it: the two stand on one line.)
+        name.CustomMinimumSize = new Vector2(9.6f * Kit.SizeOf(20), 44);
         name.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         row.AddChild(name);
-        body.AddChild(row);
+        body.AddChild(GlassSheet.Card(row));
         return row;
     }
 }

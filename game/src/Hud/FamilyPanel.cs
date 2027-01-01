@@ -15,12 +15,11 @@ public sealed class FamilyPanel : InfoPanel
     public PanelContainer Ask { get; } = Make<PanelContainer>("Card", "ChildAsk");
     readonly VBoxContainer askBody = Column(6);
     HudAsk? asked;
-    Vector2 frame;
     readonly Heading home = new(Kit.Icon("house", 34, Kit.IconInk));
     readonly Segments tabs;
-    const int CareGap = 6;
+    const int CareGap = 8;
     readonly VBoxContainer care = Kit.Column(CareGap), tree = Kit.Column(24), settings = Kit.Column(8);
-    readonly List<Label> coming = new();
+    readonly List<StoryRow> coming = new();
     readonly List<Duty> duties = new();
     readonly List<GridContainer> generations = new();
     readonly List<Relative> relatives = new();
@@ -190,14 +189,14 @@ public sealed class FamilyPanel : InfoPanel
         {
             if (n == coming.Count)
             {
-                var line = Kit.Words("", wrap: true);
+                var line = new StoryRow();
                 coming.Add(line);
-                care.AddChild(line);
-                care.MoveChild(line, n);
+                care.AddChild(line.Card);
+                care.MoveChild(line.Card, n);
             }
-            Say(coming[n++], text);
+            coming[n++].Set(s, null, text, "", "calendar-heart", "");
         }
-        for (; n < coming.Count; n++) coming[n].Visible = false;
+        for (; n < coming.Count; n++) coming[n].Card.Visible = false;
         int at = 0;
         void Resident(HudMember member)
         {
@@ -222,7 +221,7 @@ public sealed class FamilyPanel : InfoPanel
             row.Set($"{child.Name}, {child.Age}", child.How, child.Need.Length == 0 ? "" : child.NeedLabel);
         }
         foreach (var member in s.Members) if (member.Id != s.AgentId) Resident(member);
-        for (; at < duties.Count; at++) duties[at].Box.Visible = false;
+        for (; at < duties.Count; at++) duties[at].Card.Visible = false;
 
         Duty Next()
         {
@@ -230,7 +229,7 @@ public sealed class FamilyPanel : InfoPanel
             {
                 var duty = new Duty(this);
                 duties.Add(duty);
-                care.AddChild(duty.Box);
+                care.AddChild(duty.Card);
             }
             return duties[at++];
         }
@@ -253,13 +252,13 @@ public sealed class FamilyPanel : InfoPanel
         return available;
     }
 
+    /// <summary>Someone at home: a card with their round, how they are, and what can be done for them.</summary>
     sealed class Duty
     {
-        public readonly VBoxContainer Box = Kit.Column(4);
+        public readonly GlassCard Card;
         public HudLittle? Child;
         public HudPupil? Pupil;
-        public readonly Picture Face = new(44);
-        readonly TextureRect icon = Kit.Icon("baby", 28, Kit.IconInk);
+        public readonly Picture Face = new(52);
         readonly Heading words;
         readonly Pill help, name;
         readonly HFlowContainer actions = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -267,11 +266,13 @@ public sealed class FamilyPanel : InfoPanel
         public Duty(FamilyPanel panel)
         {
             words = new Heading(Face.Head);
-            words.Row.AddChild(icon);
-            words.Row.MoveChild(icon, 0);
-            Box.AddChild(words.Row);
+            var box = Kit.Column(8);
+            box.AddChild(words.Row);
             actions.AddThemeConstantOverride("h_separation", 6);
-            Box.AddChild(actions);
+            actions.AddThemeConstantOverride("v_separation", 6);
+            box.AddChild(actions);
+            // (The card itself is only read; its buttons are pressed.)
+            Card = new GlassCard(box) { MouseFilter = Control.MouseFilterEnum.Ignore };
             help = LifePanel.Button("", "hand-heart", () =>
             {
                 if (Child is { } child)
@@ -296,16 +297,18 @@ public sealed class FamilyPanel : InfoPanel
 
         public void Set(string title, string detail, string action)
         {
-            Face.Head.Visible = Child == null;
-            icon.Visible = Child != null;
-            icon.Texture = HudIcons.Get(Child?.Crying == true ? "warning" : "baby");
+            var crying = Child?.Crying == true;
+            Face.Head.Sign(Child != null ? "baby" : "").Badge(crying ? "warning" : "", crying);
             words.Set(title, detail);
             name.Visible = Child != null;
             help.Text = action;
             help.Visible = action.Length > 0;
             actions.Visible = help.Visible || name.Visible;
-            Box.FocusMode = actions.Visible ? Control.FocusModeEnum.None : Control.FocusModeEnum.All;
-            Box.Visible = true;
+            // A card without buttons is a stop itself, so that the pad can scroll the list; with them, they are.
+            var held = Card.HasFocus();
+            Card.FocusMode = actions.Visible ? Control.FocusModeEnum.None : Control.FocusModeEnum.All;
+            Card.Visible = true;
+            if (held && actions.Visible) Nav.Into(help, name);
         }
     }
 
@@ -313,17 +316,15 @@ public sealed class FamilyPanel : InfoPanel
     {
         public readonly GlassCard Card;
         public TreeCell? Cell;
-        readonly Picture face = new(48);
-        readonly TextureRect icon = Kit.Icon("baby", 36, Kit.IconInk);
+        readonly Picture face = new(52);
         readonly Label name = Kit.Words("", 20, 720, wrap: true), note = Kit.Words("", 19, 560, wrap: true);
 
         public Relative(FamilyPanel panel)
         {
             var box = Kit.Column(3);
-            face.Head.SizeFlagsHorizontal = icon.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+            face.Head.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
             name.HorizontalAlignment = note.HorizontalAlignment = HorizontalAlignment.Center;
             box.AddChild(face.Head);
-            box.AddChild(icon);
             box.AddChild(name);
             box.AddChild(note);
             Card = new GlassCard(box, () =>
@@ -339,10 +340,9 @@ public sealed class FamilyPanel : InfoPanel
         {
             Cell = cell;
             Card.Name = $"Kin_{cell.Id}";
-            face.Head.Visible = s.People.ContainsKey(cell.Id);
-            icon.Visible = !face.Head.Visible;
-            if (face.Head.Visible) face.Set(s, cell.Id);
-            else icon.Texture = HudIcons.Get(cell.Little ? "baby" : "users");
+            var drawn = s.People.ContainsKey(cell.Id);
+            face.Head.Sign(drawn ? "" : cell.Little ? "baby" : "users");
+            if (drawn) face.Set(s, cell.Id);
             Say(name, cell.Name);
             Say(note, cell.Word.Length == 0 ? cell.Note : $"{cell.Word} · {cell.Note}");
             Card.On = centre;
@@ -427,7 +427,7 @@ public sealed class FamilyPanel : InfoPanel
         Reply("No", "no", "It will sting", no);
         askBody.AddChild(no);
         Show(Ask, true);
-        Callable.From(() => Layout(frame)).CallDeferred();
+        Callable.From(hud.LayoutFixed).CallDeferred();
     }
 
     public void ClickedAt(Vector2 point)
@@ -437,12 +437,10 @@ public sealed class FamilyPanel : InfoPanel
 
     public void Layout(Vector2 size)
     {
-        frame = size;
         Fit();
         if (!Ask.Visible) return;
         var w = Mathf.Min(340, size.X - 32);
         Ask.Size = new Vector2(w, 0);
         Ask.Size = new Vector2(w, Ask.GetCombinedMinimumSize().Y);
-        Ask.Position = new Vector2((size.X - w) / 2, 96);
     }
 }

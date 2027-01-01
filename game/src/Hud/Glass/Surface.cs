@@ -58,6 +58,53 @@ public partial class GlassSheet : Surface
 
     /// <summary>A line across it, between one kind of thing and the next.</summary>
     public static Control Divider() => new ColorRect { Color = Kit.Line, CustomMinimumSize = new Vector2(0, 1.5f), MouseFilter = MouseFilterEnum.Ignore };
+
+    /// <summary>A card on a panel that is only read, or holds buttons of its own. One that is pressed as a whole is a <see cref="GlassCard"/>.</summary>
+    public static GlassSheet Card(Control inside, float x = 14, float y = 10)
+    {
+        var card = new GlassSheet { Glaze = Glaze.Card, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        card.Pad(x, y);
+        card.AddChild(inside);
+        return card;
+    }
+}
+
+/// <summary>The green heading of whatever opens: an arrow back (hidden until it is wanted), an icon if it has one, the title, and an x.</summary>
+public sealed partial class HeadingBar : Control
+{
+    /// <summary>What stands on it, side by side.</summary>
+    public readonly HBoxContainer Row = Kit.Row(8);
+    public readonly Label Title;
+    public readonly MiniButton Back = new("caret-left", Kit.White) { Name = "Back", Tip = "Back", Visible = false };
+    public readonly MiniButton Close = new("x", Kit.White) { Name = "Close", Tip = "Close" };
+
+    /// <param name="large">The game's own name: higher, and in larger words.</param>
+    public HeadingBar(string title, string icon = "", bool large = false)
+    {
+        CustomMinimumSize = new Vector2(0, large ? 60 : 46);
+        MouseFilter = MouseFilterEnum.Ignore;
+        var bar = new GlassPart(Glaze.Heading);
+        bar.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(bar);
+        Row.SetAnchorsPreset(LayoutPreset.FullRect);
+        Row.OffsetLeft = 18;
+        AddChild(Row);
+        Row.AddChild(Back);
+        if (icon.Length > 0)
+        {
+            var picture = Kit.Icon(icon, large ? 30 : 24, Kit.White);
+            Kit.Lit(picture, true);
+            Row.AddChild(picture);
+        }
+        Title = large ? Kit.Words(title, 34, 760, Kit.White) : Kit.Words(title, 23, 710, Kit.White);
+        Title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        Title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        Kit.Lit(Title, true);
+        Row.AddChild(Title);
+        Row.AddChild(Close);
+    }
+
+    public HeadingBar() : this("") { }
 }
 
 /// <summary>
@@ -69,8 +116,7 @@ public sealed partial class GlassPanel : Surface
     /// <summary>As wide as all of them are.</summary>
     public const float Wide = 492;
     const float Edge = 14;
-    readonly HBoxContainer heading = Kit.Row(8);
-    readonly GlassPart bar = new(Glaze.Heading);
+    readonly HBoxContainer heading;
     readonly Label title;
     readonly MiniButton back, close;
     readonly ScrollContainer scroll;
@@ -88,22 +134,9 @@ public sealed partial class GlassPanel : Surface
         CustomMinimumSize = new Vector2(wide, 0);
         var column = Kit.Column(12);
         AddChild(column);
-        var head = new Control { CustomMinimumSize = new Vector2(0, 46), MouseFilter = MouseFilterEnum.Ignore };
+        var head = new HeadingBar(title);
         column.AddChild(head);
-        bar.SetAnchorsPreset(LayoutPreset.FullRect);
-        head.AddChild(bar);
-        heading.SetAnchorsPreset(LayoutPreset.FullRect);
-        heading.OffsetLeft = 18;
-        head.AddChild(heading);
-        back = new MiniButton("caret-left", Kit.White) { Name = "Back", Tip = "Back", Visible = false };
-        heading.AddChild(back);
-        this.title = Kit.Words(title, 23, 710, Kit.White);
-        this.title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        this.title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        Kit.Lit(this.title, true);
-        heading.AddChild(this.title);
-        close = new MiniButton("x", Kit.White) { Name = "Close", Tip = "Close" };
-        heading.AddChild(close);
+        (heading, this.title, back, close) = (head.Row, head.Title, head.Back, head.Close);
         back.Pressed += () => WentBack?.Invoke();
         close.Pressed += () => Closed?.Invoke();
         column.AddChild(Top);
@@ -141,8 +174,6 @@ public sealed partial class GlassPanel : Surface
 
     /// <summary>There is no x on the heading: it is not for closing.</summary>
     public bool Stays { get => !close.Visible; set => close.Visible = !value; }
-    /// <summary>How far down it is scrolled.</summary>
-    public int Down { get => scroll.ScrollVertical; set => scroll.ScrollVertical = value; }
 
     /// <summary>Back to the top of it.</summary>
     public void Rewind() => scroll.ScrollVertical = 0;
@@ -152,7 +183,7 @@ public sealed partial class GlassPanel : Surface
     {
         scroll.CustomMinimumSize = Vector2.Zero;
         var around = GetCombinedMinimumSize().Y;
-        scroll.CustomMinimumSize = new Vector2(0, Mathf.Min(Body.GetCombinedMinimumSize().Y, Mathf.Max(60, most - around)));
+        scroll.CustomMinimumSize = new Vector2(0, KitRules.ScrollHigh(Body.GetCombinedMinimumSize().Y, around, most));
         var size = GetCombinedMinimumSize();
         if (Size != size) Size = size;
         var at = (corner - size).Round();

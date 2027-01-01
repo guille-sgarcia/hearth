@@ -24,6 +24,7 @@ public sealed class KeyBinds
         new("pace2", "The day", "Hurry", "2"),
         new("pace3", "The day", "Rush", "3"),
         new("use", "People", "Use what is at hand", "E"),
+        new("ring", "People", "All choices: at hand, or who is near", "T"),
         new("next", "People", "Play the next person", "Tab"),
         new("journal", "Pages", "Journal", "J"),
         new("people", "Pages", "People", "P"),

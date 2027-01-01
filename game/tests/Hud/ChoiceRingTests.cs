@@ -92,4 +92,70 @@ public class ChoiceRingTests
         float Far(float ax, float ay) => (ring.X - ax) * (ring.X - ax) + (ring.Y - ay) * (ring.Y - ay);
         Assert.True(Far(x, y) < Far(other.X, other.Y));
     }
+
+    static Box Head(float x, float y, float half) => new(x - half, y - half, half * 2, half * 2);
+
+    [Fact]
+    public void TheListStandsBesideSomebodyWhoLeansOutOfThePicture()
+    {
+        // Their head is past the right edge, their feet are not; the whole left is free.
+        List<Box> keeps = [Head(1940, 455, 75)], bodies = KitRules.Body(1940, 455, 1770, 760, 75);
+        var at = ChoiceRing.Beside(324, 526, 1940, 455, keeps, bodies, Room);
+        Assert.True(Room.Holds(at));
+        Assert.All(keeps.Concat(bodies), (b) => Assert.False(b.Meets(at)));
+    }
+
+    [Fact]
+    public void TheListCoversABodyBeforeAFace()
+    {
+        // Bodies everywhere, one face in the middle.
+        List<Box> keeps = [Head(960, 540, 60)];
+        var at = ChoiceRing.Beside(300, 500, 960, 540, keeps, [Room], Room);
+        Assert.False(keeps[0].Meets(at));
+    }
+
+    [Fact]
+    public void TheRingOfAThingKeepsOffWhoStandsBesideIt()
+    {
+        List<Box> keeps = [Head(830, 600, 48)], bodies = KitRules.Body(830, 600, 850, 850, 48);
+        var ring = ChoiceRing.Best([(208, 56), (262, 122)], 764, 737, 44, false, keeps, bodies, Room, (162, 45), null, 80, false)!.Value;
+        Box disc = new(ring.X - 40, ring.Y - 40, 80, 80);
+        Assert.All(ring.Pills.Append(ring.Crown).Append(disc), (b) => Assert.DoesNotContain(keeps.Concat(bodies), b.Meets));
+    }
+
+    [Fact]
+    public void WithNoFreePlaceItCoversTheLeastOfABody()
+    {
+        // Bodies all over but for the left: only the near places there cover little.
+        List<Box> bodies = [new(900, 20, 1000, 1040)];
+        var ring = ChoiceRing.Place([(200, 56)], 960, 500, 44, false, [], Room, furthest: 72, bodies: bodies)!.Value;
+        Assert.True(ring.X < 900);
+        Assert.True(ring.Cost > 1000);
+    }
+
+    static readonly List<(float W, float H)> Friendly = [(256, 56), (223, 56), (234, 56), (211, 56), (208, 56), (261, 56), (316, 56), (137, 56)];
+
+    [Fact]
+    public void EightChoicesStandRoundTwoWhoTalk()
+    {
+        // As two stand who talk, at 1920x1080: the closed ring has no place near them, one that opens has.
+        List<Box> keeps = [Head(840, 605, 50), Head(970, 475, 50)], bodies = [.. KitRules.Body(840, 605, 850, 860, 50), .. KitRules.Body(970, 475, 965, 705, 50)];
+        Assert.Null(ChoiceRing.Place(Friendly, 840, 605, 50, false, keeps, Room, (200, 119), (970, 475), noneUnder: true, furthest: 264));
+        var ring = ChoiceRing.Best(Friendly, 840, 605, 50, true, keeps, bodies, Room, (200, 119), (970, 475), 0, true)!.Value;
+        Assert.InRange(ring.Cost, 0, 264);
+        Assert.All(ring.Pills.Append(ring.Crown), (b) => Assert.DoesNotContain(keeps.Concat(bodies), b.Meets));
+        Apart(ring.Pills);
+    }
+
+    [Fact]
+    public void InASmallWindowTheyAreStillARing()
+    {
+        // 1280x720, with what stands on the screen there.
+        Box room = new(16, 16, 1485, 822);
+        List<Box> heads = [Head(666, 290, 44), Head(760, 395, 34)], bodies = [.. KitRules.Body(666, 290, 685, 420, 34), .. KitRules.Body(760, 395, 755, 510, 34)];
+        List<Box> keeps = [new(14, 12, 408, 247), new(1054, 12, 452, 94), new(14, 592, 492, 251), new(551, 694, 416, 148), new(1009, 749, 498, 94), new(14, 504, 351, 82), .. heads];
+        var ring = ChoiceRing.Best(Friendly, 666, 290, 44, true, keeps, bodies, room, (200, 119), (760, 395), 0, true)!.Value;
+        Assert.InRange(ring.Cost, 0, 264);
+        Assert.All(ring.Pills.Append(ring.Crown), (b) => Assert.True(room.Holds(b) && !keeps.Exists(b.Meets)));
+    }
 }

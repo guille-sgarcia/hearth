@@ -34,41 +34,6 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
 
     readonly Func<string, Sitter?> _who;
     readonly Func<bool> _busy;
-    /// <summary>People as somebody is just making them (the creator): looks that nobody in the world wears yet.</summary>
-    readonly Dictionary<string, Sitter> _drafts = new();
-    /// <summary>While this says so no new picture is begun, the played person's neither: somebody waits for another figure.</summary>
-    public Func<bool>? Hold { get; set; }
-
-    /// <summary>From now on they are drawn as in this draft; null for as they are in the world again.</summary>
-    public void Draft(string id, CoreLook? look)
-    {
-        if (look == null) _drafts.Remove(id);
-        else _drafts[id] = new(look, _who(id)?.Stage ?? "adult", "");
-    }
-
-    /// <summary>The creator is closed: everybody is what they are in the world. Or only those whose id begins so have gone or moved.</summary>
-    public void DropDrafts(string begins = "")
-    {
-        foreach (var id in _drafts.Keys.Where((id) => id.StartsWith(begins, StringComparison.Ordinal)).ToList())
-        {
-            _last.Remove(id);
-            _drafts.Remove(id);
-        }
-        // (One that is being drawn is finished and kept under its own look; it is shown to nobody who does not wear it: Keep.)
-        for (var node = _asked.First; node != null;)
-        {
-            var next = node.Next;
-            if (node.Value.Draft && !_drafts.ContainsKey(node.Value.Id)) _asked.Remove(node);
-            node = next;
-        }
-        foreach (var key in _seeking.Where((s) => s.Value.Job.Draft && !_drafts.ContainsKey(s.Value.Job.Id)).Select((s) => s.Key).ToList()) _seeking.Remove(key);
-        if (begins.Length == 0) Hold = null;
-    }
-
-    /// <summary>Somebody new has only a place yet ("new:2"), and it changes when another goes: their picture is called by the look alone.</summary>
-    static string Named(string id) => id.StartsWith("new:", StringComparison.Ordinal) ? "new" : id;
-
-    Sitter? Who(string id) => _drafts.TryGetValue(id, out var draft) ? draft : _who(id);
     /// <summary>The played person: theirs is the first picture made, and it waits for nobody.</summary>
     public Func<string?>? First { get; init; }
     readonly Camera3D _eye = new() { Fov = Fov, Near = 0.05f, Far = 12 };
@@ -91,8 +56,6 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         public required List<string> Moods;
         /// <summary>Nobody waits for it: the moods they are not in now.</summary>
         public bool Quiet;
-        /// <summary>Of a look that nobody in the world wears yet.</summary>
-        public bool Draft;
         public ulong Since;
         /// <summary>People's look (<see cref="Style.Step"/>) when it was asked for: what is drawn, and what it is called, go by this one.</summary>
         public int Step = Style.Step;
@@ -216,7 +179,6 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
 
     string KeyOf(string id, Sitter of, string mood, int step)
     {
-        id = Named(id);
         // (A look is a new object when it changes, and writing it out is not free.)
         if (!_names.TryGetValue(of.Look, out var name) || name.Id != id || name.Stage != of.Stage || name.Step != step)
         {
@@ -228,7 +190,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
 
     public Texture2D? Of(string id, Cut cut = Cut.Head)
     {
-        if (Who(id) is not { } sitter) return _last.GetValueOrDefault(id)?.Picture(cut);
+        if (_who(id) is not { } sitter) return _last.GetValueOrDefault(id)?.Picture(cut);
         var mood = MoodOf(sitter.Emotion);
         var key = KeyOf(id, sitter, mood);
         if (_kept.TryGetValue(key, out var print))
@@ -240,7 +202,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         if (!_failed.Contains(key) && _job?.Key != key)
         {
             // (Only their newest look, and the last to be asked for first: it is what the player just opened.)
-            var job = new Job { Id = id, Key = key, Of = sitter, Moods = [mood], Since = Godot.Time.GetTicksMsec(), Draft = _drafts.ContainsKey(id) };
+            var job = new Job { Id = id, Key = key, Of = sitter, Moods = [mood], Since = Godot.Time.GetTicksMsec() };
             if (_anew.Contains(key) || _sought.Contains(key)) Ask(job);
             else if (!_seeking.ContainsKey(key))
             {
@@ -259,8 +221,11 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     /// <summary>What was found on disk is up at once; what was not is asked for.</summary>
     void Found()
     {
+        var from = Godot.Time.GetTicksUsec();
         foreach (var (key, (job, file)) in _seeking.Where((s) => s.Value.File.IsCompleted).ToList())
         {
+            // (A list of people finds all of theirs at once: for two milliseconds of a frame, and the rest in the next.)
+            if (Godot.Time.GetTicksUsec() - from > 2000) return;
             _seeking.Remove(key);
             if (file.Result is { } had)
             {
@@ -277,7 +242,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     void Ask(Job job)
     {
         for (var node = _asked.First; node != null; node = node.Next)
-            if (node.Value.Id == job.Id && node.Value.Draft == job.Draft && (node.Value.Quiet == job.Quiet || !job.Quiet))
+            if (node.Value.Id == job.Id && (node.Value.Quiet == job.Quiet || !job.Quiet))
             {
                 if (node.Value.Key == job.Key && !node.Value.Quiet) return;
                 _asked.Remove(node);
@@ -293,7 +258,6 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         if (_job == null)
         {
             if (_asked.Count == 0) { SetProcess(_seeking.Count > 0); return; }
-            if (Hold?.Invoke() == true) return;
             var first = First?.Invoke();
             var node = _asked.First!;
             for (var n = node; n != null; n = n.Next) if (n.Value.Id == first && !n.Value.Quiet) { node = n; break; }
@@ -315,7 +279,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     void Begin(Job job)
     {
         _job = job;
-        var look = LookBridge.ToDrawn(job.Of.Look, Named(job.Id), job.Of.Stage);
+        var look = LookBridge.ToDrawn(job.Of.Look, job.Id, job.Of.Stage);
         var wanted = job.Moods.Select((m) => (Mood: m, Key: KeyOf(job, m), Anew: _anew.Contains(KeyOf(job, m)))).ToList();
         var folder = ProjectSettings.GlobalizePath(Own);
         var step = job.Step;
@@ -381,7 +345,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     void Sit()
     {
         var job = _job!;
-        var own = Named(job.Id).Sum((c) => c) * 37 % 100 / 100f;
+        var own = job.Id.Sum((c) => c) * 37 % 100 / 100f;
         _sitting = Sitting.For(job.Of.Stage.Split(':')[0], 30, job.Moods[_at], own, 0);
         _person!.Mood = _sitting.Face;
         _person.SetPose(PoseKind.Idle, 0);
@@ -483,12 +447,15 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         Made++;
         _anew.Remove(key);
         var folder = ProjectSettings.GlobalizePath(Own);
-        using (var copy = (Image)bust.Duplicate())
+        var copy = (Image)bust.Duplicate();
+        Beside.Run(Task.Run(() =>
         {
-            copy.ClearMipmaps();
-            var data = copy.SaveWebpToBuffer(true, 0.93f);
-            Task.Run(() => ToDisk(folder, key, data));
-        }
+            using (copy)
+            {
+                copy.ClearMipmaps();
+                ToDisk(folder, key, copy.SaveWebpToBuffer(true, 0.93f));
+            }
+        }));
         Keep(job, mood, bust, head);
         Next();
     }
@@ -504,12 +471,9 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         var print = _kept[KeyOf(job, mood)] = new Print(bust, head);
         while (_kept.Count > Kept) _kept.Remove(_kept.MinBy((k) => k.Value.Asked).Key);
         if (job.Quiet) return;
-        // (Somebody made in the creator who was not kept, or has changed since: whoever asks for that look finds it, nobody else is shown it.)
-        if (!job.Draft || ReferenceEquals(Who(job.Id)?.Look, job.Of.Look)) _last[job.Id] = print;
+        _last[job.Id] = print;
         Waited += (Godot.Time.GetTicksMsec() - job.Since) / 1000.0;
         Faces.Tell(job.Id);
-        // (A draft is only ever seen calm, and may be another face in a minute.)
-        if (job.Draft) return;
         // Their other moods, when nothing else is asked for: a mood that changes in play then finds its picture ready.
         var others = Sitting.MOODS.Where((m) => m != mood && !_kept.ContainsKey(KeyOf(job, m)) && !_failed.Contains(KeyOf(job, m))).ToList();
         if (others.Count > 0) Ask(new Job { Id = job.Id, Key = "", Of = job.Of, Moods = others, Quiet = true, Step = job.Step });

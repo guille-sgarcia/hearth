@@ -84,13 +84,8 @@ public partial class Pill : KitButton
         {
             if (iconName == value) return;
             iconName = value;
-            // (Out of the row at once: one that is changed twice in a frame would show both till its end.)
-            if (icon != null)
-            {
-                row.RemoveChild(icon);
-                icon.QueueFree();
-                icon = null;
-            }
+            icon?.QueueFree();
+            icon = null;
             if (value.Length > 0)
             {
                 row.AddChild(icon = Kit.Icon(value, iconSize, Words));
@@ -154,7 +149,7 @@ public partial class Pill : KitButton
     // (A small button has air of its own round its icon.)
     float End => buttons.Any((b) => b.Visible) ? 4 : Ends;
 
-    public override Vector2 _GetMinimumSize() => new(Mathf.Ceil(row.GetCombinedMinimumSize().X + Ends + End), high);
+    public override Vector2 _GetMinimumSize() => new(Mathf.Ceil(Least(row).X + Ends + End), high);
 
     protected override void Settle()
     {

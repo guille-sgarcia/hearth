@@ -29,7 +29,7 @@ public static class Kit
     public static readonly Color Plus = Hex("#1b5a23"), LowInk = Hex("#96460a"), Bad = Hex("#a52a22");
     /// <summary>What lowers a mood; sadness.</summary>
     public static readonly Color Minus = Hex("#3465a4");
-    public static readonly Color Off = Hex("#dbe6ef"), OffInk = Hex("#5b7086");
+    public static readonly Color Off = Hex("#dbe6ef"), OffInk = Hex(KitRules.OFF_INK);
     /// <summary>A line across a panel; the paper of a row or a field on it.</summary>
     public static readonly Color Line = new(Hex("#17324d"), 0.18f), Paper = new(Hex("#ffffff"), 0.82f);
     /// <summary>The ring round what the keyboard is on.</summary>
@@ -158,8 +158,6 @@ public static class Kit
     internal static string Style(int size, int weight, bool figures = false)
     {
         var name = $"Kit{size}w{weight}{(figures ? "n" : "")}";
-        // (The theme first: it brings every style of the list, else the very first word would pass for one that is not in it.)
-        if (theme == null) Theme();
         if (sizes.TryAdd(name, size))
         {
             var t = Theme();
@@ -191,7 +189,7 @@ public static class Kit
         return label;
     }
 
-    /// <summary>White words on green. The dark green line round the letters carries the contrast (4.5 to 1 against white), the green itself does not.</summary>
+    /// <summary>White words on green. The dark green line round the letters carries the contrast (7 to 1 against white at 1080 high, 4.7 at 720), the green itself does not.</summary>
     public static void Lit(Label label, bool on)
     {
         if (!on)
@@ -201,9 +199,9 @@ public static class Kit
             return;
         }
         label.AddThemeColorOverride("font_color", White);
-        label.AddThemeColorOverride("font_outline_color", new Color(Hex("#145a1e"), 0.7f));
-        label.AddThemeConstantOverride("outline_size", 3);
-        label.AddThemeColorOverride("font_shadow_color", new Color(Hex("#0f4a18"), 0.14f));
+        label.AddThemeColorOverride("font_outline_color", new Color(Hex("#145a1e"), 0.97f));
+        label.AddThemeConstantOverride("outline_size", 5);
+        label.AddThemeColorOverride("font_shadow_color", new Color(Hex("#0f4a18"), 0.3f));
         label.AddThemeConstantOverride("shadow_offset_x", 0);
         label.AddThemeConstantOverride("shadow_offset_y", 1);
         label.AddThemeConstantOverride("shadow_outline_size", 12);
@@ -223,8 +221,8 @@ public static class Kit
             if (icon.Texture is not { } picture) return;
             var side = Mathf.Min(icon.Size.X, icon.Size.Y);
             var at = new Rect2((icon.Size - Vector2.One * side) / 2, new Vector2(icon.FlipH ? -side : side, icon.FlipV ? -side : side));
-            var tone = new Color(Hex("#145a1e"), 0.3f);
-            for (var i = 0; i < 8; i++) edge.DrawTextureRect(picture, at with { Position = at.Position + Vector2.FromAngle(i * Mathf.Pi / 4) * 1.4f }, false, tone);
+            var tone = new Color(Hex("#145a1e"), 0.45f);
+            for (var i = 0; i < 8; i++) edge.DrawTextureRect(picture, at with { Position = at.Position + Vector2.FromAngle(i * Mathf.Pi / 4) * 1.8f }, false, tone);
         };
     }
 
@@ -256,7 +254,9 @@ public static class Kit
     {
         var t = Theme();
         var style = label.ThemeTypeVariation;
-        return t.GetFont("font", style).GetStringSize(label.Text, HorizontalAlignment.Left, -1, t.GetFontSize("font_size", style)).X;
+        // (Letters set apart are a font of the label's own.)
+        var font = label.HasThemeFontOverride("font") ? label.GetThemeFont("font") : t.GetFont("font", style);
+        return font.GetStringSize(label.Text, HorizontalAlignment.Left, -1, t.GetFontSize("font_size", style)).X;
     }
 
     // ---- Pictures
@@ -376,6 +376,15 @@ public static class Kit
         var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         row.AddThemeConstantOverride("separation", (int)gap);
         return row;
+    }
+
+    /// <summary>A row that goes on in the next line when it is full: pills to choose from.</summary>
+    public static HFlowContainer Flow(float gap)
+    {
+        var flow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        flow.AddThemeConstantOverride("h_separation", (int)gap);
+        flow.AddThemeConstantOverride("v_separation", (int)gap);
+        return flow;
     }
 
     public static VBoxContainer Column(float gap)

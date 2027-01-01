@@ -58,7 +58,8 @@ public sealed partial class GameMenus : Node, IMenuHost
     string _initialHomeId = "ash";
     string? _stagedHomeId, _stagedLeadId;
     double pace = 1;
-    byte[]? picture;
+    /// <summary>The picture for a save, on its way or there.</summary>
+    Task<byte[]?> picture = Task.FromResult<byte[]?>(null);
     bool opening, onTitle, leaving, closing, played;
 
     public bool OnTitle => onTitle;
@@ -285,6 +286,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         Session.Sim.Pace = 0;
         on.Hud.ClosePopups();
         Rest(true);
+        menu.Ahead();
         // (The picture for a save: the street without the HUD, once it has been drawn so.)
         for (var i = 0; i < 2; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (!IsInsideTree()) return;
@@ -387,7 +389,7 @@ public sealed partial class GameMenus : Node, IMenuHost
 
     public async Task<string?> Save(string id, string title, SaveSlot? over = null)
     {
-        var wrong = await Session.SaveTo(id, title, picture, over);
+        var wrong = await Session.SaveTo(id, title, await picture, over);
         if (wrong == null) clock.Restart();
         return wrong;
     }
@@ -439,7 +441,7 @@ public sealed partial class GameMenus : Node, IMenuHost
     }
 
     public Task<bool> Farewell(bool save, System.Action saving, Func<string?, Task<Parting>> ask) =>
-        Session.Saves.Leave(save && !onTitle ? () => Session.Autosave(picture) : Written, saving, ask);
+        Session.Saves.Leave(save && !onTitle ? async () => await Session.Autosave(await picture) : Written, saving, ask);
 
     async Task<string?> Written()
     {
@@ -483,13 +485,13 @@ public sealed partial class GameMenus : Node, IMenuHost
             if (!onTitle)
             {
                 Session.Sim.Pace = 0;
-                var saving = Session.Autosave(menu.Active ? picture : Thumb());
-                // (One that takes longer is waited for as the scene goes: PlaySession.FinishSaving.)
-                if (await Task.WhenAny(saving, Task.Delay(5000)) == saving && await saving is { } wrong) GD.PushError($"Told to end, and the day was not saved: {wrong}");
+                var saving = WayOut.LastSave = Session.Autosave(menu.Active ? Here : ThumbNow());
+                // (One that takes longer is waited for as the scene goes, and what became of it is said there: Main._ExitTree.)
+                await Task.WhenAny(saving, Task.Delay(5000));
             }
             GD.Print("Told to end");
         }
-        catch (Exception error) { GD.PushError($"Told to end, and the day was not saved: {error}"); }
+        catch (Exception error) { WayOut.LastSave = Task.FromResult<string?>(error.ToString()); }
         GetTree().Quit();
     }
 
@@ -505,7 +507,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         GetTree().Quit();
         if (onTitle) return Session.Saves.Idle.Wait(limit) ? null : "it took too long";
         Session.Sim.Pace = 0;
-        var saving = Session.Autosave(menu.Active ? picture : Thumb());
+        var saving = WayOut.LastSave = Session.Autosave(menu.Active ? Here : ThumbNow());
         return saving.Wait(limit) ? saving.Result : "it took too long";
     }
 
@@ -545,7 +547,7 @@ public sealed partial class GameMenus : Node, IMenuHost
 
     async void Autosave()
     {
-        var wrong = await Session.Autosave(Thumb());
+        var wrong = await Session.Autosave(await Thumb());
         Session.Say(wrong == null ? "Autosaved" : $"The autosave failed: {wrong}");
     }
 
@@ -554,11 +556,26 @@ public sealed partial class GameMenus : Node, IMenuHost
         if (what == NotificationWMCloseRequest && on != null) CloseAsked();
     }
 
-    /// <summary>The middle of the picture on screen, clear of what stands in its corners, small, as a PNG; null without a screen.</summary>
-    byte[]? Thumb()
+    /// <summary>The picture if it is there already, for a way out that cannot wait for it.</summary>
+    byte[]? Here => picture.IsCompletedSuccessfully ? picture.Result : null;
+
+    /// <summary>The middle of the picture on screen, clear of what stands in its corners, small, as a PNG; null without a screen. It is read, shrunk and packed beside the game.</summary>
+    async Task<byte[]?> Thumb()
     {
-        using var image = GetViewport().GetTexture()?.GetImage();
-        if (image == null || image.IsEmpty()) return null;
+        var read = Hearth.Hud.Glass.Snap.Of(GetViewport());
+        // (Nothing comes back while the window is minimised: then at once.)
+        if (await Task.WhenAny(read, Task.Delay(500)) != read) return ThumbNow();
+        if (await read is not { } raw) return null;
+        return await Beside.Run(Task.Run(() => Small(raw.ToImage())));
+    }
+
+    /// <summary>The same, stood and waited for.</summary>
+    byte[]? ThumbNow() => GetViewport().GetTexture()?.GetImage() is { } image ? Small(image) : null;
+
+    static byte[]? Small(Image whole)
+    {
+        using var image = whole;
+        if (image.IsEmpty()) return null;
         var (w, h) = (image.GetWidth(), image.GetHeight());
         var wide = Math.Min((int)(w * 0.5f), (int)(h * 0.5f * ThumbWide / ThumbHigh));
         var high = wide * ThumbHigh / ThumbWide;

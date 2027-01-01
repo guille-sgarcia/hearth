@@ -41,6 +41,8 @@ public partial class TownLife : Node3D
     public bool Passers { get; init; } = true;
     /// <summary>At most this many passer figures (--max-passers=; a memory cap for stills).</summary>
     public int MaxPassers { get; init; } = Townsfolk.CAP;
+    /// <summary>The figures of those passing through, for whoever must keep clear of them.</summary>
+    public PeopleView Walking => _passers;
     /// <summary>A still's forced snow on the ground, 0..1 (--snow=).</summary>
     public float? ForceCover { get; init; }
 

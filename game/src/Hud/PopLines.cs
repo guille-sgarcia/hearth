@@ -17,7 +17,9 @@ public sealed class PopLines
 {
     readonly GameHud hud;
     public Control Root { get; }
-    sealed record Line(Pill Panel, Pop Pop, double Life) { public double Age; public float Aside; }
+    sealed record Line(Pill Panel, Pop Pop, double Life) { public double Age; public Vector2 Aside; }
+    /// <summary>The lines placed in this frame: the next one keeps off them.</summary>
+    readonly List<Rect2> placed = new();
     readonly List<Line> lines = new();
 
     /// <summary>A line to show, for the sounds (<c>Main</c> plays them).</summary>
@@ -102,21 +104,16 @@ public sealed class PopLines
 
     bool Fits(Vector2 at, Vector2 size, Line line)
     {
-        bool Free(float by)
-        {
-            var box = new Rect2(at + new Vector2(by, 0), size);
-            return Root.GetRect().Encloses(box) && !hud.Covered(box);
-        }
-        if (Free(line.Aside)) return true;
-        foreach (var share in new[] { 0, .15f, -.15f, .3f, -.3f, .42f, -.42f })
-            if (Free(size.X * share)) { line.Aside = size.X * share; return true; }
-        return false;
+        if (hud.OffHeads(new Rect2(at, size), line.Aside, placed) is not { } by) return false;
+        line.Aside = by;
+        return true;
     }
 
     /// <summary>Every frame: keep each over its person, rising a little, then let it fade.</summary>
     public void Place(double delta)
     {
         if (lines.Count == 0) return;
+        placed.Clear();
         for (int i = lines.Count - 1; i >= 0; i--)
         {
             var line = lines[i];
@@ -137,11 +134,12 @@ public sealed class PopLines
             line.Panel.Size = size;
             var rise = Kit.Still ? 10 : 10 * (float)(1 - Math.Pow(1 - Math.Clamp(line.Age / 0.35, 0, 1), 3)) + (float)line.Age * 3;
             var bubble = hud.talk.HeightOver(line.Pop.AgentId);
-            // (Beside a panel or the window's edge it moves over a little, still above them; it stays there while it can.)
+            // (Beside a panel, a head or the window's edge it moves over or up a little, still above them; it stays there while it can.)
             var at = new Vector2(p.X - size.X / 2, p.Y - size.Y - rise - bubble);
             var fits = !hud.CardOpen && Fits(at, size, line);
-            line.Panel.Position = at + new Vector2(line.Aside, 0);
+            line.Panel.Position = at + line.Aside;
             line.Panel.Visible = fits;
+            if (fits) placed.Add(new Rect2(line.Panel.Position, size));
             var alpha = Math.Clamp(line.Age / 0.14, 0, 1) * Math.Clamp((line.Life - line.Age) / 0.5, 0, 1);
             line.Panel.Modulate = new Color(1, 1, 1, (float)alpha);
         }
