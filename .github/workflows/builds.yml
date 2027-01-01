@@ -119,7 +119,10 @@ jobs:
           key: art-${{ env.GODOT_VERSION }}-${{ hashFiles('public/models/**', 'src/building/assets/**', 'game/ui/**', 'game/audio/**', 'game/project.godot') }}
           restore-keys: art-${{ env.GODOT_VERSION }}-
 
-      - name: Export
+      # The shaders are translated here for every player's card: Godot does that only while it draws, which the processor does in a card's place.
+      - name: A screen and something to draw on it
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends xvfb mesa-vulkan-drivers
+      - name: Export, with the shaders translated
         env:
           SHA: ${{ github.sha }}
         run: HEARTH_BUILD="${SHA:0:8}" game/tools/export.sh "$RUNNER_TEMP/out" windows
