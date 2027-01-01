@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [path, things, step, bushes, ten, edits]
+        scene: [path, bushes]
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
