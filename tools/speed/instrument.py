@@ -424,3 +424,12 @@ if Path('src/StageTrace.cs').exists():
 # Bench.Variant is the instrumented preset name. Keep the engine enum explicit.
 p = Path('src/Play/Bench.Looks.cs')
 p.write_text(p.read_text().replace('== Variant.Type.Color', '== Godot.Variant.Type.Color'))
+
+# Stills: the plants sway by the wind's clock, which runs while the game still loads. Begin the tour when it says the same in every run.
+p = Path('src/Play/Bench.cs')
+s = p.read_text()
+anchor = '            _report["all_figures_ms"] = '
+if s.count(anchor) == 1:
+    p.write_text(s.replace(anchor, '''            if (float.TryParse(System.Environment.GetEnvironmentVariable("SPEED_ALIGN"), System.Globalization.CultureInfo.InvariantCulture, out var align) && global::Hearth.View.Wind.Time < align) return;
+            Print($"the tour begins at {global::Hearth.View.Wind.Time:F4} s of wind");
+''' + anchor))
