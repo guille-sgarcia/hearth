@@ -20,6 +20,8 @@ public static class Chatter
     public const double BEAT_MINUTES = 3;
     /// <summary>A talk that goes well runs on, up to this long (sim minutes).</summary>
     public const double MAX_EXTRA = 24;
+    /// <summary>What a journey to work takes beyond its plan: getting up, out of the house, aboard and in at the door (15.4 measured).</summary>
+    const double OUT_AND_IN = 16;
     public const string TOPIC_PREFIX = "topic:";
 
     public static bool IsTopic(string offerId) => offerId.StartsWith(TOPIC_PREFIX, StringComparison.Ordinal);
@@ -371,11 +373,25 @@ public static class Chatter
         else SocialModel.NudgeFrom(world, listener.Id, subject, heard, ("friendship", Math.Round(slant * 5)), ("resentment", Math.Round(-slant * 5)));
     }
 
+    /// <summary>
+    /// Whether a resident in the talk would be late for work if it ran on this much longer. A talk is finished before
+    /// anybody leaves for a shift (<see cref="Workday"/>), so it must not grow past the last moment to leave.
+    /// </summary>
+    static bool MakesLate(World world, Conversation group, double minutes)
+    {
+        var people = group.MemberIds.Select((id) => Find(world, id)).OfType<Agent>().ToList();
+        var left = people.Max((person) => Channels.LiveTalk(person)?.Remaining ?? 0);
+        foreach (var person in people)
+            if (person.Role == "resident" && Commute.Today(world, person) is { } job && world.Clock.Minute < job.Start && !Commute.AtWorkplace(person, job.Site) &&
+                world.Clock.Minute + left + minutes + Commute.Plan(world, person, job).Minutes + OUT_AND_IN > job.Start) return true;
+        return false;
+    }
+
     /// <summary>Run the talk on (or cut it short) by some sim minutes.</summary>
     static void Extend(World world, Conversation group, double minutes)
     {
         var chat = group.Chat!;
-        if (minutes > 0 && chat.Beats * BEAT_MINUTES > 12 + MAX_EXTRA) return;
+        if (minutes > 0 && (chat.Beats * BEAT_MINUTES > 12 + MAX_EXTRA || MakesLate(world, group, minutes))) return;
         group.Remaining = Math.Max(1, group.Remaining + minutes);
         foreach (var id in group.MemberIds)
         {

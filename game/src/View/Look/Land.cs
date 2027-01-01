@@ -18,11 +18,12 @@ public sealed partial class Land : MeshInstance3D
     /// <summary>The flat part: the lane's houses and yards and a margin round them.</summary>
     const float MinX = -54, MaxX = 146, MinZ = -42, MaxZ = 48;
 
-    /// <summary>What the lane file paints as paving: each front path, and the green's flags last (min x, min z, max x, max z).</summary>
+    /// <summary>What the lane file paints as paving: each front path (the last of them the Bellows', to its step), and the green's flags last (min x, min z, max x, max z).</summary>
     public static readonly Vector4[] Paved =
     {
         new(-29.75f, -0.95f, -28.25f, 4.15f), new(-13.2f, -0.95f, -11.8f, 3.05f), new(9.3f, -0.95f, 10.7f, 3.05f), new(24.9f, -0.95f, 26.3f, 6.1f),
         new(-29.75f, -12.15f, -28.25f, -10.5f), new(-13.2f, -12.15f, -11.8f, -10.5f), new(9.3f, -12.15f, 10.7f, -10.5f), new(25.3f, -12.15f, 26.7f, -10.5f),
+        new(44.3f, -0.95f, 45.7f, 2.75f),
         new(18f, 2.95f, 36f, 18.05f),
     };
 
@@ -39,7 +40,7 @@ varying vec3 slope;
 const float SEA = -1.6;
 const float ROAD_Z = -6.34;
 const float ROAD_HALF = 3.12;
-uniform vec4 paths[9];
+uniform vec4 paths[10];
 
 float box(vec2 p, vec4 r) {
 	vec2 d = abs(p - (r.xy + r.zw) * 0.5) - (r.zw - r.xy) * 0.5;
@@ -85,9 +86,9 @@ void fragment() {
 	float off = abs(r.x) - ROAD_HALF;
 	float paved = 1e3;
 	float green = 1e3;
-	if (p.x > -32.0 && p.x < 38.0 && p.y > -14.5 && p.y < 20.0) {
-		for (int i = 0; i < 8; i++) paved = min(paved, box(p, paths[i]));
-		green = box(p, paths[8]);
+	if (p.x > -32.0 && p.x < 48.0 && p.y > -14.5 && p.y < 20.0) {
+		for (int i = 0; i < 9; i++) paved = min(paved, box(p, paths[i]));
+		green = box(p, paths[9]);
 		paved = min(paved, green);
 	}
 	float rag = (mid.r - 0.5) * 0.5 + (fine.g - 0.5) * 0.18;

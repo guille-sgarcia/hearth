@@ -1,0 +1,18 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/gym.py",
+  "stem": "home/mat-good",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "body": [
+      -0.08999999999999997,
+      0.02,
+      0
+    ]
+  },
+  "far": "HomeCopies"
+}

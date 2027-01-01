@@ -181,6 +181,8 @@ public static class Households
 
     public static bool MayEnter(World world, Agent agent, SimObject obj)
     {
+        // (What is in the club is for its visitors: Club.Offer proposes it, and nothing else does.)
+        if (Club.Is(obj)) return false;
         if (!obj.ChunkId.EndsWith("-house", StringComparison.Ordinal)) return true;
         if (obj.ChunkId == agent.HomeChunkId) return true;
         var host = world.Households.FirstOrDefault((home) => home.HomeChunkId == obj.ChunkId);

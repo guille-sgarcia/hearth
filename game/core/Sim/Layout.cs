@@ -265,7 +265,7 @@ public static partial class Layout
             Rows = (int)Math.Ceiling((BOUNDS.MaxZ - BOUNDS.MinZ) / CELL);
             Walls = Fill(WALLS.Count, i => (WALLS[i].X, WALLS[i].Z, WALLS[i].Sx / 2, WALLS[i].Sz / 2));
             Boxes = Fill(Derived.SolidFootprints.Length, i => (Derived.SolidFootprints[i].X, Derived.SolidFootprints[i].Z, Derived.SolidFootprints[i].Sx / 2, Derived.SolidFootprints[i].Sz / 2));
-            Trees = Fill(TREES.Count, i => (TREES[i].X, TREES[i].Z, 0.32, 0.32));
+            Trees = Fill(TREES.Count + 1, i => (TreeAt(i).X, TreeAt(i).Z, 0.32, 0.32));
             Shrubs = Fill(SHRUBS.Count, i => (SHRUBS[i].X, SHRUBS[i].Z, 0.12, 0.12));
             Lamps = Fill(LAMPS.Count, i => (LAMPS[i].X, LAMPS[i].Z, 0.18, 0.18));
         }
@@ -297,6 +297,31 @@ public static partial class Layout
         }
     }
 
+    /// <summary>
+    /// The street tree that stood before the door of the Bellows and hid its sign, and where it stands on a lane that has the
+    /// club (<see cref="ClubPlan.Stands"/>). In the parity world it is where it was.
+    /// </summary>
+    public const int MOVED_TREE = 15;
+    public static Tree MOVED_TO => Moved.To;
+
+    /// <summary>The trees as they stand on the played lane.</summary>
+    public static IReadOnlyList<Tree> LANE_TREES => Moved.Trees;
+
+    // (A class of its own: the layout's data is set up in another file, in no order that can be relied on.)
+    static class Moved
+    {
+        public static readonly Tree To = TREES[MOVED_TREE] with { X = 39.4 };
+        public static readonly Tree[] Trees = TREES.Select((tree, i) => i == MOVED_TREE ? To : tree).ToArray();
+    }
+
+    /// <summary>The layout's trees, and after them the moved one in its new place; one of the two stands.</summary>
+    static Tree TreeAt(int i) => i == TREES.Count ? MOVED_TO : TREES[i];
+    static bool TreeStands(int i) => i != MOVED_TREE && i != TREES.Count || i == TREES.Count == ClubPlan.Stands;
+
+    /// <summary>Whether a cell's baked answer may be the moved tree's.</summary>
+    internal static bool ByMovedTree(double x, double z) =>
+        Math.Abs(z - MOVED_TO.Z) < 1 && (Math.Abs(x - MOVED_TO.X) < 1 || Math.Abs(x - TREES[MOVED_TREE].X) < 1);
+
     /// <summary>The widest radius the near index answers for; wider tests look at every obstacle.</summary>
     const double NEAR_REACH = 1.0;
 
@@ -325,7 +350,7 @@ public static partial class Layout
         }
         foreach (var i in index.Trees[cell])
         {
-            if (JsMath.Hypot(x - TREES[i].X, z - TREES[i].Z) < 0.32 + radius) return true;
+            if (JsMath.Hypot(x - TreeAt(i).X, z - TreeAt(i).Z) < 0.32 + radius && TreeStands(i)) return true;
         }
         foreach (var i in index.Lamps[cell])
         {
@@ -345,9 +370,9 @@ public static partial class Layout
         {
             if (!SkipBox(i, omitPieces) && CircleHitsFootprint(x, z, radius, Derived.SolidFootprints[i])) return true;
         }
-        foreach (var tree in TREES)
+        for (var i = 0; i <= TREES.Count; i++)
         {
-            if (JsMath.Hypot(x - tree.X, z - tree.Z) < 0.32 + radius) return true;
+            if (JsMath.Hypot(x - TreeAt(i).X, z - TreeAt(i).Z) < 0.32 + radius && TreeStands(i)) return true;
         }
         foreach (var lamp in LAMPS)
         {
@@ -377,7 +402,7 @@ public static partial class Layout
         }
         foreach (var i in index.Trees[cell])
         {
-            if (JsMath.Hypot(x - TREES[i].X, z - TREES[i].Z) < 0.32) return true;
+            if (JsMath.Hypot(x - TreeAt(i).X, z - TreeAt(i).Z) < 0.32 && TreeStands(i)) return true;
         }
         foreach (var i in index.Shrubs[cell])
         {

@@ -111,9 +111,10 @@ public sealed class LaneDoors
 
     /// <summary>
     /// Swing every door toward open or shut. A door of the structure the person is inside is put
-    /// away while the camera looks in from its street side (<paramref name="insideId"/>), as in play mode.
+    /// away while the camera looks in from its street side (<paramref name="insideId"/>), as in play mode;
+    /// a workplace's goes with its street wall, wherever the camera is.
     /// </summary>
-    public void Update(IReadOnlyList<Vector3> bodies, string? insideId, Vector3 camera, float dt)
+    public void Update(IReadOnlyList<Vector3> bodies, string? insideId, Vector3 camera, float dt, WallCutaway? cutaway = null)
     {
         foreach (var door in _doors)
         {
@@ -123,7 +124,8 @@ public sealed class LaneDoors
             {
                 if (new Vector2(b.X - at.X, b.Z - at.Z).Length() < Reach) { open = true; break; }
             }
-            var hidden = insideId is not null && door.Structure == insideId && camera.Z < at.Z;
+            var hidden = insideId is not null && door.Structure == insideId && camera.Z < at.Z
+                || cutaway?.FrontDown(door.Structure) == true;
             door.Node.Visible = !hidden;
             if (door.Body is not null) door.Body.ProcessMode = hidden ? Node.ProcessModeEnum.Disabled : Node.ProcessModeEnum.Inherit;
             var target = open && !hidden ? Open : 0f;

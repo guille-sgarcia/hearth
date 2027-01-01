@@ -48,7 +48,7 @@ public static class HomeCopies
         ResourceName = "fitting_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = false, Roughness = .7f
     };
 
-    static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
+    internal static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
 
     public static bool Has(string stem) => stem.StartsWith("home/") || stem is "phone" or "kitchen/sink" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
         or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub"
@@ -56,7 +56,10 @@ public static class HomeCopies
         or "decor/table-lamp" or "decor/floor-lamp"
         or "living/table-lamp" or "living/floor-lamp" or "living/side-table" or "living/loveseat"
         or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table"
-        or "town-cab" or "town-patrol" or "table" or "dining/dining-chair" or "television" or "living/television";
+        or "town-cab" or "town-patrol" or "table" or "dining/dining-chair" or "television" or "living/television"
+        or "club/bar" or "club/bike" or "club/board" or "club/cooler" or "club/desk" or "club/dumbbells" or "club/lockers" or "club/mat"
+        or "club/press" or "club/pullup" or "club/punchbag" or "club/shower" or "club/sofa" or "club/treadmill"
+        or "shells/bellows-club";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish, bool propTint = false)
@@ -110,7 +113,7 @@ public static class HomeCopies
     /// </summary>
     static (ArrayMesh Whole, ArrayMesh Few)? Join(Node3D root, List<MeshInstance3D> meshes, string stem)
     {
-        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink";
+        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink" or "shells/bellows-club" || stem.StartsWith("club/");
         // Compatibility multiplies the sampled diffuse tile by the raw vertex
         // channel in display space. Only the original vertex paint is linear.
         bool display = matching && RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";

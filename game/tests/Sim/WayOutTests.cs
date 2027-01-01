@@ -94,6 +94,18 @@ public class WayOutTests : IDisposable
     }
 
     [Fact]
+    public void FromEveryFreeSpotOfTheBellowsOneCanWalkToTheStreet()
+    {
+        var world = Worlds.CreateLane(11);
+        Life.Ensure(world);
+        BuildLife.PublishHousehold(world);
+        var spots = Free(ClubPlan.MinX, 0.5, ClubPlan.MaxX, ClubPlan.MaxZ, 0, new[] { (ClubPlan.DoorX, 0.5) });
+        // (Into all three rooms, and up to every piece there is something to do at.)
+        Assert.All(ClubPlan.PIECES, (piece) => Assert.Contains(((int)Math.Round(piece.UseX / Fine), (int)Math.Round(piece.UseZ / Fine)), spots));
+        AllWalkOut(world, spots, 0, ClubPlan.DoorX, 0.5);
+    }
+
+    [Fact]
     public void FromEveryFreeSpotOfTheReadyBuiltCottageOneCanWalkToTheStreet()
     {
         const string lot = "alder-house";

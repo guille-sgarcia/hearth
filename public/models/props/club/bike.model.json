@@ -1,0 +1,38 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/gym.py",
+  "stem": "club/bike",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "saddle": [
+      0,
+      0.92,
+      0.22
+    ],
+    "left grip": [
+      -0.21,
+      1.08,
+      -0.38
+    ],
+    "right grip": [
+      0.21,
+      1.08,
+      -0.38
+    ],
+    "pedal axle": [
+      0,
+      0.3,
+      -0.08
+    ]
+  },
+  "far": "HomeCopies",
+  "moving_parts": [
+    "Crank",
+    "PedalL",
+    "PedalR"
+  ]
+}

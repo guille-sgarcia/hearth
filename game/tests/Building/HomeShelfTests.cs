@@ -31,13 +31,17 @@ public class HomeShelfTests
         var max = new[] { -99.0, -99, -99 };
         var triangles = 0;
         var materials = new List<string>();
-        foreach (var part in root.GetProperty("meshes").EnumerateArray().SelectMany((m) => m.GetProperty("primitives").EnumerateArray()))
+        // (A part that moves is a node of its own, measured from its pivot: a bar, a belt.)
+        var pivots = new Dictionary<int, double[]>();
+        foreach (var node in root.GetProperty("nodes").EnumerateArray())
+            if (node.TryGetProperty("mesh", out var held) && node.TryGetProperty("translation", out var off)) pivots[held.GetInt32()] = off.EnumerateArray().Select((v) => v.GetDouble()).ToArray();
+        foreach (var (part, pivot) in root.GetProperty("meshes").EnumerateArray().SelectMany((m, i) => m.GetProperty("primitives").EnumerateArray().Select((p) => (p, pivots.GetValueOrDefault(i) ?? new double[3]))))
         {
             var at = accessors[part.GetProperty("attributes").GetProperty("POSITION").GetInt32()];
             for (var i = 0; i < 3; i++)
             {
-                min[i] = Math.Min(min[i], at.GetProperty("min")[i].GetDouble());
-                max[i] = Math.Max(max[i], at.GetProperty("max")[i].GetDouble());
+                min[i] = Math.Min(min[i], at.GetProperty("min")[i].GetDouble() + pivot[i]);
+                max[i] = Math.Max(max[i], at.GetProperty("max")[i].GetDouble() + pivot[i]);
             }
             triangles += accessors[part.GetProperty("indices").GetInt32()].GetProperty("count").GetInt32() / 3;
             materials.Add(root.GetProperty("materials")[part.GetProperty("material").GetInt32()].GetProperty("name").GetString()!);
@@ -52,7 +56,7 @@ public class HomeShelfTests
     [Fact]
     public void EveryCardHasAModelThatFillsItsFootprint()
     {
-        Assert.Equal(60, All.Count());
+        Assert.Equal(68, All.Count());
         // (A card is found by its id, whichever shelf it is on.)
         var ids = Catalog.BuildShelf(new List<string>()).Select((e) => e.Id).ToList();
         Assert.All(All, (entry) => Assert.Equal(1, ids.Count((id) => id == entry.Id)));
@@ -87,7 +91,7 @@ public class HomeShelfTests
     public void EachKindComesPlainGoodAndFineAndEachIsAnotherThing()
     {
         var kinds = HomeShelf.GRADED.GroupBy((e) => e.Id[..e.Id.LastIndexOf('-')]).ToList();
-        Assert.Equal(new[] { "bed", "sofa", "chair", "table", "stove", "fridge", "sink", "bath", "desk", "tv", "lamp" }, kinds.Select((k) => k.Key));
+        Assert.Equal(new[] { "bed", "sofa", "chair", "table", "stove", "fridge", "sink", "bath", "desk", "tv", "lamp", "treadmill", "weights" }, kinds.Select((k) => k.Key));
         foreach (var kind in kinds)
         {
             var three = kind.ToList();

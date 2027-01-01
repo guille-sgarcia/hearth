@@ -86,6 +86,8 @@ public static class BuildLife
         ["guitar"] = ("guitar", "guitar", null),
         ["telescope"] = ("telescope", "telescope", null),
         ["mat"] = ("mat", "mat", null),
+        ["treadmill"] = ("treadmill", "treadmill", null),
+        ["press"] = ("press", "press", null),
     };
 
     static (string Kind, string Fixture, double? Servings)? PropUse(FurniturePiece piece)
@@ -435,10 +437,10 @@ public static class BuildLife
         public HouseholdModel? Model;
         public double Revision;
         public object? Walls, Furniture, Addresses, Terrain, Floors, Stairs;
-        public bool AshBath, OpenLawn;
+        public bool AshBath, OpenLawn, Club;
 
         public bool Same(PublishKey other) =>
-            ReferenceEquals(World, other.World) && AshBath == other.AshBath && OpenLawn == other.OpenLawn && ReferenceEquals(Model, other.Model) && Revision.Equals(other.Revision) &&
+            ReferenceEquals(World, other.World) && AshBath == other.AshBath && OpenLawn == other.OpenLawn && Club == other.Club && ReferenceEquals(Model, other.Model) && Revision.Equals(other.Revision) &&
             ReferenceEquals(Walls, other.Walls) && ReferenceEquals(Furniture, other.Furniture) && ReferenceEquals(Addresses, other.Addresses) &&
             ReferenceEquals(Terrain, other.Terrain) && ReferenceEquals(Floors, other.Floors) && ReferenceEquals(Stairs, other.Stairs);
     }
@@ -468,6 +470,7 @@ public static class BuildLife
             Stairs = model?.Stairs,
             AshBath = AshBathOn(world),
             OpenLawn = Rhythm.On(world),
+            Club = Club.On(world),
         };
         var last = PUBLISHED;
         if (last != null && last.Same(key))
@@ -477,7 +480,7 @@ public static class BuildLife
         }
         PUBLISHED = key;
         var models = world.Buildings.Values.Where(Occupy.Placed).ToList();
-        Occupy.PublishModels(models, AshBathOn(world), Rhythm.On(world));
+        Occupy.PublishModels(models, AshBathOn(world), Rhythm.On(world), Club.On(world));
         var before = new Dictionary<string, SimObject>();
         foreach (var obj in world.Objects.Where(obj => obj.Id.StartsWith(BUILT, StringComparison.Ordinal))) before[obj.Id] = obj;
         var built = new List<SimObject>();
