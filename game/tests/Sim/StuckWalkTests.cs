@@ -280,6 +280,34 @@ public class StuckWalkTests : IDisposable
         Assert.True(mira.X < 8, $"got to {mira.X:0.00},{mira.Z:0.00}");
     }
 
+    /// <summary>Two stopped to talk on either side of somebody walking by. The way on was looked for from the middle of a cell, and led out between them each time.</summary>
+    [Fact]
+    public void SomebodyCaughtBetweenTwoWhoTalkStepsBackOutAndGoesRound()
+    {
+        var world = Worlds.CreateLane(5);
+        BuildLife.PublishHousehold(world);
+        SimLoop.Simulate(world, 0.05);
+        Agent Who(string id) => world.Agents.Single(a => a.Id == id);
+        var (adele, mira, jonah) = (Who("adele"), Who("mira"), Who("jonah"));
+        foreach (var other in world.Agents.Where(a => a != adele)) (other.X, other.Z) = (60, 0);
+        foreach (var (one, x) in new[] { (mira, 35.54), (jonah, 34.59) })
+        {
+            Actions.CancelAction(world, one);
+            (one.X, one.Z, one.Story) = (x, 11.68, 0);
+            Channels.Place(Channels.EnsureChannels(one), new SimAction { Type = "linger", Remaining = 300 });
+            Channels.Mirror(one);
+        }
+        Actions.CancelAction(world, adele);
+        (adele.X, adele.Z, adele.Story) = (35.12, 11.52, 0);
+        Channels.Place(Channels.EnsureChannels(adele), new SimAction { Type = "go", Waypoints = new List<Waypoint> { new(36.1, 13.7, 0) }, Next = Followup.Idle(), Stuck = 0 });
+        Channels.Mirror(adele);
+        // Clear the pair within Headway's patience, then finish the detour.
+        for (var i = 0; i < 33 && adele.Action?.Type == "go"; i++) Actions.ProgressAction(world, adele, 0.05, 0.45);
+        Assert.True(JsMath.Hypot(adele.X - 35.12, adele.Z - 11.52) >= 1);
+        for (var i = 0; i < 33 && adele.Action?.Type == "go"; i++) Actions.ProgressAction(world, adele, 0.05, 0.45);
+        Assert.True(JsMath.Hypot(adele.X - 36.1, adele.Z - 13.7) < 0.2, $"got to {adele.X:0.00},{adele.Z:0.00}");
+    }
+
     static void Asleep(World world, Agent agent, string bed)
     {
         var piece = world.Objects.First((o) => o.Id == bed);

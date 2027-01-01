@@ -177,6 +177,35 @@ public class DailyTests
         for (var i = 0; i < 2; i++) Assert.Same(walks[i], friends[i].Action);
     }
 
+    /// <summary>Whenever something else ends: whoever then sets out for work on foot is there as it opens, and who has too little time for that rides.</summary>
+    [Fact]
+    public void WhoeverWalksToWorkHasTheTimeForIt()
+    {
+        var walked = 0;
+        for (var at = 415; at <= 440; at += 1)
+        {
+            var (w, jonah, _) = Morning(811, "jonah");
+            Autonomy.Set(w, jonah, "off");
+            var mira = w.Agents.Single(a => a.Id == "mira");
+            var job = Commute.Today(w, mira)!;
+            Actions.CancelAction(w, mira);
+            mira.Needs.Hunger = mira.Needs.Energy = mira.Needs.Social = mira.Needs.Purpose = 85;
+            (mira.X, mira.Z, mira.Story) = (13.2, 7.2, 0);
+            (mira.SocialCooldown, mira.ThinkAt) = (180, 0);
+            w.Clock.Minute = at;
+            string? by = null;
+            while (w.Clock.Minute < job.Start)
+            {
+                SimLoop.Simulate(w, .05);
+                if (Commute.WorkTrip(mira.Action)) by ??= mira.Action?.Next is { Type: "arrive", By: "walk" } ? "walk" : "ride";
+            }
+            if (by != "walk") continue;
+            walked++;
+            Assert.True(Commute.AtWorkplace(mira, job.Site), $"Left at {at} on foot and was at {mira.X:0.0},{mira.Z:0.0} at opening");
+        }
+        Assert.True(walked > 3, $"only {walked} walked");
+    }
+
     [Theory]
     [InlineData("mira", 1)]
     [InlineData("mira", 2)]
