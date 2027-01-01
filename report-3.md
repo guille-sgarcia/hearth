@@ -34,8 +34,8 @@ Longest frame after an edit, 1280x720, medians of a run:
 | no hills, Build opened 900 frames later | 59 | 25 |
 
 - Nothing near 219 to 467 ms on the Air.
-- It is two or three long frames, the first time only: the same turn again takes 25 to 38 ms, with one of 73 on each side later on.
-- glass-in, which holds `swarm/next` and no terrain, has the same kind of frame at other views seen for the first time: 58 and 112 ms at the first long look to the other side of the lane, terrain-in 74 and 98 there.
+- It is two or three long frames. The same turn again takes 25 to 38 ms, with one of 73 on each side later on, so it mostly comes once.
+- glass-in, which holds `swarm/next` and no terrain, has frames as long or longer at another moment: the turn to the other side of the lane took 31 to 41 ms the first time and 48, 58 and 112 ms the second. terrain-in: 27 to 40, then 50, 74 and 98. So this is not the terrain's.
 - Without hills the first turn is 17 to 41 ms longer than on glass-in, in all three pairs. Probably the meshes merged meanwhile being drawn for the first time; not proved. I did not time bare `swarm/next` itself.
 
 ## 4. Roof edits with 80 pieces
