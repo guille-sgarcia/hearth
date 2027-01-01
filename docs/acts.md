@@ -65,7 +65,7 @@ gestures. An umbrella, or a baby in arms, keeps its hands whatever the act wants
 | Where the body stands, lies or sits at a piece: metres ahead of its middle, how high, turned or not | `Station` in `game/src/Anim/Acts/Bearing.cs` |
 | Hips, feet and hands bound to places a piece has (a saddle, a crank, a bar) | `Bear`, `Space.Mat`, `Space.Floor` in `Bearing.cs`, `HandAim.cs` |
 | What moves on a piece: made at its first use, told each frame what is wanted, gone once at rest | `Fittings`, `Fitting` in `game/src/Play/Fittings.cs` |
-| The kinds: shower, bath, flush, doors, gym machines, and running water with steam | `ShowerFitting`, `BathFitting`, `FlushFitting`, `ChoreFitting`, `MachineFitting`, `WorkFitting` |
+| The kinds: shower, bath, flush, doors, gym machines, running water with steam, and a picture being painted | `ShowerFitting`, `BathFitting`, `FlushFitting`, `ChoreFitting`, `MachineFitting`, `WorkFitting`, `EaselFitting` |
 | How far a door is open at each point of a move | `Answers.cs` |
 | The order of things in a shower, a bath, at the toilet, fitted to any length of time | `ShowerWay.cs`, `WashroomWay.cs` |
 | Clothes for it, cut off the main thread beforehand | `PeopleView.Costumes.cs` |
@@ -79,6 +79,7 @@ gestures. An umbrella, or a baby in arms, keeps its hands whatever the act wants
 - A belt's picture runs back under the feet whichever way its V goes (`MachineFitting.Backward`).
 - While a part is moved the piece's far copy is held back (`HomeCopies.Moved`): an open door is never shown shut.
 - A tap is found in the drawn mesh (`WorkFitting.Spout`), so a new sink needs nothing.
+- An easel's picture is the surfaces whose materials `EaselFitting.Parts` names; it is uncovered stroke by stroke, and stays half done if they leave.
 - A shower's way in is read from its drawn door (`PeopleView.StallAt`, `ShowerWay.Approach`). The water waits until the door is shut, and whoever
   stands in a door's way steps aside first.
 - Nobody is ever drawn undressed: swimwear behind the shower's glass and in the bath, light shorts under the lap towel.
