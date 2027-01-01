@@ -81,9 +81,11 @@ public class CabRideTests
             double longest = 0;
             var faults = new List<string>();
             var cars = new List<Car>();
+            var trail = new MorningTrail();
             while (world.Clock.Day < 5)
             {
                 SimLoop.Simulate(world, Time.SUBSTEP);
+                trail.Look(world);
                 var now = world.Clock.Day * 1440 + world.Clock.Minute;
                 var at = $"day {world.Clock.Day} {Time.FormatClock(world.Clock.Minute)}";
                 cars.Clear();
@@ -129,7 +131,7 @@ public class CabRideTests
             // (The played person picks their own morning, and came some 8 minutes late now and then with the old cars too. Which seed it is
             // changes with whatever else is new in the town, so it is not held to a seed. Cars that hold each other up cost an hour.)
             var me = world.Agents.Single((a) => a.Role == "player").Id;
-            Assert.True(late.Count <= 1 && late.All((p) => p.Key.StartsWith(me + " ") && p.Value < 15), "late: " + string.Join(", ", late.Select((p) => $"{p.Key} by {p.Value:0.0}")));
+            Assert.True(late.Count <= 1 && late.All((p) => p.Key.StartsWith(me + " ") && p.Value < 15), "late: " + string.Join("\n", late.Select((p) => trail.Of(p.Key))));
             // Nobody stayed away: nine people, three working days (day 1 is a Monday).
             Assert.Equal(jobs.Count * 3, arrived.Count);
         }

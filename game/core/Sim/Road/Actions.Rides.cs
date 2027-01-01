@@ -304,7 +304,7 @@ public static partial class Actions
         var (from, to) = (action.Waypoints![0], action.Waypoints[1]);
         // (Only from right before it. Held up further back, they still mean to stop at the door.)
         if (route.In - at > 2) return false;
-        for (var k = 1; k <= 5; k++)
+        for (var k = 1; k <= 4; k++)
         {
             var x = to.X + route.Way * k * (2 * Road.HALF_LENGTH + CAR_GAP + 0.4);
             if (Road.SetDownX(from.X, x, Road.North(to.Z)) != x) return false;

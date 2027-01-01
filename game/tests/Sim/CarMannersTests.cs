@@ -389,12 +389,12 @@ public class CarMannersTests : IDisposable
         {
             var w = Lane();
             var (rider, body) = (w.Agents[0], w.Agents[1]);
-            (body.X, body.Z, body.Story) = (50 + dx, Road.StandZ(north) + (north ? dz : -dz), 0);
-            Hail(w, rider, 50, north, CommuteAim.Work("harbor"));
+            (body.X, body.Z, body.Story) = (20 + dx, Road.StandZ(north) + (north ? dz : -dz), 0);
+            Hail(w, rider, 20, north, CommuteAim.Work("harbor"));
             for (var t = 0.0; t < 30 && !Rides(rider); t += .05) Actions.ProgressAction(w, rider, .05, .075);
             Assert.True(Rides(rider), "no car");
             Assert.True(Road.Distance(Car(rider), body.X, body.Z) >= Actions.BODY_GAP, $"{Road.Distance(Car(rider), body.X, body.Z):0.00} m from them, at {rider.X:0.0}");
-            Assert.True(Math.Abs(rider.X - 50) < 6, $"a car only at {rider.X:0.0}");
+            Assert.True(Math.Abs(rider.X - 20) < 6, $"a car only at {rider.X:0.0}");
         }
     }
 
@@ -457,30 +457,18 @@ public class CarMannersTests : IDisposable
         var w = Worlds.CreateLane(seed);
         w.Clock.TimeScale = Time.PACE_SCALE[3];
         w.Clock.Day += 3 * (int)Seasons.SeasonDaysOf(w);
-        var (first, trail) = (w.Clock.Day, new Dictionary<string, List<string>>());
-        var late = new List<string>();
-        var (came, rode) = (new HashSet<string>(), new HashSet<string>());
+        var first = w.Clock.Day;
+        var trail = new MorningTrail();
         while (w.Clock.Day < first + 7)
         {
             SimLoop.Simulate(w, Time.SUBSTEP);
-            foreach (var a in w.Agents)
-            {
-                if (a.Role == "player" || Commute.Schedule(w, a) is not { } job || !Town.WorkDay(job.Site.CareerId, w.Clock.Day)) continue;
-                if (w.Clock.Minute < job.Start - 200 || w.Clock.Minute > job.Start + 90) continue;
-                var key = $"{a.Id} day {w.Clock.Day}";
-                if (came.Contains(key)) continue;
-                if (!trail.TryGetValue(key, out var way)) trail[key] = way = new();
-                var act = a.Action;
-                var now = $"{act?.Type}/{act?.Next?.Type}/{act?.Next?.By}/{act?.Label ?? act?.Next?.Label ?? act?.Clip ?? act?.Stage}{(Channels.LiveTalk(a) != null ? " talks" : "")}{(Rides(a) && act!.Speed < .05 ? " stands" : "")}";
-                if (way.Count == 0 || !way[^1].EndsWith(" " + now, StringComparison.Ordinal)) way.Add($"{w.Clock.Minute - job.Start:0.0} ({a.X:0.0}, {a.Z:0.0}, {a.Story ?? 0}) {now}");
-                if (Rides(a)) rode.Add(key);
-                if (!Commute.AtWorkplace(a, job.Site)) continue;
-                came.Add(key);
-                if (rode.Contains(key) && w.Clock.Minute - job.Start > .3) late.Add($"{key} by {w.Clock.Minute - job.Start:0.0}, {Weathers.WeatherOf(w).Kind}:\n    {string.Join("\n    ", way.TakeLast(40))}");
-            }
+            // (The first day began in the middle of the morning.)
+            if (w.Clock.Day > first) trail.Look(w);
         }
-        _log.WriteLine($"{came.Count} came, {rode.Count} of them by car; late: {string.Join("\n", late)}");
-        Assert.True(rode.Count > 10, $"only {rode.Count} rode");
+        var me = w.Agents.Single(a => a.Role == "player").Id + " ";
+        var late = trail.Came.Where(p => p.Value > .3 && trail.Rode.Contains(p.Key) && !p.Key.StartsWith(me, StringComparison.Ordinal)).Select(p => trail.Of(p.Key)).ToList();
+        _log.WriteLine($"{trail.Came.Count} came, {trail.Rode.Count} by car, {late.Count} of them late");
+        Assert.True(trail.Rode.Count > 10, $"only {trail.Rode.Count} rode");
         Assert.True(late.Count == 0, string.Join("\n", late));
     }
 
