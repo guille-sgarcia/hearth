@@ -39,6 +39,23 @@ public static class LaneFurniture
         Replace("cedar-bench", "bench", "bench_");
         Replace("AshFront_mailbox", "mailbox", "Mailbox");
         Replace("AshFront_curb-bin", "curb-bin", "CurbBin");
+        // The pots at either side of the front doors (a clay cone with three balls) are meshes of their own.
+        foreach (var pot in city.FindChildren("*-house_planter_?", "MeshInstance3D", true, false).OfType<MeshInstance3D>().ToList())
+        {
+            if (BuildKit.Shared.Make("planter") is not { } flowers) break;
+            string name = pot.Name;
+            var root = new Node3D { Transform = pot.Transform };
+            if (pot.HasMeta("extras")) root.SetMeta("extras", pot.GetMeta("extras"));
+            var parent = pot.GetParent();
+            parent.RemoveChild(pot);
+            pot.Free();
+            root.Name = name;
+            parent.AddChild(root);
+            // (Turned, so that the two of a door are not the same bunch.)
+            flowers.RotateY(root.Position.X * 1.7f);
+            root.AddChild(flowers);
+            PlacedModel.Attach(flowers, "planter", name);
+        }
 
         void Replace(string id, string stem, string parts)
         {
