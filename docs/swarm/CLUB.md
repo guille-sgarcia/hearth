@@ -6,7 +6,8 @@ not a `WorkSite`. It stands only in the played lane (`Worlds.CreateLane`, and an
 ## Place
 
 The gap between Cinder Green and the harbour, x 41 to 49, z 3.2 to 19.4 (8 by 16.2 m; the eaves reach x 40.7 to 49.3, z 2.9 to 19.7).
-The city file draws nothing there but grass, no street or paving is added, and x 43.5 to 46.5 in front of it stays clear.
+The city file draws nothing there but grass. A path like those of the houses leads from the pavement to the door (x 44.3 to 45.7, the last front path in `Land.Paved`),
+and x 43.5 to 46.5 in front of it stays clear (`FloraGround`).
 The door, 1.5 m wide, is in the street wall at x 45, beside the lamp at 48. The street tree that stood before it at 44 stands at 39.4
 on the played lane (`Layout.MOVED_TO`; the parity world keeps it where it was), so that the sign can be read. The long west wall is glass and looks over the Green.
 It is 35 to 90 sim minutes on foot from the homes, and on the way back from every workplace. Past the reading room it would be over
@@ -16,7 +17,7 @@ It is 35 to 90 sim minutes on foot from the homes, and on the way back from ever
 
 | Part | x | z | What stands there |
 | --- | --- | --- | --- |
-| Entrance and lounge | 41 to 49 | 3.2 to 9.6 | Desk, drinks and snack counter behind the same attendant with two stools before it, two sofas and two armchairs round a low table, a draughts table with two chairs, a record player, floor to dance on, a notice board; rugs, plants, pictures and pennants |
+| Entrance and lounge | 41 to 49 | 3.2 to 9.6 | Desk, drinks and snack counter behind the same attendant with two stools before it, two sofas and two armchairs round a low table, a chess table with two chairs, a record player, floor to dance on, a notice board; rugs, plants, pictures and pennants |
 | Gym floor | 41 to 49 | 9.6 to 15.8 | Two treadmills and a bike at the west glass, bench with weights, dumbbells and pull-up bar along the east mirrors, a punch bag, a water cooler; a towel shelf, a clock and two posters on the walls |
 | Mats | 41 to 44.9 | 15.8 to 19.4 | Three mats, open to the gym |
 | Changing room | 44.9 to 49 | 15.8 to 19.4 | Two showers, lockers |
@@ -36,16 +37,20 @@ A 2.2 m opening joins lounge and gym. Every doorway is at least 1.2 m, so nobody
 | Club evening | Thursday 18:30 to 21:00, free entry to the lounge |
 
 Someone is at the desk whenever it is open. Nobody is let in for a new visit in the last 45 minutes. At closing time whatever is
-going on ends, everyone goes home as they are; for the first minutes of that nobody stops to think again or to chat, or two
+going on ends and everyone goes home; for the first minutes of that nobody stops to think again or to chat, or two
 friends hold each other there. Nobody is charged twice in a day.
 
 ## Rules
 
 - Whoever changed there gets back into exactly what they came in (`ClubState.Kit`): at the lockers, or, called away or put out at closing
-  time, as soon as they are home and free, before a shift, or before bed. A choice the player made is the same one, held as long.
-- With both lockers taken people train in what they have on. Whoever paid to train and never got to has the day's marks back.
+  time, as they leave (`Club.Tick`). A choice the player made is the same one, held as long.
+- With both lockers taken people train in what they have on. Whoever paid to train and used nothing at all there has the day's marks back
+  (`ClubVisit.Used`: the lockers, the lounge, the water and the showers count as used, also for a moment).
+- A plate brought along, empty or full, is left at the counter on coming in.
 - What is not for somebody now is greyed in the offer with the reason (`Club.WhyNot`): the week, a drink or a snack they cannot pay, or, with
-  a baby on the way, all but a walk, the bike, yoga and a stretch. Twelve-year-olds may train, younger children not.
+  a baby on the way, all but a walk, the bike, yoga and a stretch. That last rule is `Workouts.WhyNot` and holds at home as well, for the order and for what
+  they choose themselves (`Crafts.Offer`: a walk instead of a run, no weights).
+- Twelve-year-olds may train. Younger children come in on the club evening only, and have the lounge: sit, eat, chess, dance, the board.
 - A visit is a chain of ordinary choices: arrive, pay, change, two or three sets, a drink, a shower, change back, perhaps the lounge, home. Whoever
   has paid and begun carries it through to the shower. Real hunger or tiredness, a promise or closing time still ends it.
 - A resident thinks of going on at most one day in two (hash of seed, person and day; more for those who like it, and more on
@@ -69,7 +74,7 @@ friends hold each other there. Nobody is charged twice in a day.
 | Piece (`Fixture`) | Offer | Body |
 | --- | --- | --- |
 | sofas, armchairs (`lounge`) | Sit, Nap | as on any sofa |
-| `clubchair` | Play draughts | seated at the table |
+| `clubchair` | Play chess | seated at the table |
 | `clubstool` | Sit at the counter | seat at 0.82, feet on the ring, facing the counter |
 | `clubfloor` | Dance to the records | dancing |
 | `clubbar` | Drink some water, Have a drink, Have a snack | standing with a cup |

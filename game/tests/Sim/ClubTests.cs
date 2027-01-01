@@ -193,15 +193,13 @@ public class ClubTests
                 BuildLife.PublishHousehold(world);
                 mira = world.Agents.First((a) => a.Id == "mira");
                 Assert.True(Actions.QueueWalk(world, mira, 45.4, 1.5).Ok);
-                Assert.True(Until(world, () => !ClubPlan.Within(mira.X, mira.Z)));
                 Assert.Equal("active", mira.Wearing.Occasion);
-                // (Not on a bench on the way; at work, whatever is worn there.)
-                mira.Action = new Hearth.Core.Sim.Action { Type = "use", ObjectId = "green-bench", Verb = "sit", Clip = "sit" };
-                Assert.False(Dress.Redress(world, mira));
-                Assert.Equal("active", mira.Wearing.Occasion);
-                Put(mira, 7.1, 10.05);
-                Assert.True(Commute.AtHome(mira));
+                Assert.True(Until(world, () => !ClubPlan.Within(mira.X, mira.Z, 0.4)));
+                // (In the street, a minute from the door and nowhere near home.)
+                var out_ = world.Clock.Minute;
                 Assert.True(Until(world, () => mira.Wearing.Occasion != "active", 400));
+                Assert.InRange(world.Clock.Minute - out_, 0, 2.5);
+                Assert.False(Commute.AtHome(mira));
             }
             Assert.Equal((came.Occasion, came.Outfit), (mira.Wearing.Occasion, mira.Wearing.Outfit));
             Assert.Equal(locked, mira.DressLock);
@@ -279,8 +277,164 @@ public class ClubTests
             Assert.Null(Why("club-bike", "Ride the exercise bike"));
             mira.AgeYears = 11;
             Assert.Contains("twelve", Why("club-bike", "Ride the exercise bike"));
+            Assert.Contains("twelve", Why("club-chair-1", Club.CHESS));
         }
         finally { Done(); }
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("club-sofa-1", "sit")]
+    [InlineData("club-chair-1", "club-chess")]
+    [InlineData("club-floor-1", "club-dance")]
+    [InlineData("club-cooler", "club-water")]
+    [InlineData("club-shower-1", "wash-up")]
+    public void TheDayIsGivenBackOnlyToWhoeverUsedNothing(string? piece, string? offer)
+    {
+        try
+        {
+            var world = Lane();
+            var mira = world.Agents.First((a) => a.Id == "mira");
+            double Marks() => world.Economy.Households.Single((h) => h.Id == mira.HouseholdId).Marks;
+            Put(mira, 45.6, 5.5);
+            Fresh(mira);
+            var had = Marks();
+            Club.Arrived(world, mira);
+            // (Whoever acts for themselves comes in meaning to train.)
+            Club.VisitOf(world, mira)!.Goal = 2;
+            Assert.Equal(had - Club.DAY_MARKS, Marks());
+            if (piece != null)
+            {
+                // Broken off half way: used all the same.
+                var id = piece == "club-sofa-1" ? ObjectActions.OffersFor(world.Objects.Single((o) => o.Id == piece)).First((o) => o.Verb == "sit").Id : offer!;
+                Assert.True(Actions.QueueUse(world, mira, piece, id).Ok);
+                Assert.True(Until(world, () => mira.Action?.Type == "use" && mira.Action.ObjectId == piece));
+            }
+            Actions.CancelAction(world, mira);
+            Put(mira, 45.4, 1.5);
+            Assert.True(Until(world, () => Club.VisitOf(world, mira) == null, 400));
+            Assert.Equal(piece == null ? had : had - Club.DAY_MARKS, Marks());
+            Assert.Equal(piece != null, world.Town!.Club!.Paid.ContainsKey(mira.Id));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void WithABabyOnTheWayNobodyRunsOrLiftsAtHomeEither()
+    {
+        try
+        {
+            var world = Lane();
+            var mira = world.Agents.First((a) => a.Id == "mira");
+            foreach (var agent in world.Agents)
+                foreach (var kind in new[] { "treadmill", "press" })
+                    world.Objects.Add(new SimObject { Id = $"{kind}:{agent.Id}", Kind = kind, Fixture = kind, ChunkId = agent.HomeChunkId, Label = kind, X = agent.X, Z = agent.Z, UseX = agent.X, UseZ = agent.Z });
+            SimObject Of(Agent agent, string kind) => world.Objects.Single((o) => o.Id == $"{kind}:{agent.Id}");
+            HashSet<string?> Chosen()
+            {
+                var found = new HashSet<string?>();
+                foreach (var agent in world.Agents)
+                {
+                    Fresh(agent);
+                    agent.Motives!.Fun = 5;
+                    Crafts.Offer(world, agent, (_, intent) => { if (intent.ObjectId == Of(agent, "treadmill").Id || intent.ObjectId == Of(agent, "press").Id) found.Add(intent.OfferId); });
+                }
+                return found;
+            }
+            Assert.Equal(new HashSet<string?> { "tread-run", "press" }, Chosen());
+            foreach (var agent in world.Agents.Where((a) => a.Life != null)) agent.Life!.Expecting = Life.Now(world);
+            Assert.Equal(new HashSet<string?> { "tread-walk" }, Chosen());
+            // The order: greyed with its reason, and not taken; the same words as in the club.
+            foreach (var (kind, offer, label) in new[] { ("treadmill", "tread-run", "Run on the treadmill"), ("press", "press", "Lift weights") })
+            {
+                var sorry = Club.WhyNot(world, mira, Of(mira, kind), label);
+                Assert.Contains("baby", sorry);
+                Assert.Equal(sorry, Club.WhyNot(world, mira, world.Objects.First((o) => Club.Is(o) && ObjectActions.FixtureOf(o) == kind), label));
+                var said = Actions.QueueUse(world, mira, Of(mira, kind).Id, offer);
+                Assert.Equal((false, sorry), (said.Ok, said.Reason));
+            }
+            Assert.Null(Club.WhyNot(world, mira, Of(mira, "treadmill"), "Walk on the treadmill"));
+            // Learnt on the way there: not begun either.
+            mira.Life!.Expecting = null;
+            Fresh(mira);
+            Put(mira, 9.9, 1.5);
+            var run = Of(mira, "treadmill");
+            (run.UseX, run.UseZ) = (7.1, 10.05);
+            Assert.True(Actions.QueueUse(world, mira, run.Id, "tread-run").Ok);
+            Assert.Equal(run.Id, mira.Action?.Next?.ObjectId);
+            mira.Life.Expecting = Life.Now(world);
+            Assert.True(Until(world, () => mira.Action?.Next?.ObjectId != run.Id, 2000));
+            Assert.NotEqual("use", mira.Action?.Type);
+        }
+        finally { Done(); }
+    }
+
+    [Theory]
+    [InlineData("food")]
+    [InlineData("dish")]
+    public void NobodyTakesAPlateToTheShowerOrTheWeights(string kind)
+    {
+        try
+        {
+            foreach (var (piece, offer) in new[] { ("club-shower-1", "wash-up"), ("club-press", "press") })
+            {
+                var world = Lane();
+                var mira = world.Agents.First((a) => a.Id == "mira");
+                Put(mira, 45.6, 5.5);
+                Fresh(mira);
+                mira.Carried = new Carried { Kind = kind, From = kind == "food" ? "fridge" : null, Dirty = kind == "dish" ? true : null };
+                Assert.True(Actions.QueueUse(world, mira, piece, offer).Ok);
+                Assert.True(Until(world, () => mira.Action?.Type == "use" && mira.Action.ObjectId == piece));
+                Assert.Null(mira.Carried);
+            }
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void TheYoungestSitEatAndPlayOnTheClubEveningAndNothingElse()
+    {
+        try
+        {
+            var day = Enumerable.Range(0, 7).First((d) => Calendar.WeekdayIndex(d) == 3);
+            var world = Lane(day: day, minute: 18 * 60 + 40);
+            var mira = world.Agents.First((a) => a.Id == "mira");
+            Put(mira, 45.6, 5.5);
+            Fresh(mira);
+            (mira.Life!.Stage, mira.AgeYears) = ("child", 8);
+            string? Why(ClubPlan.Piece p) { var obj = world.Objects.Single((o) => o.Id == p.Id); return Club.WhyNot(world, mira, obj, ObjectActions.OffersFor(obj)[0].Label); }
+            foreach (var piece in ClubPlan.PIECES)
+                Assert.Equal(piece.Kind is "sofa" or "clubchair" or "clubbar" or "clubstool" or "clubfloor" or "clubboard", Why(piece) == null);
+            var marks = world.Economy.Households.Single((h) => h.Id == mira.HouseholdId).Marks;
+            Take(world, mira, "club-chair-1", "club-chess");
+            Assert.Equal(marks, world.Economy.Households.Single((h) => h.Id == mira.HouseholdId).Marks);
+            // By themselves: something in the lounge, and never a piece that turns them away.
+            var ids = new HashSet<string>();
+            Club.VisitOf(world, mira)!.Lounged = false;
+            Club.Offer(world, mira, (_, intent) => { if (intent.ObjectId != null) ids.Add(intent.ObjectId); });
+            Assert.Contains("club-chair-1", ids);
+            Assert.All(ids, (id) => Assert.Null(Why(ClubPlan.PIECES.Single((p) => p.Id == id))));
+            // Over: nothing there is offered them any more.
+            world.Clock.Minute = 21 * 60 + 1;
+            ids.Clear();
+            Club.Offer(world, mira, (_, intent) => ids.Add(intent.ObjectId ?? ""));
+            Assert.Empty(ids);
+            Assert.NotNull(Why(ClubPlan.PIECES.Single((p) => p.Id == "club-chair-1")));
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
+    public void TheTableInTheLoungeIsCalledWhatStandsOnIt()
+    {
+        var table = ClubPlan.STILL.Single((p) => p.Id == "club-game");
+        Assert.Contains("chess", table.Model);
+        Assert.Equal("Chess table", table.Label);
+        foreach (var chair in ClubPlan.PIECES.Where((p) => p.Kind == "clubchair"))
+        {
+            Assert.Equal(table.Label, chair.Label);
+            Assert.Equal("Play chess", Assert.Single(ObjectActions.OffersFor(ClubPlan.ObjectOf(chair))).Label);
+        }
     }
 
     [Fact]
@@ -465,7 +619,7 @@ public class ClubTests
     }
 
     [Fact]
-    public void WhoeverComesToTheClubEveningStandsClearOfTheDraughtsPlayers()
+    public void WhoeverComesToTheClubEveningStandsClearOfTheChessPlayers()
     {
         try
         {

@@ -40,8 +40,8 @@ public static class ClubPlan
         new("club-bar", "clubbar", "Drinks counter", 47.6, 7.2, 46.8, 7.2, 0.6, 1.8, "club/bar.glb"),
         new("club-sofa-1", "sofa", "Club sofa", 41.68, 4.45, 42.62, 4.45, 0.92, 1, "club/sofa.glb") { As = "lounge" },
         new("club-sofa-2", "sofa", "Club sofa", 41.68, 5.45, 42.62, 5.45, 0.92, 1, "club/sofa.glb") { As = "lounge" },
-        new("club-chair-1", "clubchair", "Draughts table", 42.35, 7.2, 41.62, 7.2, 0.46, 0.46, "home/chair-good.glb"),
-        new("club-chair-2", "clubchair", "Draughts table", 43.65, 7.2, 44.4, 7.2, 0.46, 0.46, "home/chair-good.glb"),
+        new("club-chair-1", "clubchair", "Chess table", 42.35, 7.2, 41.62, 7.2, 0.46, 0.46, "home/chair-good.glb"),
+        new("club-chair-2", "clubchair", "Chess table", 43.65, 7.2, 44.4, 7.2, 0.46, 0.46, "home/chair-good.glb"),
         // (A table between them and the sofas; the way from the door to the gym passes behind.)
         new("club-armchair-1", "sofa", "Club armchair", 44.75, 4.95, 43.87, 4.95, 0.87, 0.9, "living/armchair.glb") { As = "lounge" },
         new("club-armchair-2", "sofa", "Club armchair", 44.75, 5.9, 43.87, 5.9, 0.87, 0.9, "living/armchair.glb") { As = "lounge" },
@@ -70,7 +70,7 @@ public static class ClubPlan
     /// <summary>Set down and used by nobody: only in the way.</summary>
     public static readonly IReadOnlyList<Piece> STILL = new Piece[]
     {
-        new("club-game", "still", "Draughts table", 43, 7.2, 43, 8, 0.66, 0.66, "home/chess-table.glb"),
+        new("club-game", "still", "Chess table", 43, 7.2, 43, 8, 0.66, 0.66, "home/chess-table.glb"),
         new("club-music", "still", "Record player", 41.4, 9.25, 41.4, 8.4, 0.5, 0.42, "home/record-player.glb"),
         new("club-table", "still", "Side table", 43.25, 5.1, 43.25, 6, 0.48, 0.48, "living/side-table.glb"),
         new("club-rug", "still", "Rug", 43.4, 5.2, 43.4, 6, 0, 0, "home/rug-woven.glb"),
@@ -82,7 +82,7 @@ public static class ClubPlan
         new("club-snake-2", "still", "Snake plant", 41.38, 16.2, 42.2, 16.2, 0.3, 0.3, "home/plant-snake.glb"),
     };
 
-    /// <summary>Close to the draughts table, where whoever stands is in the players' way.</summary>
+    /// <summary>Close to the chess table, where whoever stands is in the players' way.</summary>
     public static bool ByTheGame(double x, double z) => Math.Pow(x - 43, 2) + Math.Pow(z - 7.2, 2) < 2.1 * 2.1;
 
     static SolidSpan Wall(double ax, double az, double bx, double bz) => new(0, new Vec2(ax, az), new Vec2(bx, bz), Thick);

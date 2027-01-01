@@ -114,7 +114,7 @@ public static class Decisions
             var bestGain = least;
             foreach (var offer in ObjectActions.OffersFor(obj))
             {
-                if (offer.Light != null) continue;
+                if (offer.Light != null || Workouts.WhyNot(agent, offer.Label) != null) continue;
                 var gain = Needs.UseGain(offer.Verb, offer.Clip).Of(motive);
                 // Compare a full shower's cleaning on the same eight-minute
                 // scale as the bath. The animation is longer, not less useful.

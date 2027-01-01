@@ -595,10 +595,10 @@ public static partial class Actions
             TurnFromCounter(world, agent, replacing, obj.UseX, obj.UseZ - 2, "cinder-green");
             return;
         }
-        if (Club.Is(obj) && Club.TurnedAway(world, agent, obj, next.Label) is { } sorry)
+        if ((Club.Is(obj) ? Club.TurnedAway(world, agent, obj, next.Label) : Workouts.WhyNot(agent, next.Label)) is { } sorry)
         {
             ReleaseClaim(world, agent, obj.Id);
-            Remember(world, agent, sorry, place: Club.ID, weight: 16, slant: -0.1);
+            Remember(world, agent, sorry, place: obj.ChunkId, weight: 16, slant: -0.1);
             if (agent.Role == "player") Notify(world, sorry);
             Done();
             return;

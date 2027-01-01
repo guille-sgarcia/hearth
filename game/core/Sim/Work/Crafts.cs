@@ -294,14 +294,15 @@ public static class Crafts
             if (obj.ChunkId != agent.HomeChunkId || obj.Unreachable == true) continue;
             var broken = Upkeep.Broken(world, obj.Id);
             var fixture = ObjectActions.FixtureOf(obj);
-            var id = broken ? "mend" : fixture switch { "desk" or "easel" => "paint", "stereo" or "radio" => "sing", "plant" => "herbs", "bed" or "mat" => "exercise", "treadmill" => "tread-run", "press" => "press", "counter" => "carve", _ => "" };
-            if (id.Length == 0 || !broken && (id is "tread-run" or "press" ? "exercise" : id) != likes || ObjectActions.ReservedBy(world, obj.Id, agent.Id) || !Shows(world, agent, obj, id)) continue;
+            var id = broken ? "mend" : fixture switch { "desk" or "easel" => "paint", "stereo" or "radio" => "sing", "plant" => "herbs", "bed" or "mat" => "exercise", "treadmill" or "press" => Workouts.Own(agent, fixture)?.OfferId ?? "", "counter" => "carve", _ => "" };
+            var machine = !broken && fixture is "treadmill" or "press";
+            if (id.Length == 0 || !broken && (machine ? "exercise" : id) != likes || ObjectActions.ReservedBy(world, obj.Id, agent.Id) || !Shows(world, agent, obj, id)) continue;
             var far = JsMath.Hypot(agent.X - obj.UseX, agent.Z - obj.UseZ) * 0.35;
             if (broken)
             {
                 if (Life.Hash(world, agent.Id, "tries", Works.Today(world)) < 0.35 + 0.15 * Skills.Level(agent, "handiness")) consider(24 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 12 - far, Intent.Use("work", obj.Id, "mend"));
             }
-            else consider(6 + fun * 0.3 + (Works.Did(world, $"{(id == "sing" ? "music" : "fitness")}:{agent.Id}") ? -12 : 0) + (id is "tread-run" or "press" ? 4 : 0) - far, Intent.Use("work", obj.Id, id));
+            else consider(6 + fun * 0.3 + (Works.Did(world, $"{(id == "sing" ? "music" : "fitness")}:{agent.Id}") ? -12 : 0) + (machine ? 4 : 0) - far, Intent.Use("work", obj.Id, id));
         }
     }
 }

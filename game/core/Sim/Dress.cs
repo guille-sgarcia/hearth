@@ -29,10 +29,10 @@ public static class Dress
     public static bool Redress(World world, Agent agent, Func<double>? next = null)
     {
         var occasion = OccasionFor(world, agent);
-        // From the Bellows in their training things: what they came in goes back on, at home, or before a shift or bed.
+        // From the Bellows in their training things: what they came in goes back on, on the way out, or before a shift or bed.
         if (occasion != "active" && Club.InKit(world, agent))
         {
-            if (occasion == "everyday" && agent.Action?.Type != "shift" && !Commute.AtHome(agent)) return false;
+            if (occasion == "everyday" && agent.Action?.Type != "shift" && Club.VisitOf(world, agent) != null) return false;
             Club.ChangeBack(world, agent);
             if (occasion == "everyday") return true;
         }

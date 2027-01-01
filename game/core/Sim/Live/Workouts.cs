@@ -33,6 +33,20 @@ public static class Workouts
 
     public static Workout? Of(string? label) => label != null && BY_LABEL.TryGetValue(label, out var row) ? row : null;
 
+    static bool Expecting(Agent agent) => agent.Life?.Expecting != null;
+
+    /// <summary>With a baby on the way: a walk, the bike at their ease, yoga, a stretch. At the club and at home alike.</summary>
+    static bool Gentle(Workout set) => set.OfferId is "tread-walk" or "cycle" or "yoga" or "stretch";
+
+    public static bool Suits(Agent agent, Workout set) => !Expecting(agent) || Gentle(set);
+
+    /// <summary>Why this way to train is not for them now, wherever it stands, or null.</summary>
+    public static string? WhyNot(Agent agent, string? label) =>
+        Expecting(agent) && Of(label) is { } set && !Gentle(set) ? "Not with a baby on the way: a walk, the bike or a stretch will do" : null;
+
+    /// <summary>What they do by themselves on a machine at home: the hardest way that suits them, or null.</summary>
+    public static Workout? Own(Agent agent, string fixture) => ALL.LastOrDefault((row) => row.Fixture == fixture && Suits(agent, row));
+
     /// <summary>The first way to train on a machine (null: it is none, or a mat, which is for more than that).</summary>
     public static Workout? At(string? fixture) => fixture is null or "mat" ? null : ALL.FirstOrDefault((row) => row.Fixture == fixture);
 
