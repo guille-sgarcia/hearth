@@ -1,0 +1,14 @@
+picture medium
+see 76.2,-15.8,2.6,0.55,4.5
+wait 120
+shot uniform-0-before.png
+expect doing mira shift
+shot uniform-1.png
+wait 3
+shot uniform-2.png
+wait 3
+shot uniform-3.png
+wait 12
+shot uniform-4.png
+wait 60
+shot uniform-5.png
