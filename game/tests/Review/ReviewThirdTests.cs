@@ -168,7 +168,8 @@ public class ReviewThirdTests : IDisposable
     public void WhoTellsWhatTheySawMayStillBeTheOne()
     {
         var (doer, told, others, tell) = (0, 0, 0, 0);
-        for (var seed = 993201; seed < 993241; seed++)
+        // (Ours: 16 lanes and no longer 40, for the time it takes; TellsTests.WhoTellsSomethingIsNotClearedByIt goes on with the question.)
+        for (var seed = 993201; seed < 993217; seed++)
         {
             BuildLife.ResetPublished();
             if (NaturalCases.Natural(seed, 1).FirstOrDefault() is not { } real) continue;
