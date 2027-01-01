@@ -44,7 +44,7 @@ public sealed class Fittings(Func<string, Node3D?> find, Node3D under)
     public T? Had<T>(string id) where T : Fitting => _all.TryGetValue(id, out var had) && had.Is.Holds ? had.Is as T : null;
 
     /// <summary>Whether each still belongs to the piece that is drawn; and what each is at, for a script to read.</summary>
-    public string Say(string id) => _all.TryGetValue(id, out var had) ? $"{had.Is.GetType().Name} {(had.Is.Holds ? "on" : "off")} its piece, {had.Is.State}" : "nothing at work";
+    public string Say(string id) => _all.TryGetValue(id, out var had) ? $"{had.Is.GetType().Name} {(had.Is.Holds ? "on" : "off")} its piece, {had.Is.State}{(had.Is.Holds ? $", {(had.Is.Piece.IsVisibleInTree() ? "shown" : "hidden")} at {had.Is.Piece.GetPath()}" : "")}" : "nothing at work";
 
     public Dictionary<string, (Fitting Is, Func<Node3D, Fitting> Make)>.ValueCollection All => _all.Values;
 
@@ -71,7 +71,7 @@ public static class FittingShaders
     public static void Ready(Node under)
     {
         if (FigureShaders.Off) return;
-        foreach (var (mesh, shader) in ShowerFitting.Samples.Concat(BathFitting.Samples).Concat(FlushFitting.Samples).Concat(WorkFitting.Samples))
+        foreach (var (mesh, shader) in ShowerFitting.Samples.Concat(BathFitting.Samples).Concat(FlushFitting.Samples).Concat(WorkFitting.Samples).Append(Person.Screen))
         {
             shader.GetRid();
             under.AddChild(new MeshInstance3D { Name = "Fitting made ready", Mesh = mesh, MaterialOverride = new ShaderMaterial { Shader = shader }, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled });
@@ -86,7 +86,7 @@ public abstract partial class Fitting : Node3D
     /// <summary>Where the piece stood when it was made.</summary>
     public Transform3D Stood;
     /// <summary>The piece it was made for is still the one drawn.</summary>
-    public bool Holds => IsInstanceValid(Piece) && Piece.IsInsideTree();
+    public bool Holds => IsInstanceValid(Piece) && Piece.IsInsideTree() && !Piece.IsQueuedForDeletion();
     /// <summary>One frame; true once all is at rest and it can go.</summary>
     public abstract bool Step(float dt);
     /// <summary>Goes on from where the same one was, on the piece drawn in its place.</summary>

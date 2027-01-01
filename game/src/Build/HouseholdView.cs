@@ -565,7 +565,7 @@ void fragment() {
             for (var i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
             {
                 if (mesh.Mesh.SurfaceGetMaterial(i) is not BaseMaterial3D source) continue;
-                if (source.ResourceName is "Nickel" or "Paper") continue;
+                if (source.ResourceName is "Nickel" or "Paper" || source.Transparency != BaseMaterial3D.TransparencyEnum.Disabled) continue;
                 var key = (source.GetInstanceId(), finish);
                 if (!Tinted.TryGetValue(key, out var copy))
                 {
@@ -608,6 +608,8 @@ void fragment() {
             for (var i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
             {
                 if (mesh.Mesh.SurfaceGetMaterial(i) is not BaseMaterial3D source) continue;
+                // (Nor anything seen through, whatever it is called: a shower in walnut had brown panes, clear to look into.)
+                if (source.Transparency != BaseMaterial3D.TransparencyEnum.Disabled) continue;
                 var name = Name(source);
                 var hit = any ? NameHas(name, words) : !NameHas(name, KeepWords);
                 if (!hit) continue;

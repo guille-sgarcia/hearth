@@ -18,7 +18,7 @@ public sealed class BedFinder(LaneIndex lane, Node root)
         ulong now = Time.GetTicksMsec();
         if (_beds.TryGetValue(id, out var bed))
         {
-            if (bed.Node is { } n ? GodotObject.IsInstanceValid(n) && n.IsInsideTree() && n.ProcessMode != Node.ProcessModeEnum.Disabled && n.GlobalTransform == bed.At : now - bed.When < 2000) return bed.Bed;
+            if (bed.Node is { } n ? Stands(n) && !PutAway(n) && n.GlobalTransform == bed.At : now - bed.When < 2000) return bed.Bed;
         }
         var node = Find(id);
         var made = node is null ? null : MadeBed.Of(node);
@@ -53,7 +53,18 @@ public sealed class BedFinder(LaneIndex lane, Node root)
     /// <summary>The node a piece is drawn with (null: it is not). Asked every frame by whoever works at it.</summary>
     public Node3D? Drawn(string id) => Find(id);
 
-    static bool Stands(Node node) => GodotObject.IsInstanceValid(node) && node.IsInsideTree() && node.ProcessMode != Node.ProcessModeEnum.Disabled;
+    /// <summary>
+    /// Of the build tool's own drawing of the house, which stays, hidden, in the very same places once it is closed. (Whoever grilled after that lifted
+    /// the lid of a grill nobody saw.)
+    /// </summary>
+    static bool PutAway(Node node)
+    {
+        if (node is not Node3D drawn || drawn.IsVisibleInTree()) return false;
+        for (Node? at = node; at != null; at = at.GetParent()) if (at is Hearth.Build.BuildMode { Visible: false }) return true;
+        return false;
+    }
+
+    static bool Stands(Node node) => GodotObject.IsInstanceValid(node) && node.IsInsideTree() && !node.IsQueuedForDeletion() && node.ProcessMode != Node.ProcessModeEnum.Disabled;
 
     /// <summary>What was found for each piece. (To look through everything there is takes 7 ms and most of a megabyte: once, while it stands.)</summary>
     readonly Dictionary<string, (Node3D? Node, ulong When)> _found = new();
@@ -63,7 +74,7 @@ public sealed class BedFinder(LaneIndex lane, Node root)
         // (A house of the player's own puts away the lane's drawing of what it draws itself.)
         if (lane.Pieces.TryGetValue(id, out var piece) && Stands(piece)) return piece;
         ulong now = Time.GetTicksMsec();
-        if (_found.TryGetValue(id, out var had) && (had.Node is { } known ? Stands(known) : now - had.When < 500)) return had.Node;
+        if (_found.TryGetValue(id, out var had) && (had.Node is { } known ? Stands(known) && !PutAway(known) : now - had.When < 500)) return had.Node;
         var found = Search(id);
         _found[id] = (found, now);
         return found;
@@ -77,6 +88,7 @@ public sealed class BedFinder(LaneIndex lane, Node root)
         {
             var node = stack.Pop();
             if (node is Node3D found && !node.HasMeta(DuvetView.StandIn) && node.HasMeta("hearth_use") && node.GetMeta("hearth_use").AsString() == id && node.ProcessMode != Node.ProcessModeEnum.Disabled) return found;
+            if (node is Hearth.Build.BuildMode { Visible: false }) continue;
             foreach (var child in node.GetChildren()) stack.Push(child);
         }
         return null;
