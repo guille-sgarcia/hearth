@@ -40,6 +40,8 @@ public partial class StreetRides : Node3D, ICabs
     /// <summary>At most this many drivers are drawn, in the cars nearest first come. They are the same few people every day.</summary>
     public const int Drivers = 3;
     public static readonly string[] DriverIds = { "driver-0", "driver-1", "driver-2" };
+    /// <summary>People of the town, in everyday clothes. Their figures come with the game (<see cref="Hearth.Play.BakeFigures"/>).</summary>
+    public static Hearth.Core.Sim.Appearance DriverLook(int driver) => Hearth.Core.Sim.Townsfolk.Looks[(2 * driver + 1) % Hearth.Core.Sim.Townsfolk.Looks.Count];
     readonly Cab?[] _driven = new Cab?[Drivers];
 
     public bool Seat(string id, out CabSeat seat)

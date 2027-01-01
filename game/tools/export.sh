@@ -2,7 +2,7 @@
 # Make downloadable builds of the game: game/tools/export.sh OUT windows|macos|linux...
 # Needs the .NET 8 SDK, a Godot 4.7.2 .NET editor ($GODOT, else `godot`) and its export templates.
 # HEARTH_BUILD names the build (a commit); it shows beside the version (Hearth.AppVersion).
-# The lane's first residents are cut once here and shipped in game/figures, so a new player need not wait for them.
+# The lane's first residents and the cabs' drivers are cut once here and shipped in game/figures, so a new player need not wait for them.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 godot="${GODOT:-godot}"

@@ -77,10 +77,9 @@ public partial class TownLife : Node3D
         _drivers = new PeopleView { MaxFigures = Math.Min(StreetRides.Drivers, MaxPassers), KeepsShapes = false, Cabs = _rides };
         _drivers.Name = "Drivers";
         AddChild(_drivers);
-        // (People of the town too, so their figures are there already.)
         for (var i = 0; i < StreetRides.Drivers; i++)
             _driverSnap.Agents.Add(new AgentSnapshot(StreetRides.DriverIds[i], "Driver", "passer", Townsfolk.WEST - 20, StreetMap.LANE_Z, 0, 0,
-                "ride", null, null, null, 80, 80, 80, 60, 70, 80, 80, 0, "content", null, null, Townsfolk.Looks[(2 * i + 1) % Townsfolk.Looks.Count]) { Posture = "ride" });
+                "ride", null, null, null, 80, 80, 80, 60, 70, 80, 80, 0, "content", null, null, StreetRides.DriverLook(i)) { Posture = "ride" });
     }
 
     /// <summary>The snapshot's pieces when the furnishings were last stood: how many, and of which world.</summary>
