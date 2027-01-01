@@ -89,7 +89,7 @@ void fragment() {
         Name = "Tufts";
         CastShadow = ShadowCastingSetting.Off;
         GIMode = GIModeEnum.Disabled;
-        _material = FinishShader.Keep(new ShaderMaterial { Shader = new Shader { Code = Code }, ResourceName = "Tufts" });
+        _material = FinishShader.Keep(new ShaderMaterial { Shader = Hearth.View.OneShader.Of(Code), ResourceName = "Tufts" });
         _plan = Bare(lane);
         _bare = ImageTexture.CreateFromImage(Picture(_plan));
         _material.SetShaderParameter("bare", _bare);

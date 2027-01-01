@@ -184,7 +184,35 @@ From a clean data folder, seconds to the first frame and to the last of the 9 re
 
 These swing by several seconds with what else the machine does. In the last, reading the nine residents took 7.7 s in all and they were done
 about when the first frame came. **Known cost:** the first start of an exported game has no compiled shaders, and that is most of its 22 s
-(the project's own cache was warm). Godot's shader baker would help, but it needs a graphics card where the game is exported.
+(the project's own cache was warm). Since then the export translates them ahead: see "The first start" in `desktop.md`.
+
+### How long the loading page stands still
+
+GTX 1050 Ti, Linux, virtual display, 1920 × 1080, Medium, Godot 4.7.2 .NET project build.
+Three alternating pairs per revision. Each cold run used a fresh player folder and driver cache with
+the same translated Godot shaders copied in. The second run reused that pair's folder and cache.
+The command in both cases was
+`godot --path game --resolution 1920x1080 --audio-driver Dummy --verbose -- --new --hour=12 --picture=medium --weather=clear --passers=off "--script=wait 5 seconds;close"`.
+
+| Revision | Start | Median time on page | Longest pause in each run |
+| --- | --- | ---: | ---: |
+| 8159fb2b | Cold | 58.9 s | 6.3, 5.7, 6.7 s |
+| 93a02c79 | Cold | 58.2 s | 5.2, 5.3, 5.1 s |
+| 8159fb2b | Second | 23.5 s | 3.3, 3.5, 3.4 s |
+| 93a02c79 | Second | 24.7 s | 1.5, 1.5, 1.5 s |
+
+Drawing the page during the street's first frame shortened the longest pause on all three second starts.
+Total time varied with swapping. The cold pause still exceeds five seconds near 25% progress.
+In all three cold logs the next node after that gap was `Far` in `television`. That identifies where
+event handling resumed, without establishing what took the time.
+
+All twelve runs reached play, passed both script steps and exited with code 0. After the window was
+hidden the game spent another 5.00–5.03 s on its shader cache with work still pending. These runs
+exercise the usual quit path. Use `--full-end` to check engine teardown separately.
+
+Two additional cold launches of 93a02c79 used `--title` and the X11 window close button at 8 s
+and 32 s. Both logged the request within 0.15 s and exited with code 0 after 0.55 s and 5.48 s
+respectively. The latter spent 5.02 s on the shader cache. Neither left a running marker.
 
 ### Going out
 

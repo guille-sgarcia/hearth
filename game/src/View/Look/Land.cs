@@ -280,7 +280,7 @@ void fragment() {
     {
         Name = "Land";
         CastShadow = ShadowCastingSetting.Off;
-        _material = FinishShader.Keep(new ShaderMaterial { Shader = new Shader { Code = Code }, ResourceName = "Land" });
+        _material = FinishShader.Keep(new ShaderMaterial { Shader = Hearth.View.OneShader.Of(Code), ResourceName = "Land" });
         _material.SetShaderParameter("paths", Paved);
         _material.SetShaderParameter("grain_slope", Grain.Slope);
         Mesh = _level = Build(true);

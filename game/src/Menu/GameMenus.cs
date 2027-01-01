@@ -83,6 +83,8 @@ public sealed partial class GameMenus : Node, IMenuHost
     public SaveSlots Slots => Session.Slots;
     public SaveCard? Day { get; private set; }
     bool Elsewhere => on.Build.Active || CreatorMode.IsOpen;
+    /// <summary>A menu is up in the middle of a day, which stands still behind it.</summary>
+    public bool Paused => menu.Active && !onTitle;
 
     public override void _Ready()
     {
@@ -337,6 +339,8 @@ public sealed partial class GameMenus : Node, IMenuHost
     /// <summary>A day was put in: leave the menu and play it.</summary>
     void Enter()
     {
+        StillOpening.Entered();
+        Hearth.View.ShaderKeep.Moment();
         menu.Shut();
         News = null;
         // (What was said over people belongs to the day that was left.)
@@ -479,6 +483,8 @@ public sealed partial class GameMenus : Node, IMenuHost
             // (In the middle of opening a day: as soon as that is done. A save that takes long is no reason to wait to ask.)
             closing = opening || Covered?.Invoke() == true || menu.Busy && !Session.Saves.Busy;
             if (closing) return;
+            // (Only from the title: a day opened by --load, --new or --saved is played from its first picture on, whoever is still on the way.)
+            if (onTitle && !menu.Busy && !Session.Saves.Busy && StillOpening.Now) { StillOpening.Leave(); return; }
             if (!menu.Active) Hold();
             menu.Leave(true, always: true);
         }
@@ -515,8 +521,9 @@ public sealed partial class GameMenus : Node, IMenuHost
     /// </summary>
     string? SaveNow(TimeSpan limit)
     {
-        // (On its way out already, or in the middle of opening a day: then only what is being written matters.)
-        if (leaving || opening) return Session.Saves.Idle.Wait(limit) ? null : "it took too long";
+        // (On its way out already, in the middle of opening a day, or with the street still being put together, where nothing was played and no day runs yet
+        // that could answer: then only what is being written matters.)
+        if (leaving || opening || StillOpening.Building) return Session.Saves.Idle.Wait(limit) ? null : "it took too long";
         leaving = true;
         GetTree().Quit();
         if (onTitle) return Session.Saves.Idle.Wait(limit) ? null : "it took too long";

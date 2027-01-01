@@ -32,6 +32,7 @@ namespace Hearth.Play;
 /// drag right DX,DY      the mouse dragged with a button down; wheel up|down [N]
 /// strict                from here on the script stops at the first step that fails
 /// wait N                N frames; wait N minutes, of the sim; wait N seconds, of the clock on the wall; wait N seconds after the start
+/// stall N              the game stands still for N seconds: a test's, to see that whoever watches notices (game/tools/loads.sh)
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
 /// picture PRESET        the picture's preset, not kept; recipe CHANGES, some of it changed (PictureRecipe.With)
 /// elsewhere write|remove ID   another copy of the game does that to the saves
@@ -44,6 +45,8 @@ namespace Hearth.Play;
 /// inspect ID            open this person's ring where something is refused, with its reason; inspect close to dismiss
 /// play N                N real minutes of the day at its highest speed, going from person to person and saving now and then; a line on the memory each minute (game/tools/memory.sh)
 /// turn N NAME           the camera turns slowly, and each of N frames is saved: what shimmers shows only in motion (with --fixed-fps 60)
+/// gather FOLDER         write down the shaders of all that stands in the scene (<see cref="ShaderGather"/>), for the export to compile ahead
+/// gathered              name those of them that are not in game/warm
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
 /// </summary>
@@ -81,7 +84,10 @@ public partial class PlayScript : Node
     }
 
     bool _waiting, _playing;
-    ulong _frameAt;
+    ulong _frameAt, _saidAt;
+    string _step = "";
+    /// <summary>So many milliseconds into a step it says that it is still there, and again each time as many have passed: only a game that stands still says nothing.</summary>
+    const int STILL = 20000;
 
     /// <summary>
     /// On a slow machine a frame can take a second: the day must not run past while the pointer is on its way or a still is
@@ -93,6 +99,7 @@ public partial class PlayScript : Node
         var now = Godot.Time.GetTicksMsec();
         var took = Math.Max(1, now - _frameAt) / 1000.0;
         _frameAt = now;
+        if (_step.Length > 0 && now - _saidAt > STILL) { _saidAt = now; GD.Print(FormattableString.Invariant($"Script: still at step {_step}: {Engine.GetProcessFrames()} frames so far, the clock at {Minutes():0.00} minutes")); }
         if (_playing) _session.Sim.Pace = 1;
         else if (_session.Sim.Pace > 0) _session.Sim.Pace = Math.Clamp((_waiting ? 0.3 : 0.02) / took, 0.002, 1);
     }
@@ -111,6 +118,7 @@ public partial class PlayScript : Node
         var strict = false;
         for (var i = 0; i < _steps.Count; i++)
         {
+            (_step, _saidAt) = ($"{i + 1} {_steps[i]}", Godot.Time.GetTicksMsec());
             string? wrong;
             var (began, drawn) = (Godot.Time.GetTicksMsec(), Engine.GetProcessFrames());
             if (_steps[i] == "strict") { strict = true; _passed++; GD.Print($"PASS {i + 1} strict"); continue; }
@@ -144,6 +152,15 @@ public partial class PlayScript : Node
     }
 
     static double Num(string text) => double.Parse(text, CultureInfo.InvariantCulture);
+
+    /// <summary>Say which shaders of the scene nobody gathered; false when there is nothing to look them up in.</summary>
+    bool Gathered()
+    {
+        if (ShaderGather.Missing(GetTree().Root) is not { } ungathered) return false;
+        foreach (var one in ungathered.Distinct()) GD.Print($"Shaders: not in game/warm: {one}");
+        if (ungathered.Count == 0) GD.Print("Shaders: all of these are in game/warm");
+        return true;
+    }
 
     /// <summary>Do one step: null when it went through, else what was wrong.</summary>
     async Task<string?> Do(string step)
@@ -214,6 +231,12 @@ public partial class PlayScript : Node
                 return await Until(() => Minutes() >= until ? null : "the clock has not got there", 240);
             }
             case "wait": await Frames((int)Num(kind)); return null;
+            case "stall": System.Threading.Thread.Sleep((int)(Num(kind) * 1000)); return null;
+            case "gather":
+                GD.Print($"Shaders: {ShaderGather.Into(kind, GetTree().Root)} new in {kind}");
+                return null;
+            case "gathered":
+                return Gathered() ? null : "game/warm is not in this build";
             case "see": return await See(kind, rest);
             case "set": return await Set(kind, rest);
             case "elsewhere":
@@ -277,6 +300,8 @@ public partial class PlayScript : Node
                 var file = System.IO.Path.Combine(folder, kind);
                 System.IO.File.Delete(file);
                 _snap(file);
+                // (Said, no failure: the game draws it all the same, only a first start is longer. The workflow makes a warning of it.)
+                Gathered();
                 return System.IO.File.Exists(file) ? null : "no picture was made";
             }
             case "turn":

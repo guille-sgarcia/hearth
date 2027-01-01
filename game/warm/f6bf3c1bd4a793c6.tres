@@ -1,0 +1,32 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_pcdf0"]
+code = "shader_type spatial;
+render_mode cull_disabled, depth_prepass_alpha, shadows_disabled, specular_disabled;
+uniform float hairs = 76.0;
+uniform vec3 lash_color = vec3(0.012, 0.008, 0.006);
+varying vec4 at;
+void vertex() { at = COLOR; }
+void fragment() {
+	float x = at.r * hairs, clump = floor(x / 3.0) * 3.0 + 1.5;
+	x = mix(x, clump + (x - clump) * 0.99, at.g) + 0.35 * sin(at.r * 91.0) * at.g + 0.15 * sin(at.r * 57.0);
+	float id = floor(x), own = fract(sin(id * 12.9898) * 43758.5453);
+	float reach = 0.62 + 0.38 * own;
+	float half_ = 0.15 * (1.0 - smoothstep(0.0, reach, at.g)) + 0.012;
+	float off = abs(fract(x) - 0.5), blur = max(fwidth(at.r * hairs) * 0.75, 0.02);
+	float hair = 1.0 - smoothstep(half_ - blur * 0.5, half_ + blur * 0.5, off);
+	// Too small to tell apart, they are the shade they add up to.
+	hair = mix(hair, half_ * 2.0, smoothstep(0.35, 0.9, blur));
+	hair *= step(at.g, reach);
+	// The first of the strip is the lid's own dark edge, from which they grow.
+	ALPHA = clamp(mix(hair, 1.0, 1.0 - smoothstep(0.0, 0.10, at.g)) * at.a, 0.0, 1.0);
+	ALBEDO = lash_color;
+	ROUGHNESS = 0.7;
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_pcdf0")
+shader_parameter/hairs = null
+shader_parameter/lash_color = null

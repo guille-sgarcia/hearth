@@ -94,8 +94,11 @@ vec2 relief_at(vec2 uv) {
         try
         {
             foreach (var old in DirAccess.GetFilesAt("user://")) if (old.StartsWith("skin-relief-")) DirAccess.RemoveAbsolute("user://" + old);
-            using var write = FileAccess.OpenCompressed(path, FileAccess.ModeFlags.Write, FileAccess.CompressionMode.Zstd);
-            write?.StoreBuffer(fine.GetData()); write?.StoreBuffer(broad.GetData());
+            // (Under its own name only when it is whole: a game closed meanwhile does not wait for this, and a file cut short would still tell its full length.)
+            var kept = false;
+            using (var write = FileAccess.OpenCompressed(path + ".part", FileAccess.ModeFlags.Write, FileAccess.CompressionMode.Zstd))
+                kept = write != null && write.StoreBuffer(fine.GetData()) && write.StoreBuffer(broad.GetData());
+            if (kept) DirAccess.RenameAbsolute(path + ".part", path);
         }
         catch (Exception e) { GD.Print($"skin relief: not kept ({e.Message})"); }
         return (fine, broad);

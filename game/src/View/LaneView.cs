@@ -52,27 +52,44 @@ public partial class LaneView : Node3D
     public override void _Ready()
     {
         LaneFurniture.Sort(City);
+        Play.Preparing.Step();
         Lane = LaneIndex.Build(City);
+        Play.Preparing.Step();
         LaneFurniture.Rest(Lane);
+        Play.Preparing.Step();
         Materials = new LaneMaterials(Lane);
+        Play.Preparing.Step();
         AddChild(Materials.Land = new Land(Lane));
+        Play.Preparing.Step();
         AddChild(Materials.Tufts = new Tufts(Lane));
+        Play.Preparing.Step();
         AddChild(Materials.Flora = new Flora.FloraView(Lane, Materials.Tufts));
+        Play.Preparing.Step();
         Collision = new LaneCollision(Lane);
+        Play.Preparing.Step();
         Doors = new LaneDoors(Lane);
+        Play.Preparing.Step();
         Lights = new LaneLights(Lane, this);
+        Play.Preparing.Step();
         HouseNumbers.Mount(Lane, this);
+        Play.Preparing.Step();
         LaneFixtures.Place(Lane, this);
+        Play.Preparing.Step();
         Cutaway = new WallCutaway(Lane);
+        Play.Preparing.Step();
         Batches = new LaneBatches(Lane, Materials, Cutaway);
         AddChild(Batches);
+        Play.Preparing.Step();
         Batches.Prime();
+        Play.Preparing.Step();
         foreach (var child in GetChildren())
             if (child is Node3D node && node is not (LaneBatches or Land or Tufts or Flora.FloraView) && node != Rain && HearthMeta.Str(node, "hearth_id") == "") Batches.Also(node);
         BuiltinDrawing.Drawn += OnBuiltins;
         Probes = new InteriorProbes(Lane, this);
+        Play.Preparing.Step();
         Rain = new Rain { Name = "Rain" };
         AddChild(Rain);
+        Play.Preparing.Step();
         Rain.Shelter(Lane);
         Wind.Settle(State.Weather);
         GD.Print($"Lane: {Lane.Structures.Count} structures, {Lane.Walls.Count} walls, {Lane.Roofs.Count} roofs, {Lane.Doors.Count} doors, {Lane.Sockets.Count} sockets, {Lane.Glass.Count} panes, {Lane.StreetGlow.Count} lanterns");

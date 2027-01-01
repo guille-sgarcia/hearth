@@ -1,0 +1,111 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_l10g4"]
+code = "
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx, world_vertex_coords;
+
+uniform sampler2D elevation : filter_linear, repeat_disable;
+uniform vec4 bounds = vec4(0.0);
+float lawn_height(vec2 p) {
+	if (bounds.z == 0.0) return 0.0;
+	vec2 uv = (p - bounds.xy) * bounds.zw;
+	if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;
+	return textureLod(elevation, uv, 0.0).r;
+}
+
+uniform vec2 wind = vec2(0.0);
+uniform float clock = 0.0;
+uniform float snow = 0.0;
+uniform float wet = 0.0;
+vec3 sway(vec3 root, float flex, float phase) {
+	float speed = length(wind);
+	vec2 to = wind / max(speed, 0.01);
+	float swing = sin(clock * 1.1 + root.x * 0.35 + root.z * 0.21) * 0.5 + sin(clock * 1.9 + root.x * 0.6 + phase * 2.0) * 0.3;
+	float lean = speed * 0.022 * (1.0 + swing);
+	vec3 off = vec3(to.x, -0.12, to.y) * lean;
+	float quick = 2.2 + speed * 0.5;
+	off += vec3(sin(clock * quick + phase * 23.0), sin(clock * quick * 1.17 + phase * 37.0), cos(clock * quick * 0.91 + phase * 29.0)) * (0.006 + speed * 0.0045);
+	return off * flex;
+}
+float grit(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+
+uniform sampler2D sheet : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
+// Where a stone lies under a bench (the plan of the bare ground, at its fullest).
+uniform sampler2D bare : hint_default_black, filter_linear, repeat_disable;
+uniform vec4 plan = vec4(0.0, 0.0, 1.0, 1.0);
+const int KINDS = 9;
+uniform float up_now[KINDS];
+uniform vec2 size[KINDS];
+uniform vec3 petal_a[KINDS];
+uniform vec3 petal_b[KINDS];
+uniform vec3 heart[KINDS];
+uniform vec3 stem[KINDS];
+uniform int cells[KINDS];
+uniform vec3 lawn_tint = vec3(1.0);
+uniform vec3 eye = vec3(0.0);
+// How thick, to how far, and where the last is.
+uniform vec3 thin = vec3(1.0, 22.0, 65.0);
+varying flat int cell;
+varying flat vec3 petal;
+varying flat vec3 middle;
+varying flat vec3 leaf;
+varying float height;
+void vertex() {
+	int kind = int(INSTANCE_CUSTOM.x * 16.0 + 0.5);
+	float rank = INSTANCE_CUSTOM.y;
+	float tone = INSTANCE_CUSTOM.z;
+	vec3 root = MODEL_MATRIX[3].xyz;
+	height = 1.0 - UV.y;
+	float d = distance(root, eye);
+	float most = thin.x * (1.0 - clamp((d - thin.y) / (thin.z - thin.y), 0.0, 1.0));
+	float grown = up_now[kind] * smoothstep(0.0, 0.12, most - rank);
+	grown *= 1.0 - (size[kind].y > 0.5 ? 0.5 : 1.0) * smoothstep(0.1, 0.7, snow);
+	grown *= step(textureLod(bare, (root.xz - plan.xy) / plan.zw, 0.0).r, 0.88);
+	vec3 off = VERTEX - root;
+	VERTEX = root + off * vec3(size[kind].x, size[kind].y, size[kind].x) * vec3(mix(0.55, 1.0, grown), grown, mix(0.55, 1.0, grown)) * step(0.02, grown);
+	VERTEX.y += lawn_height(root.xz);
+	VERTEX += sway(root, height * height * 1.3, tone);
+	NORMAL = normalize(vec3(0.0, 1.0, 0.0) + NORMAL * 0.3);
+	cell = cells[kind];
+	petal = mix(petal_a[kind], petal_b[kind], smoothstep(0.35, 0.65, tone)) * (0.88 + 0.24 * fract(tone * 9.0));
+	middle = heart[kind];
+	leaf = stem[kind] * lawn_tint * (0.82 + 0.36 * fract(tone * 5.0));
+}
+void fragment() {
+	vec4 s = texture(sheet, (vec2(float(cell % 4), float(cell / 4)) + clamp(UV, vec2(0.004), vec2(0.996))) * 0.25);
+	float light = s.r * 1.333;
+	vec3 col = leaf * (0.6 + 0.8 * s.g) * mix(0.45, 1.15, smoothstep(0.0, 0.7, height));
+	col = mix(col, mix(petal, middle, smoothstep(0.85, 0.93, s.g)), s.b) * light;
+	col = mix(col, vec3(0.76, 0.81, 0.88), smoothstep(0.1, 0.6, snow) * smoothstep(0.1, 0.8, height));
+	ALBEDO = col * (1.0 - 0.15 * wet);
+	ROUGHNESS = mix(0.8, 0.5, wet);
+	SPECULAR = 0.2;
+	BACKLIGHT = col * 0.5;
+	NORMAL = normalize(FRONT_FACING ? NORMAL : -NORMAL);
+	ALPHA = s.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.45;
+
+
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_l10g4")
+shader_parameter/bounds = null
+shader_parameter/wind = null
+shader_parameter/clock = null
+shader_parameter/snow = null
+shader_parameter/wet = null
+shader_parameter/plan = null
+shader_parameter/up_now = null
+shader_parameter/size = null
+shader_parameter/petal_a = null
+shader_parameter/petal_b = null
+shader_parameter/heart = null
+shader_parameter/stem = null
+shader_parameter/cells = null
+shader_parameter/lawn_tint = null
+shader_parameter/eye = null
+shader_parameter/thin = null

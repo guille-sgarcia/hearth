@@ -172,6 +172,8 @@ public static class WayOut
         View.Grain.Drop();
         View.TelevisionView.Drop();
         View.LampView.Drop();
+        Play.Preparing.Drop();
+        View.OneShader.Drop();
         People.Surfaces.SurfaceMaps.Drop();
         People.SkinRelief.Drop();
         People.Parts.Drop();

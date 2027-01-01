@@ -189,7 +189,7 @@ void sky() {
             RenderingServer.GlobalShaderParameterAdd(DriftBy, RenderingServer.GlobalShaderParameterType.Vec2, Vector2.Zero);
             _known = true;
         }
-        Material = FinishShader.Keep(new ShaderMaterial { Shader = new Shader { Code = Code } });
+        Material = FinishShader.Keep(new ShaderMaterial { Shader = Hearth.View.OneShader.Of(Code) });
     }
 
     static Vector3 V(Color c) => new(c.R, c.G, c.B);
