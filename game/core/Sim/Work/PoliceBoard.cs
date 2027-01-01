@@ -100,7 +100,7 @@ public static class PoliceBoard
                     // (Once more, and where they were: in a way they have not heard today, the clever one first, in one press.)
                     if (q is { Topic: "where", Way: "clever" })
                     {
-                        if (Detecting.WAYS.Reverse().FirstOrDefault(way => Detecting.MayAsk(w, file.Id, q.Who, q.Topic, way) == null) is { } again)
+                        if (Detecting.WAYS.LastOrDefault(way => Detecting.MayAsk(w, file.Id, q.Who, q.Topic, way) == null) is { } again)
                             yield return Do($"compare|{file.Id}|{q.Who}|{q.Topic}|{again}|{q.About}", $"Ask {Name(q.Who)} once more where they were", "ask", q.Who, q.Reason);
                         continue;
                     }
