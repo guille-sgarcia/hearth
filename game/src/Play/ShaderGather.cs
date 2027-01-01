@@ -22,6 +22,19 @@ public static class ShaderGather
     /// <summary>Where the export takes them from.</summary>
     public const string Folder = "res://warm";
 
+    /// <summary>Whether somebody gathers in this run (<c>--gathering</c>): only then are passing forms kept.</summary>
+    static readonly bool Gathering = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--gathering") >= 0;
+    static readonly Dictionary<string, (Material Bare, string Whose)> Passed = new();
+
+    /// <summary>
+    /// A form this material has only for a moment, before its settings change or another takes its place. It stands in no scene to be found, but a mesh that wears it
+    /// has the engine translate its shader all the same. Call it just before the change.
+    /// </summary>
+    public static void Passing(Material material, string whose)
+    {
+        if (Gathering && Bare(material) is var (bare, key)) lock (Passed) Passed.TryAdd(key, (bare, whose));
+    }
+
     /// <summary>Every material under <paramref name="root"/>, hidden ones too, into <paramref name="folder"/>; how many files are new.</summary>
     public static int Into(string folder, Node root)
     {
@@ -132,6 +145,16 @@ public static class ShaderGather
             foreach (var child in node.GetChildren(true)) Visit(child);
         }
         Visit(root);
+        // (Without a layout: nothing is drawn with them, so nothing is made ready for them at a start.)
+        lock (Passed)
+            foreach (var (key, (bare, whose)) in Passed)
+            {
+                var path = $"{folder}/{Name(key)}.tres";
+                if (There(path)) continue;
+                if (missing != null) missing.Add($"{bare.GetClass()} for a moment in {whose} ({Name(key)})");
+                else if (ResourceSaver.Save(bare, path) == Error.Ok) made++;
+                else GD.PushError($"Shaders: {path} could not be written");
+            }
         return made;
     }
 

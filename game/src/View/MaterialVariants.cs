@@ -44,6 +44,7 @@ public static class MaterialVariants
     public static void Normalize(BaseMaterial3D mat, bool force = false)
     {
         if (!Seen.Add(mat.GetInstanceId()) && !force) return;
+        Hearth.Play.ShaderGather.Passing(mat, mat.ResourceName is { Length: > 0 } name ? name : "what came unnamed");
         var filter = Textured(mat) ? BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic : BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps;
         if (mat.TextureFilter is BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps or BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic && mat.TextureFilter != filter)
             mat.TextureFilter = filter;

@@ -92,6 +92,7 @@ public sealed class LaneMaterials
                     if (mat.AlbedoTexture is null) mat.AlbedoColor = mat.AlbedoColor.SrgbToLinear();
                     Tune(mat, surface);
                     MaterialVariants.Normalize(mat, force: true);
+                    Hearth.Play.ShaderGather.Passing(mat, mat.ResourceName);
                     Dress(mat, surface);
                 }
                 if (_drawn.TryGetValue(mat, out var made)) mesh.Mesh.SurfaceSetMaterial(i, made);

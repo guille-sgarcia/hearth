@@ -17,7 +17,7 @@ look() { # name, script, flags...: one start of the game
   local name="$1" steps="$2" code=0; shift 2
   alone
   # (`timeout` is no part of a Mac.)
-  "$godot" --headless --path "$here" -- "$@" "--script=$steps" > "$logs/$name.log" 2>&1 & local pid=$!
+  "$godot" --headless --path "$here" -- --gathering "$@" "--script=$steps" > "$logs/$name.log" 2>&1 & local pid=$!
   ( sleep "${GATHER_LIMIT:-300}"; kill -9 "$pid" ) > /dev/null 2>&1 & local guard=$!
   wait "$pid" 2> /dev/null || code=$?
   kill "$guard" 2> /dev/null || true; wait "$guard" 2> /dev/null || true
