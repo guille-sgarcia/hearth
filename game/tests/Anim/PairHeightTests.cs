@@ -145,6 +145,23 @@ public class PairHeightTests
         }
     }
 
+    /// <summary>In a hug the two heads lean to opposite sides, and for the most of it nobody looks straight ahead: the eyes are shut, or look down.</summary>
+    [Theory]
+    [InlineData("hug", "soren", "mira")] [InlineData("hug", "mira", "soren")] [InlineData("long hug", "soren", "mira")] [InlineData("long hug", "mira", "heavy")]
+    public void InAHugTheHeadsLeanAndTheEyesAreShut(string kind, string one, string two)
+    {
+        BodiesInMotionTests.Person("jeans"); var run = new Pairs(kind, one, two, true); var a = run.Lead; var b = run.Touch.Partner(a); int shut = 0, all = 0, ahead = 0;
+        while (run.Time < run.Act.In + run.Act.Seconds * 0.7f)
+        {
+            run.Step(); if (run.Time < run.Act.In) continue;
+            foreach (var p in new[] { a, b }) { all++; var (face, look) = run.Touch.Mien(p); if (ActFaces.For(face)!.Value.Lids > 1) shut++; else if (look is not { } at || at.Y > p.Head.Y - 0.3f) ahead++; }
+        }
+        // (To each one's own left, where the other's head is: they face each other, so those are opposite sides.)
+        float Left(Puppet p) => (p.Skeleton * p.Posing.Frames()[Bone.Head]).Basis.Y.Normalized().Dot(p.Skeleton.Basis.X.Normalized());
+        Assert.True(Left(a) is > 0.2f and < 0.5f && Left(b) is > 0.2f and < 0.5f, $"the heads lean {Left(a):0.00} and {Left(b):0.00}");
+        Assert.True(shut > 0.6f * all && ahead < 0.05f * all, $"shut {100 * shut / all} %, straight ahead {100 * ahead / all} %");
+    }
+
     /// <summary>Called off before it lands, a shove throws nobody back.</summary>
     [Fact]
     public void AShoveCalledOffThrowsNobodyBack()

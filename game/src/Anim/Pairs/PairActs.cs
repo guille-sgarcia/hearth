@@ -132,12 +132,12 @@ public static class PairActs
         PairAct[] list =
         [
             new("hug", 0.75f, 2.1f, 0.65f, 0.02f,
-                new("bliss", Over(1, 2.0f), Over(-1, 2.05f) with { Move = -0.07f, Rate = 0.55f, MoveFrom = 0.35f, Along = V(0, 1, 0) }) { Lean = 0.13f, Turn = 0.06f, Tilt = 0.16f, Bow = 0.08f, Beats = [new(-0.2f, "smile", Gaze.None), new(0.15f, "bliss", Gaze.None), new(1.45f, "smile", Gaze.None)] },
-                new("smile", Under(1, 2.0f), Under(-1, 1.9f, 0.1f)) { Lean = 0.12f, Turn = 0.10f, Tilt = 0.20f, Bow = 0.04f, Late = 0.17f, Before = "surprise", After = "smile", Beats = [new(-0.25f, "tender", Gaze.None), new(0.8f, "bliss", Gaze.None), new(2.0f, "tender", Gaze.None)] })
+                new("bliss", Over(1, 2.0f), Over(-1, 2.05f) with { Move = -0.07f, Rate = 0.55f, MoveFrom = 0.35f, Along = V(0, 1, 0) }) { Lean = 0.13f, Turn = 0.08f, Tilt = 0.30f, Bow = 0.08f, Beats = [new(-0.2f, "smile", Gaze.Down), new(0.05f, "holding", Gaze.None), new(1.7f, "smile", Gaze.Down)] },
+                new("smile", Under(1, 2.0f), Under(-1, 1.9f, 0.1f)) { Lean = 0.12f, Turn = 0.12f, Tilt = 0.34f, Bow = 0.04f, Late = 0.17f, Before = "surprise", After = "smile", Beats = [new(-0.25f, "tender", Gaze.Down), new(0.2f, "held", Gaze.None), new(2.0f, "tender", Gaze.Down)] })
                 { Cheeks = true, Level = 0.95f, Let = 0.04f, Near = true },
             new("long hug", 0.85f, 4.6f, 0.75f, -0.01f,
-                new("bliss", Over(1, 4.4f), Over(-1, 4.5f) with { Move = -0.10f, Rate = 0.30f, MoveFrom = 0.9f, Along = V(0, 1, 0) }) { Lean = 0.14f, Turn = 0.10f, Tilt = 0.22f, Bow = 0.12f, Before = "tender", After = "tender", Beats = [new(-0.2f, "tender", Gaze.None), new(0.5f, "bliss", Gaze.None), new(3.1f, "tender", Gaze.None)] },
-                new("tender", Under(1, 4.4f), Under(-1, 4.25f, 0.25f)) { Lean = 0.13f, Turn = 0.14f, Tilt = 0.26f, Bow = 0.08f, Late = 0.24f, Before = "worry", After = "tender", Beats = [new(-0.2f, "tender", Gaze.None), new(1.9f, "bliss", Gaze.None), new(4.1f, "smile", Gaze.None)] })
+                new("bliss", Over(1, 4.4f), Over(-1, 4.5f) with { Move = -0.10f, Rate = 0.30f, MoveFrom = 0.9f, Along = V(0, 1, 0) }) { Lean = 0.14f, Turn = 0.12f, Tilt = 0.34f, Bow = 0.10f, Before = "tender", After = "tender", Beats = [new(-0.2f, "tender", Gaze.Down), new(0.3f, "holding", Gaze.None), new(3.7f, "tender", Gaze.Down)] },
+                new("tender", Under(1, 4.4f), Under(-1, 4.25f, 0.25f)) { Lean = 0.13f, Turn = 0.16f, Tilt = 0.38f, Bow = 0.06f, Late = 0.24f, Before = "worry", After = "tender", Beats = [new(-0.2f, "tender", Gaze.Down), new(0.55f, "held", Gaze.None), new(4.1f, "smile", Gaze.Down)] })
                 { Cheeks = true, Level = 0.95f, Let = 0.04f, Sway = 0.022f, Near = true },
             // (One comes in with the eyes shut already; the other's fall shut as the lips meet, and are the first to open.)
             // (An arm round the other's waist and a hand at their shoulder, both alike: his right goes under her left, and hers under his.)

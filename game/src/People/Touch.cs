@@ -370,7 +370,7 @@ public sealed class Touch
         into.Hz -= (knees * 0.25f + (bow + part.Lean) * 0.10f * s) / s * c;
         float lean = (part.Lean + MathF.Min(0.6f, bow)) * c, bend = part.Bow, turned = part.Turn, tilt = part.Tilt;
         // (A child's cheek on the front of whoever holds them; and that one bowed over them.)
-        if (under) (bend, turned, tilt) = small ? (-0.05f, 1.25f, 0) : (Mathf.Lerp(-0.04f, 0.42f, Math.Clamp((over - UnderFrom) / 0.35f, 0, 1)), 0.12f, 0.1f);
+        if (under) (bend, turned, tilt) = small ? (0.04f, 1.25f, 0.10f) : (Mathf.Lerp(0.14f, 0.46f, Math.Clamp((over - UnderFrom) / 0.35f, 0, 1)), 0.16f, 0.26f);
         // (On the forehead: straight at it, the one's head bent over it and the other's a little down.)
         if (brow) (bend, turned, tilt) = small ? (0.16f, 0.03f, 0.04f) : (-0.27f, 0.03f, -0.05f); // (chin first: the lips are there before the nose is in the hair)
         // The hips stay back of it: only from the ribs up are they against each other.
@@ -378,11 +378,13 @@ public sealed class Touch
         // (Eased by its own envelope near the step in: a lean that began with the first step tipped them over.)
         into[Rig.Hips, 0] += lean * 0.45f; into[Rig.LegL, 0] -= lean * 0.45f; into[Rig.LegR, 0] -= lean * 0.45f;
         into[Rig.Spine, 0] += lean * 0.35f; into[Rig.Chest, 0] += lean * 0.2f;
-        into[Rig.Neck, 0] += bend * 0.4f * c - lean * 0.25f; into[Rig.Head, 0] += bend * 0.6f * c;
+        // (In a hug the heads bow and lean to their sides once they are past each other.)
+        float aside = Act.Cheeks ? Mixer<int>.Smooth((c - 0.72f) / 0.28f) : c;
+        into[Rig.Neck, 0] += bend * 0.4f * aside - lean * 0.25f; into[Rig.Head, 0] += bend * 0.6f * aside;
         // (For a kiss the heads are tipped before they are near, so that the noses go by each other from the start.)
-        float early = Act.Lips ? Mixer<int>.Smooth(c * 2.6f) : c;
+        float early = Act.Lips ? Mixer<int>.Smooth(c * 2.6f) : c; if (!Act.Cheeks) aside = early;
         into[Rig.Neck, 1] += turned * 0.4f * early; into[Rig.Head, 1] += turned * 0.6f * early;
-        into[Rig.Neck, 2] -= tilt * 0.35f * early; into[Rig.Head, 2] -= tilt * 0.65f * early;
+        into[Rig.Neck, 2] -= tilt * 0.35f * aside; into[Rig.Head, 2] -= tilt * 0.65f * aside;
         into[Rig.Spine, 2] -= part.Side * 0.5f * c; into[Rig.Chest, 2] -= part.Side * 0.5f * c;
         if (Act.Sway > 0)
         {
