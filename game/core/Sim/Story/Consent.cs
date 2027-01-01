@@ -80,7 +80,32 @@ public static class Consent
     internal static bool Yields(Agent agent, Breaks why) => !Told(agent) && !(agent.Role == "player" && !Autonomy.PlayingSelf(agent) && Busy(agent)) || why == Breaks.Danger || why == Breaks.Need && Critical(agent);
 
     /// <summary>What they were told to do next is at a piece somebody else is using: until it is free there is time for work, or school.</summary>
-    internal static bool Waits(World world, Agent agent) => agent.Role != "player" && agent.Life is { Aside: { Count: > 0 } left } life && life.Told != true && left[0].To == null && ObjectActions.ReservedBy(world, left[0].ObjectId, agent.Id);
+    internal static bool Waits(World world, Agent agent) => agent.Role != "player" && agent.Life is { Aside: { Count: > 0 } left } life && life.Told != true
+        && (left.Find((one) => Ready(world, one)) is not { } first || first.To == null && ObjectActions.ReservedBy(world, first.ObjectId, agent.Id));
+
+    static bool Ready(World world, QueuedUse one) => !(one.From > Life.Now(world));
+
+    /// <summary>
+    /// What the player told somebody other than the one they control could not be got to: somebody stands in the way, or sits on the only side of it. Nobody hears of that, so
+    /// it is not dropped: they try again after a while, and each time after a longer one. Only when that has come to nothing too is it let go, and said.
+    /// </summary>
+    internal static void Later(World world, Agent agent, QueuedUse one)
+    {
+        if (agent.Role == "player" || agent.Life is not { Told: true } life) return;
+        one.Tries = (one.Tries ?? 0) + 1;
+        if (one.Tries > TRIES)
+        {
+            if (LifeGoals.Played(world, agent)) Actions.Notify(world, $"{Life.First(agent)} could not get to the {world.Objects.Find((obj) => obj.Id == one.ObjectId)?.Label.ToLowerInvariant() ?? "place"}");
+            return;
+        }
+        one.From = Life.Now(world) + 15 * Math.Pow(2, one.Tries.Value - 1);
+        (life.Aside ??= new()).Add(one);
+    }
+
+    const double TRIES = 4;
+
+    /// <summary>The same for a walk given up on the way.</summary>
+    internal static void Balked(World world, Agent agent, Action walk) { if (walk.Next?.Type == "use" && agent.Role != "player" && agent.Life?.Told == true && Order(walk) is { } one) Later(world, agent, one); }
 
     /// <summary>They are being stopped, whoever by: what the player had told them, and is not done, is kept for after.</summary>
     internal static void SetAside(Agent agent)
@@ -123,7 +148,7 @@ public static class Consent
             return new() { ObjectId = action.ObjectId, Verb = action.Verb, Clip = action.Clip ?? "", Label = action.Label ?? "", Hold = Math.Max(1, action.Remaining ?? 1), UntilRested = action.UntilRested, PantryId = action.PantryId };
         if (action.Type != "go" || action.Next is not { } next) return null;
         if (next.Type == "use" && next.ObjectId != null && next.Verb != null)
-            return new() { ObjectId = next.ObjectId, Verb = next.Verb, Clip = next.Clip ?? "", Label = next.Label ?? "", Hold = next.Hold ?? 1, UntilRested = next.UntilRested, PantryId = next.PantryId };
+            return new() { ObjectId = next.ObjectId, Verb = next.Verb, Clip = next.Clip ?? "", Label = next.Label ?? "", Hold = next.Hold ?? 1, UntilRested = next.UntilRested, PantryId = next.PantryId, Tries = next.Tries };
         return next.Type == "idle" && next.Label != null && next.Label.StartsWith("Go ", StringComparison.Ordinal) && action.Waypoints is { Count: > 0 } way ? new() { ObjectId = "", Verb = "sit", Clip = "sit", Label = next.Label, To = new() { X = way[^1].X, Z = way[^1].Z, Story = way[^1].Story ?? 0 } } : null;
     }
 
@@ -139,11 +164,13 @@ public static class Consent
             if (Critical(agent) || Hunger.Eating(world, agent) || SocialModel.PostureOf(agent) is "sleep" or "work" || life.Tend > Life.Now(world) || SocialModel.GroupOf(world, agent.Id) != null) continue;
             var running = Channels.RunningActivities(agent);
             if (running.Any((action) => action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board" or "arrive")) continue;
-            // (Somebody is at it still: until they are done there is time for something else.)
-            if (left[0].To == null && ObjectActions.ReservedBy(world, left[0].ObjectId, agent.Id)) continue;
+            // (Somebody is at it still, or they could not get there a moment ago: until then there is time for something else.)
+            var ready = left.FindAll((one) => Ready(world, one));
+            if (ready.Count == 0 || ready[0].To == null && ObjectActions.ReservedBy(world, ready[0].ObjectId, agent.Id)) continue;
             if (running.Any((action) => action.Type == "go" && action.Next?.Type == "idle")) Actions.CancelAction(world, agent);
-            agent.Queue = left.Concat(agent.Queue ?? new()).ToList();
-            (life.Aside, life.Told) = (null, true);
+            left.RemoveAll(ready.Contains);
+            agent.Queue = ready.Concat(agent.Queue ?? new()).ToList();
+            (life.Aside, life.Told) = (left.Count > 0 ? left : null, true);
             Actions.PromoteQueue(world, agent, true);
         }
     }

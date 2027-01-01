@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Building;
+using Hearth.Core.Creator;
+using Hearth.Core.Menu;
+using Hearth.Core.Sim;
+using Xunit;
+using Xunit.Abstractions;
+using Action = Hearth.Core.Sim.Action;
+using World = Hearth.Core.Sim.World;
+
+namespace Hearth.Core.Tests.Sim;
+
+/// <summary>What the third look, at d8ba9490, left to mend: one test or more to each of its points.</summary>
+[Collection("Walk field")]
+public class AfterTheThirdLookTests : IDisposable
+{
+    readonly ITestOutputHelper _out;
+    public AfterTheThirdLookTests(ITestOutputHelper output) => _out = output;
+    public void Dispose() { BuildLife.ResetPublished(); Occupy.SetWalkField(null); }
+
+    static Agent P(World w, string id) => w.Agents.Single((a) => a.Id == id);
+    static Agent Me(World w) => w.Agents.Single((a) => a.Role == "player");
+    static StoryState S(World w) => Director.StateOf(w);
+    static void Quiet(World w) => (S(w).NextAt, S(w).NextOwn) = (1e9, 1e9);
+    static void Run(World w, double minutes, double step = 0.1, System.Action? each = null) { var end = Life.Now(w) + minutes; while (Life.Now(w) < end) { SimLoop.Simulate(w, step); each?.Invoke(); } }
+
+    static World Home(out Agent mira, out Agent jonah)
+    {
+        var w = Worlds.CreateLane(5);
+        Life.Ensure(w);
+        Quiet(w);
+        foreach (var a in w.Agents) (a.Action, a.Channels, a.Queue, a.Role) = (null, null, new(), a.Id == "mira" ? "player" : "resident");
+        (mira, jonah) = (P(w, "mira"), P(w, "jonah"));
+        foreach (var a in w.Agents) (a.Needs.Hunger, a.Needs.Energy) = (88, 88);
+        w.Clock.Minute = 12 * 60;
+        w.Life!.Minute = Math.Floor(Life.Now(w));
+        return w;
+    }
+
+    // ---- 3: somebody stood in the way of what a housemate had been told, and it was dropped without a word
+
+    /// <summary>The played one is told at once that somebody is in the way. Of a housemate nobody hears: they try again.</summary>
+    [Fact]
+    public void AHousemateWhoCannotGetToWhatTheyWereToldTriesAgain()
+    {
+        var w = Home(out var mira, out var jonah);
+        var seat = w.Objects.Where((o) => o.ChunkId == mira.HomeChunkId && (o.Story ?? 0) == (mira.Story ?? 0) && ObjectActions.OffersFor(o).Any((x) => x.Id == "sit")).OrderByDescending((o) => Math.Abs(o.UseX - mira.X) + Math.Abs(o.UseZ - mira.Z)).First();
+        Assert.True(Actions.QueueUse(w, mira, seat.Id, "sit").Ok);
+        var to = mira.Action!.Waypoints![^1];
+        Consent.Control(w, jonah);
+        // (He stands where it is used from, at something of his own, and does not step aside.)
+        void InTheWay() { (jonah.X, jonah.Z, jonah.Story) = (to.X, to.Z, to.Story ?? 0); jonah.Action = new Action { Type = "use", ObjectId = "nothing", Verb = "stand", Clip = "stand", Label = "Stand", Remaining = 400, Stage = "hold", StageTime = 0 }; jonah.Channels = null; Channels.EnsureChannels(jonah); }
+        bool Kept() => mira.Life!.Aside?.Any((one) => one.ObjectId == seat.Id) == true || mira.Queue?.Any((one) => one.ObjectId == seat.Id) == true || Channels.RunningActivities(mira).Any((a) => (a.ObjectId ?? a.Next?.ObjectId) == seat.Id);
+        var balked = false;
+        Run(w, 12, 0.05, () => { InTheWay(); balked |= mira.Life!.Aside?.Any((one) => one.Tries > 0) == true; mira.Needs.Hunger = mira.Needs.Energy = 88; });
+        Assert.True(balked, $"nobody was in the way: {mira.Action?.Type} {mira.Action?.Label ?? mira.Action?.Next?.Label}");
+        Assert.True(Kept(), "what she was told is gone");
+        (jonah.Action, jonah.Channels, jonah.X, jonah.Z) = (null, null, 25.2, 8.6);
+        var sat = false;
+        Run(w, 180, 0.1, () => { sat |= Channels.RunningActivities(mira).Any((a) => a.Type == "use" && a.ObjectId == seat.Id); mira.Needs.Hunger = mira.Needs.Energy = 88; });
+        Assert.True(sat, $"never done: {mira.Action?.Type} {mira.Action?.Label ?? mira.Action?.Next?.Label}, kept {Kept()}");
+    }
+
+    /// <summary>Not for ever: after that it is let go, and said.</summary>
+    [Fact]
+    public void WhatCannotBeGotToAtAllIsLetGoAndSaid()
+    {
+        var w = Home(out var mira, out var jonah);
+        var seat = w.Objects.First((o) => o.ChunkId == mira.HomeChunkId && ObjectActions.OffersFor(o).Any((x) => x.Id == "sit"));
+        Consent.Control(w, jonah);
+        mira.Life!.Told = true;
+        var one = new QueuedUse { ObjectId = seat.Id, Verb = "sit", Clip = "sit", Label = "Sit", Hold = 20 };
+        Actions.TakeNotices(w);
+        for (var i = 0; i < 4; i++) { Consent.Later(w, mira, one); Assert.Single(mira.Life.Aside!); Assert.True(one.From > Life.Now(w)); mira.Life.Aside = null; mira.Life.Told = true; }
+        Consent.Later(w, mira, one);
+        Assert.Null(mira.Life.Aside);
+        Assert.Contains(Actions.TakeNotices(w), (n) => n.Contains("Mira could not get to the"));
+    }
+}
