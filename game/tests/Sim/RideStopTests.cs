@@ -23,7 +23,7 @@ public class RideStopTests : IDisposable
         Occupy.SetWalkField(null);
     }
 
-    static World Lane()
+    internal static World Lane()
     {
         var w = Worlds.CreateLane();
         Life.Ensure(w);
@@ -37,15 +37,15 @@ public class RideStopTests : IDisposable
     }
 
     /// <summary>On the pavement at x, about to get into a car.</summary>
-    static void Hail(World w, Agent a, double x, bool north, CommuteAim aim)
+    internal static void Hail(World w, Agent a, double x, bool north, CommuteAim aim)
     {
         (a.X, a.Z, a.Story) = (x, Road.WaitZ(north), 0);
         Channels.Place(Channels.EnsureChannels(a), new Act { Type = "go", Waypoints = new(), Next = new() { Type = "board", Aim = aim }, Stuck = 0 }, true);
         Channels.Mirror(a);
     }
 
-    static CarPose Car(Agent a) => new(a.X, a.Z, Math.Sin(a.Yaw), Math.Cos(a.Yaw));
-    static bool Rides(Agent a) => a.Action?.Type == "ride";
+    internal static CarPose Car(Agent a) => new(a.X, a.Z, Math.Sin(a.Yaw), Math.Cos(a.Yaw));
+    internal static bool Rides(Agent a) => a.Action?.Type == "ride";
 
     static IEnumerable<(double X, double Z)> Corners(CarPose p)
     {
@@ -53,7 +53,7 @@ public class RideStopTests : IDisposable
             yield return (p.X + l * Road.HALF_LENGTH * p.Hx + w * Road.HALF_WIDTH * p.Hz, p.Z + l * Road.HALF_LENGTH * p.Hz - w * Road.HALF_WIDTH * p.Hx);
     }
 
-    static void OnTheRoad(CarPose p, string what)
+    internal static void OnTheRoad(CarPose p, string what)
     {
         foreach (var (x, z) in Corners(p))
             Assert.True(x >= Layout.ASPHALT.MinX && x <= Layout.ASPHALT.MaxX && z >= Layout.ASPHALT.MinZ && z <= Layout.ASPHALT.MaxZ, $"{what}: a corner at {x:0.00}, {z:0.00}");
@@ -147,7 +147,7 @@ public class RideStopTests : IDisposable
     }
 
     /// <summary>Until nobody rides or is on the way to a car. Returns the seconds it took.</summary>
-    static double DriveAll(World w, Agent[] riders, double dt, string what)
+    internal static double DriveAll(World w, Agent[] riders, double dt, string what)
     {
         var rode = new HashSet<string>();
         var t = 0.0;

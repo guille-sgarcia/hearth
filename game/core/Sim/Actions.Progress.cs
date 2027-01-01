@@ -41,7 +41,8 @@ public static partial class Actions
             var bz = z - other.Z;
             var now = ax * ax + az * az;
             var next = bx * bx + bz * bz;
-            if (next > now + 1e-10) continue;
+            // (Away from a car's middle can still be further into the car.)
+            if (next > now + 1e-10 && !InsideCar(agent, other, x, z)) continue;
             return false;
         }
         return true;
@@ -881,6 +882,7 @@ public static partial class Actions
         var target = waypoints.Count > 0 ? waypoints[0] : null;
         if (target == null)
         {
+            if (action.Stage == AFTER_TALK && Channels.LiveTalk(agent) != null) return;
             StartFollowup(world, agent, action.Next!, action);
             return;
         }

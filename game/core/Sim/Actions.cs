@@ -168,6 +168,7 @@ public static partial class Actions
             {
                 if (action.Type == "use") ReleaseUse(world, agent, action);
             });
+        if (lived && channels.Posture is { Type: "ride", Along: null, Aim: { } aim }) channels.Set("posture", AnotherCar(aim));
         if (wake)
         {
             var posture = channels.Posture;

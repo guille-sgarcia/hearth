@@ -126,9 +126,10 @@ public class CabRideTests
             Assert.True(rides >= 40, $"only {rides} rides");
             Assert.True(longest < 65, $"a ride took {longest:0.0} minutes");
             Assert.True(mean < wasMean + 3, $"people came to work {mean:0.0} minutes from opening, before {wasMean:0.0}");
-            // (One in a seed came some 8 minutes late with the old cars too: the played person, who picks their own morning. Which seed it is
+            // (The played person picks their own morning, and came some 8 minutes late now and then with the old cars too. Which seed it is
             // changes with whatever else is new in the town, so it is not held to a seed. Cars that hold each other up cost an hour.)
-            Assert.True(late.Count <= 1 && late.All((p) => p.Value < 15), "late: " + string.Join(", ", late.Select((p) => $"{p.Key} by {p.Value:0.0}")));
+            var me = world.Agents.Single((a) => a.Role == "player").Id;
+            Assert.True(late.Count <= 1 && late.All((p) => p.Key.StartsWith(me + " ") && p.Value < 15), "late: " + string.Join(", ", late.Select((p) => $"{p.Key} by {p.Value:0.0}")));
             // Nobody stayed away: nine people, three working days (day 1 is a Monday).
             Assert.Equal(jobs.Count * 3, arrived.Count);
         }

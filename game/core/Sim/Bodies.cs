@@ -90,7 +90,7 @@ public static class Bodies
         var dz = z - other.Z;
         var apart = dx * dx + dz * dz;
         // (Whoever rides is in the middle of a car, and a car is longer than a body.)
-        return apart < need * need || apart < 4 && Actions.InsideCar(agent, other, x, z);
+        return apart < need * need || apart < 16 && Actions.InsideCar(agent, other, x, z);
     }
 
     public static bool BodiesOverlap(Agent agent, Agent other) => BodiesOverlap(agent, other, agent.X, agent.Z);

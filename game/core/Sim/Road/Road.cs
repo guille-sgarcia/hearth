@@ -18,7 +18,7 @@ internal static class Road
     /// <summary>Half a car: a little more than the drawn cab and the patrol car take up.</summary>
     public const double HALF_WIDTH = 0.58, HALF_LENGTH = 1.3;
     /// <summary>From the middle of the car to the rear axle, which is what follows the line in a bend.</summary>
-    const double AXLE = 0.72;
+    public const double AXLE = 0.72;
     public const double NORTH_KERB = -3.18, SOUTH_KERB = -9.5, WEST = -42, EAST = 120;
     public const double MIDDLE = (NORTH_KERB + SOUTH_KERB) / 2;
     /// <summary>How far from the middle of the road a car's middle is when it stands at a kerb, and when it drives.</summary>
@@ -79,6 +79,8 @@ internal static class Road
         public bool Lane => _dir > 0;
         public double Way => _dir;
         public bool TurnsRound => _turn1;
+        /// <summary>Turning out of where it stood, right round to the other lane.</summary>
+        public bool TurnsOut(double s) => _turn0 && s < Out;
 
         public CarPose At(double s)
         {

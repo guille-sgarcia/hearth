@@ -400,7 +400,7 @@ public static class SaveFormat
     static bool Whole(Action? action) => action == null || (action.Type switch
     {
         "go" => action.Next is { } next && Whole(next) && Walkable(action.Waypoints),
-        "ride" => Whole(action.Aim) && Walkable(action.Waypoints),
+        "ride" => Whole(action.Aim) && Walkable(action.Waypoints) && Actions.OnItsWay(action),
         "use" => action.ObjectId != null && action.Verb != null && (action.Clip == null || ObjectActions.ENTER_SECONDS.ContainsKey(action.Clip)) && Finite(action.Remaining) && (action.StageTime == null || Finite(action.StageTime)),
         "talk" => action.PartnerId != null && Finite(action.Remaining),
         "shift" => action.WorkplaceId != null && Finite(action.Banked),

@@ -66,8 +66,10 @@ internal static class Workday
         if (aim.Place != "work" || a.Role != "resident" || a.Commute?.Status != "going" ||
             !Autonomy.Full(a) || a.Needs.Hunger < 25 || Weathers.WeatherOf(w).Wet ||
             Commute.Today(w, a) is not { } job) return to;
-        var left = job.Start - w.Clock.Minute - seconds * Time.DEFAULT_TIMESCALE;
-        var extra = Math.Min(Math.Abs(to - from) - 2 * Road.SwerveX - 1, (left - 11) / (Time.DEFAULT_TIMESCALE *
+        // (From the stop by the door they still go in, round a corner or two, and sit down to it.)
+        var inside = Math.Abs(job.Site.UseX - to) + Math.Abs(job.Site.UseZ - Road.WaitZ(Road.North(job.Site.UseZ)));
+        var left = job.Start - w.Clock.Minute - (seconds + inside / Actions.WALK_SPEED) * Time.DEFAULT_TIMESCALE;
+        var extra = Math.Min(Math.Abs(to - from) - 2 * Road.SwerveX - 1, (left - 6) / (Time.DEFAULT_TIMESCALE *
             (1 / Actions.WALK_SPEED - 1 / Actions.RIDE_SPEED)));
         return extra > 5 ? to + Math.Sign(from - to) * extra : to;
     }

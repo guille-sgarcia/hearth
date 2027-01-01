@@ -392,7 +392,12 @@ public static partial class Actions
         if (next.Type == "board")
         {
             Commit(world, agent, replacing, null);
-            StartRide(world, agent, next.Aim!);
+            // (Somewhere else since they left their car: back to the kerb first.)
+            var off = Rhythm.On(world) ? Math.Abs(agent.Z - Road.WaitZ(Road.North(agent.Z))) : 0;
+            if (off > 1.6) Depart(world, agent, next.Aim!, "ride");
+            else if (off > 0.3 && replacing?.Stage == AFTER_TALK)
+                Go(world, agent, agent.X, Road.WaitZ(Road.North(agent.Z)), new Followup { Type = "board", Aim = next.Aim });
+            else StartRide(world, agent, next.Aim!);
             return;
         }
         if (next.Type == "arrive")
