@@ -132,6 +132,14 @@ jobs:
             --passers=off --hud=off --weather=clear --check-furniture --script="$RUNNER_TEMP/furniture.txt" \
             | tee "$RUNNER_TEMP/furniture.log"
           grep -F 'PASS furniture suite' "$RUNNER_TEMP/furniture.log"
+      - name: Nobody stands with their head in a roof
+        run: |
+          echo "wait 60" > "$RUNNER_TEMP/headroom.txt"
+          XDG_DATA_HOME="$RUNNER_TEMP/headroom-world" timeout 300 "$GODOT" --headless --path game -- \
+            --new --day=7 --hour=11 --picture=low --max-people=10 --faces=adele,soren \
+            --passers=off --hud=off --weather=clear --check-headroom --script="$RUNNER_TEMP/headroom.txt" \
+            | tee "$RUNNER_TEMP/headroom.log"
+          grep -F 'PASS headroom suite' "$RUNNER_TEMP/headroom.log"
       - name: The binding tool takes only what it knows
         run: |
           game/tools/keep-alive/check.sh "$(dotnet nuget locals global-packages --list | sed 's/^[^:]*: *//')/godotsharp/4.7.2/lib/net8.0/GodotSharp.dll"

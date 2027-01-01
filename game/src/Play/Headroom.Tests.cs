@@ -27,6 +27,10 @@ static class Headroom
     /// </summary>
     static readonly HashSet<string> EXPECTED = new() { "ash-house, story 1" };
 
+    /// <summary>What hangs higher than this over a floor shuts it in, and how much of a floor may be under such things: the tops of walls.</summary>
+    const float HIGH = 1.9f;
+    const double COVER = 0.15;
+
     static bool _done;
 
     sealed record Lid(Vector3 A, Vector3 B, Vector3 C, bool Roof, string Name);
@@ -40,6 +44,9 @@ static class Headroom
         var field = Occupy.WalkField();
         var retired = shells.SelectMany(shell => shell.Retired).ToHashSet();
 
+        var shut = new List<string>();
+        var still = Still(view.GetTree().Root);
+
         // The lane as it stands, with everybody's own drawing over it.
         foreach (var s in view.Lane.Structures.Values)
         {
@@ -50,6 +57,7 @@ static class Headroom
             Vec2 P(float x, float z) => new(x, z);
             var plan = new List<Vec2> { P(inner.Position.X, inner.Position.Y), P(inner.End.X, inner.Position.Y), P(inner.End.X, inner.End.Y), P(inner.Position.X, inner.End.Y) };
             rows.Add(Measure($"{s.Id}, story 0", plan, s.FloorTop, [], lids));
+            Shut(s.Id, plan, s.FloorTop, still);
             foreach (var story in field.Floors.Where(floor => floor.Story > 0 && s.Plan.Grow(0.5f).HasPoint(Middle(floor.Polygon))).GroupBy(floor => floor.Story))
                 foreach (var floor in story)
                     rows.Add(Measure($"{s.Id}, story {floor.Story}", floor.Polygon, (float)floor.Top, field.Walls.Where(wall => wall.Story == floor.Story).ToList(), lids));
@@ -72,23 +80,44 @@ static class Headroom
                 var shell = new DrawnHouse(view, new LaneState(), house);
                 shell.Show(model);
                 var lids = Own(shell);
-                if (name.StartsWith("built 12 x 10"))
-                    foreach (var part in shell.Overhead().Where(part => part.Kind == "roof"))
-                        foreach (var mesh in BuildKit.Meshes(part.Node).Where(mesh => mesh.Mesh != null && !System.Text.RegularExpressions.Regex.IsMatch(mesh.Name.ToString(), "_[1-9][0-9]*(_under)?$")))
-                        {
-                            var box = LaneIndex.WorldBox(mesh);
-                            GD.Print($"HEADROOM part {name} {mesh.Name} visible {mesh.Visible} y {box.Position.Y:0.00}..{box.End.Y:0.00} z {box.Position.Z:0.00}..{box.End.Z:0.00} tris {mesh.Mesh.GetFaces().Length / 3}");
-                            if (mesh.Name.ToString().EndsWith("_under")) GD.Print("HEADROOM corners " + string.Join(" ", mesh.Mesh.GetFaces().Select(at => mesh.GlobalTransform * at).Select(at => $"({at.Y:0.00},{at.Z:0.00})")));
-                        }
                 var own = Occupy.FieldFromModel(model);
                 if (own.Floors.Count == 0) throw new Exception($"{name} has no floor to stand on");
+                var over = Still(house);
                 foreach (var floor in own.Floors)
+                {
+                    Shut($"{name}, story {floor.Story}", floor.Polygon, (float)floor.Top, over);
                     rows.Add(Measure($"{name}, story {floor.Story}", floor.Polygon, (float)floor.Top, own.Walls.Where(wall => wall.Story == floor.Story).ToList(), lids));
+                }
             }
             finally { house.Free(); }
         }
 
+        // The bounced light keeps still things in its store after they were hidden. A roof or an upper floor among them goes on
+        // shutting the light out of the opened rooms, which then turn black (the police station's did).
+        void Shut(string house, List<Vec2> polygon, float floor, List<MeshInstance3D> still)
+        {
+            float x0 = (float)polygon.Min(p => p.X), x1 = (float)polygon.Max(p => p.X), z0 = (float)polygon.Min(p => p.Z), z1 = (float)polygon.Max(p => p.Z);
+            var above = new Aabb(new Vector3(x0, floor + HIGH, z0), new Vector3(x1 - x0, 12, z1 - z0));
+            var lids = still.Where(mesh => (mesh.GlobalTransform * mesh.GetAabb()).Intersects(above)).SelectMany(mesh => Lids(mesh, false)).Where(lid => Top(lid) > floor + HIGH).ToList();
+            int points = 0, under = 0;
+            var names = new Dictionary<string, int>();
+            for (var x = x0 + STEP / 2; x < x1; x += STEP)
+                for (var z = z0 + STEP / 2; z < z1; z += STEP)
+                {
+                    if (!Geom.PointInPolygon(new Vec2(x, z), polygon)) continue;
+                    points++;
+                    if (lids.FirstOrDefault(lid => Height(lid, x, z) is { } y && y > floor + HIGH) is not { } hit) continue;
+                    under++;
+                    names[hit.Name] = names.GetValueOrDefault(hit.Name) + 1;
+                }
+            var share = (double)under / Math.Max(1, points);
+            var what = string.Join(", ", names.OrderByDescending(one => one.Value).Take(3).Select(one => $"{one.Key} {(double)one.Value / points:0 %}"));
+            GD.Print($"OVERHEAD {(share > COVER ? "SHUT" : "ok"),-8} {house,-44} {share:0 %} under still things{(what == "" ? "" : ": " + what)}");
+            if (share > COVER) shut.Add(house);
+        }
+
         var wrong = new List<string>();
+        if (shut.Count > 0) wrong.Add("still things in the bounced light over " + string.Join(" and ", shut));
         foreach (var group in rows.GroupBy(row => row.House))
         {
             var row = group.MinBy(one => one.Least)!;
@@ -102,6 +131,10 @@ static class Headroom
         if (wrong.Count > 0) throw new Exception("Headroom: " + string.Join("; ", wrong));
         GD.Print("PASS headroom suite");
     }
+
+    /// <summary>All that the bounced light keeps, whoever drew it and whether or not it is shown now.</summary>
+    static List<MeshInstance3D> Still(Node root) =>
+        root.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Where(mesh => mesh.Mesh is not null && mesh.IsInsideTree() && mesh.GIMode == GeometryInstance3D.GIModeEnum.Static).ToList();
 
     static List<Lid> Own(DrawnHouse shell) =>
         shell.Overhead().SelectMany(part => BuildKit.Meshes(part.Node).SelectMany(mesh => Lids(mesh, part.Kind == "roof"))).ToList();
