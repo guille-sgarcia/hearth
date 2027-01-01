@@ -57,6 +57,8 @@ public class LongLives
             var said = new HashSet<string>();
             var low = new Dictionary<string, double>();
             void Say(string what, string who, string text) { if (said.Add(what + who)) file.WriteLine($"FAULT {what} {who} day {w.Clock.Day:0} {w.Clock.Minute / 60:0.0}: {text}"); }
+            var road = new Dictionary<string, double>(); var came = new HashSet<string>(); var state = new Dictionary<string, string>(); var (shifts, lates, absent, notices) = (0, 0, 0, 0); var lateSum = new List<double>();
+            var mineNow = w.Agents.Where((a) => LifeGoals.Played(w, a)).Select((a) => a.Id).ToHashSet();
             var hour = Math.Floor(Now(w) / 60);
             double babyHours = 0, babyAlone = 0; var told = new HashSet<string>(); var logged = new HashSet<LifeEvent>(); var moved = 0; var taken = 0; var praise = 0; var hired = new Dictionary<string, double>(); var brief = 0; var kids = 0.0; var infants = new Dictionary<string, (double All, double Alone)>();
             for (var day = 0; day < days; day++)
@@ -72,8 +74,30 @@ public class LongLives
                     if (step <= 0) continue;
                     if (Math.Floor(Now(w) / 10) == Math.Floor(was / 10)) continue;
                     Cards?.Invoke(null, new object[] { w, random });
+                    foreach (var note in Actions.TakeNotices(w)) { notices++; if (note.Contains("staying with") || note.Contains("moved") || note.Contains("has left")) file.WriteLine($"NOTICE day {w.Clock.Day:0} {note}"); }
                     foreach (var a in w.Agents)
                     {
+                        if (Environment.GetEnvironmentVariable("HEARTH_TRACE") is { Length: > 0 } trace && trace.Split(':') is [var whom, var onDay] && a.Id == whom && w.Clock.Day == int.Parse(onDay)) file.WriteLine($"TRACE {w.Clock.Minute / 60:0.00} {a.X:0.0},{a.Z:0.0} {a.Action?.Type} {a.Action?.Label ?? a.Action?.Next?.Label ?? a.Action?.Next?.Type} way {a.Action?.Waypoints?.Count} stuck {a.Action?.Stuck:0.0} replans {a.Action?.Replans} hunger {a.Needs.Hunger:0} near {string.Join(",", w.Agents.Where((b) => b != a && Math.Abs(b.X - a.X) + Math.Abs(b.Z - a.Z) < 3).Select((b) => $"{b.Id} {b.Action?.Type} {b.X:0.0},{b.Z:0.0}"))}");
+                        // Standing in the road, and who comes late to work and what they were at when it opened.
+                        if (a.Z > -9.5 && a.Z < -3.18 && a.X > -42 && a.X < 120 && (a.Story ?? 0) == 0 && a.Action?.Type is not "ride" && Hearth.Core.Sim.Layout.InsideClosedHouse(a.X, a.Z) == null)
+                        {
+                            var since = road.TryGetValue(a.Id, out var r0) ? r0 : road[a.Id] = was;
+                            if (Now(w) - since > 30 && said.Add($"road{a.Id}{w.Clock.Day}")) file.WriteLine($"ROAD {a.Id} {(mineNow.Contains(a.Id) ? "played" : "")} day {w.Clock.Day:0} {w.Clock.Minute / 60:0.0}: half an hour in the road at {a.X:0.0},{a.Z:0.0}, {a.Action?.Type} {a.Action?.Label ?? a.Action?.Next?.Label ?? a.Action?.Next?.Type}");
+                            if (Now(w) - since > 180) Say("in the road for hours", a.Id, $"at {a.X:0.0},{a.Z:0.0}, {a.Action?.Type} {a.Action?.Label ?? a.Action?.Next?.Label}");
+                        }
+                        else road.Remove(a.Id);
+                        if (w.Clock.Day >= 2 && Commute.Schedule(w, a) is { } job && Town.WorkDay(job.Site.CareerId, w.Clock.Day) && a.Life?.OffDay != w.Clock.Day)
+                        {
+                            var key = $"{a.Id}|{w.Clock.Day}";
+                            if (w.Clock.Minute > job.Start - 150 && w.Clock.Minute < job.End && Commute.AtWorkplace(a, job.Site) && came.Add(key))
+                            {
+                                shifts++;
+                                var by = w.Clock.Minute - job.Start;
+                                if (by > 1) { lates++; lateSum.Add(by); file.WriteLine($"LATE {a.Id} {a.Role} {(mineNow.Contains(a.Id) ? "played house" : "")} day {w.Clock.Day:0} by {by:0} min at the {job.Site.Id}; at opening: {state.GetValueOrDefault(key)}"); }
+                            }
+                            if (w.Clock.Minute >= job.Start && was % 1440 < job.Start + 10 && !state.ContainsKey(key) && !came.Contains(key)) state[key] = $"{a.Action?.Type} {a.Action?.Label ?? a.Action?.Next?.Label ?? a.Action?.Next?.Type} at {a.X:0},{a.Z:0} hunger {a.Needs.Hunger:0} energy {a.Needs.Energy:0}";
+                            if (w.Clock.Minute >= job.End && !came.Contains(key) && said.Add("absent" + key)) { absent++; file.WriteLine($"ABSENT {a.Id} {a.Role} {(mineNow.Contains(a.Id) ? "played house" : "")} day {w.Clock.Day:0} from the {job.Site.Id}; at opening: {state.GetValueOrDefault(key)}"); }
+                        }
                         var here = (a.X, a.Z, a.Story ?? 0);
                         var old = at.GetValueOrDefault(a.Id);
                         if (Math.Abs(old.X - a.X) + Math.Abs(old.Z - a.Z) > 1 || old.S != here.Item3 || a.Action?.Type != "go") { at[a.Id] = here; gone[a.Id] = was; }
@@ -116,6 +140,7 @@ public class LongLives
                 var feelings = w.Society.Feelings;
                 var marks = w.Economy.Households.Select((h) => h.Marks).OrderBy((m) => m).ToList();
                 file.WriteLine($"DAY {day + 1}: people {w.Agents.Count} grown {w.Agents.Count(Grown.Is)} infants {f.Infants.Count} homes {w.Households.Count(h => h.MemberIds.Count > 0)} died {f.People.Count((p) => p.Died != null)} counts {string.Join(",", f.Counts.Select((p) => $"{p.Key}={p.Value}"))} marks {marks[0]:0}/{marks[marks.Count / 2]:0}/{marks[^1]:0} sum {marks.Sum():0} arrears {w.Economy.Households.Sum((h) => h.Arrears):0} couples {w.Life.Bonds.Count((b) => b.Romance is "partners" or "living")} feuds {w.Life.Bonds.Count((b) => !string.IsNullOrEmpty(b.Feud))} friendship {feelings.Average((r) => r.Friendship):0.0} resentment {feelings.Average((r) => r.Resentment):0.0} employed {w.Economy.Households.Sum((h) => h.Employments.Count)} missedkids {f.Infants.Sum((i) => i.Missed):0.0} save {text.Length / 1024} KB");
+                file.WriteLine($"WORK shifts come to {shifts}, later than a minute {lates} (mean {(lateSum.Count > 0 ? lateSum.Average() : 0):0}, most {(lateSum.Count > 0 ? lateSum.Max() : 0):0}), absent {absent}; notices {notices}");
                 file.WriteLine($"CARE babies' hours {babyHours}, with nobody grown at home {babyAlone}; taken in {taken}; moved {moved}; praise for the houses in five days {praise}; hired and retired within five days {brief}");
                 file.WriteLine("LISTS " + string.Join(" ", most.Where((p) => p.Value >= 25).OrderByDescending((p) => p.Value).Take(24).Select((p) => $"{p.Key}={p.Value}")));
                 Cards?.DeclaringType!.GetMethod("Figures")!.Invoke(null, new object[] { w, file });
