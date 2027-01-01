@@ -436,7 +436,7 @@ public partial class Main : Node3D
     /// They are there and the neighbours too, the HUD has been drawn and its panels are ready, and a few frames in a row were short: the
     /// first long ones are over before anybody sees them. (Not waited for longer than <see cref="Rests"/>: on a slow machine frames are long while the neighbours come in.)
     /// </summary>
-    bool Opened()
+    internal bool Opened()
     {
         if (!Met()) { _met = 0; return false; }
         var now = Godot.Time.GetTicksMsec();
