@@ -1,0 +1,28 @@
+using System; using System.IO; using System.Linq; using Hearth.Core.Building; using Hearth.Core.Menu; using Hearth.Core.Sim; using Xunit; using V = Hearth.Core.Building.Validate;
+namespace Hearth.Core.Tests.Sim;
+// Saves with houses players built, written by the code of swarm/next before the roofs were mended.
+[Collection("Walk field")]
+public class TmpHouses {
+  const string Lot = "alder-house";
+  static T Must<T>(BuildingResult<T> r) => r.Ok ? r.Value : throw new Exception(string.Join(", ", r.Issues.Select(i => i.Message)));
+  static void Keep(string id, Func<HouseholdModel, HouseholdModel> more) {
+    BuildLife.ResetPublished();
+    var w = Worlds.CreateLane(1); Assert.True(HomeHousing.SwitchHousehold(w, "birch").Ok); BuildLife.PublishHousehold(w);
+    for (var i = 0; i < 40; ++i) SimLoop.Simulate(w, .05);
+    BuildLife.RefundPurse(w, 200); Assert.True(HomePlots.Buy(w, "birch", Lot).Ok);
+    var s = new BuildingSession("lane", BuildLife.OpenHome(w, Lot).Value);
+    Assert.True(Play.ApplyEdit(s, StarterHome.Build(s.Model), BuildLife.PursePort(w)).Ok);
+    Assert.True(Play.ApplyEdit(s, Model.Ok(more(s.Model)), BuildLife.PursePort(w)).Ok);
+    BuildPlayTests.Commit(w, s); Assert.True(HomeHousing.MoveHome(w, "birch", Lot).Ok);
+    var m = w.Buildings[Lot];
+    Console.WriteLine($"OUT {id}: walls {m.Walls.Count} stories {Rooms.StoriesOf(m).Count()} stairs {m.Stairs.Count} roofs {string.Join(" ", m.Roofs.Select(r => $"[{r.Id} s{r.Story} {r.Form} {r.Covering} eave {r.Eave:0.00} depth {r.Depth:0.0}]"))}");
+    new SaveSlots(Environment.GetEnvironmentVariable("SAVES")!).Write(id, SaveFormat.SaveWorld(w, "x"), SaveSlots.Describe(w));
+  }
+  [Fact] public void Go() {
+    Keep("two-stories", m => { var rise = Stories.FlightRise(0, 1, Stories.GroundWallTop(m));
+      return Stories.RaiseForStair(Must(V.TryAddStair(m, new StairRun { Id = "up", Position = new(39.4, -18.1), Rotation = Math.PI / 2, Width = 1, Run = 3.2, Rise = rise, Steps = Stories.FlightSteps(rise), Form = "straight", Direction = "up", Story = 0 }))); });
+    Keep("wing", m => { foreach (var (id, a, b) in new[] { ("wing-n", new Vec2(45.5, -16), new Vec2(49.5, -16)), ("wing-e", new Vec2(49.5, -16), new Vec2(49.5, -21)), ("wing-s", new Vec2(49.5, -21), new Vec2(45.5, -21)) })
+        m = Must(V.TryAddWall(m, new WallSegment { Id = id, A = a, B = b, Thickness = .22, Height = 2.4, Exterior = "clapboard", Interior = "reed", Story = 0 }));
+      return Stories.CoverClosedRooms(m); });
+  }
+}

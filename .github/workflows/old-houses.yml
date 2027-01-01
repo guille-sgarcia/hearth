@@ -1,0 +1,52 @@
+name: old-houses
+on:
+  push:
+    branches: [sheets/old-houses]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - name: Build and take the pictures
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq mesa-vulkan-drivers xvfb xauth
+          name=Godot_v4.7.2-stable_mono_linux_x86_64
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$name.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          GODOT="$RUNNER_TEMP/$name/Godot_v4.7.2-stable_mono_linux.x86_64"
+          export HEARTH_SHOTS="$RUNNER_TEMP/shots" SIDE=${{ matrix.side }}; mkdir -p "$HEARTH_SHOTS"
+          export SAVES="$RUNNER_TEMP/saves"; mkdir -p "$SAVES"
+          git worktree add --detach "$RUNNER_TEMP/old" 93a1358f
+          cp .github/probe/TmpHouses.cs.txt "$RUNNER_TEMP/old/game/tests/Sim/TmpHouses.cs"
+          (cd "$RUNNER_TEMP/old" && dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~TmpHouses' --logger 'console;verbosity=detailed' | grep -aE "OUT|rror|Passed|Failed" | head -30)
+          find "$SAVES" -type f | head; cp -R "$SAVES" "$HEARTH_SHOTS/saves"
+          [ $SIDE = after ] || git checkout 93a1358f -- game/src/Build/HouseholdView.cs game/src/Build/RoofSlopes.cs game/src/WayOut.cs game/src/View/InteriorProbes.cs
+          [ $SIDE = after ] || { git rm -q --cached game/src/Play/Headroom.Tests.cs; mv game/src/Play/Headroom.Tests.cs "$RUNNER_TEMP/"; git checkout 93a1358f -- game/src/Play/PlayHouse.cs game/src/Play/DrawnHouse.Tests.cs; }
+          cd game; bash tools/sync-models.sh; dotnet build Hearth.csproj -v q -p:WarningLevel=0
+          timeout 1500 "$GODOT" --headless --import > "$HEARTH_SHOTS/import.log" 2>&1 || echo "import: exit $?"
+          one() { # SAVE X,Z
+            export HOME="$RUNNER_TEMP/home-$1"; unset XDG_DATA_HOME; U="$HOME/.local/share/godot/app_userdata/Hearth"; mkdir -p "$U/scripted"; cp -R "$SAVES"/. "$U/"; cp -R "$SAVES"/. "$U/scripted/"
+            printf '%s\n' "wait 90" "see $2,0.5,0.35,19" "wait 40" "shot $1-$SIDE-a.png" "see $2,2.7,0.4,22" "wait 40" "shot $1-$SIDE-b.png" "see $2,1.57,0.25,15" "wait 40" "shot $1-$SIDE-c.png" "given hour 21.5" "wait 90" "see $2,0.5,0.35,19" "wait 40" "shot $1-$SIDE-night.png" > "$HEARTH_SHOTS/$1.txt"
+            timeout -k 5 1200 xvfb-run -a "$GODOT" --path . --audio-driver Dummy --resolution 1280x720 -- --script="$HEARTH_SHOTS/$1.txt" --load="$1" --weather=clear --sync-builds --picture=medium --hud=off --passers=off > "$HEARTH_SHOTS/$1.log" 2>&1 || echo "game: exit $?"
+            grep -aE "^(PASS|FAIL|House)|xception|ERROR" "$HEARTH_SHOTS/$1.log" | cut -c1-300 | sort | uniq -c | head -20
+          }
+          one two-stories 42,-18; one wing 44,-18
+          ls "$HEARTH_SHOTS"/*.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: old-${{ matrix.side }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
