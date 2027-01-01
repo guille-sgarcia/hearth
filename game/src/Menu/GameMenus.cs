@@ -50,7 +50,7 @@ public sealed partial class GameMenus : Node, IMenuHost
     readonly MenuLayer menu = null!;
     readonly AutosaveClock clock = new();
     /// <summary>What puts the parts at rest as they were.</summary>
-    readonly List<Action> resting = new();
+    readonly List<System.Action> resting = new();
     (float Yaw, float Pitch, float Distance) view;
     Vector3 _titleBaseFocus = new(7.9f, 1.42f, 0.65f);
     float _titleBaseYaw = -2.18f, _titleBasePitch = TitlePitch, _titleBaseDist = TitleDistance;
