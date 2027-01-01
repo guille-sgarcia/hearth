@@ -482,7 +482,7 @@ public sealed class ActionCard
         }
         var title = RingOffers.Title(item, c.Topics.Count > 0);
         // (What it costs stands behind it, smaller.)
-        var cut = title.EndsWith(" marks") ? title.LastIndexOf(" · ", StringComparison.Ordinal) : -1;
+        var cut = title.EndsWith(" marks") || title.EndsWith(" mark") ? title.LastIndexOf(" · ", StringComparison.Ordinal) : -1;
         var icon = item.Id is "gift" or "present" ? "gift" : HudIcons.Action(item.Id, title);
         var refused = !string.IsNullOrEmpty(item.Refusal);
         if (refused || item.Disabled)
