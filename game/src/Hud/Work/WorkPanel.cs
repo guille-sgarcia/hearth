@@ -79,7 +79,7 @@ public sealed class WorkPanel : InfoPanel
 
     public new void Paint(HudState s)
     {
-        PaintAsk(s, s.Work?.Ask);
+        PaintAsk(s, s.WorkAsk);
         base.Paint(s);
     }
 
@@ -90,12 +90,12 @@ public sealed class WorkPanel : InfoPanel
 
     void PaintAsk(HudState s, WorkAsk? ask)
     {
-        var key = ask == null ? "" : ask.Id + s.AgentId + s.Work!.Place;
+        var key = ask == null ? "" : $"{ask.Id}|{ask.Who}|{ask.Name}|{ask.Place}";
         if (key == asked) return;
         asked = key;
         if (ask == null) { Kit.Show(Ask, false); return; }
         HudParts.Clear(askBody);
-        Ask.Title = $"At the {ask.Place}";
+        Ask.Title = ask.Name.Length > 0 ? $"{ask.Name}, at the {ask.Place}" : $"At the {ask.Place}";
         askBody.AddChild(Kit.Words(ask.Text, 19, 560, Kit.Ink, wrap: true, most: AskWidth - 52));
         foreach (var (answer, which) in new[] { (ask.First, "first"), (ask.Second, "second") })
         {
@@ -103,8 +103,9 @@ public sealed class WorkPanel : InfoPanel
             var face = Kit.Column(2);
             face.AddChild(Kit.Words(answer.Label, 20, 700, Kit.Ink, wrap: true, most: AskWidth - 84));
             face.AddChild(Kit.Words(answer.Hint, 18, 540, Kit.Soft, wrap: true, most: AskWidth - 84));
-            askBody.AddChild(new GlassCard(face, () => Send("answer", pick), answer.Hint) { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+            askBody.AddChild(new GlassCard(face, () => hud.Post(new HudCommand.Work(ask.Who, "answer", pick)), answer.Hint) { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         }
+        if (ask.By.Length > 0) askBody.AddChild(Kit.Words(ask.By, 18, 560, Kit.Soft, wrap: true, most: AskWidth - 52));
         Kit.Show(Ask, true);
         Place(frameSize, bottomLimit);
     }

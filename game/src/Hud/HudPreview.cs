@@ -138,6 +138,7 @@ public partial class HudPreview : Node
         if (args.ContainsKey("needs")) Needs.SetNeedSet(world.Agents.First((a) => a.Role == "player"), "wellbeing");
         if (args.ContainsKey("alerts")) Alerts(world);
         if (args.ContainsKey("work")) WorkOf(world, args["work"] == "ask");
+        if (args.TryGetValue("story", out var told)) StoryOf(world, told);
         if (args.ContainsKey("family")) FamilyOf(world, args["family"] == "ask");
         if (args.TryGetValue("card", out var example) && example is "created" or "child")
         {
@@ -310,6 +311,24 @@ public partial class HudPreview : Node
     }
 
     /// <summary><c>--work</c>: a played person some weeks into a job, with things made and neighbours asking; <c>--work=ask</c>: something has come up.</summary>
+    /// <summary><c>--story=relative</c>: one of the situations put to the played person, or, where that does not hold for them here, the first that does; <c>--story=goal</c>: a goal at its turning.</summary>
+    static void StoryOf(World world, string kind)
+    {
+        var town = Town.Ensure(world);
+        (town.Rhythm, town.Costs) = (true, true);
+        Life.Ensure(world);
+        var me = world.Agents.First((a) => a.Role == "player");
+        if (kind == "goal")
+        {
+            LifeGoals.Choose(world, me, "write");
+            me.Life!.Goals!.Held[^1].Done.AddRange(new double[] { 0, 1 });
+            return;
+        }
+        if (Director.Start(world, kind, me.Id)) return;
+        var other = Situations.ALL.FirstOrDefault((def) => Director.Start(world, def.Id, me.Id));
+        GD.Print($"[hud] {kind} does not hold for {me.Id}; showing {other?.Id ?? "nothing"}");
+    }
+
     static void WorkOf(World world, bool ask)
     {
         var town = Town.Ensure(world);

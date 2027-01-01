@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Hearth.Core.Sim;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -63,9 +64,13 @@ public class SoakTests
         var faults = new List<string>();
         for (var seed = int.Parse(span[0]); seed <= int.Parse(span[^1]); seed++)
         {
-            var soak = new Soak(seed);
+            // (HEARTH_LANE=fresh: a cast of its own for each seed. own: a household of eight moved in on one.)
+            var soak = new Soak(seed, Environment.GetEnvironmentVariable("HEARTH_LANE") switch { "fresh" => Casts.CreateLane, "own" => StoryStartTests.OwnLane, "house" => WantTests.AnyHouse, _ => null }, Environment.GetEnvironmentVariable("HEARTH_LANE") == "house" || Environment.GetEnvironmentVariable("HEARTH_POOR") == "1");
+            // (At the fastest pace from the first; the runs change it as they go.)
+            soak.World.Clock.TimeScale = Time.PACE_SCALE[3];
             soak.Run(days);
             Say(soak, seed);
+            foreach (var (sort, row) in soak.Unfed) if (row.Low > 0 || sort == "free") Console.WriteLine($"HUNGRY {seed} {sort}: {row.Low:0} min under five, {row.Empty:0} at nothing{(row.Longest > 0 ? $", {row.Longest:0} on end ({row.Where})" : "")}");
             faults.AddRange(soak.Faults);
         }
         Assert.True(faults.Count == 0, string.Join("\n", faults));

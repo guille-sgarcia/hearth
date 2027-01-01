@@ -49,12 +49,19 @@ public class TownLivenessTests
             foreach (var item in world.Town!.Events) held[item.Id] = item;
             foreach (var agent in world.Agents)
             {
-                var days0 = log[agent.Id];
                 var index = (int)(world.Clock.Day - start);
+                // (Somebody's cousin may come to stay: the days before, and the one they came on, are not asked about.)
+                if (!log.ContainsKey(agent.Id))
+                {
+                    log[agent.Id] = Enumerable.Range(0, index + 1).Select((_) => new Day { Ate = true, Slept = true }).ToList();
+                    still[agent.Id] = (agent.X, agent.Z, "", now);
+                }
+                var days0 = log[agent.Id];
                 while (days0.Count <= index) days0.Add(new Day());
                 var today = days0[index];
                 var job = Commute.LaneJob(world, agent);
-                today.WorkDay = job != null && Town.WorkDay(job.Site.CareerId, world.Clock.Day);
+                // (Nor is a day off: ill, or with a little one.)
+                today.WorkDay = job != null && Town.WorkDay(job.Site.CareerId, world.Clock.Day) && agent.Life?.OffDay != world.Clock.Day;
                 foreach (var action in Channels.RunningActivities(agent))
                 {
                     if (action.Type == "use" && action.Verb == "eat") today.Ate = true;
@@ -95,7 +102,7 @@ public class TownLivenessTests
         foreach (var item in run.Held.Values) output.WriteLine($"  day {item.Day} {item.Title} [{item.State}{(item.Covered ? ", covered" : "")}] came {item.Came.Count}: {string.Join(",", item.Came)} most {item.Most}");
         foreach (var note in world.Town.Notes.TakeLast(30)) output.WriteLine($"  {note.Day}/{Time.FormatClock(note.Minute)} [{note.Kind}] {note.Text}");
 
-        Assert.Equal(9, world.Agents.Count);
+        Assert.InRange(world.Agents.Count, 9, 10);
         // The first and last days are partial; every whole day in between is checked.
         foreach (var (id, days) in run.Days)
         {

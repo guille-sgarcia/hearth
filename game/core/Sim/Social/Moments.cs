@@ -28,7 +28,7 @@ public static class Moments
         if (kind is "triangle" or "rift" or "reconcile" or "breakup" && Sight.Between(a, b, 3))
         {
             foreach (var p in new[] { a, b })
-                if (p.Role != "player" && p.Queue is not { Count: > 0 } && p.Action is { Type: "go", Next.Type: "idle" or "talk" })
+                if (p.Role != "player" && p.Queue is not { Count: > 0 } && Consent.Yields(p, Consent.Breaks.Wish) && p.Action is { Type: "go", Next.Type: "idle" or "talk" })
                     Actions.CancelAction(w, p);
         }
     }

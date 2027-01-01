@@ -111,7 +111,7 @@ public static class SocialOffers
         if (b == "chat" && pose == "walk")
         {
             var coming = target.Action?.Type == "go" && target.Action.Next!.Type == "talk";
-            if (coming) return SocialReply.Accept($"{name} is in.");
+            if (coming) return SocialReply.Accept($"{name}: \"Yes, all right.\"");
             return SocialReply.Change("walk", $"{name} keeps walking: \"Walk with me.\"");
         }
         if (b == "walk" && mood == "Hungry" && pose != "eat") return SocialReply.Change("meal", $"{name} is hungry: \"Not a walk. I'd rather eat.\"");
@@ -168,7 +168,7 @@ public static class SocialOffers
             };
         }
         if (b == "meal" && pose != "eat" && mood != "Hungry") return SocialReply.Change("chat", $"{name} isn't eating. \"We can just talk.\"");
-        return SocialReply.Accept($"{name} is in.");
+        return SocialReply.Accept($"{name}: \"Yes, all right.\"");
     }
 
     public static SocialMenu SocialMenuOf(World world, Agent actor, Agent target)
@@ -488,7 +488,7 @@ public static class SocialOffers
     static SocialResult JoinIn(World world, Agent actor, Agent target)
     {
         var existing = SocialModel.GroupOf(world, target.Id);
-        if (existing == null) return Enact(world, actor, target, "chat", $"{First(target)} is in.");
+        if (existing == null) return Enact(world, actor, target, "chat", $"{First(target)}: \"Yes, all right.\"");
         if (!existing.MemberIds.Contains(actor.Id))
         {
             if (Rhythm.On(world)) SocialModel.DropMember(world, actor.Id);
@@ -499,7 +499,7 @@ public static class SocialOffers
         var partnerId = existing.MemberIds.FirstOrDefault((id) => id != actor.Id) ?? target.Id;
         var move = MoveFor(actor, spot, existing.Story, partnerId, existing.Remaining);
         var seated = SocialModel.PostureOf(actor) == "sit" || SocialModel.PostureOf(actor) == "eat";
-        return new SocialResult($"You join {First(target)}.", true, false, new List<string>(), seated ? new List<SocialMove>() : new List<SocialMove> { move });
+        return new SocialResult($"You join {First(target)}.", actor.Role == "player", false, new List<string>(), seated ? new List<SocialMove>() : new List<SocialMove> { move });
     }
 
     /// <summary>Ask, and let the other person accept, refuse, or change it.</summary>
@@ -508,7 +508,7 @@ public static class SocialOffers
         if (offerId == "leave")
         {
             Actions.LeaveTalk(world, actor);
-            return new SocialResult($"You step away from {First(target)}.", true, false, new List<string>(), new List<SocialMove>());
+            return new SocialResult($"You step away from {First(target)}.", actor.Role == "player", false, new List<string>(), new List<SocialMove>());
         }
         if (offerId == "join")
         {
@@ -561,6 +561,7 @@ public static class SocialOffers
             }
             SocialModel.Recall(world, actor, $"{First(target)} kept their distance");
             Life.OnRefused(world, actor, target, BaseOf(offerId), reply.Snub && !reply.Busy, rejected);
+            Headway.TakeNo(world, actor, target.Id, reply.Busy);
             return new SocialResult(reply.Line, actor.Role == "player", true, new List<string>(), new List<SocialMove>());
         }
         SocialStories.Response(world, actor, target, reply);

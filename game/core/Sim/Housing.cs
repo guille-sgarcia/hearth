@@ -134,13 +134,13 @@ public static partial class HomeHousing
         if (next == null) return TenureResult.Refused($"{home.Name} is empty");
         if (next.Role != "player")
         {
-            foreach (var agent in world.Agents)
+            var told = Consent.Told(next);
+            Consent.Control(world, next);
+            if (!told)
             {
-                if (agent.Role == "player") agent.Role = "resident";
+                Actions.CancelAction(world, next);
+                next.Queue = null;
             }
-            next.Role = "player";
-            Actions.CancelAction(world, next);
-            next.Queue = null;
         }
         Streams.ApplyStream(world);
         return TenureResult.Done($"Playing {home.Name}");
@@ -272,17 +272,7 @@ public static class Households
         if (home == null) return null;
         var next = home.MemberIds.Select((id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)).Where((agent) => agent != null).OrderBy((agent) => Grown.Is(agent!) ? 0 : 1).FirstOrDefault();
         if (next == null) return null;
-        var current = world.Agents.FirstOrDefault((agent) => agent.Role == "player");
-        if (current != null && current.Id != next.Id)
-        {
-            current.Role = "resident";
-            if (current.Action?.Type == "go" && current.Action.Next!.Type == "idle") current.Action = null;
-        }
-        if (next.Action?.Type == "go") Actions.CancelAction(world, next);
-        next.Role = "player";
-        world.Control ??= new Control();
-        world.Control.WishX = 0;
-        world.Control.WishZ = 0;
+        Consent.Control(world, next);
         return next;
     }
 }

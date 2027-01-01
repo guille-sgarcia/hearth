@@ -81,7 +81,7 @@ public static class Memories
         if (simMinutes <= 0 || agent.Memory.Count == 0) return;
         // The TypeScript maps to fresh objects; nothing else holds a memory, so fading in place is the same.
         var memory = agent.Memory;
-        var kept = 0;
+        var (kept, notable) = (0, 0);
         for (var i = 0; i < memory.Count; i++)
         {
             var item = memory[i];
@@ -91,9 +91,11 @@ public static class Memories
             if (item.Weight == null) JsJson.AddKey(item, "weight");
             item.Weight = weight;
             memory[kept++] = item;
+            if (item.Notable) notable++;
         }
         if (kept < memory.Count) memory.RemoveRange(kept, memory.Count - kept);
-        TrimMemories(agent);
+        // (Counted on the way: every step, for everybody, there is nearly always nothing over.)
+        if (kept - notable > MEMORY_CAP || notable > NOTABLE_CAP) TrimMemories(agent);
     }
 
     /// <summary>Add a memory made whole by the caller (the life layer's notable ones) and trim.</summary>

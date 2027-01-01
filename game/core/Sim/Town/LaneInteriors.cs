@@ -8,7 +8,7 @@ namespace Hearth.Core.Sim;
 /// <summary>Starting furniture belongs to the lot. These are ordinary editable walls and
 /// pieces with no resale credit. Coordinates are metres from the minimum X,Z of each shell.
 /// Never run this on a load, a move or a change of household.</summary>
-internal sealed class LaneInteriors
+internal sealed partial class LaneInteriors
 {
     readonly HouseholdModel model;
     readonly Structure site;
@@ -48,9 +48,9 @@ internal sealed class LaneInteriors
     sealed record Palette(string Main, string Bedroom, string Boards, string Bath, string Cover,
         string Seating, string Curtains, double WindowX, bool BackWindow = false);
 
-    void FinishRooms()
-    {
-        var colors = site.Id switch
+    void FinishRooms() => FinishRooms(PaletteOf(site.Id));
+
+    static Palette PaletteOf(string house) => house switch
         {
             "ash-house" => new Palette("mist", "sage", "parquet", "diamond", "navy", "cloth", "linen", 4.5, true),
             "birch-house" => new Palette("linen", "panel", "ash", "checker", "mustard", "navy", "cloth", 6.785, true),
@@ -59,9 +59,11 @@ internal sealed class LaneInteriors
             "willow-house" => new Palette("paper", "reed", "ash", "sea", "rust", "cloth", "linen", 9.17),
             "moss-house" => new Palette("reed", "milk", "walnut", "diamond", "linen", "mustard", "mustard", 8.33),
             "orchard-house" => new Palette("stripe", "sage", "parquet", "sea", "cloth", "navy", "navy", 10.5),
-            _ => throw new ArgumentException(site.Id),
+            _ => throw new ArgumentException(house),
         };
 
+    void FinishRooms(Palette colors)
+    {
         story = 0;
         Put("curtains", colors.WindowX, colors.BackWindow ? site.MaxZ - site.MinZ - .33 : .33, colors.BackWindow ? Up : 0);
         var beds = model.Furniture.Where(p => p.Kind == "bed").ToList();
@@ -112,6 +114,9 @@ internal sealed class LaneInteriors
                 Width = 1.2, Height = 2.4, Kind = "door", Paid = 0,
             });
     }
+
+    /// <summary>Which way somebody lying in this bed has their feet, as a piece turned by nothing has them along +z. (The lane's own beds are turned from how each was modelled.)</summary>
+    internal static double FeetOf(FurniturePiece bed) => bed.Rotation + (bed.Builtin switch { "birch-bed" => Left, "cedar-bed" or "birch-bed-2" => Up, { } id when id.Contains("spare") => Math.Atan2(Furnish.PieceById(id)!.UseX - Furnish.PieceById(id)!.X, Furnish.PieceById(id)!.UseZ - Furnish.PieceById(id)!.Z), _ => 0 });
 
     void Move(string id, double x, double z, double turn = 0)
     {
@@ -210,8 +215,8 @@ internal sealed class LaneInteriors
         Put("chair-plain", 3.51, 2.88, Left);
         Put("room-bathroom-shower-stall", 10.26, 5.83);
         Put("room-bathroom-skirted-toilet", 9.02, 8.4, Up);
-        Move("birch-bed-2", 2.35, 7.36);
-        Move("birch-bed", 5.51, 7.37, Left);
+        Move("birch-bed-2", 2.35, 7.84);
+        Move("birch-bed", 5.51, 7.86, Left);
         Put("dresser", 1.04, 8.52, Up);
         Put("wardrobe", 0.61, 6.57, Right);
         Move("birch-desk", 4.15, 8.47);
@@ -245,9 +250,9 @@ internal sealed class LaneInteriors
         Put("chair-plain", 2.73, 1.82);
         Put("room-bathroom-skirted-toilet", 2.29, 7.37, Up);
         Put("room-bathroom-shower-stall", 0.75, 7.2, Up);
-        Move("cedar-bed", 7.95, 6.28, Right);
+        Move("cedar-bed", 8.84, 6.28, Right);
         Put("dresser", 5.18, 7.52, Up);
-        Put("nightstand", 9.27, 6.26);
+        Put("nightstand", 9.55, 7.25);
         Move("cedar-stereo", 7.08, 3.43);
         Put("rug-round", 8.25, 3.39);
         Put("side-table", 9.29, 2.58);
@@ -256,7 +261,7 @@ internal sealed class LaneInteriors
         Put("plant-snake", 8.42, 0.63);
         Put("room-decor-laundry-basket", 3.65, 7.38);
         Put("lamp-plain", 9.39, 4.38);
-        Put("room-bedroom-bedside-lamp", 9.27, 6.26);
+        Put("room-bedroom-bedside-lamp", 9.55, 7.25);
         Put("room-kitchen-pendant", 2.08, 1.62);
     }
 
@@ -275,7 +280,7 @@ internal sealed class LaneInteriors
         Put("room-kitchen-counter", 2.135, 0.57);
         Put("room-kitchen-fridge", 3.52, 0.57);
         Put("room-kitchen-sink", 4.365, 0.57);
-        Move("maple-bed", 8.45, 3.45);
+        Move("maple-bed", 10.91, 3.95, Left);
         Move("maple-cupboard", 5.79, 0.53, Left);
         Put("table-good", 3.38, 3.02);
         Put("chair-good", 2.26, 3.02, Right);
@@ -285,8 +290,8 @@ internal sealed class LaneInteriors
         Put("room-bathroom-shower-stall", 0.81, 5.72);
         Put("room-bathroom-bath-mat", 1.75, 6.64);
         Put("wardrobe", 8.82, .54);
-        Put("nightstand", 9.55, 2.84);
-        Put("dresser", 11.5, 3.79, Left);
+        Put("nightstand", 11.6, 3.05, Left);
+        Put("dresser", 11.5, 1.97, Left);
         Put("loveseat", 9.81, 10.79, Up);
         Put("coffee-table", 9.21, 8.93);
         Put("rug", 9.51, 9.41);
@@ -297,7 +302,7 @@ internal sealed class LaneInteriors
         Put("room-decor-photo-frame", 0.5, 3.41);
         Put("room-kitchen-kettle", 2.4, 0.56);
         Put("lamp-good", 3.29, 9.45);
-        Put("room-bedroom-bedside-lamp", 9.55, 2.84);
+        Put("room-bedroom-bedside-lamp", 11.6, 3.05);
         Put("room-decor-ceiling-light", 3.33, 2.26);
     }
 
@@ -314,7 +319,7 @@ internal sealed class LaneInteriors
         Put("room-kitchen-stove", 1.675, 0.54);
         Put("city-counter", 2.81, 0.54);
         Put("room-kitchen-sink", 3.965, 0.54);
-        Move("willow-bed", 7.53, 3.94);
+        Move("willow-bed", 9.05, 4.03, Up);
         Move("willow-cupboard", 0.53, 2.87);
         Put("room-dining-small-table", 3.16, 3.12);
         Put("room-dining-dining-chair", 3.16, 2.28);
@@ -325,7 +330,7 @@ internal sealed class LaneInteriors
         Put("room-bathroom-shower-stall", 10.19, 5.95);
         Put("room-bathroom-lidded-hamper", 8.63, 7.83);
         Put("dresser", 7.73, 0.54);
-        Put("nightstand", 8.61, 4.00);
+        Put("nightstand", 10, 4.7);
         Move("willow-desk", 8.6, 11.5);
         Move("willow-bookcase", 10.59, 9.04);
         Put("loveseat", 2.72, 10.05, Left);
@@ -354,7 +359,7 @@ internal sealed class LaneInteriors
         Put("city-counter", 0.56, 1.835, Right);
         Put("room-kitchen-sink", 0.56, 2.99, Right);
         Put("stove-plain", 0.56, 3.755, Right);
-        Move("moss-bed", 6.54, 3.7);
+        Move("moss-bed", 7.95, 3.66, Up);
         Move("moss-cupboard", 2.88, 0.51, Left);
         Put("room-dining-small-table", 3.21, 3.19);
         Put("chair-plain", 2.35, 3.19, Right);
@@ -362,7 +367,7 @@ internal sealed class LaneInteriors
         Move("moss-sink", 9.59, 6.4);
         Put("bath-plain", 8.64, 5.35, Right);
         Put("room-bathroom-skirted-toilet", 7.86, 7.05, Up);
-        Put("nightstand", 7.61, 3.76);
+        Put("nightstand", 8.88, 4.33);
         Put("dresser", 6.52, 0.51);
         Put("room-bedroom-laundry-hamper", 9.5, 4);
         Move("moss-desk", 8, 10.48);
@@ -393,7 +398,7 @@ internal sealed class LaneInteriors
         Put("room-kitchen-stove", 0.57, 1.625, Right);
         Put("room-kitchen-counter", 0.57, 2.99, Right);
         Put("room-kitchen-sink", 0.57, 4.375, Right);
-        Move("orchard-bed", 8.39, 3.75);
+        Move("orchard-bed", 10.2, 3.79, Up);
         Move("orchard-cupboard", 3.12, 0.56, Left);
         Put("room-dining-large-table", 3.89, 3.51, Right);
         Put("room-dining-dining-chair", 3, 3, Right);
@@ -404,7 +409,7 @@ internal sealed class LaneInteriors
         Put("room-bathroom-skirted-toilet", 9.72, 5.55);
         Put("room-bathroom-shower-stall", 11.17, 5.71);
         Put("room-bathroom-linen-column", 9.58, 7.78);
-        Put("nightstand", 9.54, 3.22);
+        Put("nightstand", 9.28, 4.46);
         Put("wardrobe", 8.82, .54);
         Put("dresser", 11.52, 3.82, Left);
         Move("orchard-desk", 9, 10.48);

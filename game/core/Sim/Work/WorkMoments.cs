@@ -6,21 +6,47 @@ using Hearth.Core.Js;
 namespace Hearth.Core.Sim;
 
 /// <summary>Something that comes up at work and waits for an answer: what it is, and the two ways to take it.</summary>
-public sealed record WorkAsk(string Id, string Place, string Text, WorkAnswer First, WorkAnswer Second);
+public sealed record WorkAsk(string Id, string Place, string Text, WorkAnswer First, WorkAnswer Second)
+{
+    /// <summary>Whose it is, and their name when that is not the one being steered ("" when it is).</summary>
+    public string Who { get; init; } = "";
+    public string Name { get; init; } = "";
+    /// <summary>What becomes of no answer.</summary>
+    public string By { get; init; } = "";
+}
 
 public sealed record WorkAnswer(string Label, string Hint);
 
 /// <summary>
 /// The turns a working day takes. Now and then something comes up out of how things stand (a slip on a day that is
 /// going badly, a crew that likes them and is behind, somebody too tired to stand), with two ways to take it, and
-/// each costs one thing to win another: the boss, the crew, the day's work, pay, rest. The played person is asked;
-/// everybody else answers by their nature. One a day at most, and most days none.
+/// each costs one thing to win another: the boss, the crew, the day's work, pay, rest. For everybody of the
+/// played household the player is asked, and without an answer nothing is decided; the neighbours answer by their nature. One a day at most, and most days none. Most of them belong to the one
+/// workplace (WorkTrades.cs) and name its people; a few could happen anywhere.
 /// </summary>
-public static class WorkMoments
+public static partial class WorkMoments
 {
-    sealed record Answer(string Label, string Hint, Func<World, Agent, WorkBook, string> Do);
+    sealed record Answer(string Label, string Hint, Func<World, Agent, WorkBook, string> Do)
+    {
+        /// <summary>What comes back days later, if anything does.</summary>
+        public Echo? Later { get; init; }
+        /// <summary>And what comes back instead when it was tried and did not come off.</summary>
+        public Echo? Lost { get; init; }
+    }
 
-    sealed record Moment(string Id, double Weight, Func<World, Agent, WorkBook, bool> Fits, Func<string, string, string> Text, Answer First, Answer Second, Func<World, Agent, bool> TakesFirst);
+    /// <summary>How the last try went, for whoever has just asked for it (<see cref="Try"/>); null where there was nothing to go wrong.</summary>
+    [ThreadStatic] static bool? went;
+
+    sealed record Moment(string Id, double Weight, Func<World, Agent, WorkBook, bool> Fits, Func<string, string, string> Text, Answer First, Answer Second, Func<World, Agent, bool> TakesFirst)
+    {
+        /// <summary>The career it belongs to, or null: any place at all.</summary>
+        public string? At { get; init; }
+    }
+
+    /// <summary>What could happen anywhere comes up this much less often than what could only happen there.</summary>
+    const double ANYWHERE = 0.22;
+    /// <summary>The last ones that came up are not to come again: this many.</summary>
+    internal const int REMEMBERED = 5;
 
     /// <summary>How long an answer is waited for, sim minutes; after it the day goes on without one.</summary>
     const double WAITS = 120;
@@ -40,7 +66,10 @@ public static class WorkMoments
     static string BossOf(WorkBook book) => Careers.CrewOf(book.At ?? "")?.Boss ?? "The boss";
     static string MateOf(WorkBook book) => Careers.CrewOf(book.At ?? "")?.Mate ?? "The crew";
 
-    static readonly Moment[] ALL =
+    static double Fun(Agent a) => Needs.TraitAxis(a.Traits.Playfulness, 0.5);
+    static double Neat(Agent a) => Needs.TraitAxis(a.Traits.Neatness, 0.5);
+
+    static readonly Moment[] SHARED =
     {
         new("behind", 1, (w, a, b) => true,
             (boss, mate) => $"{mate} has fallen behind, and the day is not getting any longer.",
@@ -49,7 +78,7 @@ public static class WorkMoments
             (w, a) => Soc(a) > 0.45),
         new("late", 1.1, (w, a, b) => a.Needs.Energy > 25,
             (boss, mate) => $"{boss} asks if they can take more on and stay over the hour today.",
-            new("Take it on", "Two hours' pay now, and the boss pleased; tiring", (w, a, b) =>
+            new("Stay two hours longer", "Two hours' pay now, and the boss pleased; tiring", (w, a, b) =>
             {
                 var pay = Careers.HourPay(w, a) * 2;
                 Link.CreditWage(w, a, pay, Careers.JobNow(w, a.Id)?.WorkplaceId ?? "", "over-time", 0);
@@ -103,13 +132,13 @@ public static class WorkMoments
                 a.Needs.Social = Needs.ClampNeed(a.Needs.Social + 12);
                 DayGoes(b, -0.02);
                 if (Skills.Practice(a, "charisma", 2)) LiveOffers.LevelUp(w, a, "charisma");
-                return "They will do well here";
+                return $"The new hand can find the kettle, the door and {MateOf(b)}, in that order";
             }),
             new("Leave them to it", "More of their own work done", (w, a, b) => { Crew(b, -4); DayGoes(b, 0.03); return "They found the kettle, at least"; }),
             (w, a) => Soc(a) > 0.4),
         new("credit", 0.9, (w, a, b) => b.Boss > 6,
             (boss, mate) => $"{boss} praises them for something {mate} did.",
-            new("Say whose it was", "The crew will hear of it", (w, a, b) => { Crew(b, 13); Boss(b, 1); return $"{MateOf(b)} went pink"; }),
+            new("Say whose work it was", "The crew will hear of it", (w, a, b) => { Crew(b, 13); Boss(b, 1); return $"{MateOf(b)} went pink"; }),
             new("Take the praise", "The boss thinks the world of them. The crew does not", (w, a, b) => { Boss(b, 9); Crew(b, -12); return "A good word, not quite earned"; }),
             (w, a) => Soc(a) + Dil(a) > 0.8),
         new("tired", 2, (w, a, b) => a.Needs.Energy < 35,
@@ -138,15 +167,85 @@ public static class WorkMoments
             (w, a) => Soc(a) > 0.55),
     };
 
+    static readonly Moment[] ALL = SHARED.Concat(Bakery()).Concat(Harbor()).Concat(Press()).Concat(Stall()).Concat(Ferry()).Concat(Dyes()).Concat(Orchard()).Concat(Kiln()).Concat(Clinic()).Concat(Reading()).Select(WithReturns).ToArray();
+
     static Moment? ById(string? id) => ALL.FirstOrDefault((moment) => moment.Id == id);
 
+    /// <summary>The moments that belong to a workplace alone, by id, with what they say (for the tests, and for reading them over).</summary>
+    public static IEnumerable<(string Id, string CareerId, string Text, IReadOnlyList<string> Answers, bool Returns)> OfTrades() =>
+        ALL.Where((moment) => moment.At != null).Select((moment) => (moment.Id, moment.At!, moment.Text("", ""), (IReadOnlyList<string>)new[] { moment.First.Label, moment.Second.Label }, moment.First.Later != null || moment.Second.Later != null));
+
+    /// <summary>Whether an answer ("first" or "second") to this moment has something to come of it.</summary>
+    internal static bool Returns(string id, string answer) => ById(id) is { } moment && (answer == "first" ? moment.First : answer == "second" ? moment.Second : null) is { } way && (way.Later ?? way.Lost) != null;
+
+    /// <summary>The day has come for what was done at work. (Whoever has left there since hears nothing of it.)</summary>
+    public static void Return(World world, Agent agent, string id, string answer, bool? well)
+    {
+        if (ById(id) is not { At: { } careerId } moment) return;
+        var way = answer == "first" ? moment.First : moment.Second;
+        // (An older save did not write down how it had gone, and nothing is said rather than the wrong thing.)
+        if (well == null && way.Lost != null || (well == false ? way.Lost : way.Later) is not { } echo || agent.Life == null) return;
+        if (agent.Life.Work is not { } book || Careers.JobOf(world, agent.Id)?.CareerId != careerId)
+        {
+            var gone = $"Whatever came of that at the {Life.WorkName(careerId)}, {Life.First(agent)} was not there to hear it";
+            if (LifeGoals.Played(world, agent)) Life.Tell(world, gone, new List<string> { agent.Id }, false, "story", 34);
+            return;
+        }
+        if (echo.Else != null && !Roll(world, agent, "echo-" + id, echo.Chance)) echo = echo.Else;
+        Take(world, agent, book, careerId, echo.Gain);
+        Life.Remember(world, agent, "work_story", Say(echo.Memory, careerId, agent), null, echo.Slant, 56);
+        // (A neighbour's day at work is told to nobody: the player never heard how it began.)
+        if (LifeGoals.Played(world, agent)) Life.Tell(world, Say(echo.Line, careerId, agent), new List<string> { agent.Id }, true, "story", 60);
+    }
+
+    static string Do(World world, Agent agent, WorkBook book, Moment moment, bool first)
+    {
+        var answer = first ? moment.First : moment.Second;
+        went = null;
+        var line = answer.Do(world, agent, book);
+        var well = went;
+        if ((well == false ? answer.Lost : answer.Later) is { } echo && Director.On(world))
+        {
+            var state = Director.StateOf(world);
+            var now = Life.Now(world);
+            var day = Math.Floor(world.Clock.Day) + echo.From + Math.Floor(Life.Hash(world, agent.Id, "echo-day", now) * (echo.To - echo.From + 1));
+            state.Later.Add(new StoryLater { Id = Director.Serial(state), Kind = "work:" + moment.Id, Answer = first ? "first" : "second", Me = agent.Id, Well = well, Since = now, Due = day * 1440 + (17 + Life.Hash(world, agent.Id, "echo-hour", now) * 3) * 60 });
+        }
+        return line;
+    }
+
     public static bool Known(string? id) => ById(id) != null;
+
+    /// <summary>Which of the two is put first, by the day: the top one is not the good one.</summary>
+    internal static bool Turned(World world, Agent agent, string id) => Life.Hash(world, agent.Id, "turned-" + id, agent.Life?.Work?.AskDay ?? 0) < 0.5;
 
     /// <summary>What waits on an answer from this person, or null.</summary>
     public static WorkAsk? Of(World world, Agent agent)
     {
         if (agent.Life?.Work is not { Ask: { } id, At: { } at } || ById(id) is not { } moment || Careers.CrewOf(at) is not { } crew) return null;
-        return new(id, Life.WorkName(at), moment.Text(crew.Boss, crew.Mate), new(moment.First.Label, moment.First.Hint), new(moment.Second.Label, moment.Second.Hint));
+        var (first, second) = Turned(world, agent, id) ? (moment.Second, moment.First) : (moment.First, moment.Second);
+        return new(id, Life.WorkName(at), moment.Text(crew.Boss, crew.Mate), new(first.Label, first.Hint), new(second.Label, second.Hint))
+        {
+            Who = agent.Id, Name = agent.Role == "player" ? "" : SocialStories.StoryName(world, agent), By = UNANSWERED,
+        };
+    }
+
+    const string UNANSWERED = "Without an answer nothing is decided, and the day goes on as usual";
+
+    /// <summary>What waits on the player from anybody of their household: the one being steered first, then whoever was asked first.</summary>
+    public static WorkAsk? Waiting(World world) => world.Agents.Where((agent) => agent.Life?.Work?.Ask != null && LifeGoals.Played(world, agent))
+        .OrderBy((agent) => agent.Role == "player" ? 0 : 1).ThenBy((agent) => agent.Life!.Work!.AskUntil ?? 0).ThenBy((agent) => agent.Id, StringComparer.Ordinal).Select((agent) => Of(world, agent)).FirstOrDefault((ask) => ask != null);
+
+    /// <summary>
+    /// Whether this household has had its card lately. One earner is asked as often as ever, at most once a day. Where several work, each has
+    /// the same chance, and the days between two cards make up for it: together they are not asked more often than one would be.
+    /// </summary>
+    static bool HadTheirs(World world, Agent agent, double today)
+    {
+        var earners = world.Agents.Where((other) => other.HouseholdId == agent.HouseholdId && other.Life != null && Careers.JobOf(world, other.Id) != null).ToList();
+        if (earners.Count < 2) return false;
+        var apart = earners.Count == 2 ? 2 : 3;
+        return earners.Any((other) => other.Life!.Work is { } book && (book.Ask != null || book.Carded is { } day && today - day < apart));
     }
 
     /// <summary>From the pay clock while they work: see whether something comes up now.</summary>
@@ -163,17 +262,24 @@ public static class WorkMoments
         if (book.Minutes < 45 + Life.Hash(world, agent.Id, "moment-at", book.Day) * 240) return;
         book.AskDay = book.Day;
         if (Life.Hash(world, agent.Id, "moment", book.Day) > OFTEN) return;
-        var fits = ALL.Where((moment) => moment.Id != book.LastAsk && moment.Fits(world, agent, book)).ToList();
-        var at = Life.Hash(world, agent.Id, "moment-which", book.Day) * fits.Sum((moment) => moment.Weight);
-        var pick = fits.FirstOrDefault((moment) => (at -= moment.Weight) < 0) ?? fits[^1];
+        var ours = LifeGoals.Played(world, agent);
+        if (ours && HadTheirs(world, agent, book.Day)) return;
+        bool Lately(string id) => id == book.LastAsk || book.Asks?.Contains(id) == true;
+        // (A tired hand is tired whatever the trade; the rest gives way to what the place itself throws up.)
+        double Weight(Moment moment) => moment.At != null || moment.Id is "tired" or "slip" ? moment.Weight : moment.Weight * ANYWHERE;
+        var fits = ALL.Where((moment) => (moment.At == null || moment.At == book.At) && !Lately(moment.Id) && moment.Fits(world, agent, book)).ToList();
+        var at = Life.Hash(world, agent.Id, "moment-which", book.Day) * fits.Sum(Weight);
+        var pick = fits.FirstOrDefault((moment) => (at -= Weight(moment)) < 0) ?? fits[^1];
         book.LastAsk = pick.Id;
-        if (agent.Role != "player")
+        (book.Asks ??= new()).Add(pick.Id);
+        if (book.Asks.Count > REMEMBERED) book.Asks.RemoveAt(0);
+        if (!ours)
         {
-            (pick.TakesFirst(world, agent) ? pick.First : pick.Second).Do(world, agent, book);
+            Do(world, agent, book, pick, pick.TakesFirst(world, agent));
             return;
         }
-        (book.Ask, book.AskUntil) = (pick.Id, now + WAITS);
-        Actions.Notify(world, $"Something has come up at the {Life.WorkName(book.At!)}");
+        (book.Ask, book.AskUntil, book.Carded) = (pick.Id, now + WAITS, book.Day);
+        Actions.Notify(world, $"Something has come up at the {Life.WorkName(book.At!)}{(agent.Role == "player" ? "" : $" for {SocialStories.StoryName(world, agent)}")}");
     }
 
     /// <summary>The player's answer. Returns how it went.</summary>
@@ -181,6 +287,6 @@ public static class WorkMoments
     {
         if (agent.Life?.Work is not { Ask: { } id, At: not null } book || ById(id) is not { } moment) return (false, "That has passed");
         (book.Ask, book.AskUntil) = (null, null);
-        return (true, (first ? moment.First : moment.Second).Do(world, agent, book));
+        return (true, Do(world, agent, book, moment, first != Turned(world, agent, id)));
     }
 }

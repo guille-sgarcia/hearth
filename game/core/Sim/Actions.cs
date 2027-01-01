@@ -252,6 +252,7 @@ public static partial class Actions
 
     public static void CancelAction(World world, Agent agent)
     {
+        Consent.SetAside(agent);
         if (agent.Life != null) agent.Life.SelfDirected = null;
         var talk = Channels.LiveTalk(agent);
         var running = Channels.RunningActivities(agent);
@@ -314,6 +315,7 @@ public static partial class Actions
     /// <param name="asked">The player pressed it: a shift is then left for the day (<see cref="Shift.Leave"/>).</param>
     public static void StopAction(World world, Agent agent, bool asked = false)
     {
+        Consent.SetAside(agent);
         if (agent.Role == "player" && agent.Life != null)
         {
             agent.Life.IdleSince = null;
@@ -487,6 +489,7 @@ public static partial class Actions
         // Ambient repositioning must not stack new strolls over a suspended route.
         if (next.Type == "idle" && TouchPause.Active(agent)) return;
         BuildLife.PublishHousehold(world);
+        if (OnTheWay(world, agent, x, z, next, story)) return;
         ReleaseSupersededWalk(world, agent, next);
         StepOut(world, agent, PostureOf(agent));
         var answering = next.Type == "use" && next.Clip == "answer";
@@ -513,6 +516,14 @@ public static partial class Actions
         if (Commute.WorkTrip(current) && !continuing && Commute.MarkLeft(agent)) RememberLeftTrip(world, agent);
         Take(agent, new Action { Type = "go", Waypoints = waypoints, Next = next, Stuck = 0 }, true);
     }
+
+    /// <summary>
+    /// Chosen again on the way there, by its name: they walk on. (Whoever goes to a happening thinks again every few minutes, and a
+    /// new way starts at the nearest corner of the street: at the fastest pace one was called back to it each time, all evening.)
+    /// </summary>
+    static bool OnTheWay(World world, Agent agent, double x, double z, Followup next, double story) =>
+        Rhythm.On(world) && next is { Type: "idle", Label: { } label } && PostureOf(agent) is { Type: "go", Next: { Type: "idle" } going, Waypoints: { Count: > 0 } way } walk &&
+        going.Label == label && (walk.Replans ?? 0) == 0 && (way[^1].Story ?? 0) == story && JsMath.Hypot(way[^1].X - x, way[^1].Z - z) < 1.3;
 
     // Also used before surrendering a self-chosen act: no reservations, queue changes or notifications.
     static List<Waypoint>? PlanWalk(World world, Agent agent, double x, double z, Followup next, string? spotId, double story)
@@ -676,6 +687,37 @@ public static partial class Actions
         return turn;
     }
 
+    /// <summary>Those standing about on a story, to be walked round. (On the lane only: the base sim keeps its recorded walks.)</summary>
+    static List<Avoid>? Standing(World? world, Agent? agent, double story, Waypoint goal, List<Waypoint> run)
+    {
+        if (world == null || agent == null || run.Count < 3 || !Rhythm.On(world)) return null;
+        // (Only those by the way: most ways have nobody standing near them.)
+        double left = double.PositiveInfinity, right = double.NegativeInfinity, near = double.PositiveInfinity, far = double.NegativeInfinity;
+        foreach (var point in run) (left, right, near, far) = (Math.Min(left, point.X), Math.Max(right, point.X), Math.Min(near, point.Z), Math.Max(far, point.Z));
+        List<Avoid>? list = null;
+        foreach (var other in world.Agents)
+        {
+            if (other.X < left - 2 || other.X > right + 2 || other.Z < near - 2 || other.Z > far + 2 || other.Id == agent.Id || StoryOf(other) != story || other.Life?.Abed == true || other.Action?.Type is "go" or "ride" || JsMath.Hypot(other.X - goal.X, other.Z - goal.Z) < 0.35) continue;
+            (list ??= new()).Add(new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.02));
+        }
+        return list;
+    }
+
+    /// <summary>Straight from a to b goes through somebody: nearer to them than there is room for, and than it starts out.</summary>
+    static bool Through(List<Avoid>? bodies, Waypoint a, Waypoint b)
+    {
+        if (bodies == null) return false;
+        var (dx, dz) = (b.X - a.X, b.Z - a.Z);
+        var length = dx * dx + dz * dz;
+        foreach (var body in bodies)
+        {
+            var t = length < 1e-9 ? 0 : Math.Clamp(((body.X - a.X) * dx + (body.Z - a.Z) * dz) / length, 0, 1);
+            var near = JsMath.Hypot(a.X + dx * t - body.X, a.Z + dz * t - body.Z);
+            if (near < body.R && near < JsMath.Hypot(a.X - body.X, a.Z - body.Z) - 0.01) return true;
+        }
+        return false;
+    }
+
     static List<Waypoint> SmoothWaypoints(World world, Agent agent, List<Waypoint> points)
     {
         var output = new List<Waypoint>();
@@ -684,7 +726,7 @@ public static partial class Actions
         void Flush()
         {
             if (run.Count == 0) return;
-            output.AddRange(SmoothRun(world, agent, run, story ?? 0));
+            output.AddRange(SmoothRun(world, agent, run, story ?? 0, Standing(world, agent, story ?? 0, points[^1], run)));
             run = new List<Waypoint>();
         }
         foreach (var point in points)
@@ -700,7 +742,9 @@ public static partial class Actions
         return output;
     }
 
-    static List<Waypoint> SmoothRun(World world, Agent agent, List<Waypoint> points, double story)
+    // (The way round somebody is a corner like any other, and was cut off like any other: straight through them, again each
+    // time a new way was looked for. One stood an evening against a neighbour, with the whole lane free on the other side of a tree.)
+    static List<Waypoint> SmoothRun(World world, Agent agent, List<Waypoint> points, double story, List<Avoid>? bodies)
     {
         if (points.Count <= 2) return points;
         var pulled = new List<Waypoint> { points[0] };
@@ -708,7 +752,7 @@ public static partial class Actions
         while (i < points.Count - 1)
         {
             var j = points.Count - 1;
-            while (j > i + 1 && (!SegmentClear(points[i].X, points[i].Z, points[j].X, points[j].Z, story, Grid.BODY_RADIUS) ||
+            while (j > i + 1 && (Through(bodies, points[i], points[j]) || !SegmentClear(points[i].X, points[i].Z, points[j].X, points[j].Z, story, Grid.BODY_RADIUS) ||
                 // (The way round a car that stands is not pulled straight again, through it.)
                 CarBetween(world, agent, points[i].X, points[i].Z, points[j].X, points[j].Z, story))) j -= 1;
             pulled.Add(points[j]);
@@ -729,7 +773,7 @@ public static partial class Actions
             var outLen = JsMath.Hypot(outDx, outDz);
             if (inLen < 1e-4 || outLen < 1e-4) continue;
             var dot = (inDx / inLen) * (outDx / outLen) + (inDz / inLen) * (outDz / outLen);
-            if (dot > 0.985 && SegmentClear(prev.X, prev.Z, next.X, next.Z, story, Grid.BODY_RADIUS)) continue;
+            if (dot > 0.985 && !Through(bodies, prev, next) && SegmentClear(prev.X, prev.Z, next.X, next.Z, story, Grid.BODY_RADIUS)) continue;
             var placed = false;
             foreach (var reach in new[] { 0.62, 0.34, 0.18 })
             {
@@ -737,6 +781,7 @@ public static partial class Actions
                 if (trim < 0.08) continue;
                 var a = new Waypoint(corner.X - (inDx / inLen) * trim, corner.Z - (inDz / inLen) * trim, corner.Story);
                 var b = new Waypoint(corner.X + (outDx / outLen) * trim, corner.Z + (outDz / outLen) * trim, corner.Story);
+                if (Through(bodies, a, b)) continue;
                 if (!SegmentClear(prev.X, prev.Z, a.X, a.Z, story, Grid.BODY_RADIUS)) continue;
                 if (!SegmentClear(a.X, a.Z, b.X, b.Z, story, Grid.BODY_RADIUS)) continue;
                 if (!SegmentClear(b.X, b.Z, next.X, next.Z, story, Grid.BODY_RADIUS)) continue;
@@ -860,7 +905,7 @@ public static partial class Actions
         var avoid = new List<Avoid>();
         foreach (var other in world.Agents)
         {
-            if (other.Id == agent.Id || StoryOf(other) != story) continue;
+            if (other.Id == agent.Id || StoryOf(other) != story || other.Life?.Abed == true) continue;
             if (JsMath.Hypot(other.X - goalX, other.Z - goalZ) < 0.35) continue;
             avoid.Add(new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.06));
         }
@@ -930,7 +975,7 @@ public static partial class Actions
     const double STREET_RADIUS = 0.3;
 
     /// <summary>True when a straight walk from a to b stays off walls and furniture.</summary>
-    static bool SegmentClear(double ax, double az, double bx, double bz, double story, double radius = LINE_RADIUS)
+    internal static bool SegmentClear(double ax, double az, double bx, double bz, double story, double radius = LINE_RADIUS)
     {
         var length = JsMath.Hypot(bx - ax, bz - az);
         var slices = Math.Max(1, Math.Ceiling(length / 0.1));
@@ -1159,7 +1204,7 @@ public static partial class Actions
     }
 
     /// <summary>The cafe counter serves only while the green is open.</summary>
-    static bool CafeShut(World world, SimObject obj) =>
+    internal static bool CafeShut(World world, SimObject obj) =>
         obj.Id == "green-counter" && !Calendar.PlaceOpen("cinder-green", world.Clock.Day, world.Clock.Minute);
 
     /// <summary>The bakery counter serves only while its door is open.</summary>

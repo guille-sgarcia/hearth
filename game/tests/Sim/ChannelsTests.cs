@@ -238,6 +238,30 @@ public class ChannelsTests
         Assert.Equal("exit", mira.Channels.Posture!.Stage);
     }
 
+    /// <summary>The same on a housemate's card, where what the player told them outlasts a break of their own, but not the player's Stop.</summary>
+    [Fact]
+    public void OneThingStoppedOnAHousemateLeavesTheirOrdersAndTheLastOneDoesNot()
+    {
+        var (world, mira) = SittingAndEating();
+        Life.Ensure(world);
+        mira.Role = "resident";
+        mira.Queue = new List<QueuedUse> { new() { ObjectId = "ash-table", Verb = "eat", Label = "Eat again" } };
+        mira.Life!.Told = true;
+        Consent.Stop(world, mira, "hands");
+        Assert.Equal("exit", mira.Channels!.Hands!.Stage);
+        Assert.Equal("hold", mira.Channels.Posture!.Stage);
+        Assert.Single(mira.Queue);
+        Assert.True(Consent.Told(mira));
+        mira.Channels.Hands = null;
+        Consent.Stop(world, mira, "hands");
+        Assert.Single(mira.Queue);
+        Consent.Stop(world, mira, "posture");
+        Assert.Equal("exit", mira.Channels.Posture!.Stage);
+        Assert.Empty(mira.Queue);
+        Assert.Null(mira.Life.Aside);
+        Assert.False(Consent.Told(mira));
+    }
+
     [Fact]
     public void StoppingTheOnlyThingEmptiesTheListAsEver()
     {

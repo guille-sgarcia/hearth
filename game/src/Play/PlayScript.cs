@@ -19,6 +19,7 @@ namespace Hearth.Play;
 /// go through the HUD and the picker. Each step prints PASS or FAIL (SKIP for a picture when there is no screen) and the run ends with a count; the exit code is 1
 /// when a step failed. One step a line, <c>#</c> for a note:
 /// <code>
+/// press hud NAME        the same with the button held down a moment; type TEXT, into whatever has the keyboard
 /// click hud NAME        a button by its text, tooltip or node name; "Guide/Skip" looks inside the node named Guide
 /// click person ID       someone drawn on screen; click object ID, a piece of furniture; click ground x,z
 /// click ground x,z      in build mode too: a spot of the floor being edited, seen by build mode's own camera
@@ -154,6 +155,14 @@ public partial class PlayScript : Node
                 if (kind == "close") { _hud.CloseCard(); return null; }
                 _hud.OpenCard(SocialOffers.PERSON_TARGET + kind);
                 return await Until(() => _hud.card.Root.Visible && _hud.card.ShowRefusals() ? null : "no refusals", 4);
+            case "press": return await Hold(kind, rest);
+            case "type":
+                foreach (var letter in $"{kind} {rest}".Trim())
+                {
+                    foreach (var down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { Unicode = down ? letter : 0, Pressed = down });
+                    await Frames(1);
+                }
+                return null;
             case "key": return await Press(kind);
             case "pad": return await Pad(kind);
             // (As the window's own button does it.)
@@ -539,6 +548,18 @@ public partial class PlayScript : Node
         return null;
     }
 
+    /// <summary>A click as a hand gives it: the button is down for a few frames. (What is drawn anew in between takes the click with it.)</summary>
+    async Task<string?> Hold(string kind, string rest)
+    {
+        if (await Click(kind, rest, false) is { } wrong) return wrong;
+        foreach (var down in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = InWindow(_mouse), GlobalPosition = InWindow(_mouse), ButtonMask = down ? MouseButtonMask.Left : 0 });
+            await Frames(down ? 6 : 3);
+        }
+        return null;
+    }
+
     async Task<string?> Click(string kind, string rest, bool press, bool twice = false)
     {
         Func<(Vector2? At, string Wrong)> where = kind switch
@@ -830,6 +851,8 @@ public partial class PlayScript : Node
                 case "question" when w[1] == "none":
                     Life.Ensure(world).Question = null;
                     return null;
+                // (Something comes up for the played person now, if it holds: core/Sim/Story/Situations.)
+                case "story": return Director.Start(world, w[1], me.Id) ? null : $"{w[1]} does not hold for {me.Id}";
                 // Run a conversation beat through live memory, bond and feedback rules.
                 case "beat" when Who(w[1]) is { } listener && listener != me &&
                     w[2] is "deep" or "memory" or "joke" or "tease" or "complain" && w[3] is "lands" or "offends":
@@ -1038,8 +1061,10 @@ public partial class PlayScript : Node
                     return null;
                 case "asked":
                 {
-                    if (Careers.JobOf(world, me.Id) is not { } job) return "no job";
-                    var book = me.Life!.Work ??= new WorkBook();
+                    // (given asked late mira: somebody else of the household.)
+                    var whose = w.Length > 2 ? Who(w[2]) : me;
+                    if (whose == null || Careers.JobOf(world, whose.Id) is not { } job) return "no job";
+                    var book = whose.Life!.Work ??= new WorkBook();
                     (book.At, book.Day, book.Ask, book.AskUntil) = (job.CareerId, Math.Floor(world.Clock.Day), w[1], Life.Now(world) + 120);
                     return null;
                 }
@@ -1078,6 +1103,7 @@ public partial class PlayScript : Node
         // (On the title screen there is no HUD, only things to see.)
         if (w[0] == "open") return Named(arg) != null ? null : "it is not showing";
         if (w[0] is "ready" or "grey") return Named(arg) is not BaseButton one ? "it is not showing" : one.Disabled == (w[0] == "grey") ? null : one.Disabled ? "it is greyed out" : "it is not greyed out";
+        if (w[0] == "focus") return GetViewport().GuiGetFocusOwner() is { } held ? held.Name.ToString().Equals(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the keyboard is on {held.Name}" : "the keyboard is on nothing";
         if (w[0] == "text") return Controls(GetTree().Root).Any((c) => Clear(c) && TextOf(c).Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : "it is not there";
         if (state == null) return "the HUD has nothing yet";
         switch (w[0])

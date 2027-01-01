@@ -61,7 +61,7 @@ public static class FamilyCapture
                 var need = away || infant.Asleep || carer != null || infant.Held is { } by && by != player.Id ||
                     bed?.OccupantId is { } at && at != player.Id || first != infant ? "" : Care.NeedOf(infant);
                 string how = Care.Word(infant);
-                if (away) how = $"Staying with {Family.NameOf(world, infant.StaysWith)}";
+                if (away) how = infant.StaysWith == Care.MINDER ? "With the childminder" : $"{(infant.Day == true ? "With" : "Staying with")} {Family.NameOf(world, infant.StaysWith)}";
                 else if (carer?.Action is { } use && (infant.Held == carer.Id ||
                     infant.Held == null && infant == first && !little.Any(other => other.Held == carer.Id)))
                 {

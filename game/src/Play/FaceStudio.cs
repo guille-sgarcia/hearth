@@ -22,7 +22,8 @@ namespace Hearth.Play;
 public sealed partial class FaceStudio : SubViewport, Faces.ISource
 {
     /// <summary>What a picture is of: the look, the years it shows, and the emotion.</summary>
-    public readonly record struct Sitter(CoreLook Look, string Stage, string Emotion);
+    /// <param name="Guest">Somebody who is not in the lane that is open (<see cref="Faces.Guests"/>): their id on their own. They are drawn in one mood, and only while they are on show.</param>
+    public readonly record struct Sitter(CoreLook Look, string Stage, string Emotion, string? Guest = null);
 
     /// <summary>The side it is drawn at; the bust as it is kept, and the head cut out of it.</summary>
     const int Raw = 768, BustWide = 400, BustHigh = 464, Side = 256;
@@ -184,6 +185,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
 
     string KeyOf(string id, Sitter of, string mood, int step)
     {
+        id = of.Guest ?? id;
         // (A look is a new object when it changes, and writing it out is not free.)
         if (!_names.TryGetValue(of.Look, out var name) || name.Id != id || name.Stage != of.Stage || name.Step != step)
         {
@@ -294,6 +296,8 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             // (The moods nobody is in wait until the lane has settled too: it has enough to do until then.)
             if (node.Value.Quiet && !_hurry && Godot.Time.GetTicksMsec() - _calmSince < Settling) return;
             _asked.Remove(node);
+            // (Looked past already: others are on the page by now.)
+            if (node.Value.Of.Guest != null && _who(node.Value.Id) == null) return;
             Begin(node.Value);
             return;
         }
@@ -312,7 +316,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     void Begin(Job job)
     {
         _job = job;
-        var look = LookBridge.ToDrawn(job.Of.Look, job.Id, job.Of.Stage);
+        var look = LookBridge.ToDrawn(job.Of.Look, job.Of.Guest ?? job.Id, job.Of.Stage);
         var wanted = job.Moods.Select((m) => (Mood: m, Key: KeyOf(job, m), Anew: _anew.Contains(KeyOf(job, m)))).ToList();
         var folder = ProjectSettings.GlobalizePath(Own);
         var step = job.Step;
@@ -378,7 +382,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     void Sit()
     {
         var job = _job!;
-        var own = job.Id.Sum((c) => c) * 37 % 100 / 100f;
+        var own = (job.Of.Guest ?? job.Id).Sum((c) => c) * 37 % 100 / 100f;
         _sitting = Sitting.For(job.Of.Stage.Split(':')[0], 30, job.Moods[_at], own, 0);
         _person!.Mood = _sitting.Face;
         _person.SetPose(PoseKind.Idle, 0);
@@ -507,6 +511,11 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         _last[job.Id] = print;
         Waited += (Godot.Time.GetTicksMsec() - job.Since) / 1000.0;
         Faces.Tell(job.Id);
+        if (job.Of.Guest != null)
+        {
+            foreach (var gone in _last.Keys.Where((id) => id != job.Id && id.StartsWith(Faces.GUEST) && _who(id) == null).ToList()) _last.Remove(gone);
+            return;
+        }
         // Their other moods, when nothing else is asked for: a mood that changes in play then finds its picture ready.
         var others = Sitting.MOODS.Where((m) => m != mood && !_kept.ContainsKey(KeyOf(job, m)) && !_failed.Contains(KeyOf(job, m))).ToList();
         if (others.Count > 0) Ask(new Job { Id = job.Id, Key = "", Of = job.Of, Moods = others, Quiet = true, Step = job.Step });

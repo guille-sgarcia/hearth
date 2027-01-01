@@ -1,0 +1,33 @@
+# From the title: another lane's people looked over, then a household of one's own made with the mouse and moved in, and the first thing that comes up answered.
+# godot --path game -- --title --script=game/scripts/own-household.txt --picture=low --passers=off
+expect open Choices
+click hud Newgame
+expect open Page
+click hud Page/A new lane
+expect text Other people
+click hud Page/Other people
+wait 60
+shot own-1-lane.png
+click hud Page/Your own household
+expect text Add someone
+click hud Page/Playful
+click hud Page/Add someone
+click hud Page/−10
+click hud Page/−10
+click hud Page/Lane-classic
+wait 60
+shot own-2-two.png
+click hud Page/Begin
+expect not open Choices
+expect text Journal
+# (Two people nobody has seen before are cut and drawn.)
+wait 1500
+shot own-3-morning.png
+given story relative
+expect open Story
+wait 30
+shot own-4-letter.png
+click hud Story/Write back: come
+expect not open Story
+wait 60
+shot own-5-answered.png
