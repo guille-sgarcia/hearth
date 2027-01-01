@@ -1,0 +1,21 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/gym.py",
+  "stem": "club/punchbag",
+  "contacts": {
+    "high blow": [
+      0,
+      1.3,
+      0.178
+    ],
+    "low blow": [
+      0,
+      0.95,
+      0.178
+    ]
+  },
+  "far": "HomeCopies",
+  "moving_parts": [
+    "Bag"
+  ]
+}

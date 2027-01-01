@@ -46,6 +46,9 @@ public sealed class FloraGround
             _built.Add(new Patch(site.MinX - 0.3, site.MinZ - 0.35, site.MaxX + 0.3, site.MaxZ + 0.3));
             _ways.Add(new Patch(site.DoorX - 1.2, Layout.NORTH_WALK.MaxZ, site.DoorX + 1.2, site.MinZ));
         }
+        // (The Bellows stands on the lane alone, and so does this garden.)
+        _built.Add(new Patch(ClubPlan.MinX - 0.3, ClubPlan.MinZ - 0.35, ClubPlan.MaxX + 0.3, ClubPlan.MaxZ + 0.3));
+        _ways.Add(new Patch(ClubPlan.DoorX - 1.2, Layout.NORTH_WALK.MaxZ, ClubPlan.DoorX + 1.2, ClubPlan.MinZ));
         foreach (var lamp in Layout.LAMPS) _things.Add((lamp.X, lamp.Z, 0.3));
         foreach (var box in Layout.FootprintsIn(-1000, -1000, 1000, 1000, null))
             _built.Add(new Patch(box.X - box.Sx / 2 - 0.05, box.Z - box.Sz / 2 - 0.05, box.X + box.Sx / 2 + 0.05, box.Z + box.Sz / 2 + 0.05));

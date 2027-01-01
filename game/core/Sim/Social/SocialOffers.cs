@@ -97,6 +97,7 @@ public static class SocialOffers
         }
         if (target.Role == "player" && Steering(world)) return SocialReply.Refuse($"{name} is on the way somewhere.") with { Busy = true };
         if (Life.Answer(world, actor, target, b) is { } felt) return felt;
+        if (b == Club.ASK) return Club.Answer(world, target);
         if (mood == "Worn out" && b != "chat" && b != "apology")
         {
             return b is "walk" or "meal" or "sit"
@@ -196,6 +197,7 @@ public static class SocialOffers
         if (!quiet && mine.Friendship >= 34 && mine.Respect >= 30) offers.Add(new("kind", "Say something kind"));
         if (!quiet && toward.Trust >= 42 && (home || mine.Closeness >= 70)) offers.Add(new("confide", "Talk properly"));
         if (pose != "work") offers.Add(new("walk", "Walk together"));
+        if (Club.MayAsk(world, actor, target)) offers.Add(new(Club.ASK, "Train together at the Bellows"));
         if (pose == "sit") offers.Add(new("sit", "Sit together"));
         if (pose == "eat" || (home && (mood == "Hungry" || Needs.MoodLabel(actor) == "Hungry"))) offers.Add(new("meal", "Share the table"));
         if (toward.Resentment > 22) offers.Add(new("apology", "Apologize"));
@@ -572,6 +574,7 @@ public static class SocialOffers
         if (ordered && !keep) Autonomy.Ordered(world, actor);
         SocialDay.RecordOffer(world, actor.Id, target.Id, offerId, reply.Kind == "change" ? "changed" : "accepted", reply.Kind == "change" ? chosen : null);
         if (chosen == "join") return JoinIn(world, actor, target);
+        if (chosen == Club.ASK) return Club.SetOut(world, actor, target, reply.Line);
         Life.OnAccepted(world, actor, target, BaseOf(chosen));
         var result = Enact(world, actor, target, chosen, reply.Line, ordered);
         if (keep && !TouchPause.Active(actor) && Autonomy.PlayingSelf(actor))

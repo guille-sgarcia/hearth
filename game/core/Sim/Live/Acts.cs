@@ -127,6 +127,8 @@ public static class Acts
     /// <summary>Every act there is.</summary>
     public static IReadOnlyList<Act> All => ALL;
 
+    public static bool Has(string id) => BY_ID.ContainsKey(id);
+
     public static Act ById(string id) => BY_ID[id];
 
     // ---- pieces
@@ -147,11 +149,17 @@ public static class Acts
     /// </summary>
     public static Act ForUse(string? clip, string? fixture, string? label = null, double roll = 0)
     {
+        // (Asked of the machine alone, before anybody has chosen what to do on it.)
+        if (label == null && clip == "exercise" && Workouts.At(fixture) is { } machine) return BY_ID[Workouts.ActOf(machine)];
         if (label != null)
         {
             if (label.StartsWith("Cuddle with ", StringComparison.Ordinal) || label == LiveOffers.CUDDLE) return BY_ID["cuddle"];
+            if (Workouts.Of(label) is { } workout) return BY_ID[Workouts.ActOf(workout)];
             switch (label)
             {
+                case Club.WATER: case Club.DRINK: case Club.SNACK: return BY_ID["picnic"];
+                case Club.CHANGE: case Club.BACK: return BY_ID["fold clothes"];
+                case Club.PAY: case Club.JOIN: return BY_ID["write"];
                 case LiveOffers.COOK_ANGRY: return BY_ID["cook angrily"];
                 case LiveOffers.COOK_FAMILY: case LiveOffers.COOK_MEAL: return BY_ID["cook with care"];
                 case LiveOffers.BROOD: return BY_ID["brood"];
@@ -213,7 +221,7 @@ public static class Acts
     // ---- what is not a use
 
     /// <summary>The kinds of happening people stand about at (Happenings), and one a caller names.</summary>
-    public static readonly string[] LINGERS = { "music", "bonfire", "lanterns", "market", "planting", "picnic", "cider", "gathering", "birthday" };
+    public static readonly string[] LINGERS = { "music", "bonfire", "lanterns", "market", "planting", "picnic", "cider", "gathering", "birthday", "club" };
 
     /// <summary>The act of anything else someone may be at: a shift, a happening, on the way, nothing.</summary>
     public static Act ForAction(string? type, string? happening = null) => type switch
@@ -223,7 +231,7 @@ public static class Acts
         "linger" => BY_ID[happening switch
         {
             "bonfire" or "lanterns" => "warm hands",
-            "music" => "audience",
+            "music" or "club" => "audience",
             "market" => "market",
             "planting" => "planting",
             "picnic" or "cider" => "picnic",

@@ -44,6 +44,7 @@ public class FloraTests
         {
             foreach (var s in Layout.STRUCTURES) Assert.False(x > s.MinX - 0.2 && x < s.MaxX + 0.2 && z > s.MinZ - 0.2 && z < s.MaxZ + 0.2, $"{what} in {s.Id} at {x:0.00},{z:0.00}");
             foreach (var s in Workplaces.WORK_SITES) Assert.False(x > s.MinX && x < s.MaxX && z > s.MinZ && z < s.MaxZ, $"{what} in {s.Id}");
+            Assert.False(ClubPlan.Within(x, z), $"{what} in the Bellows");
         }
     }
 
@@ -51,7 +52,8 @@ public class FloraTests
     public void EveryDoorHasAClearWayToTheWalk()
     {
         var doors = Layout.STRUCTURES.Where((s) => s.DoorX != null).Select((s) => (s.Id, X: s.DoorX!.Value, From: s.MinZ > 0 ? -1.0 : s.MaxZ, To: s.MinZ > 0 ? s.MinZ : -10.55))
-            .Concat(Workplaces.WORK_SITES.Select((s) => (s.Id, X: s.DoorX, From: -1.0, To: s.MinZ))).ToList();
+            .Concat(Workplaces.WORK_SITES.Select((s) => (s.Id, X: s.DoorX, From: -1.0, To: s.MinZ)))
+            .Append((Club.ID, X: ClubPlan.DoorX, From: -1.0, To: ClubPlan.MinZ)).ToList();
         Assert.True(doors.Count >= 17);
         foreach (var door in doors)
         {
@@ -70,11 +72,11 @@ public class FloraTests
     public void TheLanesTreesStandWhereTheSimHasThem()
     {
         var street = Plan.StreetTrees.ToList();
-        Assert.Equal(Layout.TREES.Count, street.Count);
+        Assert.Equal(Layout.LANE_TREES.Count, street.Count);
         for (var i = 0; i < street.Count; i++)
         {
-            Assert.Equal(Layout.TREES[i].X, street[i].X);
-            Assert.Equal(Layout.TREES[i].Z, street[i].Z);
+            Assert.Equal(Layout.LANE_TREES[i].X, street[i].X);
+            Assert.Equal(Layout.LANE_TREES[i].Z, street[i].Z);
             // The crown keeps out of the houses, and is still a tree.
             // (One stands in a gap between houses 1.6 m wide: it is kept narrow, and low for it.)
             Assert.InRange(street[i].Crown, 0.6, 3);

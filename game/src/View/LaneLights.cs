@@ -16,7 +16,7 @@ public sealed class LaneLights
     sealed class Lamp
     {
         public required Light3D Light;
-        public required string Kind; // "", "bed", "work", "street", "porch"
+        public required string Kind; // "", "bed", "work", "hall", "street", "porch"
         public required string Structure;
         public string Switch = "";
         public float Full;
@@ -78,6 +78,13 @@ public sealed class LaneLights
                         omni.OmniRange = 7.5f;
                         lamp = new Lamp { Light = omni, Kind = "work", Structure = structure, Full = 1.2f, Same = 2.5f, Falloff = 1.4f, Gentlest = LampView.Overhead };
                         break;
+                    case "hall":
+                        // One for a long room, wide and without a shadow: several with one each cost more and left the middle dark.
+                        omni.LightColor = new Color("#ffdcb8");
+                        omni.OmniRange = 9f;
+                        omni.OmniAttenuation = 0.8f;
+                        lamp = new Lamp { Light = omni, Kind = "hall", Structure = structure, Full = 2.3f };
+                        break;
                     default:
                         omni.LightColor = new Color("#ffd2a8");
                         omni.OmniRange = 9f;
@@ -88,6 +95,12 @@ public sealed class LaneLights
                 omni.DistanceFadeEnabled = true;
                 omni.DistanceFadeBegin = 40f;
                 omni.DistanceFadeLength = 12f;
+            }
+            // (Many still pieces stand around this one: its shadow is drawn in two halves instead of six sides, and its light ends at the walls.)
+            if (structure == Hearth.Core.Sim.Club.ID && lampKind == "" && light is OmniLight3D lounge)
+            {
+                lounge.OmniShadowMode = OmniLight3D.ShadowMode.DualParaboloid;
+                lounge.OmniRange = 7.5f;
             }
             light.LightEnergy = 0;
             socket.AddChild(light);
@@ -124,6 +137,10 @@ public sealed class LaneLights
         HangPorchSconces(lane, parent);
     }
 
+    /// <summary>By workplace, the lamps on its street wall: they go with it (<see cref="WallCutaway.FrontDown"/>) and are batched with it.</summary>
+    public IReadOnlyDictionary<string, Node3D> Fronts => _fronts;
+    readonly Dictionary<string, Node3D> _fronts = new();
+
     /// <summary>Two sconces beside each house's and workplace's front door, as the web build's porch lights.</summary>
     void HangPorchSconces(LaneIndex lane, Node3D parent)
     {
@@ -135,6 +152,13 @@ public sealed class LaneLights
         foreach (var structure in lane.Structures.Values)
         {
             if (structure.Kind is not (StructureKind.House or StructureKind.Workplace)) continue;
+            var hung = group;
+            if (structure.Kind == StructureKind.Workplace)
+            {
+                hung = _fronts[structure.Id] = new Node3D { Name = "Front_" + structure.Id };
+                hung.SetMeta("extras", new Godot.Collections.Dictionary { ["hearth_kind"] = "front", ["hearth_structure"] = structure.Id });
+                parent.AddChild(hung);
+            }
             foreach (var door in structure.Doors)
             {
                 if (structure.Plan.Size == Vector2.Zero) continue;
@@ -162,7 +186,7 @@ public sealed class LaneLights
                     }
                     else
                     {
-                        group.AddChild(fixture);
+                        hung.AddChild(fixture);
                         fixture.GlobalPosition = new Vector3(middle + side, structure.FloorTop + 1.72f, at.Z + outZ * 0.08f);
                         fixture.AddChild(housing);
                         housing.Position = offset;
@@ -210,6 +234,7 @@ public sealed class LaneLights
             {
                 "bed" => 1f,
                 "work" => 0.55f + dark * 0.45f,
+                "hall" => 0.3f + dark * 0.7f,
                 // The web build's 0.6 + dark * 11: a faint glow by day, full at night. (By day it lights little and costs every pixel in the room.)
                 "" => 0.05f * (PictureSettings.Recipe.DayLamps ? 1 : Mathf.Clamp(dark * 20, 0, 1)) + dark * 0.95f,
                 _ => Mathf.Clamp((dark - 0.15f) / 0.6f, 0f, 1f),

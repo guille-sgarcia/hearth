@@ -85,6 +85,7 @@ public partial class LookPreview : Node3D
         MaterialVariants.Watch(GetTree());
         var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         city.Name = "CinderLane";
+        ClubShell.Place(city);
         AddChild(city);
         var shells = new Node3D { Name = "WorkplaceShells" };
         AddChild(shells);

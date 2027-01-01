@@ -190,6 +190,8 @@ public static class Autonomy
         if (intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true &&
             Disposition.All.FirstOrDefault(d => d.Id == intent.OfferId[6..]) is { } activity) return activity.Activity;
         if (intent.OfferId == Actions.WAIT_FOR_KITCHEN) return "Wait for the kitchen";
+        if (intent.OfferId == Club.GO_ID) return "Go to the Bellows";
+        if (intent.OfferId == Club.WAIT_ID) return Club.WAIT;
         if (intent.OfferId == Actions.WAIT_FOR_SHOWER) return Actions.WAIT_FOR_SHOWER;
         var obj = intent.ObjectId != null ? world.Objects.FirstOrDefault((o) => o.Id == intent.ObjectId) : null;
         return intent.Type switch
@@ -220,6 +222,7 @@ public static class Autonomy
     public static string Explain(World world, Agent agent, Intent intent, double need, double trait, double emotion, double goal, double life, double other)
     {
         var piece = intent.ObjectId == null ? null : world.Objects.FirstOrDefault(o => o.Id == intent.ObjectId);
+        if (Club.WhyOf(world, agent, intent, piece) is { } club) return club;
         var person = intent.PartnerId == null ? null : world.Agents.FirstOrDefault(p => p.Id == intent.PartnerId);
         if (person != null && Life.BondOf(world, agent.Id, person.Id)?.Partnership is { } history)
         {
