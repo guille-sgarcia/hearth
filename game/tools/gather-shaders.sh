@@ -3,14 +3,13 @@
 # They go to game/warm (made anew), which is kept in git: run this when a material's shader or a kind of mesh is new, and after branches that bring some are merged;
 # then commit what changed. With --check it writes nothing and fails when one is missing there, naming it: so does the workflow before it makes a build.
 # It plays through what a player may see on the first days: the street, the house, build mode, the people maker, rain, snow and night.
-# It needs something that draws ($GODOT without --headless: only there does a material have a shader): a card, or mesa's lavapipe; and a screen, or xvfb-run in its place.
+# It needs neither a screen nor a card: what a material's shader is made from is there without them, and the same (compared with a real card's).
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 . "$here/tools/apart.sh"
 godot="${GODOT:-godot}"
 to="$here/warm"
 check=; [ "${1:-}" != --check ] || check=1
-screen=(); [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ "$(uname)" != Linux ] || screen=(xvfb-run -a -s "-screen 0 1280x720x24")
 if [ -n "$check" ]; then all="gathered"; else all="gather res://warm"; rm -rf "$to"; mkdir -p "$to"; fi
 logs="$(mktemp -d)"
 apart "$logs/data"
@@ -18,7 +17,7 @@ look() { # name, script, flags...: one start of the game
   local name="$1" steps="$2" code=0; shift 2
   alone
   # (`timeout` is no part of a Mac.)
-  GODOT_MTL_SHADER_LOAD_STRATEGY=lazy ${screen[@]+"${screen[@]}"} "$godot" --path "$here" --resolution 640x360 --audio-driver Dummy -- "$@" "--script=$steps" > "$logs/$name.log" 2>&1 & local pid=$!
+  "$godot" --headless --path "$here" -- "$@" "--script=$steps" > "$logs/$name.log" 2>&1 & local pid=$!
   ( sleep "${GATHER_LIMIT:-300}"; kill -9 "$pid" ) > /dev/null 2>&1 & local guard=$!
   wait "$pid" 2> /dev/null || code=$?
   kill "$guard" 2> /dev/null || true; wait "$guard" 2> /dev/null || true

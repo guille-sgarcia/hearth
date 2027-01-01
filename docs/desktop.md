@@ -75,14 +75,21 @@ nothing else to do) and a window without a picture; it is 13 now. Four things do
 
 - **Only what is needed.** By itself Godot has a Mac compile every variant of every shader as it loads, four times what is drawn. The preset's
   `additional_plist_content` sets `GODOT_MTL_SHADER_LOAD_STRATEGY=lazy`, which holds for an app opened from the Finder. (Started from a terminal, set it yourself.)
-- **Compiled ahead.** Godot's shader baker (`shader_baker/enabled`) puts the shaders into the build in Metal's own form. It works on a Mac only, with a
+- **Compiled ahead.** Godot's shader baker (`shader_baker/enabled`) puts the shaders into the build in Metal's own form. That works on a Mac only, with a
   window (with `--headless` it does nothing and says nothing) and with Xcode's Metal compiler (`xcrun metal`; `export.sh` stops without it, and
   `HEARTH_BAKE=half` lets it go on with half the gain). It takes twenty minutes on GitHub's runner and adds 166 MB to the download.
 - **All of the game's shaders.** The baker sees only materials that are saved, and nearly all of Hearth's are made in code. `game/tools/gather-shaders.sh` plays
-  through the game and writes them to `game/warm`, which is kept in git. **Run it, on a computer with a screen and a real card, when a material's
-  shader or a kind of mesh is new, and commit what changed.** The workflow warns ("Shaders not gathered") when something in its two pictures is missing there.
+  through the game and writes them to `game/warm`, which is kept in git. **Run it when a material's shader or a kind of mesh is new, and after every merge of a
+  branch that brings some (the interface, objects, terrain, the club, crime, speed), and commit what changed.** It is one command, needs the project built and
+  imported but neither a screen nor a card, and takes some minutes. `gather-shaders.sh --check` writes nothing and fails when one is missing, naming it and whose it
+  is; the workflow `builds` does that, so a build that lacks one fails.
 - **For the right picture.** Godot makes ready for the anti-aliasing and shadow depth of the project's settings, not for what the window has.
   `PictureRecipe.Announce` keeps the two alike; whoever adds a setting that changes how a pixel is stored must tell it there.
+
+The Windows and the Linux build have their shaders translated ahead too, from the same `game/warm`. Translating (from Godot's words to the form a driver takes) is the same for
+every card, and is the longer part of a first start there; what the driver makes of it is still made on the player's computer. It needs no Mac but something that draws: a
+card and a screen, or `xvfb-run` and mesa's software Vulkan, which `export.sh` takes by itself when there is no screen. It stops when too few came out. This adds three
+minutes to the export and 38 MB to the download.
 
 What is left is done behind the loading page, once for each build: `prepared.txt` in the game's folder says for which.
 

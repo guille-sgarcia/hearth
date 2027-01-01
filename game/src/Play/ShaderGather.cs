@@ -49,6 +49,14 @@ public static class ShaderGather
         var seen = new HashSet<(string, string)>();
         var made = 0;
         folder = folder.TrimEnd('/');
+        var at = root;
+        // (Most are made in code and have no name: whose they are tells where to look.)
+        string Called(Material material)
+        {
+            var owner = at;
+            while (owner != null && owner.GetType().Namespace?.StartsWith("Hearth") != true) owner = owner.GetParent();
+            return $"{(material.ResourceName is { Length: > 0 } name ? name : material.GetClass())} of {owner?.GetType().Name ?? at.Name}";
+        }
         var paths = new Dictionary<ulong, string?>();
         string? Add(Material? material)
         {
@@ -61,7 +69,7 @@ public static class ShaderGather
                 path = $"{folder}/{Name(key)}.tres";
                 if (!There(path))
                 {
-                    if (missing != null) missing.Add($"{(material.ResourceName is { Length: > 0 } name ? name : material.GetClass())} ({Name(key)})");
+                    if (missing != null) missing.Add($"{Called(material)} ({Name(key)})");
                     else if (ResourceSaver.Save(bare, path) == Error.Ok) made++;
                     else GD.PushError($"Shaders: {path} could not be written");
                 }
@@ -80,7 +88,7 @@ public static class ShaderGather
                 if (missing != null)
                 {
                     // (Named once: a shader that is not there has none of its layouts there.)
-                    if (ResourceLoader.Exists(shade)) missing.Add($"{(material.ResourceName is { Length: > 0 } name ? name : material.GetClass())} on another layout of vertices ({Name(shade + layout)})");
+                    if (ResourceLoader.Exists(shade)) missing.Add($"{Called(material)} on another layout of vertices ({Name(shade + layout)})");
                     continue;
                 }
                 if (Triangle(mesh, surface) is not { } one) continue;
@@ -99,6 +107,7 @@ public static class ShaderGather
         }
         void Visit(Node node)
         {
+            at = node;
             switch (node)
             {
                 case GeometryInstance3D shape:
