@@ -204,6 +204,9 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx, world_vertex_coords, alpha_to_coverage;
 " + Sway + @"
 uniform sampler2D sheet : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
+// Where a stone lies under a bench (the plan of the bare ground, at its fullest).
+uniform sampler2D bare : hint_default_black, filter_linear, repeat_disable;
+uniform vec4 plan = vec4(0.0, 0.0, 1.0, 1.0);
 const int KINDS = 9;
 uniform float up_now[KINDS];
 uniform vec2 size[KINDS];
@@ -231,6 +234,7 @@ void vertex() {
 	float most = thin.x * (1.0 - clamp((d - thin.y) / (thin.z - thin.y), 0.0, 1.0));
 	float grown = up_now[kind] * smoothstep(0.0, 0.12, most - rank);
 	grown *= 1.0 - (size[kind].y > 0.5 ? 0.5 : 1.0) * smoothstep(0.1, 0.7, snow);
+	grown *= step(textureLod(bare, (root.xz - plan.xy) / plan.zw, 0.0).r, 0.88);
 	vec3 off = VERTEX - root;
 	VERTEX = root + off * vec3(size[kind].x, size[kind].y, size[kind].x) * vec3(mix(0.55, 1.0, grown), grown, mix(0.55, 1.0, grown)) * step(0.02, grown);
 	VERTEX.y += lawn_height(root.xz);

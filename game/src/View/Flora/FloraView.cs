@@ -84,10 +84,13 @@ public sealed partial class FloraView : Node3D
     /// <summary>All of it stands.</summary>
     public bool Done => Off || (_palette != null && _planting.Count == 0);
 
-    public FloraView(LaneIndex lane)
+    readonly Tufts? _grass;
+
+    public FloraView(LaneIndex lane, Tufts? grass = null)
     {
         Name = "Flora";
         _lane = lane;
+        _grass = grass;
         if (Off) return;
         foreach (var (mesh, kind) in lane.Meshes)
         {
@@ -259,6 +262,7 @@ public sealed partial class FloraView : Node3D
     {
         var palette = _palette = new FloraPalette(ImageTexture.CreateFromImage(grown.Leaves), ImageTexture.CreateFromImage(grown.Ground));
         Shape(_lawn);
+        _grass?.Lend(palette.Flower);
         palette.Season(_year, _snow);
         palette.Wet(_wet);
         var plan = grown.Plan;

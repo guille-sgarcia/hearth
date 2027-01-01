@@ -33,7 +33,7 @@ public sealed record FieldTerrain(string Id, string Kind, double X, double Z, do
     // Limit the combined fill or cut. A difference of distance-to-wall
     // cannot exceed distance travelled, so the taper itself never blocks
     // a half-metre grid step, even when several rises coincide.
-    const double Grade = Occupy.STEP_HEIGHT * .98 / Sim.Layout.CELL;
+    public const double Grade = Occupy.STEP_HEIGHT * .98 / Sim.Layout.CELL;
     const double Apron = .2;
 
     public static List<FieldTerrain> Of(HouseholdModel model, List<FloorPlate>? floors = null) =>
@@ -584,6 +584,14 @@ public static class Occupy
             limit = Math.Min(limit, patch.Limit(x, z));
         }
         return Math.Clamp(height, -limit, limit);
+    }
+
+    /// <summary>No ground these shape is steeper than this: that of them all together, or as steep as levelling beside a wall may be.</summary>
+    public static double Steepest(IReadOnlyList<FieldTerrain> terrain)
+    {
+        double all = 0;
+        foreach (var patch in terrain) all += Math.Abs(patch.Height) / patch.Radius * (patch.Kind == "terrace" ? 1 / .18 : Math.PI / 2);
+        return Math.Max(FieldTerrain.Grade, all);
     }
 
     static double TerrainLift(FieldTerrain patch, double x, double z)

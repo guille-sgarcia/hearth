@@ -103,14 +103,14 @@ public partial class HouseholdView
     /// <summary>A flagstone as wide as the piece with a lip, on a block of stone down to the lowest ground. <paramref name="top"/> is in the piece's own frame.</summary>
     public static Node3D FootingOf(Stand stand, float top)
     {
-        var footing = new Node3D { Name = Footing };
+        var footing = new View.Footstone(stand) { Name = Footing };
         float deep = (float)(stand.Rise - stand.Low), slab = Mathf.Min(.05f, deep);
         void Block(float grow, float from, float to, Material material) => footing.AddChild(new MeshInstance3D
         {
             Mesh = new BoxMesh { Size = new Vector3((float)stand.Width + grow, from - to, (float)stand.Depth + grow) }, MaterialOverride = material,
             Position = Vector3.Up * (from + to) / 2, VisibilityRangeEnd = 70,
         });
-        Block(.06f, top, top - slab, Plain("flagstone", Color.FromHtml("#d6c6b0")));
+        Block((float)YardGround.Lip, top, top - slab, Plain("flagstone", Color.FromHtml("#d6c6b0")));
         // (A little into the ground: the drawn lawn and the one asked differ by a centimetre.)
         Block(0, top - slab, top - deep - .05f, Plain("step", Color.FromHtml("#bcab92")));
         return footing;

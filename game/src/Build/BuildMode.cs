@@ -390,8 +390,11 @@ public partial class BuildMode : Node3D
         }
         _whole = (model, _level == 0, _walls == "down");
         // The lane is paused. Retire any batch containing a wall the editor just hid.
-        _lane?.Batches.Update(Camera.GlobalPosition, _session.Model.AdoptedStructureId, null);
+        _lane?.Batches.Update(Camera.GlobalPosition, _session.Model.AdoptedStructureId, null, merge: false);
     }
+
+    /// <summary>The frame that last drew an edit.</summary>
+    ulong _drew;
 
     void FinishSync(string? message, bool lanePieces = true)
     {
@@ -400,6 +403,7 @@ public partial class BuildMode : Node3D
             BuiltinDrawing.ApplyAll(_lane.Lane, _world.Buildings.Values);
             _laneDrawn = _session.Model.Furniture.Where(piece => piece.Builtin != null).Select(piece => piece.DeepCopy()).ToList();
         }
+        _drew = Engine.GetProcessFrames();
         ResumeSettles();
         _marked = null;
         if (message != null) Toast(message);
@@ -436,6 +440,8 @@ public partial class BuildMode : Node3D
         StepSettles((float)delta);
         MarkSelected();
         ApplyCut((float)delta);
+        // (The lane is paused, so what of it still waits to be merged is merged from here, but not in a frame that drew an edit.)
+        _lane?.Batches.Update(Camera.GlobalPosition, _session.Model.AdoptedStructureId, null, merge: _drew != Engine.GetProcessFrames());
         _hud.Track(_mouse);
         PlaceTags();
     }

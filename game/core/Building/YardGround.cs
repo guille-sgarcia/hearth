@@ -37,8 +37,16 @@ public static class YardGround
     /// <summary>Every so many metres of its length and breadth a piece asks how high the ground is.</summary>
     const double Ask = .2;
 
+    /// <summary>The flagstone under a piece is so much wider and deeper than the piece itself.</summary>
+    public const double Lip = .06;
+
     public static Stand Under(IReadOnlyList<FieldTerrain> lawn, Vec2 at, double yaw, double width, double depth, bool lies = false)
     {
+        if (!lies)
+        {
+            var (most, least) = Ground(lawn, at, yaw, Math.Max(.1, width + Lip), Math.Max(.1, depth + Lip));
+            return new(at, yaw, width, depth, most, least);
+        }
         double c = Math.Cos(yaw), s = Math.Sin(yaw), w = Math.Max(.1, width), d = Math.Max(.1, depth);
         double H(double x, double z) => Occupy.TerrainHeight(lawn, at.X + x * c + z * s, at.Z - x * s + z * c);
         int n = Math.Max(1, (int)Math.Ceiling(w / Ask)), m = Math.Max(1, (int)Math.Ceiling(d / Ask));
@@ -50,11 +58,65 @@ public static class YardGround
                 var h = H(w * i / n - w / 2, d * j / m - d / 2);
                 high = Math.Max(high, h);
                 low = Math.Min(low, h);
-                if (lies) print = unchecked(print * 1000003 + BitConverter.DoubleToInt64Bits(h));
+                print = unchecked(print * 1000003 + BitConverter.DoubleToInt64Bits(h));
             }
         // (On level grass nothing is bent.)
-        if (lies && high - low > 1e-4) return new(at, yaw, width, depth, H(0, 0), low, print == 0 ? 1 : print);
+        if (high - low > 1e-4) return new(at, yaw, width, depth, H(0, 0), low, print == 0 ? 1 : print);
         return new(at, yaw, width, depth, high, low);
+    }
+
+    /// <summary>The highest ground under a piece is known to this (metres).</summary>
+    const double Near = .005;
+
+    /// <summary>
+    /// The highest and the lowest ground under a rectangle. Levelling leaves ridges as sharp as a roof's beside a wall, and no grid of questions is sure
+    /// to meet them: so a square is cut up further for as long as the ground in it, which is nowhere steeper than <see cref="Occupy.Steepest"/> says,
+    /// could still be higher than what was found.
+    /// </summary>
+    static (double High, double Low) Ground(IReadOnlyList<FieldTerrain> lawn, Vec2 at, double yaw, double width, double depth)
+    {
+        double c = Math.Cos(yaw), s = Math.Sin(yaw), halfW = width / 2, halfD = depth / 2;
+        double reachX = Math.Abs(c) * halfW + Math.Abs(s) * halfD, reachZ = Math.Abs(s) * halfW + Math.Abs(c) * halfD;
+        var near = new List<FieldTerrain>();
+        foreach (var p in lawn)
+        {
+            double dx = Math.Max(0, Math.Abs(p.X - at.X) - reachX), dz = Math.Max(0, Math.Abs(p.Z - at.Z) - reachZ);
+            if (dx * dx + dz * dz < p.Radius * p.Radius) near.Add(p);
+        }
+        if (near.Count == 0) return (0, 0);
+
+        double high = double.NegativeInfinity, low = double.PositiveInfinity;
+        double Seen(double u, double v)
+        {
+            var h = Occupy.TerrainHeight(near, at.X + u * c + v * s, at.Z - u * s + v * c);
+            high = Math.Max(high, h);
+            low = Math.Min(low, h);
+            return h;
+        }
+        int n = Math.Max(1, (int)Math.Ceiling(width / Ask)), m = Math.Max(1, (int)Math.Ceiling(depth / Ask));
+        for (int j = 0; j <= m; j++)
+            for (int i = 0; i <= n; i++) Seen(width * i / n - halfW, depth * j / m - halfD);
+
+        var steep = Occupy.Steepest(near);
+        var open = new PriorityQueue<(double U, double V, double W, double D), double>();
+        // (w and d: half a square's sides.)
+        void Look(double u, double v, double w, double d)
+        {
+            var most = Seen(u, v) + steep * Math.Sqrt(w * w + d * d);
+            if (most > high + Near) open.Enqueue((u, v, w, d), -most);
+        }
+        for (int j = 0; j < m; j++)
+            for (int i = 0; i < n; i++) Look(width * (i + .5) / n - halfW, depth * (j + .5) / m - halfD, halfW / n, halfD / m);
+        // (A bound on the work, for a save with dozens of hills in one spot.)
+        for (int looks = 0; looks < 600 && open.TryDequeue(out var q, out var most) && -most > high + Near; looks++)
+        {
+            double w = q.W / 2, d = q.D / 2;
+            Look(q.U - w, q.V - d, w, d);
+            Look(q.U + w, q.V - d, w, d);
+            Look(q.U - w, q.V + d, w, d);
+            Look(q.U + w, q.V + d, w, d);
+        }
+        return (high, low);
     }
 
     /// <summary>

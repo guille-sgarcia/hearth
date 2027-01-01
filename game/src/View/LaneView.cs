@@ -57,7 +57,7 @@ public partial class LaneView : Node3D
         Materials = new LaneMaterials(Lane);
         AddChild(Materials.Land = new Land(Lane));
         AddChild(Materials.Tufts = new Tufts(Lane));
-        AddChild(Materials.Flora = new Flora.FloraView(Lane));
+        AddChild(Materials.Flora = new Flora.FloraView(Lane, Materials.Tufts));
         Collision = new LaneCollision(Lane);
         Doors = new LaneDoors(Lane);
         Lights = new LaneLights(Lane, this);
