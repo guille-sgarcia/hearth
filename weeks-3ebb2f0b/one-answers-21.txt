@@ -1,0 +1,341 @@
+# one: Piers Varga 34 Employment { CharacterId = piers, CareerId = bakery, WorkplacePlaceId = bakery, StepIndex = 0, BlocksOnStep = 0, BankedSimSeconds = 0 }; infants 
+# lane: orchard-house: Perpetua Redfern 31, Quentin Merrow 26; willow-house: Mungo Sandoval 74, Gwen Sandoval 71; moss-house: Honor Strand 61, Felix Strand 57; maple-house: Ulla Fontaine 32, Farid Keane 25; birch-house: Laszlo Haldane 42, Pilar Haldane 7; ash-house: Dougal Larkin 70, Saoirse Larkin 69; cedar-house: Piers Varga 34
+d01 09:28 ours  Piers has moved into Cedar House
+d01 10:00 lane  Perpetua and Quentin are good friends now
+d01 10:00 lane  Gwen and Mungo are close friends now
+d01 10:00 lane  Dougal and Saoirse are good friends now
+d01 13:00 NOTICE A letter from away: Piers has something to decide
+d01 13:00 NOTICE A poor day at the Bakery
+d01 13:00 CARD [relative] A letter from away — for piers, about 
+      because: There is room for another bed at Cedar House, and Piers once mentioned it in a letter.
+      Elke, a cousin of Piers's from across the water, has written. The mill there has shut, and they are out of work. Could they come and stay?
+      - Say there is no room (It is not true, and you may feel bad about it)
+      - Write back: come (One more person in the house, for good if it goes well)
+      - Send fifteen marks instead (It helps them, and nobody moves in)
+      Without an answer by 13:00 tomorrow, nothing is done
+      > Send fifteen marks instead: Piers sent Elke fifteen marks
+d01 13:00 STORY ours relative/money piers>: Piers sent Elke fifteen marks |  | 
+d01 13:04 ours  Piers sent Elke fifteen marks
+d01 14:57 lane  Perpetua loved what Laszlo did with Birch House.
+d01 15:33 lane  Dougal and Saoirse are close friends now
+d01 17:30 lane  Felix and Honor are close friends now
+d01 17:52 lane  Felix cooked roast vegetables for Moss House
+d01 18:19 lane  Honor loved what Mungo did with Willow House.
+d01 18:33 lane  Farid and Ulla are close friends now
+d01 18:55 lane  Ulla cooked pancakes for Maple House
+d01 19:09 lane  Felix loved what Ulla did with Maple House.
+d01 21:01 lane  Saoirse loved what Perpetua did with Orchard House.
+d01 21:15 lane  Ulla cooked dumplings for Maple House
+d02 07:45 lane  Pilar cooked roast vegetables for Birch House
+d02 13:00 NOTICE A good day at the Bakery
+d02 17:30 lane  Dougal is letting Mungo manage
+d02 17:30 lane  Laszlo and Pilar are close friends now
+d02 17:30 STORY lane old_neighbour/leave dougal>mungo: Dougal is letting Mungo manage |  | 
+d02 17:48 lane  Perpetua loved what Honor did with Moss House.
+d02 17:48 lane  Felix cooked pie for Moss House
+d02 17:52 lane  Pilar cooked pancakes for Birch House
+d02 19:00 lane  It's Saoirse's birthday: 70 today
+d02 20:30 lane  Honor and Perpetua are friends now
+d02 20:57 lane  Ulla cooked curry for Maple House
+d02 21:06 lane  It's Mungo's birthday: 75 today
+d02 21:37 lane  Honor cooked risotto for Moss House
+d03 00:33 lane  Farid and Mungo are close friends now
+d03 00:33 lane  Farid and Gwen are friends now
+d03 05:52 NOTICE Something has come up at the Bakery
+d03 05:52 WORK [Bakery] : The flour has come in short again: nineteen sacks, and a slip that says twenty. The carter is in a hurry. Pim has already signed one corner of it.
+      1 Make the carter count the sacks (It takes time, and Odile will like it)
+      2 Sign for twenty sacks (Quick, but Odile may count them later)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 2: Signed for. Odile counted them at closing, and then counted Pim, and then them
+d03 06:01 lane  A good bookcase for Orchard House
+d03 06:01 lane  A good sink for Maple House
+d03 07:45 lane  Pilar cooked risotto for Birch House
+d03 09:06 lane  Saoirse cooked soup for Ash House
+d03 13:00 NOTICE A good day at the Bakery
+d03 17:39 lane  Felix cooked stew for Moss House
+d03 18:15 NOTICE Piers loved what Dougal did with Ash House.
+d03 18:15 ours  Piers loved what Dougal did with Ash House.
+d03 19:00 lane  Ulla cooked roast vegetables for Maple House
+d03 20:03 NOTICE Good news next door: Piers has something to decide
+d03 20:03 CARD [good_news] Good news next door — for piers, about farid
+      because: Farid has moved up at work.
+      Piers has heard, and could let Farid know it.
+      - Go and congratulate Farid (A short visit, and it costs nothing)
+      - Take them flowers for five marks (It costs a little, and they will remember it longer)
+      - Say nothing (No visit to make. They may not notice)
+      Without an answer by 20:00 tomorrow, nothing is done
+      > Take them flowers for five marks: Piers has bought flowers for Farid
+d03 20:03 STORY ours good_news/flowers piers>farid: Piers has bought flowers for Farid |  | 
+d03 20:34 NOTICE Piers gave Farid flowers
+d03 20:34 ours  Piers gave Farid flowers
+d03 20:34 STORY ours good_news/flowers piers>farid: Piers gave Farid flowers |  | True
+d04 00:33 lane  Perpetua and Quentin are close friends now
+d04 00:33 lane  Farid and Gwen are good friends now
+d04 07:45 lane  Pilar cooked roast vegetables for Birch House
+d04 08:48 NOTICE Something has come up at the Bakery
+d04 08:48 WORK [Bakery] : The starter has not risen. Pim swears it was fed. Odile will be down in an hour, and has had that starter longer than Odile has had Pim.
+      1 Feed the starter and wait (The bread will be late. Odile will like it done properly)
+      2 Use yeast from the tin instead (The bread is on time, unless Odile tastes the difference)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 1: The first loaves went out at eight, and were worth it
+d04 12:01 STORY lane birthday/cake gwen>felix: Gwen is going to bake Felix a birthday cake |  | 
+d04 13:00 NOTICE A good day at the Bakery
+d04 15:28 NOTICE Mungo loved what Piers did with Cedar House.
+d04 15:28 ours  Mungo loved what Piers did with Cedar House.
+d04 19:58 lane  Pilar cooked pancakes for Birch House
+d04 20:12 lane  The ash larder at Ash House has broken
+d04 20:39 lane  Ulla cooked pancakes for Maple House
+d05 06:01 lane  A good bath for Moss House
+d05 06:01 lane  A good sink for Maple House
+d05 06:01 lane  A good sink for Birch House
+d05 06:10 NOTICE Something has come up at the Bakery
+d05 06:10 WORK [Bakery] : Odile asks if they can take more on and stay over the hour today.
+      1 Stay two hours longer (Two hours' pay now, and the boss pleased; tiring)
+      2 Say no today (Home as ever, with something left for the evening)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 2: Odile will ask somebody else
+d05 07:45 lane  Pilar cooked soup for Birch House
+d05 08:57 lane  The phone at Ash House has broken
+d05 10:00 lane  Mungo is managing well
+d05 10:00 STORY lane old_neighbour/leave dougal>mungo: Dougal is letting Mungo manage | Mungo is managing well | 
+d05 13:00 NOTICE A good day at the Bakery
+d05 17:57 lane  Honor cooked roast vegetables for Moss House
+d05 19:00 lane  Felix and Perpetua are close friends now
+d05 19:45 lane  Pilar cooked soup for Birch House
+d05 19:54 NOTICE Time to head home from Maple House
+d05 20:03 lane  Farid and Felix are friends now
+d05 20:07 lane  Ulla cooked pancakes for Maple House
+d06 00:33 lane  Farid and Gwen are close friends now
+d06 04:00 NOTICE Ulla and Farid are having a baby any day now
+d06 04:00 lane  Ulla and Farid are having a baby any day now
+d06 05:48 NOTICE Piers's cooking is level 1
+d06 06:01 lane  A good bookcase for Orchard House
+d06 07:45 NOTICE Something has come up at the Bakery
+d06 07:45 WORK [Bakery] : Odile has left the seed-cake card out on the bench, face up. In eleven years nobody has seen both sides of it. Pim has gone very quiet.
+      1 Put the card away without reading it (Odile will trust you more. Pim wanted to look)
+      2 Read the secret recipe (You will learn something, unless Odile comes in)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 2: It says caraway. Then it says something else. Then Odile was in the doorway
+d06 08:03 NOTICE Piers's fitness is level 1
+d06 08:12 lane  Pilar cooked soup for Birch House
+d06 08:34 lane  Felix cooked soup for Moss House
+d06 09:55 lane  Ulla cooked curry for Maple House
+d06 13:00 NOTICE A good day at the Bakery
+d06 16:00 lane  Gwen and Honor are close friends now
+d06 16:31 NOTICE Elke has written to thank Piers: the fifteen marks helped, and there is work again
+d06 16:31 ours  Elke has written to thank Piers: the fifteen marks helped, and there is work again
+d06 16:31 STORY ours relative/money piers>: Piers sent Elke fifteen marks | Elke has written to thank Piers: the fifteen marks helped, and there is work again | 
+d06 17:52 lane  It's Pilar's birthday: 10 today
+d06 18:15 lane  The shower stall at Willow House has broken
+d06 18:33 NOTICE Odile says the starter has never been livelier, and has told Piers its name, which is not told to everybody
+d06 18:33 ours  Odile says the starter has never been livelier, and has told Piers its name, which is not told to everybody
+d06 22:00 lane  Farid and Quentin are friends now
+d07 02:03 NOTICE Ulla and Farid have a daughter, Freya
+d07 02:03 lane  Ulla and Farid have a daughter, Freya
+d07 06:01 lane  A good sink for Orchard House
+d07 06:01 lane  A good larder for Moss House
+d07 08:07 lane  Pilar cooked soup for Birch House
+d07 09:33 STORY lane hardly_known/ask saoirse>perpetua: Saoirse has asked Perpetua round this evening |  | 
+d07 11:03 NOTICE A fine day, and nothing to do: Piers has something to decide
+d07 11:03 CARD [fine_day] A fine day, and nothing to do — for piers, about farid
+      because: It is a fine day, and Piers has the day off.
+      Farid is free today too.
+      - Get things done at home (The house will look better. The fine day will be gone)
+      - Ask Farid to meet you at the harbour wall (It is a long walk, and you will have time to talk there)
+      - Sit out in the sun (Restful, and it does you good)
+      Without an answer by 15:00, nothing is done
+      > Get things done at home: Piers is staying in to get things done
+d07 11:03 STORY ours fine_day/work piers>: Piers is staying in to get things done |  | 
+d07 11:30 lane  Honor and Perpetua are good friends now
+d07 11:30 lane  Laszlo has a soft spot for Perpetua
+d07 13:18 lane  Gwen brought Felix a birthday cake
+d07 13:18 STORY lane birthday/cake gwen>felix: Gwen brought Felix a birthday cake |  | True
+d07 13:31 lane  Quentin has a soft spot for Perpetua
+d07 14:39 NOTICE Piers got a lot done at home, and the house looks better
+d07 14:39 ours  Piers got a lot done at home, and the house looks better
+d07 14:39 STORY ours fine_day/work piers>: Piers got a lot done at home, and the house looks better |  | True
+d07 15:33 NOTICE It's Felix's birthday: 60 today
+d07 15:33 lane  It's Felix's birthday: 60 today
+d07 15:51 lane  Quentin and Perpetua are flirting
+d07 16:13 lane  Laszlo and Perpetua are flirting
+d07 18:01 NOTICE Odile counts every sack now, with Pim on one side and Piers on the other. The carter has stopped being in a hurry. It is, Piers finds, rather a good way to learn flour
+d07 18:01 NOTICE Farid was very pleased with the flowers from Piers
+d07 18:01 ours  Odile counts every sack now, with Pim on one side and Piers on the other. The carter has stopped being in a hurry. It is, Piers finds, rather a good way to learn flour
+d07 18:01 ours  Farid was very pleased with the flowers from Piers
+d07 18:01 STORY ours good_news/flowers piers>farid: Piers gave Farid flowers | Farid was very pleased with the flowers from Piers | True
+d07 19:40 lane  Perpetua spent the evening at Saoirse's, and they got on well
+d07 19:40 STORY lane hardly_known/ask saoirse>perpetua: Perpetua spent the evening at Saoirse's, and they got on well |  | True
+d08 00:33 lane  Farid and Quentin are good friends now
+d08 07:27 lane  Ulla cooked curry for Maple House
+d08 10:31 lane  Ulla starts at the Lane clinic
+d08 10:31 lane  Ulla works at the Lane clinic now
+d08 10:31 STORY lane poach/take ulla>: Ulla works at the Lane clinic now |  | 
+d08 10:49 lane  The phone at Ash House has broken
+d08 13:00 NOTICE A very good day at the Bakery
+d08 14:03 lane  Laszlo got a raise at the Ellison stall
+d08 16:31 NOTICE Honor got a raise at the Reading room
+d08 16:31 lane  Honor got a raise at the Reading room
+d08 17:39 lane  Pilar cooked risotto for Birch House
+d08 20:25 lane  Felix cooked curry for Moss House
+d08 20:30 lane  Felix and Gwen are friends now
+d09 01:00 NOTICE Honor and Perpetua get along again, without being friends
+d09 01:00 lane  Honor and Perpetua get along again, without being friends
+d09 07:45 lane  Pilar cooked risotto for Birch House
+d09 13:00 NOTICE Piers is glad to have got those things done
+d09 13:00 NOTICE A good day at the Bakery
+d09 13:00 ours  Piers is glad to have got those things done
+d09 13:00 STORY ours fine_day/work piers>: Piers got a lot done at home, and the house looks better | Piers is glad to have got those things done | True
+d09 13:31 lane  Honor and Mungo are friends now
+d09 14:03 NOTICE Perpetua got a raise at the Bakery
+d09 14:03 lane  Perpetua got a raise at the Bakery
+d09 14:30 lane  Pilar is doing well at school
+d09 19:45 NOTICE Laszlo and Perpetua are dating
+d09 19:45 lane  Laszlo and Perpetua are dating
+d09 20:03 NOTICE Quentin waited too long, and Perpetua is with somebody else
+d09 20:03 lane  Quentin waited too long, and Perpetua is with somebody else
+d09 20:21 lane  Felix cooked pie for Moss House
+d09 21:15 lane  Ulla cooked pancakes for Maple House
+d10 06:01 NOTICE Piers's cooking is level 2
+d10 06:01 lane  A good sink for Orchard House
+d10 06:24 lane  It's Gwen's birthday: 75 today
+d10 07:45 lane  Pilar cooked roast vegetables for Birch House
+d10 08:12 lane  Gwen cooked stew for Willow House
+d10 09:01 lane  Ulla cooked soup for Maple House
+d10 09:24 lane  The shower stall at Willow House has broken
+d10 10:27 NOTICE It's Quentin's birthday: 30 today
+d10 10:27 NOTICE Quentin is an adult now
+d10 10:27 lane  It's Quentin's birthday: 30 today
+d10 10:27 lane  Quentin is an adult now
+d10 13:00 NOTICE A very good day at the Bakery
+d10 16:54 lane  It's Dougal's birthday: 75 today
+d10 17:39 lane  Felix cooked soup for Moss House
+d10 18:01 NOTICE Odile has left the card out again. On the back, in pencil, under the something else, it says: "Well?" Piers made the cake. Odile had two pieces
+d10 18:01 ours  Odile has left the card out again. On the back, in pencil, under the something else, it says: "Well?" Piers made the cake. Odile had two pieces
+d10 20:03 lane  Quentin and Saoirse are friends now
+d11 06:01 lane  A good shower for Birch House
+d11 07:45 lane  Pilar cooked soup for Birch House
+d11 12:37 lane  Gwen cooked curry for Willow House
+d11 13:00 NOTICE A very good day at the Bakery
+d11 13:22 lane  The phone at Ash House has broken
+d11 14:03 NOTICE A neighbour having a hard time: Piers has something to decide
+d11 14:03 CARD [hard_time] A neighbour having a hard time — for piers, about quentin
+      because: Something is weighing on Quentin: "It came to nothing: Build a life with Perpetua".
+      Piers has noticed that Quentin is not happy.
+      - Leave them in peace (They may want that, or they may not)
+      - Go and listen to Quentin (It may take most of an hour, and it will not be cheerful)
+      - Take them something to eat (It uses up a meal from your kitchen)
+      Without an answer by 14:00 tomorrow, nothing is done
+      > Take them something to eat: Piers is taking Quentin something to eat
+d11 14:03 STORY ours hard_time/food piers>quentin: Piers is taking Quentin something to eat |  | 
+d11 17:30 NOTICE It's Honor's birthday: 65 today
+d11 17:30 NOTICE Honor is an elder now
+d11 17:30 lane  It's Honor's birthday: 65 today
+d11 17:30 lane  Honor is an elder now
+d11 17:39 lane  The shower stall at Birch House has broken
+d11 18:10 lane  Felix cooked pie for Moss House
+d11 20:03 NOTICE Time to head home from Orchard House
+d11 20:07 NOTICE Piers brought Quentin something to eat
+d11 20:07 ours  Piers brought Quentin something to eat
+d11 20:07 STORY ours hard_time/food piers>quentin: Piers brought Quentin something to eat |  | True
+d11 20:43 lane  The maple television at Maple House has broken
+d11 21:19 lane  Ulla cooked dumplings for Maple House
+d11 21:51 lane  The good fridge at Willow House has broken
+d11 23:52 lane  It's Pilar's birthday: 13 today
+d11 23:52 lane  Pilar is a teen now
+d12 00:33 lane  Mungo and Quentin are friends now
+d12 01:00 NOTICE Quentin and Farid get along again, without being friends
+d12 01:00 lane  Quentin and Farid get along again, without being friends
+d12 06:01 lane  A good shower for Orchard House
+d12 06:01 lane  A good sink for Moss House
+d12 07:45 lane  Pilar cooked stew for Birch House
+d12 09:10 lane  Ulla cooked curry for Maple House
+d12 09:15 NOTICE Something has come up at the Bakery
+d12 09:15 WORK [Bakery] : There is somebody at the back door who has been smelling the bread since five and has not got the price of it. Odile is in the front. Pim is looking at the ceiling.
+      1 Send them to the front, to pay (Those are the rules, and you may feel bad about it)
+      2 Give them yesterday's loaf (A kindness, and Odile may not like it)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 2: It went under a coat, still a little warm. It was not, now that they think of it, yesterday's
+d12 10:13 lane  The shower stall at Maple House has broken
+d12 11:30 NOTICE It's Farid's birthday: 30 today
+d12 11:30 NOTICE Farid is an adult now
+d12 11:30 lane  It's Farid's birthday: 30 today
+d12 11:30 lane  Farid is an adult now
+d12 12:33 lane  Ulla is settling in well at the Lane clinic
+d12 12:33 STORY lane poach/take ulla>: Ulla works at the Lane clinic now | Ulla is settling in well at the Lane clinic | 
+d12 12:37 lane  The ash larder at Ash House has broken
+d12 13:00 NOTICE A very good day at the Bakery
+d12 13:00 lane  Perpetua would like to see more of Saoirse
+d12 13:00 STORY lane hardly_known/ask saoirse>perpetua: Perpetua spent the evening at Saoirse's, and they got on well | Perpetua would like to see more of Saoirse | True
+d12 14:30 NOTICE Quentin got a raise at the Dye works
+d12 14:30 lane  Quentin got a raise at the Dye works
+d12 16:00 lane  Felix is grateful to Gwen for the cake
+d12 16:00 STORY lane birthday/cake gwen>felix: Gwen brought Felix a birthday cake | Felix is grateful to Gwen for the cake | True
+d12 18:33 STORY lane learn/ask felix>mungo: Felix is going to Mungo tomorrow evening for a lesson in singing |  | 
+d12 19:00 NOTICE It's Saoirse's birthday: 75 today
+d12 19:00 lane  It's Saoirse's birthday: 75 today
+d12 21:06 NOTICE It's Mungo's birthday: 80 today
+d12 21:06 lane  It's Mungo's birthday: 80 today
+d12 21:19 lane  Felix cooked roast vegetables for Moss House
+d12 22:00 lane  Gwen and Perpetua are friends now
+d13 00:33 lane  Laszlo and Quentin are friends now
+d13 06:01 lane  A good desk for Orchard House
+d13 06:28 NOTICE Something has come up at the Bakery
+d13 06:28 WORK [Bakery] : Forty rolls have caught at the bottom. Pim was at the back door talking to the ferry boy, and is now the colour of the flour.
+      1 Take the blame off Pim: say the oven ran too hot (Pim will be grateful. Odile will be a little annoyed with you)
+      2 Tell Odile it was Pim's tray (Odile will respect it. Pim will not)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 1: The oven has been blamed. Pim has been up the chimney of it with a brush, by way of thanks
+d13 06:51 NOTICE Piers's fitness is level 2
+d13 08:48 lane  Honor cooked pie for Moss House
+d13 09:24 lane  Pilar cooked roast vegetables for Birch House
+d13 11:03 NOTICE Quentin was glad of the food Piers brought
+d13 11:03 ours  Quentin was glad of the food Piers brought
+d13 11:03 STORY ours hard_time/food piers>quentin: Piers brought Quentin something to eat | Quentin was glad of the food Piers brought | True
+d13 13:00 NOTICE A very good day at the Bakery
+d13 13:00 lane  Honor and Mungo are good friends now
+d13 14:03 NOTICE Farid got a raise at the Lane clinic
+d13 14:03 lane  Farid got a raise at the Lane clinic
+d13 19:36 lane  Mungo gave Felix a lesson in singing
+d13 19:36 STORY lane learn/ask felix>mungo: Mungo gave Felix a lesson in singing |  | True
+d13 20:16 lane  Laszlo saw Quentin flirting with Perpetua
+d13 20:39 NOTICE Laszlo asked Perpetua for space because Quentin admitted their feelings for Perpetua
+d13 20:39 lane  Laszlo asked Perpetua for space because Quentin admitted their feelings for Perpetua
+d14 00:33 lane  Quentin and Saoirse are good friends now
+d14 08:21 lane  Felix cooked curry for Moss House
+d14 08:34 lane  The sink at Maple House has broken
+d14 08:43 lane  The phone at Ash House has broken
+d14 09:19 lane  Ulla cooked curry for Maple House
+d14 09:24 lane  Pilar cooked risotto for Birch House
+d14 10:00 STORY lane set_heart/advice saoirse>gwen: Saoirse is going to ask Gwen for advice |  | 
+d14 10:13 lane  The birch record player at Birch House has broken
+d14 11:57 lane  Gwen told Saoirse that it was a waste of time
+d14 11:57 STORY lane set_heart/advice saoirse>gwen: Gwen told Saoirse that it was a waste of time |  | True
+d14 12:33 lane  Quentin and Saoirse are close friends now
+d14 14:34 lane  The plain stove at Moss House has broken
+d14 19:00 NOTICE A hand for an older neighbour: Piers has something to decide
+d14 19:00 CARD [old_neighbour] A hand for an older neighbour — for piers, about dougal
+      because: Dougal is 77, and lives at Ash House.
+      Piers wonders whether Dougal would like some help, or some company.
+      - Let them manage (They may be proud of managing, or they may be tired)
+      - Ask them about the old days (An evening at their house, and some long stories)
+      Without an answer by 19:00 tomorrow, nothing is done
+      > Ask them about the old days: Piers is going to spend the evening with Dougal tomorrow evening
+d14 19:00 STORY ours old_neighbour/stories piers>dougal: Piers is going to spend the evening with Dougal tomorrow evening |  | 
+d14 21:37 lane  The willow cupboard at Willow House has broken
+d15 00:01 NOTICE Ulla and Farid are having a baby any day now
+d15 00:01 lane  Ulla and Farid are having a baby any day now
+d15 02:03 lane  Freya is five, and starts at the reading-room school
+d15 05:34 NOTICE It's Piers's birthday: 40 today
+d15 05:34 ours  It's Piers's birthday: 40 today
+d15 06:01 lane  A fine sink for Moss House
+d15 07:45 lane  Pilar cooked stew for Birch House
+d15 07:45 lane  Ulla cooked dumplings for Maple House
+d15 07:49 NOTICE Something has come up at the Bakery
+d15 07:49 WORK [Bakery] : A cake for a wedding on the Green: three tiers, by tomorrow. Odile has a bad wrist, and is looking at Pim, and then, longer, at them.
+      1 Let Pim bake it, and help (Easier, and good for the two of you)
+      2 Bake the wedding cake yourself (Hard work, and extra pay if it goes well)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 2: It leaned. Odile turned it so that it leaned toward the bride
+d15 07:54 NOTICE Piers's cooking is level 3
+d15 08:25 lane  Honor cooked roast vegetables for Moss House
+# end: marks 274, Piers Varga mood 32.6

@@ -1,0 +1,261 @@
+ORDERS tab=none, never passed by Tab: 667 given; never begun and gone 0; begun and left for good 75; of these after a need at its worst 64; gone for a while and taken up again 3
+ORDERS tab=home, never passed by Tab: 116 given; never begun and gone 0; begun and left for good 3; of these after a need at its worst 3; gone for a while and taken up again 1
+ORDERS tab=home, passed by Tab: 395 given; never begun and gone 0; begun and left for good 63; of these after a need at its worst 24; gone for a while and taken up again 30
+ORDERS tab=lane, never passed by Tab: 51 given; never begun and gone 0; begun and left for good 1; of these after a need at its worst 0; gone for a while and taken up again 0
+ORDERS tab=lane, passed by Tab: 243 given; never begun and gone 0; begun and left for good 44; of these after a need at its worst 12; gone for a while and taken up again 25
+ORDERS tab=home, never passed by Tab: 132 given; never begun and gone 0; begun and left for good 0; of these after a need at its worst 0; gone for a while and taken up again 0
+ORDERS tab=home, passed by Tab: 348 given; never begun and gone 65; begun and left for good 60; of these after a need at its worst 30; gone for a while and taken up again 34
+
+FAMILY two parents in work, a child and a baby, seed 1 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d3 relative, d5 good_news, d8 den, d10 house_row, d12 report; 
+FAMILY two parents in work, a child and a baby, seed 2 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d3 relative, d5 good_news, d8 hardly_known, d11 poach, d13 records, d14 old_neighbour; 
+FAMILY two parents in work, a child and a baby, seed 3 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d3 late_lamp, d5 records, d6 good_news, d9 savings, d12 poach, d14 report; 
+FAMILY two parents in work, a child and a baby, seed 4 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d3 late_lamp, d5 hardly_known, d7 learn, d9 house_row, d11 dare, d14 birthday; 
+FAMILY two parents in work, a child and a baby, seed 5 maple-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d2 dare, d4 savings, d6 house_row, d8 orchard, d10 report, d14 birthday; 
+FAMILY two parents in work, a child and a baby, seed 6 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d2 dare, d4 birthday, d6 orchard, d8 house_row, d11 good_news, d14 fine_day, d14 old_neighbour; 
+FAMILY two parents in work, a child and a baby, seed 7 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d3 birthday, d5 savings, d8 hardly_known, d10 good_news, d12 house_row, d14 report; 
+FAMILY two parents in work, a child and a baby, seed 8 moss-house: alone 0/0/3/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d3 savings, d6 dare, d8 house_row, d11 hardly_known, d13 orchard; 
+FAMILY two parents in work, a child and a baby, seed 9 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d2 dare, d4 records, d5 birthday, d8 savings, d10 learn, d12 orchard, d14 late_lamp; 
+FAMILY two parents in work, a child and a baby, seed 10 maple-house: alone 0/0/0/0/8/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d3 relative, d6 hardly_known, d8 dare, d11 good_news, d14 learn; 
+FAMILY one parent in work, a baby, seed 1 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 relative, d4 savings, d6 learn; 
+FAMILY one parent in work, a baby, seed 2 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 relative, d4 good_news, d7 poach; 
+FAMILY one parent in work, a baby, seed 3 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 relative, d3 good_news, d5 late_lamp, d7 house_row; 
+FAMILY one parent in work, a baby, seed 4 orchard-house: alone 0/3/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d4 hardly_known, d6 old_neighbour; 
+FAMILY one parent in work, a baby, seed 5 maple-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 relative, d3 birthday, d5 records, d6 learn; 
+FAMILY one parent in work, a baby, seed 6 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d2 birthday, d5 loan, d7 house_row; 
+FAMILY one parent in work, a baby, seed 7 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d3 learn, d5 savings; 
+FAMILY one parent in work, a baby, seed 8 moss-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d2 records, d3 hardly_known, d6 house_row; 
+FAMILY one parent in work, a baby, seed 9 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 relative, d3 good_news, d6 house_row; 
+FAMILY one parent in work, a baby, seed 10 maple-house: alone 5/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 relative, d3 old_neighbour, d5 records, d7 house_row; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 1 birch-house: alone 0/0/0/3/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d3 late_lamp, d5 rent, d7 birthday, d10 old_neighbour, d13 mend_theirs; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 2 orchard-house: alone 3/5/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d4 rent, d6 confidence, d8 pupil, d11 good_news, d13 old_neighbour; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 3 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d3 birthday, d5 rent, d7 poach, d10 report, d12 savings, d14 answers; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 4 orchard-house: alone 0/0/3/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d4 rent, d5 records, d6 birthday, d9 report, d11 good_news; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 5 maple-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d2 learn, d4 rent, d6 house_row, d9 old_neighbour, d11 good_news, d13 orchard; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 6 birch-house: alone 0/3/8/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d2 birthday, d5 rent, d7 old_neighbour, d10 chores, d12 house_row; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 7 orchard-house: alone 0/5/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d3 good_news, d5 rent, d7 old_neighbour, d9 report, d11 records, d12 learn, d14 hardly_known; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 8 moss-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d1 house_row, d3 good_news, d5 rent, d7 storm, d7 mend_theirs, d9 hardly_known, d12 orchard; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 9 birch-house: alone 0/0/0/0/5/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d2 late_lamp, d3 confidence, d5 rent, d7 house_row, d9 hardly_known, d11 report, d13 orchard; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 10 maple-house: alone 0/0/8/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d2 house_row, d4 rent, d6 confidence, d8 mend_theirs, d10 records, d11 old_neighbour, d13 report; 
+FAMILY grown children, and no bed free, seed 1 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d4 rent, d7 good_news, d9 hardly_known, d11 late_lamp, d11 learn, d14 mend_theirs; 
+FAMILY grown children, and no bed free, seed 2 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 relative, d3 own_place, d4 hardly_known, d6 house_row, d8 found_purse, d11 own_place, d12 savings, d14 mend_theirs; 
+FAMILY grown children, and no bed free, seed 3 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d3 good_news, d4 records, d5 old_neighbour, d7 house_row, d10 learn, d12 hardly_known, d14 savings; 
+FAMILY grown children, and no bed free, seed 4 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d3 house_row, d5 hardly_known, d7 learn, d10 good_news, d13 birthday; 
+FAMILY grown children, and no bed free, seed 5 maple-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d3 good_news, d5 rent, d8 hardly_known, d10 pupil, d12 records, d13 confidence; 
+FAMILY grown children, and no bed free, seed 6 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d3 good_news, d5 rent, d7 hardly_known, d10 old_neighbour, d13 loan; 
+FAMILY grown children, and no bed free, seed 7 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d3 hardly_known, d5 birthday, d7 old_neighbour, d10 savings, d13 poach; 
+FAMILY grown children, and no bed free, seed 8 moss-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d1 house_row, d3 birthday, d5 hardly_known, d8 learn, d11 good_news, d13 old_neighbour; 
+FAMILY grown children, and no bed free, seed 9 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d3 learn, d6 old_neighbour, d9 birthday, d11 records, d12 storm, d14 savings; 
+FAMILY grown children, and no bed free, seed 10 maple-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d3 fine_day, d3 good_news, d5 records, d6 hardly_known, d8 old_neighbour, d11 mend_theirs, d12 late_lamp, d12 savings, d14 birthday; 
+
+ JAM cedar-house for 4: 11331 min walked indoors, 4 stood over ten minutes, longest 11.3
+ JAM cedar-house for 4: 12592 min walked indoors, 4 stood over ten minutes, longest 11.2
+ JAM maple-house for 6: 22363 min walked indoors, 65 stood over ten minutes, longest 11.3
+ JAM maple-house for 6: 22655 min walked indoors, 52 stood over ten minutes, longest 11.3
+ JAM moss-house for 6: 18784 min walked indoors, 5 stood over ten minutes, longest 11.2
+ JAM moss-house for 6: 19315 min walked indoors, 7 stood over ten minutes, longest 11.3
+ JAM orchard-house for 6: 19318 min walked indoors, 6 stood over ten minutes, longest 11.3
+ JAM orchard-house for 6: 20590 min walked indoors, 2 stood over ten minutes, longest 11.3
+ JAM willow-house for 7: 27000 min walked indoors, 12 stood over ten minutes, longest 11.3
+ JAM willow-house for 7: 27250 min walked indoors, 21 stood over ten minutes, longest 11.3
+[xUnit.net 00:00:34.63]         JAM willow-house for 7: 27250 min walked indoors, 21 stood over ten minutes, longest 11.3
+[xUnit.net 00:00:36.04]         JAM willow-house for 7: 27000 min walked indoors, 12 stood over ten minutes, longest 11.3
+[xUnit.net 00:00:55.56]         JAM moss-house for 6: 18784 min walked indoors, 5 stood over ten minutes, longest 11.2
+[xUnit.net 00:01:01.00]         JAM moss-house for 6: 19315 min walked indoors, 7 stood over ten minutes, longest 11.3
+[xUnit.net 00:01:19.56]         JAM maple-house for 6: 22363 min walked indoors, 65 stood over ten minutes, longest 11.3
+[xUnit.net 00:01:27.17]         JAM maple-house for 6: 22655 min walked indoors, 52 stood over ten minutes, longest 11.3
+[xUnit.net 00:01:47.01]         JAM orchard-house for 6: 19318 min walked indoors, 6 stood over ten minutes, longest 11.3
+[xUnit.net 00:02:00.54]         JAM orchard-house for 6: 20590 min walked indoors, 2 stood over ten minutes, longest 11.3
+[xUnit.net 00:02:07.11]         JAM cedar-house for 4: 11331 min walked indoors, 4 stood over ten minutes, longest 11.3
+[xUnit.net 00:02:23.56]         JAM cedar-house for 4: 12592 min walked indoors, 4 stood over ten minutes, longest 11.2
+
+04:05:33
+04:08:10
+    > Gwen stays at home with Wilfred on working days
+    > Ulla stays at home with Wilfred on working days
+    > Wilfred goes to a childminder while everybody is at work
+ PART kin seed 3 d6 12.7: $.world.agents[0].action.partnerId: missing in C# (keys next,stuck,type,waypoints)
+ PART kin seed 3 d7 12.7: $.world.agents[0].action.best: missing in C# (keys clip,label,objectId,remaining,stage,stageTime,type,verb)
+ PART me seed 1 d6 12.7: $.world.agents[0].action.best: missing in C# (keys eventId,label,remaining,type)
+ PART me seed 1 d7 12.7: $.world.activeChunks[4]: "dye-works" vs "ash-house"
+ PART none seed 3 d6 12.7: $.world.agents[0].action.partnerId: missing in C# (keys next,stuck,type,waypoints)
+ PART none seed 3 d7 12.7: $.world.agents[0].action.best: missing in C# (keys clip,label,objectId,remaining,stage,stageTime,type,verb)
+ PART other seed 3 d6 12.7: $.world.agents[0].action.partnerId: missing in C# (keys next,stuck,type,waypoints)
+ PART other seed 3 d7 12.7: $.world.agents[0].action.best: missing in C# (keys clip,label,objectId,remaining,stage,stageTime,type,verb)
+ PART paid seed 1 d6 12.7: $.world.agents[0].action.best: 0.26077458170788026 vs 10.110293337314864
+ SUM kin seed 1: asked 413, "", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 229, gone , 14 saves, 0 parted
+ SUM kin seed 2: asked 413, "", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 197, gone , 14 saves, 0 parted
+ SUM kin seed 3: asked 413, "", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 200, gone , 14 saves, 2 parted
+ SUM me seed 1: asked 1, "Gwen stays at home with Wilfred on working days", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 227, gone , 14 saves, 2 parted
+ SUM me seed 2: asked 1, "Gwen stays at home with Wilfred on working days", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 205, gone , 14 saves, 0 parted
+ SUM me seed 3: asked 1, "Gwen stays at home with Wilfred on working days", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 200, gone , 14 saves, 0 parted
+ SUM none seed 1: asked 413, "", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 229, gone , 14 saves, 0 parted
+ SUM none seed 2: asked 413, "", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 197, gone , 14 saves, 0 parted
+ SUM none seed 3: asked 413, "", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 200, gone , 14 saves, 2 parted
+ SUM other seed 1: asked 1, "Ulla stays at home with Wilfred on working days", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 229, gone , 14 saves, 0 parted
+ SUM other seed 2: asked 1, "Ulla stays at home with Wilfred on working days", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 197, gone , 14 saves, 0 parted
+ SUM other seed 3: asked 1, "Ulla stays at home with Wilfred on working days", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 200, gone , 14 saves, 2 parted
+ SUM paid seed 1: asked 1, "Wilfred goes to a childminder while everybody is at work", alone by day 0/0/0/0/3/0/0 min, fetched False, purse 226, gone , 14 saves, 1 parted
+ SUM paid seed 2: asked 1, "Wilfred goes to a childminder while everybody is at work", alone by day 0/0/0/3/0/0/0 min, fetched False, purse 196, gone , 14 saves, 0 parted
+ SUM paid seed 3: asked 1, "Wilfred goes to a childminder while everybody is at work", alone by day 0/0/0/0/3/0/0 min, fetched False, purse 199, gone , 14 saves, 0 parted
+
+02:51:12
+new 2c4f822c6afcc01d71519134572dc1d3a5c9b90cad2e381f9e7765be3fe2cfdb  Hearth.dll
+new 5d0914250479b365fe1105d759e806349daeeb8779d8d7b3971c7157d7532b88  Hearth.Core.dll
+base 356c154dfd2c1da136ffc2b841d5029f5790ca4e885ed26b1be1e6b2e0d33257  Hearth.dll
+base cc02d9b01f1ef056f067b651a68bdbf0bd46a666e6c89a25d6bfb616ce278dd6  Hearth.Core.dll
+== base 1 load averages: 2.73 5.26 6.54
+Smooth: the longest frame of 100 s took 97 ms; 101 over 30 ms
+FAIL 4 smooth 100 30  (a frame took 97 ms)
+Smooth: the longest frame of 100 s took 54 ms; 9 over 30 ms
+FAIL 6 smooth 100 30  (a frame took 54 ms)
+Smooth: 41 ms, the collector's 31
+Smooth: 33 ms, the collector's 16
+Smooth: 33 ms, the collector's 25
+Smooth: 30 ms, the collector's 0
+Smooth: 39 ms, the collector's 0
+Smooth: 37 ms, the collector's 11
+Smooth: 58 ms, the collector's 5
+Smooth: 34 ms, the collector's 24
+Smooth: 37 ms, the collector's 0
+Smooth: 32 ms, the collector's 25
+Smooth: 33 ms, the collector's 5
+Smooth: 39 ms, the collector's 0
+== play 1 load averages: 4.28 5.87 6.60
+Smooth: the longest frame of 100 s took 68 ms; 87 over 30 ms
+FAIL 4 smooth 100 30  (a frame took 68 ms)
+Smooth: the longest frame of 100 s took 48 ms; 7 over 30 ms
+FAIL 6 smooth 100 30  (a frame took 48 ms)
+Smooth: 34 ms, the collector's 26
+Smooth: 40 ms, the collector's 25
+Smooth: 34 ms, the collector's 24
+Smooth: 32 ms, the collector's 23
+Smooth: 31 ms, the collector's 24
+Smooth: 52 ms, the collector's 34
+Smooth: 40 ms, the collector's 0
+Smooth: 39 ms, the collector's 4
+Smooth: 43 ms, the collector's 14
+Smooth: 49 ms, the collector's 4
+Smooth: 31 ms, the collector's 18
+Smooth: 32 ms, the collector's 20
+== play 2 load averages: 3.18 5.48 6.27
+Smooth: the longest frame of 100 s took 111 ms; 53 over 30 ms
+FAIL 4 smooth 100 30  (a frame took 111 ms)
+Smooth: the longest frame of 100 s took 77 ms; 6 over 30 ms
+FAIL 6 smooth 100 30  (a frame took 77 ms)
+Smooth: 49 ms, the collector's 16
+Smooth: 40 ms, the collector's 9
+Smooth: 36 ms, the collector's 4
+Smooth: 30 ms, the collector's 0
+Smooth: 45 ms, the collector's 3
+Smooth: 35 ms, the collector's 5
+Smooth: 58 ms, the collector's 5
+Smooth: 47 ms, the collector's 21
+Smooth: 37 ms, the collector's 0
+Smooth: 41 ms, the collector's 0
+Smooth: 39 ms, the collector's 6
+Smooth: 33 ms, the collector's 3
+== base 2 load averages: 2.39 4.13 5.52
+Smooth: the longest frame of 100 s took 84 ms; 51 over 30 ms
+FAIL 4 smooth 100 30  (a frame took 84 ms)
+Smooth: the longest frame of 100 s took 77 ms; 5 over 30 ms
+FAIL 6 smooth 100 30  (a frame took 77 ms)
+Smooth: 35 ms, the collector's 28
+Smooth: 42 ms, the collector's 7
+Smooth: 39 ms, the collector's 26
+Smooth: 41 ms, the collector's 8
+Smooth: 71 ms, the collector's 7
+Smooth: 42 ms, the collector's 9
+Smooth: 57 ms, the collector's 4
+Smooth: 34 ms, the collector's 22
+Smooth: 84 ms, the collector's 26
+Smooth: 31 ms, the collector's 0
+Smooth: 32 ms, the collector's 2
+Smooth: 35 ms, the collector's 0
+== base 3 load averages: 3.85 5.96 6.66
+Smooth: the longest frame of 100 s took 81 ms; 80 over 30 ms
+FAIL 4 smooth 100 30  (a frame took 81 ms)
+Smooth: the longest frame of 100 s took 56 ms; 14 over 30 ms
+FAIL 6 smooth 100 30  (a frame took 56 ms)
+Smooth: 79 ms, the collector's 12
+Smooth: 32 ms, the collector's 5
+Smooth: 43 ms, the collector's 0
+Smooth: 58 ms, the collector's 22
+Smooth: 48 ms, the collector's 0
+Smooth: 35 ms, the collector's 7
+Smooth: 47 ms, the collector's 4
+Smooth: 36 ms, the collector's 21
+Smooth: 44 ms, the collector's 6
+Smooth: 45 ms, the collector's 0
+Smooth: 32 ms, the collector's 0
+Smooth: 39 ms, the collector's 4
+== play 3 load averages: 3.23 4.94 6.10
+Smooth: the longest frame of 100 s took 77 ms; 36 over 30 ms
+FAIL 4 smooth 100 30  (a frame took 77 ms)
+Smooth: the longest frame of 100 s took 42 ms; 8 over 30 ms
+FAIL 6 smooth 100 30  (a frame took 42 ms)
+Smooth: 31 ms, the collector's 24
+Smooth: 38 ms, the collector's 4
+Smooth: 41 ms, the collector's 0
+Smooth: 33 ms, the collector's 24
+Smooth: 39 ms, the collector's 26
+Smooth: 41 ms, the collector's 8
+Smooth: 40 ms, the collector's 6
+Smooth: 31 ms, the collector's 13
+Smooth: 50 ms, the collector's 35
+Smooth: 31 ms, the collector's 24
+Smooth: 34 ms, the collector's 6
+Smooth: 77 ms, the collector's 0
+03:49:30
+
+dumps/lives-base/classic-10.txt WORK shifts come to 394, later than a minute 6 (mean 10, most 10), absent 0; notices 380
+DAY 60: people 9 grown 9 infants 0 homes 7 died 0 counts  marks 0/158/1038 sum 1845 arrears 0 couples 1 feuds 0 friendship 76.2 resentment 1.4 employed 7 missedkids 0.0 save 787 KB
+dumps/lives-base/classic-11.txt WORK shifts come to 389, later than a minute 6 (mean 37, most 170), absent 0; notices 394
+DAY 60: people 12 grown 11 infants 0 homes 7 died 0 counts adopted=3 marks 0/203/657 sum 1694 arrears 0 couples 1 feuds 1 friendship 53.2 resentment 1.1 employed 9 missedkids 0.0 save 995 KB
+dumps/lives-base/classic-12.txt WORK shifts come to 412, later than a minute 10 (mean 17, most 60), absent 1; notices 429
+DAY 60: people 14 grown 12 infants 0 homes 7 died 0 counts born=1,came=2,adopted=2 marks 16/178/880 sum 1638 arrears 0 couples 2 feuds 0 friendship 44.1 resentment 0.5 employed 9 missedkids 0.0 save 1070 KB
+dumps/lives-base/classic-7.txt WORK shifts come to 440, later than a minute 18 (mean 31, most 130), absent 0; notices 440
+DAY 60: people 16 grown 12 infants 1 homes 7 died 0 counts came=3,born=1,adopted=4,founded=1 marks 28/104/874 sum 1588 arrears 12 couples 3 feuds 1 friendship 43.2 resentment 1.2 employed 10 missedkids 0.0 save 1306 KB
+dumps/lives-base/classic-8.txt WORK shifts come to 413, later than a minute 9 (mean 34, most 180), absent 0; notices 381
+DAY 60: people 16 grown 12 infants 0 homes 7 died 0 counts adopted=5,came=2 marks 0/206/670 sum 1730 arrears 0 couples 3 feuds 0 friendship 40.4 resentment 1.4 employed 10 missedkids 0.0 save 1224 KB
+dumps/lives-base/classic-9.txt WORK shifts come to 383, later than a minute 3 (mean 24, most 40), absent 1; notices 338
+DAY 60: people 11 grown 9 infants 0 homes 7 died 1 counts born=1,adopted=1,died=1,came=1 marks 13/182/669 sum 1493 arrears 0 couples 1 feuds 0 friendship 46.9 resentment 3.4 employed 7 missedkids 0.0 save 823 KB
+dumps/lives-mine/classic-10.txt WORK shifts come to 450, later than a minute 13 (mean 12, most 30), absent 0; notices 305
+DAY 60: people 11 grown 11 infants 0 homes 7 died 0 counts came=2 marks 0/147/1058 sum 1683 arrears 0 couples 1 feuds 0 friendship 57.9 resentment 0.6 employed 9 missedkids 0.0 save 939 KB
+dumps/lives-mine/classic-11.txt WORK shifts come to 445, later than a minute 8 (mean 10, most 10), absent 0; notices 283
+DAY 60: people 10 grown 10 infants 0 homes 7 died 0 counts came=1 marks 0/147/861 sum 1716 arrears 0 couples 2 feuds 1 friendship 62.6 resentment 1.7 employed 9 missedkids 0.0 save 866 KB
+dumps/lives-mine/classic-12.txt WORK shifts come to 430, later than a minute 12 (mean 28, most 80), absent 0; notices 370
+DAY 60: people 16 grown 14 infants 1 homes 7 died 0 counts adopted=3,came=3,born=2 marks 2/160/877 sum 1590 arrears 0 couples 3 feuds 0 friendship 41.8 resentment 0.5 employed 10 missedkids 0.0 save 1304 KB
+dumps/lives-mine/classic-7.txt WORK shifts come to 459, later than a minute 19 (mean 12, most 30), absent 0; notices 307
+DAY 60: people 13 grown 12 infants 1 homes 7 died 0 counts came=4,born=1 marks 0/186/994 sum 1761 arrears 0 couples 3 feuds 0 friendship 44.7 resentment 1.1 employed 10 missedkids 0.0 save 1060 KB
+dumps/lives-mine/classic-8.txt WORK shifts come to 436, later than a minute 11 (mean 11, most 20), absent 0; notices 328
+DAY 60: people 17 grown 13 infants 0 homes 7 died 0 counts came=4,adopted=4 marks 0/154/959 sum 1676 arrears 0 couples 3 feuds 0 friendship 40.9 resentment 1.5 employed 10 missedkids 0.0 save 1349 KB
+dumps/lives-mine/classic-9.txt WORK shifts come to 422, later than a minute 15 (mean 22, most 70), absent 3; notices 348
+DAY 60: people 15 grown 11 infants 0 homes 7 died 1 counts adopted=2,came=3,born=2,died=1,founded=1 marks 2/117/919 sum 1550 arrears 7 couples 2 feuds 0 friendship 48.0 resentment 1.1 employed 10 missedkids 0.0 save 1236 KB
+dumps/lives-mine/fresh-1.txt WORK shifts come to 379, later than a minute 16 (mean 11, most 20), absent 0; notices 338
+DAY 60: people 14 grown 11 infants 0 homes 7 died 4 counts founded=3,died=4,came=3,adopted=3 marks 0/233/878 sum 1852 arrears 0 couples 2 feuds 0 friendship 41.0 resentment 2.2 employed 10 missedkids 0.0 save 1063 KB
+dumps/lives-mine/fresh-10.txt WORK shifts come to 415, later than a minute 35 (mean 39, most 180), absent 2; notices 351
+DAY 60: people 15 grown 13 infants 0 homes 7 died 3 counts came=1,founded=4,born=5,died=3 marks 62/179/832 sum 1898 arrears 0 couples 1 feuds 0 friendship 50.0 resentment 0.7 employed 11 missedkids 0.0 save 1314 KB
+dumps/lives-mine/fresh-11.txt WORK shifts come to 434, later than a minute 31 (mean 47, most 160), absent 0; notices 373
+DAY 60: people 16 grown 15 infants 1 homes 7 died 3 counts came=3,born=1,died=3,adopted=2,founded=1 marks 0/179/525 sum 1380 arrears 0 couples 3 feuds 0 friendship 45.2 resentment 0.8 employed 10 missedkids 0.0 save 1394 KB
+dumps/lives-mine/fresh-12.txt WORK shifts come to 450, later than a minute 25 (mean 17, most 50), absent 0; notices 254
+DAY 60: people 18 grown 16 infants 0 homes 7 died 1 counts came=1,adopted=4,founded=1,born=2,died=1 marks 0/197/285 sum 1193 arrears 29 couples 3 feuds 0 friendship 45.4 resentment 0.7 employed 10 missedkids 0.0 save 1660 KB
+dumps/lives-mine/fresh-2.txt WORK shifts come to 404, later than a minute 65 (mean 38, most 170), absent 1; notices 332
+FAULT in the road for hours greta day 24 16.5: at 65.6,-7.3, go Wash up
+DAY 60: people 14 grown 13 infants 0 homes 7 died 3 counts came=2,born=2,founded=3,adopted=2,died=3 marks 0/121/790 sum 1574 arrears 0 couples 4 feuds 0 friendship 52.0 resentment 0.6 employed 12 missedkids 0.0 save 1272 KB
+dumps/lives-mine/fresh-3.txt WORK shifts come to 461, later than a minute 25 (mean 52, most 370), absent 1; notices 363
+FAULT in the road for hours wilfred day 52 11.8: at 6.9,-7.1, go Lay places for everyone
+DAY 60: people 18 grown 16 infants 0 homes 7 died 2 counts came=2,born=2,adopted=3,died=2,founded=1 marks 53/122/761 sum 1523 arrears 0 couples 4 feuds 0 friendship 47.1 resentment 1.6 employed 10 missedkids 0.0 save 1646 KB
+dumps/lives-mine/fresh-4.txt WORK shifts come to 458, later than a minute 38 (mean 48, most 390), absent 0; notices 358
+FAULT in the road for hours noor day 41 14.2: at -7.1,-5.7, go Watch
+DAY 60: people 18 grown 16 infants 0 homes 7 died 2 counts came=3,born=1,died=2,adopted=2,founded=1 marks 0/142/748 sum 1573 arrears 0 couples 3 feuds 0 friendship 46.7 resentment 1.7 employed 11 missedkids 0.0 save 1597 KB
+dumps/lives-mine/fresh-5.txt WORK shifts come to 424, later than a minute 33 (mean 22, most 170), absent 0; notices 281
+DAY 60: people 14 grown 14 infants 0 homes 7 died 3 counts adopted=4,founded=2,died=3 marks 4/111/754 sum 1277 arrears 33 couples 2 feuds 0 friendship 61.1 resentment 0.6 employed 10 missedkids 0.0 save 1317 KB
+dumps/lives-mine/fresh-6.txt WORK shifts come to 445, later than a minute 49 (mean 34, most 180), absent 0; notices 325
+DAY 60: people 13 grown 13 infants 0 homes 7 died 4 counts founded=4,born=2,died=4 marks 0/81/784 sum 1229 arrears 217 couples 1 feuds 0 friendship 51.9 resentment 0.6 employed 11 missedkids 0.0 save 1185 KB
+dumps/lives-mine/fresh-7.txt WORK shifts come to 444, later than a minute 25 (mean 86, most 200), absent 0; notices 363
+DAY 60: people 15 grown 13 infants 0 homes 7 died 4 counts came=1,adopted=2,born=2,founded=2,died=4 marks 38/82/967 sum 1693 arrears 0 couples 2 feuds 0 friendship 48.9 resentment 0.8 employed 12 missedkids 0.0 save 1371 KB
+dumps/lives-mine/fresh-8.txt WORK shifts come to 500, later than a minute 57 (mean 49, most 170), absent 0; notices 408
+FAULT in the road for hours oskar day 19 17.2: at 11.3,-6.8, go 
+DAY 60: people 18 grown 18 infants 1 homes 7 died 1 counts founded=3,came=1,adopted=3,born=1,died=1 marks 0/176/891 sum 1530 arrears 268 couples 4 feuds 0 friendship 52.6 resentment 0.5 employed 11 missedkids 0.0 save 1733 KB
+dumps/lives-mine/fresh-9.txt WORK shifts come to 468, later than a minute 21 (mean 28, most 240), absent 0; notices 381
+DAY 60: people 17 grown 16 infants 1 homes 7 died 2 counts came=3,adopted=3,died=2,founded=1,born=1 marks 0/201/851 sum 1665 arrears 5 couples 3 feuds 0 friendship 43.8 resentment 0.5 employed 11 missedkids 0.0 save 1520 KB

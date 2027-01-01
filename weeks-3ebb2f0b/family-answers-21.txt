@@ -1,0 +1,435 @@
+# family: Ulla Redfern 39 Employment { CharacterId = ulla, CareerId = harbor-clerk, WorkplacePlaceId = harbor, StepIndex = 0, BlocksOnStep = 0, BankedSimSeconds = 0 }, Gwen Redfern 37 Employment { CharacterId = gwen, CareerId = bakery, WorkplacePlaceId = bakery, StepIndex = 0, BlocksOnStep = 0, BankedSimSeconds = 0 }, Nathaniel Redfern 10 ; infants Wilfred Redfern@cedar
+# lane: orchard-house: Perpetua Redfern 31, Quentin Merrow 26; willow-house: Mungo Sandoval 74, Sunniva Sandoval 70; moss-house: Honor Strand 61, Felix Strand 57; maple-house: Noor Fontaine 32, Farid Keane 25; birch-house: Laszlo Haldane 42, Pilar Haldane 7; ash-house: Dougal Larkin 70, Saoirse Larkin 69; cedar-house: Ulla Redfern 39, Gwen Redfern 37, Nathaniel Redfern 10
+d01 09:28 NOTICE Who is with the little ones?: Gwen has something to decide
+d01 09:28 ours  Gwen, Ulla, Nathaniel and Wilfred have moved into Cedar House
+d01 09:28 CARD [minding] Who is with the little ones? — for gwen, about ulla
+      because: Gwen and Ulla both have work to go to, and Wilfred cannot be left alone.
+      Whatever you choose holds until you change it at the cot.
+      - Gwen stays at home (Half pay for five days, then none)
+      - Ulla stays at home (Half pay for five days, then none)
+      - A childminder (3 marks for each working day)
+      Without an answer by 09:24 tomorrow, one of them stays at home, and they take turns
+      > A childminder: Wilfred goes to a childminder while everybody is at work
+d01 09:28 STORY ours minding/paid gwen>ulla: Wilfred goes to a childminder while everybody is at work |  | 
+d01 09:33 NOTICE Nathaniel and Ulla are good friends now
+d01 09:33 ours  Wilfred goes to a childminder while everybody is at work
+d01 09:33 ours  Nathaniel and Ulla are good friends now
+d01 10:00 lane  Perpetua and Quentin are good friends now
+d01 10:00 lane  Dougal and Saoirse are good friends now
+d01 10:31 NOTICE Nathaniel and Ulla are close friends now
+d01 10:31 ours  Nathaniel and Ulla are close friends now
+d01 11:48 NOTICE Something has come up at the Bakery
+d01 11:48 WORK [Bakery] : There is somebody at the back door who has been smelling the bread since five and has not got the price of it. Odile is in the front. Pim is looking at the ceiling.
+      1 Send them to the front, to pay (Those are the rules, and you may feel bad about it)
+      2 Give them yesterday's loaf (A kindness, and Odile may not like it)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 2: It went under a coat, still a little warm. It was not, now that they think of it, yesterday's
+d01 12:24 ours  Ulla cooked pie for Cedar House
+d01 12:24 lane  Sunniva loved what Dougal did with Ash House.
+d01 12:33 lane  Dougal and Saoirse are close friends now
+d01 13:00 NOTICE A so-so day at the Bakery
+d01 13:27 lane  Pilar cooked stew for Birch House
+d01 13:40 lane  Sunniva cooked stew for Willow House
+d01 14:30 lane  Mungo and Sunniva are close friends now
+d01 15:24 lane  Perpetua loved what Laszlo did with Birch House.
+d01 15:33 NOTICE Gwen and Nathaniel are close friends now
+d01 15:33 ours  Gwen and Nathaniel are close friends now
+d01 15:51 NOTICE Pilar loved what Ulla did with Cedar House.
+d01 15:51 ours  Pilar loved what Ulla did with Cedar House.
+d01 17:57 NOTICE Gwen cooked pancakes for Cedar House
+d01 17:57 lane  Felix cooked risotto for Moss House
+d01 17:57 ours  Gwen cooked pancakes for Cedar House
+d01 18:01 lane  Farid and Noor are close friends now
+d01 18:24 lane  Honor loved what Mungo did with Willow House.
+d01 19:00 lane  Felix and Honor are close friends now
+d01 19:00 lane  Laszlo and Pilar are close friends now
+d01 20:03 lane  Honor and Perpetua are friends now
+d01 20:16 NOTICE A rough basket of herbs, to sell within three days
+d01 20:30 NOTICE A rough basket of herbs, to sell within three days
+d01 22:31 lane  Honor and Sunniva are close friends now
+d01 23:25 NOTICE It's Nathaniel's birthday: 10 today
+d01 23:25 ours  It's Nathaniel's birthday: 10 today
+d02 06:28 NOTICE Wilfred is with the childminder, for 3 marks
+d02 07:40 ours  Nathaniel cooked dumplings for Cedar House
+d02 07:45 lane  Pilar cooked roast vegetables for Birch House
+d02 11:48 lane  Sunniva loved what Honor did with Moss House.
+d02 13:00 NOTICE A very good day at the Bakery
+d02 16:00 NOTICE A dare: Nathaniel has something to decide
+d02 16:00 CARD [dare] A dare — for nathaniel, about pilar
+      because: Pilar says that Nathaniel would never dare.
+      The dare is to walk along the whole harbour wall. "I did it with my eyes shut," says Pilar. "Nearly."
+      - Do it (They will be impressed, unless you fall in)
+      - Tell Pilar to go first (They may back down, and nobody gets wet)
+      Without an answer by 21:00, nothing is done
+      > Do it: Nathaniel and Pilar are going to the harbour wall
+d02 16:00 STORY ours dare/do nathaniel>pilar: Nathaniel and Pilar are going to the harbour wall |  | 
+d02 17:30 lane  Dougal has not said anything to Farid about the news
+d02 17:30 STORY lane good_news/nothing dougal>farid: Dougal has not said anything to Farid about the news |  | 
+d02 17:34 STORY ours dare/do nathaniel>pilar: Nathaniel and Pilar are going to the harbour wall |  | True
+d02 17:48 lane  Felix cooked pancakes for Moss House
+d02 18:33 NOTICE Nathaniel walked the whole harbour wall, and Ulla saw it
+d02 18:33 NOTICE Honor loved what Perpetua did with Orchard House.
+d02 18:33 ours  Nathaniel walked the whole harbour wall, and Ulla saw it
+d02 18:33 lane  Honor loved what Perpetua did with Orchard House.
+d02 18:33 STORY ours dare/do nathaniel>pilar: Nathaniel walked the whole harbour wall, and Ulla saw it |  | True
+d02 19:00 lane  It's Saoirse's birthday: 70 today
+d02 20:03 lane  Perpetua and Quentin are close friends now
+d02 20:34 lane  Pilar cooked stew for Birch House
+d02 21:06 lane  It's Mungo's birthday: 75 today
+d03 00:33 NOTICE Gwen and Ulla are close friends now
+d03 00:33 ours  Gwen and Ulla are close friends now
+d03 06:01 lane  A good bookcase for Orchard House
+d03 06:01 lane  A good sink for Maple House
+d03 07:00 NOTICE Something has come up at the Bakery
+d03 07:00 WORK [Bakery] : The flour has come in short again: nineteen sacks, and a slip that says twenty. The carter is in a hurry. Pim has already signed one corner of it.
+      1 Sign for twenty sacks (Quick, but Odile may count them later)
+      2 Make the carter count the sacks (It takes time, and Odile will like it)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 1: Signed for. Odile counted them at closing, and then counted Pim, and then them
+d03 07:18 NOTICE Wilfred is with the childminder, for 3 marks
+d03 07:36 ours  Nathaniel cooked stew for Cedar House
+d03 07:45 lane  Pilar cooked risotto for Birch House
+d03 13:00 NOTICE A very good day at the Bakery
+d03 14:03 lane  Farid and Sunniva are friends now
+d03 17:30 NOTICE Pilar has admitted to Nathaniel that they never walked the wall themselves
+d03 17:30 ours  Pilar has admitted to Nathaniel that they never walked the wall themselves
+d03 17:30 STORY ours dare/do nathaniel>pilar: Nathaniel walked the whole harbour wall, and Ulla saw it | Pilar has admitted to Nathaniel that they never walked the wall themselves | True
+d03 17:57 ours  Nathaniel cooked dumplings for Cedar House
+d03 20:39 lane  Mungo loved what Noor did with Maple House.
+d04 07:09 NOTICE Wilfred is with the childminder, for 3 marks
+d04 07:13 NOTICE Gwen's cooking is level 1
+d04 07:36 lane  Sunniva cooked soup for Willow House
+d04 07:54 ours  Nathaniel cooked soup for Cedar House
+d04 08:21 lane  The ash larder at Ash House has broken
+d04 12:01 STORY lane rent/talk mungo>: Mungo is going to the harbour office to see the rent agent |  | 
+d04 13:00 NOTICE A very good day at the Bakery
+d04 13:18 lane  The rent agent let Mungo off half. 5 marks are still owing
+d04 13:18 STORY lane rent/talk mungo>: The rent agent let Mungo off half. 5 marks are still owing |  | True
+d04 13:49 NOTICE It's Ulla's birthday: 40 today
+d04 13:49 ours  It's Ulla's birthday: 40 today
+d04 16:40 NOTICE A rough basket of herbs, to sell within three days
+d04 17:34 lane  Pilar cooked soup for Birch House
+d04 17:39 lane  Felix cooked soup for Moss House
+d05 03:33 NOTICE Wilfred is crying, needs changing
+d05 06:01 lane  A good bath for Moss House
+d05 06:01 lane  A good sink for Maple House
+d05 06:01 lane  A good sink for Birch House
+d05 07:31 ours  Nathaniel cooked curry for Cedar House
+d05 07:36 lane  Sunniva cooked pie for Willow House
+d05 08:39 NOTICE Wilfred is with the childminder, for 3 marks
+d05 09:01 NOTICE Something has come up at the Bakery
+d05 09:01 lane  Farid and Noor are adopting a child
+d05 09:01 WORK [Bakery] : Forty rolls have caught at the bottom. Pim was at the back door talking to the ferry boy, and is now the colour of the flour.
+      1 Tell Odile it was Pim's tray (Odile will respect it. Pim will not)
+      2 Take the blame off Pim: say the oven ran too hot (Pim will be grateful. Odile will be a little annoyed with you)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 2: The oven has been blamed. Pim has been up the chimney of it with a brush, by way of thanks
+d05 10:18 lane  The phone at Ash House has broken
+d05 13:00 NOTICE A very good day at the Bakery
+d05 13:18 lane  The ash larder at Ash House has broken
+d05 14:03 lane  Farid and Sunniva are good friends now
+d05 16:36 NOTICE A rough basket of herbs, to sell within three days
+d05 17:39 lane  Pilar cooked risotto for Birch House
+d05 18:33 NOTICE A crate of herring was left at the bakery's back door, for "the one who was up early". Odile has looked at Gwen, and at the herring, and cooked it for everybody
+d05 18:33 ours  A crate of herring was left at the bakery's back door, for "the one who was up early". Odile has looked at Gwen, and at the herring, and cooked it for everybody
+d05 19:00 NOTICE Trouble at school: Gwen has something to decide
+d05 19:00 CARD [report] Trouble at school — for gwen, about nathaniel
+      because: Nathaniel is finding school hard going.
+      There is a note from Petra, the teacher: Nathaniel is good company, but does not pay attention in class. "It says I'm good company," says Nathaniel.
+      - Help with the homework (A dull evening for both of you, and it does help)
+      - Keep them in to study (They will not like it, and it may not work)
+      - Ask what they are thinking about (It will not help at school, but you will know each other better)
+      Without an answer by 19:00 tomorrow, nothing is done
+      > Ask what they are thinking about: Gwen is going to ask Nathaniel what is more interesting than school
+d05 19:00 STORY ours report/window gwen>nathaniel: Gwen is going to ask Nathaniel what is more interesting than school |  | 
+d05 19:18 lane  Pilar cooked pie for Birch House
+d05 20:25 NOTICE Gwen and Nathaniel talked about school, and about what Nathaniel would rather be doing
+d05 20:25 ours  Ulla cooked risotto for Cedar House
+d05 20:25 ours  Gwen and Nathaniel talked about school, and about what Nathaniel would rather be doing
+d05 20:25 STORY ours report/window gwen>nathaniel: Gwen and Nathaniel talked about school, and about what Nathaniel would rather be doing |  | True
+d05 21:15 lane  Felix cooked pie for Moss House
+d06 00:01 lane  Beth has come home to Farid and Noor
+d06 03:46 NOTICE Wilfred is crying, needs changing
+d06 06:01 lane  A good bookcase for Orchard House
+d06 08:07 lane  Pilar cooked risotto for Birch House
+d06 08:21 lane  Felix cooked curry for Moss House
+d06 08:43 ours  Ulla cooked pie for Cedar House
+d06 09:24 NOTICE Wilfred is five, and starts at the reading-room school
+d06 09:24 ours  Wilfred is five, and starts at the reading-room school
+d06 09:33 NOTICE Ulla and Wilfred are good friends now
+d06 09:33 ours  Ulla and Wilfred are good friends now
+d06 10:00 NOTICE Ulla and Wilfred are close friends now
+d06 10:00 ours  Ulla and Wilfred are close friends now
+d06 10:31 lane  Honor and Mungo are friends now
+d06 11:03 lane  Farid and Mungo are close friends now
+d06 13:00 NOTICE A very good day at the Bakery
+d06 13:00 ours  Nathaniel and Wilfred are friends now
+d06 13:31 lane  Farid and Quentin are friends now
+d06 14:25 NOTICE The shower stall at Cedar House has broken
+d06 14:25 ours  The shower stall at Cedar House has broken
+d06 17:52 NOTICE It's Pilar's birthday: 10 today
+d06 17:52 lane  It's Pilar's birthday: 10 today
+d06 18:19 NOTICE The shower stall bit back, and is no better
+d06 20:03 NOTICE Nathaniel and Wilfred are good friends now
+d06 20:03 ours  Nathaniel and Wilfred are good friends now
+d07 05:25 NOTICE It's Nathaniel's birthday: 13 today
+d07 05:25 NOTICE Nathaniel is a teen now
+d07 05:25 ours  It's Nathaniel's birthday: 13 today
+d07 05:25 ours  Nathaniel is a teen now
+d07 06:01 lane  A good sink for Orchard House
+d07 06:01 lane  A good larder for Moss House
+d07 08:03 ours  Wilfred cooked curry for Cedar House
+d07 08:12 lane  Pilar cooked pie for Birch House
+d07 08:30 lane  Sunniva cooked soup for Willow House
+d07 09:33 STORY lane fine_day/walk saoirse>noor: Saoirse and Noor are going to meet at the harbour wall |  | 
+d07 10:00 lane  Mungo has still to pay what is left of the rent
+d07 10:00 STORY lane rent/talk mungo>: The rent agent let Mungo off half. 5 marks are still owing | Mungo has still to pay what is left of the rent | True
+d07 10:31 NOTICE Nathaniel and Wilfred are close friends now
+d07 10:31 ours  Nathaniel and Wilfred are close friends now
+d07 10:49 lane  Saoirse and Noor met at the harbour wall, and talked for a while
+d07 10:49 STORY lane fine_day/walk saoirse>noor: Saoirse and Noor met at the harbour wall, and talked for a while |  | True
+d07 11:03 lane  Noor and Saoirse are friends now
+d07 13:00 lane  Farid did not notice that Dougal said nothing
+d07 13:00 STORY lane good_news/nothing dougal>farid: Dougal has not said anything to Farid about the news | Farid did not notice that Dougal said nothing | 
+d07 13:31 NOTICE Something to learn: Ulla has something to decide
+d07 13:31 lane  Farid and Quentin are good friends now
+d07 13:31 CARD [learn] Something to learn — for ulla, about perpetua
+      because: Perpetua is good at cooking, and Ulla would like to be better at it.
+      Ulla could ask Perpetua for a lesson, or practise alone.
+      - Pay eight marks for a long lesson (You learn more in one evening, and owe nobody a favour)
+      - Ask Perpetua to teach you (An evening at their house. They may want a favour some day)
+      - Practise alone (An evening at home, and you may learn less)
+      Without an answer by 13:30 tomorrow, nothing is done
+      > Pay eight marks for a long lesson: Ulla is going to Perpetua this evening for a lesson at eight marks
+d07 13:31 STORY ours learn/pay ulla>perpetua: Ulla is going to Perpetua this evening for a lesson at eight marks |  | 
+d07 15:24 NOTICE Gwen's talking is level 1
+d07 15:33 NOTICE It's Felix's birthday: 60 today
+d07 15:33 lane  It's Felix's birthday: 60 today
+d07 15:33 lane  Felix and Perpetua are close friends now
+d07 16:31 NOTICE Gwen and Wilfred are close friends now
+d07 16:31 ours  Gwen and Wilfred are close friends now
+d07 18:33 NOTICE Odile counts every sack now, with Pim on one side and Gwen on the other. The carter has stopped being in a hurry. It is, Gwen finds, rather a good way to learn flour
+d07 18:33 ours  Odile counts every sack now, with Pim on one side and Gwen on the other. The carter has stopped being in a hurry. It is, Gwen finds, rather a good way to learn flour
+d07 20:30 lane  Quentin has a soft spot for Perpetua
+d07 20:57 NOTICE Perpetua gave Ulla a long lesson in cooking, and was paid eight marks
+d07 20:57 ours  Perpetua gave Ulla a long lesson in cooking, and was paid eight marks
+d07 20:57 STORY ours learn/pay ulla>perpetua: Perpetua gave Ulla a long lesson in cooking, and was paid eight marks |  | True
+d08 01:00 NOTICE Honor and Perpetua get along again, without being friends
+d08 01:00 lane  Honor and Perpetua get along again, without being friends
+d08 07:27 lane  Pilar cooked risotto for Birch House
+d08 07:31 ours  Nathaniel cooked soup for Cedar House
+d08 08:12 lane  The stove at Willow House has broken
+d08 08:12 lane  Sunniva cooked dumplings for Willow House
+d08 10:31 STORY lane set_heart/advice farid>quentin: Farid is going to ask Quentin for advice |  | 
+d08 12:42 NOTICE Something has come up at the Harbor for Ulla
+d08 12:42 WORK [Harbor] Ulla: There is a letter in the unclaimed box for somebody who left the lane nine years ago. The ferry stamp on it is from yesterday. Cal wants to steam it.
+      1 Find out where the letter should go (It takes your lunch hour, and may mean a lot to somebody)
+      2 Put the letter back in the box (No extra work, and nobody finds out)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 2: Cal says it was probably only a bill
+d08 13:00 NOTICE A very good day at the Bakery
+d08 14:03 NOTICE Laszlo got a raise at the Ellison stall
+d08 14:03 lane  Laszlo got a raise at the Ellison stall
+d08 16:31 NOTICE Honor got a raise at the Reading room
+d08 16:31 lane  Honor got a raise at the Reading room
+d08 16:54 NOTICE The shower stall is still broken. They learnt something, all the same
+d08 17:57 ours  Nathaniel cooked pie for Cedar House
+d08 18:10 lane  Farid proposed and Noor said yes
+d08 18:19 NOTICE Wilfred is in the way of the cedar cupboard
+d08 18:33 lane  Perpetua and Sunniva are friends now
+d08 18:51 lane  Sunniva cooked curry for Willow House
+d08 19:13 lane  Quentin told Farid to keep at it
+d08 19:13 STORY lane set_heart/advice farid>quentin: Quentin told Farid to keep at it |  | True
+d08 20:21 lane  Felix cooked risotto for Moss House
+d08 20:30 NOTICE The shower stall works again
+d08 20:48 ours  Ulla cooked pie for Cedar House
+d08 21:19 NOTICE Gwen's gardening is level 1
+d08 21:19 NOTICE A rough basket of herbs, to sell within three days
+d09 00:33 lane  Honor and Perpetua are good friends now
+d09 07:04 NOTICE Gwen's cooking is level 2
+d09 08:25 lane  Honor cooked pancakes for Moss House
+d09 08:57 lane  Sunniva cooked dumplings for Willow House
+d09 08:57 lane  The shower stall at Maple House has broken
+d09 11:03 lane  Saoirse and Noor would like to do that again
+d09 11:03 STORY lane fine_day/walk saoirse>noor: Saoirse and Noor met at the harbour wall, and talked for a while | Saoirse and Noor would like to do that again | True
+d09 13:00 NOTICE A very good day at the Bakery
+d09 14:03 NOTICE Perpetua got a raise at the Bakery
+d09 14:03 lane  Perpetua got a raise at the Bakery
+d09 14:30 NOTICE Pilar is doing well at school
+d09 14:30 lane  Pilar is doing well at school
+d09 15:24 NOTICE It's Gwen's birthday: 40 today
+d09 15:24 ours  It's Gwen's birthday: 40 today
+d09 17:03 NOTICE A fair basket of herbs, to sell within three days
+d09 17:30 NOTICE Pim came in an hour early all week and did Gwen's trays as well, and never said what for
+d09 17:30 lane  The ash larder at Ash House has broken
+d09 17:30 ours  Pim came in an hour early all week and did Gwen's trays as well, and never said what for
+d09 17:34 lane  Pilar cooked dumplings for Birch House
+d09 18:15 ours  Nathaniel cooked soup for Cedar House
+d09 19:40 lane  Felix cooked risotto for Moss House
+d09 20:30 NOTICE Loud music: Ulla has something to decide
+d09 20:30 CARD [records] Loud music — for ulla, about sunniva
+      because: It is 20:30, and Sunniva is playing music loudly.
+      Ulla can hear every note of it, and would like some peace.
+      - Go and ask for quiet (A short walk, and probably a quiet night)
+      - Put up with it (No fuss, and not much peace)
+      - Go over and listen with them (Fun for both of you, and you will be tired tomorrow)
+      Without an answer by 21:15, nothing is done
+      > Put up with it: Ulla put up with Sunniva's music
+d09 20:30 STORY ours records/bear ulla>sunniva: Ulla put up with Sunniva's music |  | 
+d09 20:34 ours  Ulla put up with Sunniva's music
+d09 21:01 lane  Laszlo has a soft spot for Perpetua
+d09 21:33 lane  Noor and Saoirse are good friends now
+d10 00:33 lane  Farid and Quentin are close friends now
+d10 06:01 lane  A good sink for Orchard House
+d10 07:45 lane  Pilar cooked pancakes for Birch House
+d10 07:54 ours  Nathaniel cooked soup for Cedar House
+d10 10:27 NOTICE It's Quentin's birthday: 30 today
+d10 10:27 NOTICE Quentin is an adult now
+d10 10:27 lane  It's Quentin's birthday: 30 today
+d10 10:27 lane  Quentin is an adult now
+d10 11:03 NOTICE Nathaniel has been drawing a lot since that talk with Gwen. School is going no better
+d10 11:03 ours  Nathaniel has been drawing a lot since that talk with Gwen. School is going no better
+d10 11:03 STORY ours report/window gwen>nathaniel: Gwen and Nathaniel talked about school, and about what Nathaniel would rather be doing | Nathaniel has been drawing a lot since that talk with Gwen. School is going no better | True
+d10 12:28 NOTICE Something has come up at the Harbor for Ulla
+d10 12:28 WORK [Harbor] Ulla: Eleven people at the desk, one pen, and Berrin has shut the inner door, which means a headache. Cal is counting out change very, very slowly.
+      1 Serve them one at a time (Slow and safe)
+      2 Serve two people at a time (Fast, if you do not mix them up)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 1: It took till noon, and nobody could say it was wrong
+d10 13:00 NOTICE A very good day at the Bakery
+d10 16:54 lane  It's Dougal's birthday: 75 today
+d10 17:39 lane  Felix cooked pancakes for Moss House
+d10 19:27 lane  Quentin and Perpetua are flirting
+d10 19:31 lane  Farid and Sunniva are close friends now
+d10 20:03 lane  Mungo and Quentin are friends now
+d10 20:16 ours  Nathaniel cooked soup for Cedar House
+d10 21:06 lane  Felix cooked pancakes for Moss House
+d10 21:15 lane  The shower stall at Orchard House has broken
+d11 00:33 lane  Felix and Saoirse are friends now
+d11 00:37 NOTICE It's Sunniva's birthday: 75 today
+d11 00:37 lane  It's Sunniva's birthday: 75 today
+d11 06:01 lane  A good record player for Birch House
+d11 07:54 ours  Wilfred cooked roast vegetables for Cedar House
+d11 09:01 ours  Nathaniel and Pilar are friends now
+d11 09:28 lane  Sunniva cooked dumplings for Willow House
+d11 11:30 NOTICE Nathaniel and Pilar are good friends now
+d11 11:30 ours  Nathaniel and Pilar are good friends now
+d11 11:30 lane  Noor got a raise at the Print shop
+d11 12:19 lane  The fridge at Maple House has broken
+d11 13:00 NOTICE Nathaniel and Pilar are close friends now
+d11 13:00 NOTICE A very good day at the Bakery
+d11 13:00 ours  Nathaniel and Pilar are close friends now
+d11 13:40 lane  The sink at Maple House has broken
+d11 15:19 NOTICE The cedar record player at Cedar House has broken
+d11 15:19 ours  The cedar record player at Cedar House has broken
+d11 16:27 NOTICE A fair basket of herbs, to sell within three days
+d11 16:31 NOTICE Gwen got a raise at the Bakery
+d11 16:31 lane  Noor and Saoirse are close friends now
+d11 16:31 ours  Gwen got a raise at the Bakery
+d11 17:03 lane  The shower stall at Birch House has broken
+d11 17:30 NOTICE It's Honor's birthday: 65 today
+d11 17:30 NOTICE Honor is an elder now
+d11 17:30 lane  It's Honor's birthday: 65 today
+d11 17:30 lane  Honor is an elder now
+d11 17:39 lane  Pilar cooked dumplings for Birch House
+d11 17:48 NOTICE Gwen cooked stew for Cedar House
+d11 17:48 ours  Gwen cooked stew for Cedar House
+d11 19:00 lane  Felix cooked pancakes for Moss House
+d11 20:03 lane  Honor and Mungo are good friends now
+d11 21:37 lane  Beth is five, and starts at the reading-room school
+d11 23:16 lane  The shower stall at Willow House has broken
+d11 23:52 NOTICE It's Pilar's birthday: 13 today
+d11 23:52 NOTICE Pilar is a teen now
+d11 23:52 lane  It's Pilar's birthday: 13 today
+d11 23:52 lane  Pilar is a teen now
+d12 06:01 lane  A good shower for Orchard House
+d12 06:01 lane  A good sink for Moss House
+d12 07:45 ours  Nathaniel cooked dumplings for Cedar House
+d12 10:31 lane  Dougal and Noor are friends now
+d12 10:45 NOTICE Something has come up at the Harbor for Ulla
+d12 10:45 WORK [Harbor] Ulla: The new tide table has high water at two. Cal says two. The harbour steps, which are under it, say about half past twelve.
+      1 Send up to ask Berrin (By the rules, but it takes time you may not have)
+      2 Run down and turn the boats round (Tiring, and it may save the boats)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 2: They got the last one off the sill with a boathook and a good deal of shouting
+d12 11:30 lane  It's Farid's birthday: 30 today
+d12 11:30 lane  Farid is an adult now
+d12 11:43 lane  The ash larder at Ash House has broken
+d12 13:00 NOTICE Ulla thinks the lesson with Perpetua was worth the eight marks
+d12 13:00 NOTICE A very good day at the Bakery
+d12 13:00 ours  Ulla thinks the lesson with Perpetua was worth the eight marks
+d12 13:00 STORY ours learn/pay ulla>perpetua: Perpetua gave Ulla a long lesson in cooking, and was paid eight marks | Ulla thinks the lesson with Perpetua was worth the eight marks | True
+d12 14:30 NOTICE Quentin got a raise at the Dye works
+d12 14:30 lane  Quentin got a raise at the Dye works
+d12 14:52 lane  Sunniva cooked stew for Willow House
+d12 15:10 lane  The television at Ash House has broken
+d12 15:33 NOTICE Ulla got a raise at the Harbor
+d12 15:33 ours  Ulla got a raise at the Harbor
+d12 18:33 STORY lane hardly_known/word felix>noor: Felix is going to say hello to Noor |  | 
+d12 19:00 NOTICE It's Saoirse's birthday: 75 today
+d12 19:00 lane  It's Saoirse's birthday: 75 today
+d12 19:31 lane  Felix went over to Noor and said hello
+d12 19:31 STORY lane hardly_known/word felix>noor: Felix went over to Noor and said hello |  | True
+d12 19:49 lane  Pilar cooked soup for Birch House
+d12 20:43 ours  Wilfred cooked soup for Cedar House
+d12 21:06 lane  It's Mungo's birthday: 80 today
+d12 21:10 NOTICE Gwen's talking is level 2
+d13 06:01 lane  A good bookcase for Orchard House
+d13 08:21 lane  Honor cooked pie for Moss House
+d13 08:43 lane  Beth cooked roast vegetables for Maple House
+d13 09:06 lane  The maple television at Maple House has broken
+d13 09:15 lane  Sunniva cooked roast vegetables for Willow House
+d13 10:40 lane  Pilar cooked soup for Birch House
+d13 13:00 NOTICE Ulla has come to like Sunniva's music
+d13 13:00 NOTICE A very good day at the Bakery
+d13 13:00 ours  Ulla has come to like Sunniva's music
+d13 13:00 STORY ours records/bear ulla>sunniva: Ulla put up with Sunniva's music | Ulla has come to like Sunniva's music | 
+d13 13:09 NOTICE The shower stall at Cedar House has broken
+d13 13:09 ours  The shower stall at Cedar House has broken
+d13 14:03 lane  Farid and Noor are adopting a child
+d13 14:03 lane  Farid got a raise at the Lane clinic
+d13 15:33 NOTICE A quarrel at home: Gwen has something to decide
+d13 15:33 CARD [house_row] A quarrel at home — for gwen, about nathaniel
+      because: Nathaniel and Ulla are at odds. “Ulla badmouthed Gwen to me,” says Nathaniel.
+      Each of them, separately, has asked Gwen to say who is right. "Just tell them I'm right," says Nathaniel.
+      - Get them to talk it out (It may settle the quarrel, and it takes an evening)
+      - Take Nathaniel's side (They will thank you, and the other will not)
+      - Take Ulla's side (They will thank you, and the other will not)
+      Without an answer by 15:30 tomorrow, nothing is done
+      > Take Ulla's side: Gwen took Ulla's side, and Nathaniel is hurt
+d13 15:33 STORY ours house_row/third gwen>nathaniel: Gwen took Ulla's side, and Nathaniel is hurt |  | 
+d13 15:37 ours  Gwen took Ulla's side, and Nathaniel is hurt
+d13 17:03 lane  Farid is keeping at it, as Quentin said
+d13 17:03 STORY lane set_heart/advice farid>quentin: Quentin told Farid to keep at it | Farid is keeping at it, as Quentin said | True
+d13 18:10 lane  Farid and Noor married on the Green
+d13 18:42 lane  Laszlo and Perpetua are flirting
+d13 20:03 NOTICE It has been noticed that nobody came back to complain, not one of the eleven. Berrin has had Ulla's way of doing it written out and pinned up
+d13 20:03 ours  It has been noticed that nobody came back to complain, not one of the eleven. Berrin has had Ulla's way of doing it written out and pinned up
+d13 21:33 lane  The phone at Ash House has broken
+d14 00:33 lane  Farid and Felix are friends now
+d14 00:33 lane  Farid and Saoirse are friends now
+d14 06:37 NOTICE It's Wilfred's birthday: 10 today
+d14 06:37 ours  It's Wilfred's birthday: 10 today
+d14 08:16 lane  Beth cooked dumplings for Maple House
+d14 08:25 ours  Ulla cooked curry for Cedar House
+d14 08:57 lane  Sunniva cooked roast vegetables for Willow House
+d14 10:00 ours  Pilar and Wilfred are friends now
+d14 10:00 STORY lane old_neighbour/stories saoirse>mungo: Saoirse is going to spend the evening with Mungo this evening |  | 
+d14 10:31 lane  Saoirse cooked roast vegetables for Ash House
+d14 12:10 lane  The shower stall at Maple House has broken
+d14 15:33 lane  Felix and Sunniva are friends now
+d14 17:30 NOTICE Maple House does not ask you in
+d14 18:33 lane  Honor and Perpetua are close friends now
+d14 19:45 lane  Mungo told Saoirse about the old days all evening
+d14 19:45 STORY lane old_neighbour/stories saoirse>mungo: Mungo told Saoirse about the old days all evening |  | True
+d14 20:03 lane  Quentin and Saoirse are friends now
+d14 22:00 lane  Mungo and Noor are friends now
+d15 06:01 lane  A fine sink for Moss House
+d15 07:31 lane  Sunniva cooked soup for Willow House
+d15 07:45 lane  Beth cooked risotto for Maple House
+d15 08:03 NOTICE Pilar and Wilfred are good friends now
+d15 08:03 ours  Pilar and Wilfred are good friends now
+d15 08:12 ours  Nathaniel cooked dumplings for Cedar House
+d15 08:25 lane  Honor cooked roast vegetables for Moss House
+d15 08:48 NOTICE Gwen's cooking is level 3
+# end: marks 459, Ulla Redfern mood 36.3, Gwen Redfern mood 17.4, Nathaniel Redfern mood 26.9, Wilfred Redfern mood 61.1
