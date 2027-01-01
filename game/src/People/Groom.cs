@@ -22,17 +22,19 @@ internal static class Groom
             case "sidepart":
                 // Split the top diagonally and lay its weight across the right temple.
                 float line = x + 0.38f - z * 0.12f;
+                // (A parting is a line in the hair, not a cut in the head: what is beside it stands nearly as high on either side.)
                 float roll = Ramp(-0.55f, 0.5f, z) * Ramp(0.155f, 0.215f, p.Y) * Ramp(-0.1f, 0.48f, line);
                 float part = (1 - Ramp(0, 0.18f, MathF.Abs(line))) * crown * Ramp(-0.6f, 0, z);
-                return p + new Vector3(0.034f * roll, -0.015f * roll * (0.5f + x) - 0.013f * part, 0.024f * roll);
+                return p + new Vector3(0.034f * roll, -0.015f * roll * (0.5f + x) + 0.006f * (1 - Ramp(-0.5f, -0.05f, line)) * crown - 0.0045f * part, 0.024f * roll);
             case "buzz":
                 // (Close to the skin all over: lifted off it, its edge was a cap's.)
                 return p;
             case "crop":
                 float tuft = MathF.Sin(x * 10 + z * 2) * MathF.Cos(z * 9 - x * 3);
-                float fringe = Ramp(0.1f, 0.75f, z) * Ramp(0.16f, 0.202f, p.Y);
-                return p + new Vector3(-0.019f * crown, (0.008f * tuft - 0.005f) * crown - 0.018f * fringe,
-                    (0.024f + 0.012f * tuft) * fringe);
+                // (It comes forward little by little from the hairline up. All at once, and down as well, it was a roof over the forehead with a dark rim.)
+                float fringe = Ramp(0.1f, 0.75f, z) * Ramp(0.004f, 0.048f, h.Line(p.X, p.Y, p.Z));
+                return p + new Vector3(-0.019f * crown, (0.008f * tuft - 0.005f) * crown - 0.003f * fringe,
+                    (0.012f + 0.010f * tuft) * fringe);
             case "waves":
                 float wave = MathF.Sin(42 * p.Y + sign * 0.7f + 3.1f * z);
                 float body = (0.023f + 0.017f * wave) * down * side;

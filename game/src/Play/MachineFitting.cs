@@ -19,6 +19,7 @@ public sealed partial class MachineFitting : Fitting
     readonly Vector3 _across;
     readonly float _long = 1, _back = 1;
     float _swing, _going, _round, _ran, _belts, _idle, _turn;
+    bool _away;
 
     /// <param name="piece">The machine as it is drawn.</param>
     /// <param name="ahead">The way whoever trains on it faces (world).</param>
@@ -63,6 +64,7 @@ public sealed partial class MachineFitting : Fitting
         if (_crank != null && move == "bike") Turned(_crank, _crankAt, _turn = MathF.Tau * round);
         // (Got onto and off with the left pedal up: it comes round to that.)
         else if (_crank != null && move == MachineVisit.GetOn) Turned(_crank, _crankAt, _turn = _turn == 0 || _turn >= MathF.Tau ? 0 : MathF.Min(MathF.Tau, _turn + (float)GetProcessDeltaTime() * 9));
+        _away = lifted;
         if (_bar != null) _bar.Visible = !lifted;
     }
 
@@ -76,6 +78,15 @@ public sealed partial class MachineFitting : Fitting
         foreach (var pedal in _pedals)
             if (pedal?.GetParent() is Node3D on) pedal.Basis = on.GlobalBasis.Orthonormalized().Transposed() * parent.GlobalBasis.Orthonormalized();
     }
+
+    public override void CarryOn(Fitting old)
+    {
+        if (old is not MachineFitting was) return;
+        (_swing, _going, _round, _ran, _belts, _idle, _turn) = (was._swing, was._going, was._round, was._ran, was._belts, was._idle, was._turn);
+        if (_crank != null && _turn != 0) Turned(_crank, _crankAt, _turn);
+        if (_bar != null ) _bar.Visible = !(_away = was._away);
+    }
+    public override string State => $"bag {_swing:0.00}, crank {_turn:0.00}, belt {_ran:0.00}";
 
     public override bool Step(float dt)
     {

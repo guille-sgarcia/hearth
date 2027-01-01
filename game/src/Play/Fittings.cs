@@ -13,32 +13,50 @@ namespace Hearth.Play;
 /// </summary>
 public sealed class Fittings(Func<string, Node3D?> find, Node3D under)
 {
-    readonly Dictionary<string, Fitting> _all = new();
-    readonly List<string> _gone = new();
+    readonly Dictionary<string, (Fitting Is, Func<Node3D, Fitting> Make)> _all = new();
+    readonly List<string> _gone = new(), _lost = new();
 
     /// <summary>The fitting of a piece, made by <paramref name="make"/> if it has none yet (null: the piece is not drawn).</summary>
     public T? Of<T>(string id, Func<Node3D, T> make) where T : Fitting
     {
-        if (_all.TryGetValue(id, out var had) && had.Holds) return had as T;
+        bool known = _all.TryGetValue(id, out var had);
+        if (known && had.Is.Holds) return had.Is as T;
+        return Renew(id, known ? had.Is : null, make) as T;
+    }
+
+    /// <summary>
+    /// A house edited is drawn anew in part: a piece painted, or a larder with less in it, is another node in the same spot. What went on at
+    /// the old one goes on at it: a door half open, the water, the drum still turning.
+    /// </summary>
+    Fitting? Renew(string id, Fitting? had, Func<Node3D, Fitting> make)
+    {
         if (find(id) is not { } piece) return null;
         had?.QueueFree();
         var made = make(piece);
-        made.Piece = piece;
+        (made.Piece, made.Stood) = (piece, piece.GlobalTransform);
         under.AddChild(made);
-        _all[id] = made;
+        if (had != null && had.GetType() == made.GetType() && had.Stood.IsEqualApprox(made.Stood)) made.CarryOn(had);
+        _all[id] = (made, make);
         return made;
     }
 
     /// <summary>The one it has (null: none yet). Asked every frame, so that a way of making one is only made up when one is.</summary>
-    public T? Had<T>(string id) where T : Fitting => _all.TryGetValue(id, out var had) && had.Holds ? had as T : null;
+    public T? Had<T>(string id) where T : Fitting => _all.TryGetValue(id, out var had) && had.Is.Holds ? had.Is as T : null;
 
-    public Dictionary<string, Fitting>.ValueCollection All => _all.Values;
+    /// <summary>Whether each still belongs to the piece that is drawn; and what each is at, for a script to read.</summary>
+    public string Say(string id) => _all.TryGetValue(id, out var had) ? $"{had.Is.GetType().Name} {(had.Is.Holds ? "on" : "off")} its piece, {had.Is.State}" : "nothing at work";
+
+    public Dictionary<string, (Fitting Is, Func<Node3D, Fitting> Make)>.ValueCollection All => _all.Values;
 
     public void Step(float dt)
     {
+        foreach (var (id, fitting) in _all) if (!fitting.Is.Holds) _lost.Add(id);
+        // (Where nobody is at it there is still a drum that turns, or mist on the glass.)
+        foreach (var id in _lost) if (Renew(id, _all[id].Is, _all[id].Make) == null) _gone.Add(id);
+        _lost.Clear();
         foreach (var (id, fitting) in _all)
-            if (!fitting.Holds || fitting.Step(dt)) _gone.Add(id);
-        foreach (var id in _gone) { _all[id].QueueFree(); _all.Remove(id); }
+            if (fitting.Is.Holds && fitting.Is.Step(dt)) _gone.Add(id);
+        foreach (var id in _gone) { _all[id].Is.QueueFree(); _all.Remove(id); }
         _gone.Clear();
     }
 }
@@ -65,10 +83,16 @@ public static class FittingShaders
 public abstract partial class Fitting : Node3D
 {
     public Node3D Piece = null!;
+    /// <summary>Where the piece stood when it was made.</summary>
+    public Transform3D Stood;
     /// <summary>The piece it was made for is still the one drawn.</summary>
     public bool Holds => IsInstanceValid(Piece) && Piece.IsInsideTree();
     /// <summary>One frame; true once all is at rest and it can go.</summary>
     public abstract bool Step(float dt);
+    /// <summary>Goes on from where the same one was, on the piece drawn in its place.</summary>
+    public abstract void CarryOn(Fitting old);
+    /// <summary>What moves on it and how far that is, in words (for a script's log).</summary>
+    public abstract string State { get; }
 
     bool _moved;
     /// <summary>Whether a part of the piece is out of its place, so that its copy for far off does not show it shut.</summary>
@@ -264,6 +288,12 @@ void fragment() {
         mesh.CustomAabb = box;
         return mesh;
     }
+
+    public override void CarryOn(Fitting old)
+    {
+        if (old is ShowerFitting was) (_swing, _going, _wet, _fog, _doorWant, _waterWant, _idle, Blocked) = (was._swing, was._going, was._wet, was._fog, was._doorWant, was._waterWant, was._idle, was.Blocked);
+    }
+    public override string State => $"door {_swing:0.00}, water {_wet:0.00}, mist {_fog:0.00}";
 
     /// <summary>What is wanted this frame by whoever is at it.</summary>
     public void Want(float door, bool water)

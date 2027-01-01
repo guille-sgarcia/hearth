@@ -119,6 +119,8 @@ public static class HairBuilder
         float foot = bottom + (kind == "long" ? 0.055f : style == "bob" ? 0.016f : 0);
         if (styled && style == "bob") foot += 0.022f;
         if (style == "locs") foot = chinY + 0.015f;
+        // (Behind the neck a bob's goes on down: past the cheek one looked under it and out the other side, between shreds.)
+        float Foot(float z) => styled && style == "bob" ? foot - 0.034f * Smooth(cz + 0.012f, cz - 0.02f, z) : foot;
 
         // Where hair stops on the head: the hairline, all round for the short cuts and before the ears for hanging hair.
         var line = new Hairline(person);
@@ -142,7 +144,7 @@ public static class HairBuilder
                 fx *= draw; fz *= draw;
                 float ex = x / fx, ez = (z - fcz) / fz;
                 float fall = (MathF.Sqrt(ex * ex + ez * ez) - 1) * MathF.Min(fx, fz);
-                fall = MathF.Max(fall, foot - y + (kind == "bob" ? 0.012f * Smooth(0.5f, 0, (z - cz) / rz) : 0.02f * MathF.Abs(x) / fx));
+                fall = MathF.Max(fall, Foot(z) - y + (kind == "bob" ? 0.012f * Smooth(0.5f, 0, (z - cz) / rz) : 0.02f * MathF.Abs(x) / fx));
                 fall = MathF.Max(fall, y - cy - ry * 0.85f);
                 // Long hair in front of the shoulders: none; it hangs behind them. (Brought in from well
                 // inside the hair: scaled up from nothing, the cut took the whole fall away above the chin
@@ -333,7 +335,7 @@ public static class HairBuilder
         var hat = Hat.Of(person, d);
         {
             int n = surface.Positions.Length / 3;
-            var verts = new Vector3[n]; var normals = new Vector3[n]; var colors = new Color[n]; var uvs = new Vector2[n]; var hem = new bool[n]; var facing = new Vector3[n];
+            var verts = new Vector3[n]; var normals = new Vector3[n]; var colors = new Color[n]; var uvs = new Vector2[n]; var hem = new bool[n]; var inner = new float[n]; var facing = new Vector3[n];
             var bones = new int[n * 4]; var weights = new float[n * 4];
             for (int v = 0; v < n; v++)
             {
@@ -357,21 +359,25 @@ public static class HairBuilder
                 if (styled && style == "buzz")
                     dense *= Smooth(0.082f, 0.185f, ly);
                 if (styled && style == "sidepart")
-                    c *= 1 - 0.63f * Smooth(0.009f, 0, MathF.Abs(x - pivot.X - part)) * lift;
+                    c *= 1 - 0.38f * Smooth(0.007f, 0, MathF.Abs(x - pivot.X - part)) * lift;
                 if (hangs && !cap)
                 {
                     // Hanging, it stops short of the locks' ends (its foot faces down and is black in the shade), and thins down its front edge beside the neck.
                     float down = Smooth(eyeY, eyeY - 0.05f, ly);
-                    dense = MathF.Min(dense, Smooth(foot + 0.012f, foot + (kind == "long" ? 0.075f : 0.06f), ly));
+                    float ends = Foot(z - pivot.Z), whole = (foot - ends) / 0.034f;
+                    dense = MathF.Min(dense, Smooth(ends + 0.012f - 0.018f * whole, ends + (kind == "long" ? 0.075f : 0.06f - 0.052f * whole), ly));
                     float edgeZ = cz + rz * 0.42f;
                     if (kind == "long") edgeZ = MathF.Min(edgeZ, cz - 0.012f + 0.142f * (1 - Smooth(chinY + 0.115f, chinY + 0.045f, ly)));
                     dense = MathF.Min(dense, 1 - down * Smooth(edgeZ - 0.032f, edgeZ - 0.018f, z - pivot.Z));
-                    c *= 1 - 0.3f * down;
+                    c *= 1 - (style == "bob" ? 0.10f : 0.3f) * down;
+                    // (What is seen of it behind the cheek is a mass of hair in the shade; lit as the underside it is, it was a black hole.)
+                    inner[v] = 0.85f * down * Smooth(-0.5f, 0.6f, whole) * Smooth(0.7f, 0.1f, normals[v].Y);
                 }
                 hem[v] = edge && line.Inside(x - pivot.X, ly, z - pivot.Z) is > -0.002f and < 0.009f;
                 colors[v] = new Color(c.R, 0.5f, dense, style == "buzz" ? 0.2f : styled ? 0.52f : 1);
                 Weigh(verts[v] - pivot, false, 0, bones, weights, v * 4);
                 if (styled) { var at = verts[v] - pivot; normals[v] = Groom.Turned(head, at, normals[v]); facing[v] = Groom.Turned(head, at, facing[v]); verts[v] = pivot + Groom.Shape(head, at); }
+                if (inner[v] > 0) normals[v] = normals[v].Lerp(new Vector3(0, 0.8f, 0.6f), inner[v]).Normalized();
                 if (hat is not null) verts[v] = hat.Press(verts[v]);
             }
             var index = new int[surface.Indices.Length];

@@ -85,6 +85,7 @@ public partial class Main : Node3D
         if (DisplayServer.GetName() == "headless") GetTree().Root.Size = new Vector2I(1280, 720);
         NoScreen.MakeRoom();
         WayOut.Heed();
+        LogOff.Heed();
         ProcessPriority = -20;
         // (A play session is watched whatever flags it has for its picture; stills, scripts and the bench are often ended from outside.)
         Faults.Begin(watchTheEnd: System.Array.TrueForAll(OS.GetCmdlineUserArgs(), (arg) => System.Array.IndexOf(BESIDE_THE_TITLE, arg.Split('=')[0]) >= 0 || arg.Split('=')[0] is "--load" or "--new") || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--watch") >= 0);
@@ -146,6 +147,7 @@ public partial class Main : Node3D
                 case "--load": slot = value; break;
                 case "--title": title = true; break;
                 case "--hang-at-end": WayOut.Hang = true; break;
+                case "--full-end": WayOut.Full = int.TryParse(value, out var allowed) && allowed > 0 ? allowed : 4; break;
                 case "--autosave" when double.TryParse(value, CultureInfo.InvariantCulture, out var au): autosave = au; break;
                 case "--sync-builds": syncBuilds = true; break;
                 case "--debug": debug = true; break;
@@ -791,12 +793,15 @@ public partial class Main : Node3D
         Faults.Listen(null);
         // (The day is written first, however long that takes; only then may a hung end be cut short.)
         _session?.FinishSaving();
+        LogOff.Unheed();
         GD.Print("Closed: nothing is left to save");
         WayOut.Begin();
+        WayOut.Hide();
         _session?.Dispose();
         WayOut.Settle(() => PeopleView.Idle);
         PeopleView.DropWaiting();
         WayOut.HandBack();
+        WayOut.KeepShaders();
         Faults.End();
         Strain.End();
         WayOut.Still();

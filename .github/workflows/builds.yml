@@ -123,6 +123,15 @@ jobs:
         env:
           SHA: ${{ github.sha }}
         run: HEARTH_BUILD="${SHA:0:8}" game/tools/export.sh "$RUNNER_TEMP/out" windows macos
+      - name: Compare furniture edits with a full redraw
+        run: |
+          set -euo pipefail
+          echo "wait 60" > "$RUNNER_TEMP/furniture.txt"
+          XDG_DATA_HOME="$RUNNER_TEMP/furniture-world" timeout 150 "$GODOT" --headless --path game -- \
+            --new --day=7 --hour=11 --picture=low --max-people=10 --faces=adele,soren \
+            --passers=off --hud=off --weather=clear --check-furniture --script="$RUNNER_TEMP/furniture.txt" \
+            | tee "$RUNNER_TEMP/furniture.log"
+          grep -F 'PASS furniture suite' "$RUNNER_TEMP/furniture.log"
       - name: The binding tool takes only what it knows
         run: |
           game/tools/keep-alive/check.sh "$(dotnet nuget locals global-packages --list | sed 's/^[^:]*: *//')/godotsharp/4.7.2/lib/net8.0/GodotSharp.dll"
@@ -204,7 +213,24 @@ jobs:
           # (And that it can tell an end that hung: the game cuts it short for the player, which is no good end.)
           if QUITS_FLAGS=--hang-at-end game/tools/quits.sh 2 windows/Hearth.exe > hung.txt; then echo "quits.sh passes an end that hangs"; exit 1; fi
           grep -qE 'cut short: 2\b' hung.txt || { cat hung.txt; exit 1; }
-          game/tools/quits.sh 100 windows/Hearth.exe
+          game/tools/quits.sh 60 windows/Hearth.exe
+          # (The game ends its own process and leaves the engine no end; what is left over then, and an end that breaks, are seen in these.)
+          QUITS_FLAGS=--full-end game/tools/quits.sh 40 windows/Hearth.exe
+      - name: An end that hangs can be looked into
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          $env:APPDATA = "$PWD\hung-data"; New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $game = Start-Process windows/Hearth.exe -PassThru -RedirectStandardOutput hung.log -RedirectStandardError hung.err -ArgumentList '--headless', '--', '--watch', '--hang-at-end', '--new', '"--script=wait 30;key F5;expect saved"'
+          game/tools/hung.ps1 -Id $game.Id -Log hung.log -Out hung | Tee-Object hung.txt
+          if (@(Get-ChildItem hung -Filter *.dmp | Where-Object Length -gt 100KB).Count -ne 2) { Get-Content hung.log -Tail 40; exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: hung-check
+          path: hung
+          if-no-files-found: ignore
+          retention-days: 3
       - name: One world after another in a running game, thirty rounds
         if: ${{ !cancelled() }}
         shell: bash
@@ -250,6 +276,11 @@ jobs:
             [ "$code" = 0 ] && [ -s "shots/$name.png" ] || bad=1
           done
           exit $bad
+      # (Here, because only a game with a window hears it.)
+      - name: The day is kept at a log-off
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: game/tools/logoff.sh windows/Hearth.exe --rendering-driver d3d12
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -291,6 +322,9 @@ jobs:
           game/tools/mist.sh unpacked/Hearth.app/Contents/MacOS/Hearth
           game/tools/saves.sh unpacked/Hearth.app/Contents/MacOS/Hearth
           grep -q 'changed for Hearth by game/tools/keep-alive' unpacked/Hearth.app/Contents/Resources/LICENSES.txt
+      - name: The day is kept at a log-out
+        if: ${{ !cancelled() }}
+        run: game/tools/logoff.sh unpacked/Hearth.app/Contents/MacOS/Hearth
       - name: Saved and quit forty times
         if: ${{ !cancelled() }}
         run: |
@@ -305,6 +339,21 @@ jobs:
         env:
           LOADS_LIMIT: 1300
         run: game/tools/loads.sh 30 unpacked/Hearth.app/Contents/MacOS/Hearth
+      - name: Take the crash reports along
+        if: ${{ failure() }}
+        run: |
+          # (macOS writes one a few seconds after the crash.)
+          sleep 20
+          mkdir -p crashes
+          cp ~/Library/Logs/DiagnosticReports/*.ips crashes/ 2> /dev/null || echo "None"
+      - name: Keep the crash reports
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-crashes
+          path: crashes
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Keep the macOS build
         uses: actions/upload-artifact@v4
         with:

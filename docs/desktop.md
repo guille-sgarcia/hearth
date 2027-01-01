@@ -25,7 +25,9 @@ the ones before that, for the workflow's own use. It runs on pull requests, on `
 the picture, a job of its own draws the title and the house with the Windows build on Direct3D 12's software device (`Windows-pictures`).
 
 Told to end by the system (`SIGTERM`: a restart, `kill`), the game saves the day into the autosave, asks nothing and closes. `game/tools/told.sh` checks it on
-macOS in every build. Windows has no such word for a game with a window.
+macOS in every build. A log-off, restart or shut-down by the player comes another way: Windows sends the window two messages, and a Mac the same Quit as the
+player's own, with a reason in it. The engine ends unsaved on the one and calls the log-out off on the other, so the game hears both itself (`LogOff.cs`): the day is on
+the disk before the system has its answer, and a log-off that is called off changes nothing. `game/tools/logoff.sh` sends a game with a window those very messages.
 
 Both runners are set to Spanish first, where 1.06 is written "1,06", and the start fails if anyone who lives on the lane is cut anew. Numbers are written
 one way everywhere (`Neutral.cs`); a test reads the compiled code for places that are not (`CultureTests`). The log says for each person
@@ -42,9 +44,15 @@ starts as on a new machine, and the flag `--strain` collects garbage all the tim
 (`QUITS_DRAW="--resolution 640x360"`) to learn anything about a player's game: the renderer of `--headless` is another one and has faults of its own
 (`NoScreen.cs`). Every script that starts the game gives it a data folder of its own (`apart.sh`) and does not start it without one.
 
-Closing waits for the save, then for work of our own (eight seconds at most), then gives the engine four seconds and ends the process (`WayOut.cs`): a
-driver still making a shader held a first start's window for twenty. Such an end has exit code 86, says "Way out: cut short" and leaves a line in
-`way-out.txt` in the game's folder; `quits.sh`, `loads.sh` and the bench count it as a failure (`--hang-at-end` makes one).
+Closing waits for the save, then for work of our own (eight seconds at most), has the engine write down what the driver made of the shaders (`user://vulkan`, on Windows and Linux; three seconds at
+most), and then ends its own process with the game's exit code (`WayOut.cs`). The engine's own end is not waited for: it hands every shader back to the driver one by one, which held the window for more than four
+seconds on a Windows laptop with an NVIDIA card, every time a game was closed soon after a first start. The system takes it all back at once. The flag `--full-end` (or `--full-end=60`, the seconds it may take) lets the engine
+end by itself, as before: what it says of things left over, and an end that crashes, are only seen so. On Windows the last forty of the hundred quits run with it. Whoever ends the game with
+another code than 0 does it through `WayOut.Quit`.
+
+If the way out hangs all the same, the process is ended from a thread of its own: exit code 86, "Way out: cut short", and a line in `way-out.txt` in the game's folder. `quits.sh`, `loads.sh` and the bench count that as a
+failure (`--hang-at-end` makes one). With `--full-end` the shaders still being made are waited for first: Godot 4.7.2 cannot end while its workers have something queued, it waits for ever for one that went to sleep too early
+(`WorkerThreadPool::exit_languages_threads`).
 
 The Mac app is signed on a Mac (`game/tools/sign-macos.sh`, with Apple's `codesign` and `game/tools/macos.entitlements`). The signature
 Godot writes from Linux passes `codesign --verify`, but macOS 26 kills the app at once: "failed parsing DER entitlements". So

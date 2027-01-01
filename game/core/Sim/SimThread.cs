@@ -47,6 +47,8 @@ public readonly record struct AgentSnapshot(
     /// <summary>The channels' running activities by type (posture, hands, attention), as readChannels gives them.</summary>
     public string? Posture { get; init; }
     public string? Attention { get; init; }
+    /// <summary>The next point of their way is on another floor.</summary>
+    public bool Climbing { get; init; }
     /// <summary>In a conversation group (isSpeaking).</summary>
     public bool Speaking { get; init; }
     /// <summary>moodLabel: "Content", "Steady", "Hungry"...</summary>
@@ -210,6 +212,7 @@ public sealed class SimSnapshot
                 Fitness = Skills.Level(agent, "fitness"),
                 Posture = body.Posture?.Type,
                 Attention = body.Attention?.Type,
+                Climbing = action?.Waypoints is { Count: > 0 } way && (way[0].Story ?? agent.Story ?? 0) != (agent.Story ?? 0),
                 Speaking = SocialModel.IsSpeaking(agent),
                 Mood = Needs.MoodLabel(agent),
                 HouseholdId = agent.HouseholdId,
@@ -298,6 +301,8 @@ public sealed class SimThread : IDisposable
     long frame;
     long substeps;
     long worldVersion;
+    /// <summary>Which world a command is looking at (<see cref="SimSnapshot.WorldVersion"/> once it is published). Only for use inside one.</summary>
+    public long CommandWorldVersion => worldVersion;
     double owed;
     double pace = 1;
     double publishedPace = 1;

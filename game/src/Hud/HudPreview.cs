@@ -49,7 +49,7 @@ public partial class HudPreview : Node
         {
             var error = ResourceSaver.Save(HudTheme.Build(), HudTheme.ThemePath);
             GD.Print($"[hud] wrote {HudTheme.ThemePath}: {error}");
-            GetTree().Quit(error == Error.Ok ? 0 : 1);
+            WayOut.Quit(GetTree(), error == Error.Ok ? 0 : 1);
             return;
         }
         var backdrop = new TextureRect

@@ -70,6 +70,15 @@ void fragment() {
         if (_lid != null && IsInstanceValid(_lid)) _lid.Rotation = Vector3.Zero;
     }
 
+    public override void CarryOn(Fitting old)
+    {
+        if (old is not WorkFitting was) return;
+        (_from, _over, _low, _pour, _rise, _dry, _cold) = (was._from, was._over, was._low, was._pour, was._rise, was._dry, was._cold);
+        (_up, _lifts, _wide, _left) = (was._up, was._lifts, was._wide, was._left);
+        _steamIs.SetShaderParameter(Tone, was._steamIs.GetShaderParameter(Tone));
+    }
+    public override string State => $"lid {_up:0.00}, water {_pour:0.00}, steam {_rise:0.00}";
+
     public override bool Step(float dt)
     {
         if (_lid != null && dt > 0)

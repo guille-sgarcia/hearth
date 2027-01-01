@@ -34,6 +34,12 @@ public sealed partial class ChoreFitting : Fitting
         if (Answers.Starts(move, round)) _run = Runs;
     }
 
+    public override void CarryOn(Fitting old)
+    {
+        if (old is ChoreFitting was) (_open, _going, _want, _run, _turn, _speed, _idle) = (was._open, was._going, was._want, was._run, was._turn, was._speed, was._idle);
+    }
+    public override string State => $"door {_open:0.00}, runs {_run:0.0} s, drum {_speed:0.0}";
+
     public override bool Step(float dt)
     {
         // (Left as it was: it falls to.)

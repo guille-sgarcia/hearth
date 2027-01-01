@@ -65,6 +65,7 @@ public partial class PlayScript
                     if (Named(world, w[2]) is not { } who) return "nobody of that name";
                     var piece = world.Objects.FirstOrDefault((o) => o.Id == w[3]) ?? world.Objects.LastOrDefault((o) => o.Id.StartsWith(w[3], StringComparison.Ordinal));
                     if (piece == null) return $"no such piece; there are {string.Join(" ", world.Objects.Where((o) => o.Id.StartsWith("raised", StringComparison.Ordinal)).Select((o) => o.Id))}";
+                    _filmedAt = piece.Id;
                     if (_alone != null) Send(world);
                     Clear(world, who);
                     double dx = piece.UseX - piece.X, dz = piece.UseZ - piece.Z, len = Math.Max(1e-3, Math.Sqrt(dx * dx + dz * dz)), back = Of("from", 0);
@@ -166,7 +167,7 @@ public partial class PlayScript
             next += every;
             if (_during is { } what && what.At <= i + 1) { _during = null; if (await Given(what.Given) is { } wrong) return wrong; }
             if (await _session.Sim.Ask((world) => Named(world, _filmed) is { } a ? (a.Id, $"{a.Action?.Type} {a.Action?.Clip} {a.Action?.Stage}, talks with {Channels.LiveTalk(a)?.PartnerId ?? "nobody"}") : ("", "")) is { Item1: not "" } now && _people.Of(now.Item1) is { } body)
-                GD.Print($"Film: {name} {i + 1}: {now.Item2}; {body.Kind}, {body.Anim.Acts.Move}, {string.Join('+', body.Anim.Shots.Playing.Select((x) => x.Clip.Name))}");
+                GD.Print($"Film: {name} {i + 1}: {now.Item2}; {body.Kind}, {body.Anim.Acts.Move}, {string.Join('+', body.Anim.Shots.Playing.Select((x) => x.Clip.Name))}; {(_filmedAt is { } piece ? _people.AtWork(piece) : "")}");
             var all = GetViewport().GetTexture().GetImage();
             all.Convert(Image.Format.Rgb8);
             int side = (int)(all.GetHeight() * of("crop", 0.86f));
@@ -187,6 +188,8 @@ public partial class PlayScript
     string? _after;
     (int At, string Given)? _during;
     string _filmed = "";
+    /// <summary>The piece they were asked to use, by its full name.</summary>
+    string? _filmedAt;
 
     /// <summary>The light itself, as the hand is at the switch.</summary>
     async Task Switch(string id, ObjectOffer offer)

@@ -290,6 +290,7 @@ public partial class PeopleView : Node3D
             _objectsFrame = snap.Frame;
             _objects.Clear();
             foreach (var obj in snap.Objects) _objects[obj.Id] = obj;
+            KeepSides(snap);
         }
         foreach (var rig in _rigs.Values) rig.Seen = false;
         var ticks = Godot.Time.GetTicksMsec();
@@ -636,11 +637,11 @@ public partial class PeopleView : Node3D
         {
             var at = rig.FloorAt; var (fx, fz) = place.Feet ?? (place.X, place.Z);
             // (In the shower and on a machine, the room's floor: felt for under them it would be the tray, the bench or the deck.)
-            if ((rig.Tray != null || rig.Training != null || rig.Bath != null || rig.Toilet != null) && agent.ObjectId is { } tray && _objects.TryGetValue(tray, out var bath)) floor = rig.TrayFloor ??= FloorUnder((float)bath.UseX, (float)bath.UseZ, story, rig.Floor, true);
+            if ((rig.Tray != null || rig.Training != null || rig.Bath != null || rig.Toilet != null) && agent.ObjectId is { } tray && _objects.TryGetValue(tray, out var bath)) floor = rig.TrayFloor ??= FloorUnder((float)bath.UseX, (float)bath.UseZ, story, rig.Floor, true, false);
             else if (at.Story == story && at.Standing == standing && MathF.Abs(at.X - fx) + MathF.Abs(at.Z - fz) < 0.01f && _clock - rig.FloorTime < 0.5) floor = rig.Floor;
             else
             {
-                floor = FloorUnder(fx, fz, story, rig.Floor, standing);
+                floor = FloorUnder(fx, fz, story, rig.Floor, standing, agent.Climbing);
                 rig.FloorAt = (fx, fz, story, standing);
                 rig.FloorTime = _clock;
             }
@@ -998,10 +999,12 @@ public partial class PeopleView : Node3D
     readonly PhysicsRayQueryParameters3D _ray = new() { CollisionMask = LaneCollision.WorldLayer };
     static readonly Variant HitAt = "position";
 
-    float FloorUnder(float x, float z, float story, float last, bool standing)
+    float FloorUnder(float x, float z, float story, float last, bool standing, bool climbing)
     {
         var guess = FloorEstimate(x, z, story);
         if (!standing) return guess;
+        // (On the stairs the tread is known, and is more than a sill above the floor from the fourth one on.)
+        if (Hearth.Core.Building.Occupy.TreadUnder(x, z, story, last, climbing) is { } tread) return (float)tread;
         var space = GetWorld3D()?.DirectSpaceState;
         if (space == null) return guess;
         var top = MathF.Max(guess, last) + 0.75f;

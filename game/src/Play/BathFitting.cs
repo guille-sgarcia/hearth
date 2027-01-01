@@ -78,6 +78,12 @@ void fragment() {
     /// <summary>What is wanted this frame by whoever is at it: water in it, or the plug out.</summary>
     public void Want(bool runs) => (_runs, _idle) = (runs, 0);
 
+    public override void CarryOn(Fitting old)
+    {
+        if (old is BathFitting was) (_level, _pour, _idle, _runs) = (was._level, was._pour, was._idle, was._runs);
+    }
+    public override string State => $"full {_level:0.00}, tap {_pour:0.00}";
+
     public override bool Step(float dt)
     {
         if (_idle > 0.1f) _runs = false;
@@ -137,6 +143,9 @@ void fragment() {
     }
 
     public void Flush() => _left = Seconds;
+
+    public override void CarryOn(Fitting old) { if (old is FlushFitting was) _left = was._left; }
+    public override string State => $"flushes for {_left:0.0} s";
 
     public override bool Step(float dt)
     {

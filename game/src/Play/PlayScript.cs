@@ -27,7 +27,7 @@ namespace Hearth.Play;
 /// close                 the window's own button (or the system's Quit)
 /// key B                 any Godot key name, "Shift+Tab" too
 /// drag right DX,DY      the mouse dragged with a button down; wheel up|down [N]
-/// wait N                N frames; wait N minutes, of the sim
+/// wait N                N frames; wait N minutes, of the sim; wait N seconds, of the clock on the wall; wait N seconds after the start
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
 /// picture PRESET        the picture's preset, not kept; recipe CHANGES, some of it changed (PictureRecipe.With)
 /// elsewhere write|remove ID   another copy of the game does that to the saves
@@ -112,7 +112,7 @@ public partial class PlayScript : Node
         }
         GD.Print($"Script: {_passed} passed, {_failed} failed{(_skipped > 0 ? $", {_skipped} skipped (pictures, without a screen)" : "")}");
         var code = _failed > 0 ? 1 : 0;
-        GetTree().Quit(code);
+        WayOut.Quit(GetTree(), code);
         // (Software Vulkan sometimes hangs on the way out. Later than Main's own limits, which start once the day is written.)
         WayOut.EndIn(45);
     }
@@ -178,6 +178,12 @@ public partial class PlayScript : Node
                 for (var i = 0; i < (rest.Length > 0 ? (int)Num(rest) : 1); i++) Push(kind == "up" ? MouseButton.WheelUp : MouseButton.WheelDown);
                 await Frames(2);
                 return null;
+            case "wait" when rest is "seconds" or "seconds after the start":
+            {
+                var till = Num(kind) * 1000 + (rest == "seconds" ? Godot.Time.GetTicksMsec() : 0);
+                while (Godot.Time.GetTicksMsec() < till) await Frames(1);
+                return null;
+            }
             case "wait" when rest == "minutes":
             {
                 var until = Minutes() + Num(kind);
@@ -806,6 +812,25 @@ public partial class PlayScript : Node
                     Reactions.Stage(world, "married", world.Agents.First((a) => a.Id == w[1]), world.Agents.First((a) => a.Id == w[2]));
                     return null;
                 case "child": return Expect.Give(world, w[1], w[2], Num(w[3]), w.Length > 4 ? char.ToUpperInvariant(w[4][0]) + w[4][1..] : null, w.Length > 5 ? w[5] == "girl" ? "feminine" : "masculine" : null) != null ? null : "no child came";
+                // given repaint shower oak: a piece of the house drawn anew; given beside shower home/plant-floor 0,1.1: something new next to it (its own way round)
+                case "repaint" or "beside":
+                {
+                    foreach (var (key, house) in world.Buildings)
+                    {
+                        if (house.Furniture.LastOrDefault((p) => p.Builtin == w[1] || p.Id.StartsWith(w[1], StringComparison.Ordinal)) is not { } piece) continue;
+                        if (w[0] == "repaint") world.Buildings[key] = house with { Furniture = house.Furniture.Select((p) => p == piece ? p with { Finish = w[2] } : p).ToList() };
+                        else
+                        {
+                            var off = w[3].Split(',').Select(Num).ToArray(); double sin = Math.Sin(piece.Rotation), cos = Math.Cos(piece.Rotation);
+                            world.Buildings[key] = house with { Furniture = [.. house.Furniture, new Hearth.Core.Building.FurniturePiece { Id = $"given-{house.Furniture.Count}", Kind = "prop", Catalog = w[2], Story = piece.Story, Footprint = new(0.4, 0.4),
+                                Position = new(piece.Position.X + cos * off[0] + sin * off[1], piece.Position.Z - sin * off[0] + cos * off[1]) }] };
+                        }
+                        world.BuildRevision += 1;
+                        BuildLife.PublishHousehold(world);
+                        return null;
+                    }
+                    return $"no such piece; there are {string.Join(" ", world.Buildings.Values.SelectMany((h) => h.Furniture).Select((p) => p.Id))}";
+                }
                 // given hungry otto: awake and ready for a feed, the other little ones content
                 case "hungry":
                     foreach (var infant in Family.StateOf(world).Infants)

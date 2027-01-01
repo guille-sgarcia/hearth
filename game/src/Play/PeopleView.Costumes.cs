@@ -277,7 +277,7 @@ public partial class PeopleView
     void Answer(float dt)
     {
         if (_fittings == null) return;
-        foreach (var fitting in _fittings.All)
+        foreach (var (fitting, _) in _fittings.All)
         {
             if (fitting is not ShowerFitting shower) continue;
             shower.Blocked = false;
