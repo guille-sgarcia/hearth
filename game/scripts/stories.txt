@@ -1,6 +1,8 @@
 # People reacting to each other, the evening's recap at bedtime, and the journal by its key and by a line in it.
 # godot --path game -- --script=game/scripts/stories.txt --new --hour=11 --picture=low --max-people=3 --faces=jonah,adele --passers=off
 given still mira
+# (A card of the day's own stories would lie over the bed.)
+given story none
 given at mira 13.5,3
 see 9.6,4.6,0.6,0.7,5
 
