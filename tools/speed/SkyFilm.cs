@@ -1,0 +1,163 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Godot;
+using Hearth.Core.View;
+using Hearth.View;
+
+namespace Hearth;
+
+// SPEED_FILM="SECONDS:WHAT;...": once everybody is drawn, do these things at these moments of a film and write down every frame.
+// WHAT: hour=H (the clock jumps) · weather=KIND · pace=0..3 · save · load · dolly=FROM,TO,SECONDS · end
+// Two balls before the lens are lit by no lamp and no sun, only by what the sky (and the bounce) lends: a matt one and a shiny one.
+// SPEED_FILM_TO: the folder. SPEED_FILM_KEEP: a picture every so many frames (and each of the forty after something was done).
+public partial class Main
+{
+    sealed class Film
+    {
+        public readonly Queue<(double At, string What)> Steps = new();
+        public readonly List<string> Rows = new();
+        public readonly List<(string Name, Image Picture)> Kept = new();
+        public double Clock = -3, DollyAt = -1, From, To, For;
+        public int Frame, Since = 1000, Every = 15;
+        public bool Balls = true;
+        public string To_ = "";
+        public MeshInstance3D? Matt, Shiny;
+        public string Was = "";
+        public ulong Last;
+    }
+
+    Film? _film;
+    bool _filmAsked;
+    const uint LentOnly = 1u << 19;
+
+    void FilmTick(double delta)
+    {
+        if (!_filmAsked)
+        {
+            _filmAsked = true;
+            if (System.Environment.GetEnvironmentVariable("SPEED_FILM") is { Length: > 0 } text)
+            {
+                _film = new Film { To_ = System.Environment.GetEnvironmentVariable("SPEED_FILM_TO")!, Balls = System.Environment.GetEnvironmentVariable("SPEED_FILM_BALLS") != "0" };
+                if (int.TryParse(System.Environment.GetEnvironmentVariable("SPEED_FILM_KEEP"), out var every)) _film.Every = every;
+                foreach (var step in text.Split(';'))
+                {
+                    var parts = step.Split(':', 2);
+                    _film.Steps.Enqueue((double.Parse(parts[0], CultureInfo.InvariantCulture), parts[1]));
+                }
+            }
+        }
+        if (_film is not { } film || _people.BuildQueue > 0 || _people.Built < _people.Agents || !_view.Batches.Done) return;
+        if (film.Balls && film.Matt == null)
+        {
+            film.Matt = Ball(0, 1);
+            film.Shiny = Ball(1, .35f);
+        }
+        if (film.Matt != null)
+        {
+            var eye = _camera.GlobalTransform;
+            film.Matt.GlobalPosition = eye * new Vector3(-.5f, -.75f, -3);
+            film.Shiny!.GlobalPosition = eye * new Vector3(.5f, -.75f, -3);
+            if (film.Frame % 20 == 0)
+                foreach (var node in GetTree().Root.FindChildren("*", "Light3D", true, false))
+                    if (node is Light3D light && (light.LightCullMask & LentOnly) != 0) light.LightCullMask &= ~LentOnly;
+        }
+        film.Clock += delta;
+        film.Frame++;
+        if (film.Clock < 0) return;
+        var now = Godot.Time.GetTicksUsec();
+        using var picture = GetViewport().GetTexture().GetImage();
+        // (The picture is the frame before's, and so is what is written beside it.)
+        if (film.Was.Length > 0) film.Rows.Add($"{film.Frame},{film.Clock:F4},{(now - film.Last) / 1000.0:F2},{film.Was},{Measure(picture)}");
+        film.Last = now;
+        film.Since++;
+        if (film.Since <= 40 || film.Frame % film.Every == 0)
+        {
+            var small = (Image)picture.Duplicate();
+            if (film.Balls) small.Resize(480, 270, Image.Interpolation.Bilinear);
+            film.Kept.Add(($"{film.Frame:00000}", small));
+        }
+        film.Was = string.Create(CultureInfo.InvariantCulture, $"{_air.Hour:F4},{_air.Weather},{_camera.TargetDistance:F3}");
+        if (film.DollyAt >= 0)
+        {
+            var share = Math.Clamp((film.Clock - film.DollyAt) / film.For, 0, 1);
+            _camera.TargetDistance = (float)(film.From + (film.To - film.From) * share);
+            _camera.Snap();
+        }
+        while (film.Steps.Count > 0 && film.Steps.Peek().At <= film.Clock)
+        {
+            var what = film.Steps.Dequeue().What;
+            GD.Print($"Film: {film.Frame} {film.Clock:F3} {what}");
+            film.Since = 0;
+            var arg = what[(what.IndexOf('=') + 1)..];
+            if (what.StartsWith("hour="))
+            {
+                var minute = double.Parse(arg, CultureInfo.InvariantCulture) * 60;
+                _ = _session.Sim.Ask((world) => { if (minute < world.Clock.Minute) world.Clock.Day += 1; world.Clock.Minute = minute; return true; });
+            }
+            else if (what.StartsWith("weather=") && WeatherLook.TryParse(arg, out var kind)) _weather = kind;
+            else if (what.StartsWith("pace=")) { var pace = int.Parse(arg); _session.SetPaceIndex(pace); GD.Print($"Film: pace {_session.PaceMemory}"); }
+            else if (what == "save") _session.QuickSave();
+            else if (what == "load") _session.QuickLoad();
+            else if (what.StartsWith("dolly="))
+            {
+                var n = arg.Split(',').Select((s) => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+                (film.DollyAt, film.From, film.To, film.For) = (film.Clock, n[0], n[1], n[2]);
+            }
+            else if (what == "end")
+            {
+                System.IO.Directory.CreateDirectory(film.To_);
+                System.IO.File.WriteAllLines(System.IO.Path.Combine(film.To_, "frames.csv"), film.Rows.Prepend("frame,clock,ms,hour,weather,distance,matt_r,matt_g,matt_b,shiny_r,shiny_g,shiny_b,dome_r,dome_g,dome_b," + string.Join(',', Enumerable.Range(0, 144).Select((i) => $"t{i}"))));
+                foreach (var (name, kept) in film.Kept) kept.SavePng(System.IO.Path.Combine(film.To_, $"{name}.png"));
+                GD.Print($"Film: written, {film.Rows.Count} frames");
+                _film = null;
+                GetTree().Quit();
+                return;
+            }
+        }
+    }
+
+    MeshInstance3D Ball(float metal, float rough)
+    {
+        var ball = new MeshInstance3D
+        {
+            Mesh = new SphereMesh { Radius = .3f, Height = .6f },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(.6f, .6f, .6f), Metallic = metal, Roughness = rough },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled, Layers = LentOnly,
+        };
+        AddChild(ball);
+        return ball;
+    }
+
+    string Measure(Image picture)
+    {
+        picture.Convert(Image.Format.Rgb8);
+        var (wide, high, data) = (picture.GetWidth(), picture.GetHeight(), picture.GetData());
+        string Mean(int x0, int y0, int w, int h)
+        {
+            long r = 0, g = 0, b = 0; var n = 0;
+            for (var y = Math.Max(0, y0); y < Math.Min(high, y0 + h); y++)
+                for (var x = Math.Max(0, x0); x < Math.Min(wide, x0 + w); x++, n++) { var i = (y * wide + x) * 3; r += data[i]; g += data[i + 1]; b += data[i + 2]; }
+            if (n == 0) return "0,0,0";
+            return string.Create(CultureInfo.InvariantCulture, $"{r / (double)n:F3},{g / (double)n:F3},{b / (double)n:F3}");
+        }
+        string At(MeshInstance3D? ball)
+        {
+            if (ball == null) return "0,0,0";
+            var at = _camera.UnprojectPosition(ball.GlobalPosition);
+            var size = wide / 60;
+            return Mean((int)at.X - size / 2, (int)at.Y - size / 2, size, size);
+        }
+        var tiles = new string[144];
+        for (var t = 0; t < 144; t++)
+        {
+            long sum = 0; var n = 0;
+            for (var y = t / 16 * high / 9; y < (t / 16 + 1) * high / 9; y += 2)
+                for (var x = t % 16 * wide / 16; x < (t % 16 + 1) * wide / 16; x += 2, n++) { var i = (y * wide + x) * 3; sum += data[i] * 299 + data[i + 1] * 587 + data[i + 2] * 114; }
+            tiles[t] = (sum / 1000.0 / n).ToString("F3", CultureInfo.InvariantCulture);
+        }
+        return $"{At(film_.Matt)},{At(film_.Shiny)},{Mean(wide / 3, 2, wide / 3, high / 30)},{string.Join(',', tiles)}";
+    }
+    Film film_ => _film!;
+}

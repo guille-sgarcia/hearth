@@ -16,6 +16,8 @@ python3 "$(dirname "$0")/instrument.py"
 sed -i 's/EffectCosts && _stops\[_at\].Name == "people"/EffectCosts \&\& (_stops.Length == 1 || _stops[_at].Name == "people")/' src/Play/Bench.cs
 cp "$(dirname "$0")/PlayTrace.cs" src/Play/
 sed -i '/AddChild(player);/a\            if (System.Environment.GetEnvironmentVariable("HEARTH_TRACE") != null) AddChild(new PlayTrace());' src/Main.cs
+cp "$(dirname "$0")/SkyFilm.cs" src/
+sed -i 's/^        FrameTalk();/        FilmTick(delta);\n        FrameTalk();/' src/Main.cs
 dotnet build Hearth.csproj -m:2
 "$GODOT" --headless --import
 "$GODOT" --headless --export-release Linux "$out/Hearth.x86_64"
