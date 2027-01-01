@@ -88,7 +88,7 @@ public partial class PlayScript : Node
         var now = Godot.Time.GetTicksMsec();
         var took = Math.Max(1, now - _frameAt) / 1000.0;
         _frameAt = now;
-        if (_step.Length > 0 && now - _saidAt > STILL) { _saidAt = now; GD.Print($"Script: still at step {_step}, frame {Engine.GetProcessFrames()}"); }
+        if (_step.Length > 0 && now - _saidAt > STILL) { _saidAt = now; GD.Print(FormattableString.Invariant($"Script: still at step {_step}: {Engine.GetProcessFrames()} frames so far, the clock at {Minutes():0.00} minutes")); }
         if (_playing) _session.Sim.Pace = 1;
         else if (_session.Sim.Pace > 0) _session.Sim.Pace = Math.Clamp((_waiting ? 0.3 : 0.02) / took, 0.002, 1);
     }
@@ -133,9 +133,6 @@ public partial class PlayScript : Node
         Hearth.View.PictureSettings.Put(recipe, GetViewport(), Air, null);
         return null;
     }
-
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    static void StandStill(double seconds) => System.Threading.Thread.Sleep((int)(seconds * 1000));
 
     async Task Frames(int count)
     {
@@ -191,7 +188,7 @@ public partial class PlayScript : Node
                 return await Until(() => Minutes() >= until ? null : "the clock has not got there", 240);
             }
             case "wait": await Frames((int)Num(kind)); return null;
-            case "stall": StandStill(Num(kind)); return null;
+            case "stall": System.Threading.Thread.Sleep((int)(Num(kind) * 1000)); return null;
             case "see": return await See(kind, rest);
             case "elsewhere":
             {

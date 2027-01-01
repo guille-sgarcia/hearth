@@ -240,21 +240,11 @@ jobs:
         shell: bash
         env:
           LOADS_LIMIT: 1300
-          LOADS_KEEP: stood
         run: |
-          # (First that it notices a game that stands still, and says where: this one is made to.)
-          if LOADS_STALL=1 LOADS_QUIET=30 LOADS_KEEP=stood-made game/tools/loads.sh 1 windows/Hearth.exe > made.txt 2>&1; then echo "loads.sh passes a game that stands still"; exit 1; fi
-          grep -A 30 '^It stood still' made.txt | grep 'PlayScript.StandStill' || { cat made.txt; exit 1; }
+          # (First that it notices a game that stands still, and at which step: this one is made to.)
+          if LOADS_STALL=1 LOADS_QUIET=30 game/tools/loads.sh 1 windows/Hearth.exe > made.txt 2>&1; then echo "loads.sh passes a game that stands still"; exit 1; fi
+          grep '^It stood still.*: stall 900$' made.txt || { cat made.txt; exit 1; }
           game/tools/loads.sh 30 windows/Hearth.exe
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-stood-still
-          path: |
-            stood
-            stood-made
-          if-no-files-found: ignore
-          retention-days: 14
       # Files another program holds open are only in the way here.
       - uses: actions/setup-dotnet@v4
         with:
@@ -359,21 +349,11 @@ jobs:
         shell: bash
         env:
           LOADS_LIMIT: 1300
-          LOADS_KEEP: stood
         run: |
-          # (First that it notices a game that stands still, and says where: this one is made to.)
-          if LOADS_STALL=1 LOADS_QUIET=30 LOADS_KEEP=stood-made game/tools/loads.sh 1 unpacked/Hearth.app/Contents/MacOS/Hearth > made.txt 2>&1; then echo "loads.sh passes a game that stands still"; exit 1; fi
-          grep -A 30 '^It stood still' made.txt | grep 'PlayScript.StandStill' || { cat made.txt; exit 1; }
+          # (First that it notices a game that stands still, and at which step: this one is made to.)
+          if LOADS_STALL=1 LOADS_QUIET=30 game/tools/loads.sh 1 unpacked/Hearth.app/Contents/MacOS/Hearth > made.txt 2>&1; then echo "loads.sh passes a game that stands still"; exit 1; fi
+          grep '^It stood still.*: stall 900$' made.txt || { cat made.txt; exit 1; }
           game/tools/loads.sh 30 unpacked/Hearth.app/Contents/MacOS/Hearth
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-stood-still
-          path: |
-            stood
-            stood-made
-          if-no-files-found: ignore
-          retention-days: 14
       # The game ends its own process and leaves the engine no end. Godot 4.7.2's own end breaks here about every other time while shaders are still being made: it keeps its Metal libraries
       # in a list without a lock and looks at a freed one as the window closes. This only says whether it still does, and fails nothing.
       - name: The engine's own end, only looked at
@@ -406,3 +386,33 @@ jobs:
           path: macos
           if-no-files-found: error
           retention-days: 14
+
+  cold:
+    name: Closed while it opens, on a Mac without shaders
+    needs: exports
+    runs-on: macos-26
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: untried-macos
+          path: untried
+      - name: An app of a test's own name
+        run: |
+          set -euo pipefail
+          mkdir unpacked; ditto -x -k untried/Hearth.zip unpacked
+          at=unpacked/Hearth.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' $at).early" $at
+          game/tools/sign-macos.sh unpacked/Hearth.app
+      - name: Ten cold first starts closed early
+        run: EARLY_BY=quit EARLY_FROM=3 EARLY_TO=90 EARLY_LIMIT=240 EARLY_LOGS=$PWD/early python3 game/tools/early.py 10 unpacked/Hearth.app/Contents/MacOS/Hearth --verbose
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cold-closes
+          path: |
+            early/*/log
+            early/*/*.ips
+            early/*/sample.txt
+          retention-days: 5
