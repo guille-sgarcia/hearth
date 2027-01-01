@@ -320,9 +320,26 @@ public partial class CreatorShell : Control
         bottom.AddChild(OnGlass(poseBar));
         SculptControls(bottom);
         stageArea.AddChild(bottom);
-        void PlaceBottom() => bottom.Position = new Vector2((stageArea.Size.X - bottom.Size.X) / 2, stageArea.Size.Y - bottom.Size.Y);
-        bottom.Resized += PlaceBottom;
-        stageArea.Resized += PlaceBottom;
+        void PlaceBottom()
+        {
+            // (A narrow window, large letters: closer together, and not onto the rail and the drawer.)
+            foreach (var (row, wide, close) in new[] { (bottom, 10, 4), (turn, 6, 1) }) row.AddThemeConstantOverride("separation", wide);
+            if (bottom.GetCombinedMinimumSize().X > stageArea.Size.X)
+                foreach (var (row, wide, close) in new[] { (bottom, 10, 4), (turn, 6, 1) }) row.AddThemeConstantOverride("separation", close);
+            bottom.ResetSize();
+            bottom.Position = new Vector2((stageArea.Size.X - bottom.Size.X) / 2, stageArea.Size.Y - bottom.Size.Y);
+        }
+        var placing = false;
+        void Again()
+        {
+            if (placing) return;
+            placing = true;
+            PlaceBottom();
+            placing = false;
+        }
+        bottom.Resized += Again;
+        bottom.MinimumSizeChanged += Again;
+        stageArea.Resized += Again;
 
         var fitRow = Kit.Row(10);
         fitRow.AddChild(new Spinner());
