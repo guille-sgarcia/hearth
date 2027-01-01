@@ -315,7 +315,7 @@ public class TellsTests : IDisposable
         me = world.Agents.First((agent) => agent.Role == "player");
         Assert.Equal(before, Words(world, me));
         // Six hours on, and somebody living has been out of sight for as long.
-        var living = world.Agents.First((agent) => agent != me && Grown.Is(agent) && Relationships.RelationshipsFor(world, me.Id).Any((row) => row.Other == agent));
+        var living = world.Agents.First((agent) => agent != me && Grown.Is(agent) && Hearth.Core.Sim.Relationships.RelationshipsFor(world, me.Id).Any((row) => row.Other == agent));
         Crime.StateOf(world).LastSeen[living.Id] = Life.Now(world);
         string Says(string id) => Seen(world, me).Bonds.Find((row) => row.AgentId == id)!.Activity;
         var (was, minute) = (Says(who), world.Clock.Minute);
