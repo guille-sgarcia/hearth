@@ -77,6 +77,7 @@ public sealed partial class Preparing : Node
     void Broken()
     {
         Built();
+        Through();
         _page.Say("Something went wrong, and Hearth has to close. Please start it again.");
         GD.PushError("Preparing: the street was not finished");
         GetTree().CreateTimer(8).Timeout += () => WayOut.Quit(GetTree(), 1);
@@ -163,6 +164,15 @@ public sealed partial class Preparing : Node
     void Built()
     {
         _building = false;
+    }
+
+    /// <summary>
+    /// From here on the engine's own pictures come one after another. Until then the page is also drawn from inside them: the first one after the street was put together
+    /// takes seconds, as every part of it does its first work there, and the bar stood still for all of that.
+    /// </summary>
+    void Through()
+    {
+        _steps = false;
         GetTree().NodeAdded -= Beat;
     }
 
@@ -234,6 +244,7 @@ public sealed partial class Preparing : Node
         }
         Making = false;
         _aside?.QueueFree();
+        Through();
         GD.Print($"Preparing: the street's own made after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s");
         _page.Alone(false);
         for (var i = 0; i < 4; i++)

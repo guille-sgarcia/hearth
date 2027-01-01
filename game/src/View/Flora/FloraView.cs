@@ -430,7 +430,9 @@ public sealed partial class FloraView : Node3D
         {
             if (_growing is not { IsCompleted: true }) return;
             if (_growing.IsFaulted) { GD.PushError($"The plants did not grow: {_growing.Exception}"); Off = true; return; }
+            Play.Preparing.Between();
             Lay(_growing.Result);
+            Play.Preparing.Between();
         }
         // A few milliseconds of planting a frame.
         var clock = System.Diagnostics.Stopwatch.StartNew();

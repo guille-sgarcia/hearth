@@ -637,6 +637,7 @@ public partial class Main : Node3D
         var near = _lookAt ?? _state.Player ?? Vector3.Zero;
         _people.Sync(Drawn, _session.ControlledId, near, _state);
         _little.Sync(_session.Snapshot, near);
+        Preparing.Between();
         Listen(delta);
         FrameTalk();
         WatchLook();
