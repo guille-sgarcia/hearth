@@ -205,6 +205,9 @@ public partial class PlayHouse : Node3D
             _view.Retire(shell.Retired);
         }
         ShowAsh(!models.Any(m => m.AdoptedStructureId == AshBath.HOUSE), ashBath);
+#if DEBUG || HOUSEHOLD_TESTS
+        if (OS.GetCmdlineUserArgs().Contains("--check-headroom")) Headroom.Check(this, _view, _shells.Views, models);
+#endif
     }
 
     void ShowAsh(bool standing, bool bath)
