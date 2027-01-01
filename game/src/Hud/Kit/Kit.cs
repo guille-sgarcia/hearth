@@ -99,6 +99,9 @@ public static class Kit
         return faces[(weight, figures, spacing)] = made;
     }
 
+    /// <summary>The game's own letters at a weight, for what stands outside the HUD (the bar of a first start).</summary>
+    public static Font Letters(int weight) => Font(weight, false, 0);
+
     /// <summary>The kit's theme: what fields, scrollbars and plain words look like. Set it on the root of anything built from the kit.</summary>
     public static Theme Theme()
     {

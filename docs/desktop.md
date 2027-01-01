@@ -14,14 +14,14 @@ dotnet build
 
 ## Downloads for Windows and macOS
 
-`game/tools/export.sh OUT windows macos linux` makes them from Linux, with the .NET SDK, a Godot 4.7.2 .NET editor (`$GODOT`) and its
-export templates. It also cuts the lane's first residents, so that a new player sees them at once. The version is
+`game/tools/export.sh OUT windows linux` makes them from Linux, with the .NET SDK, a Godot 4.7.2 .NET editor (`$GODOT`) and its
+export templates; `export.sh OUT macos` needs a Mac (see "The first start" below). It also cuts the lane's first residents, so that a new player sees them at once. The version is
 `config/version` in `game/project.godot`; the commit goes in beside it.
 
-The GitHub Actions workflow `builds` runs the tests and makes both. Each is then started on the system it is for, without a window
+The GitHub Actions workflow `builds` runs the tests and makes both, the Mac's on a Mac. Each is then started on the system it is for, without a window
 (`game/tools/starts.sh`): a new game, a save, that save loaded, a second start from it, closed by its window's button. Only
-a build that did all that and ended well is kept, for two weeks on the run's page, as `Hearth-windows` or `Hearth-macos`; `untried-*` are
-the ones before that, for the workflow's own use. It runs on pull requests, on `main` and on `swarm/**`. No window is opened there. For
+a build that did all that and ended well is kept, for two weeks on the run's page, as `Hearth-windows` or `Hearth-macos`; `untried-windows` is
+the one before that, for the workflow's own use. It runs on pull requests, on `main` and on `swarm/**`. No window is opened there. For
 the picture, a job of its own draws the title and the house with the Windows build on Direct3D 12's software device (`Windows-pictures`).
 
 Told to end by the system (`SIGTERM`: a restart, `kill`), the game saves the day into the autosave, asks nothing and closes. `game/tools/told.sh` checks it on
@@ -63,15 +63,49 @@ failure (`--hang-at-end` makes one). With `--full-end` the shaders still being m
 (`WorkerThreadPool::exit_languages_threads`).
 
 The Mac app is signed on a Mac (`game/tools/sign-macos.sh`, with Apple's `codesign` and `game/tools/macos.entitlements`). The signature
-Godot writes from Linux passes `codesign --verify`, but macOS 26 kills the app at once: "failed parsing DER entitlements". So
+Godot writes itself passes `codesign --verify`, but macOS 26 kills the app at once: "failed parsing DER entitlements". So
 an app straight from `export.sh` must go through that script before it runs. It has the hardened runtime and two entitlements, `allow-jit` and
 `disable-library-validation`; .NET does not start without them, and needs no others.
+
+### The first start
+
+What a card draws with is made for that card and system by its driver, at a build's first start. On a Mac that took minutes (171 s on an M4 with
+nothing else to do) and a window without a picture; it is 13 now. Four things do it, and each can be lost without anything failing but the wait:
+
+- **Only what is needed.** By itself Godot has a Mac compile every variant of every shader as it loads, four times what is drawn. The preset's
+  `additional_plist_content` sets `GODOT_MTL_SHADER_LOAD_STRATEGY=lazy`, which holds for an app opened from the Finder. (Started from a terminal, set it yourself.)
+- **Compiled ahead.** Godot's shader baker (`shader_baker/enabled`) puts the shaders into the build in Metal's own form. It works on a Mac only, with a
+  window (with `--headless` it does nothing and says nothing) and with Xcode's Metal compiler (`xcrun metal`; `export.sh` stops without it, and
+  `HEARTH_BAKE=half` lets it go on with half the gain). It takes twenty minutes on GitHub's runner and adds 166 MB to the download.
+- **All of the game's shaders.** The baker sees only materials that are saved, and nearly all of Hearth's are made in code. `game/tools/gather-shaders.sh` plays
+  through the game and writes them to `game/warm`, which is kept in git. **Run it, on a computer with a screen and a real card, when a material's
+  shader or a kind of mesh is new, and commit what changed.** The workflow warns ("Shaders not gathered") when something in its two pictures is missing there.
+- **For the right picture.** Godot makes ready for the anti-aliasing and shadow depth of the project's settings, not for what the window has.
+  `PictureRecipe.Announce` keeps the two alike; whoever adds a setting that changes how a pixel is stored must tell it there.
+
+What is left is done behind a bar (`Preparing.cs`), once for each build: `prepared.txt` in the game's folder says for which.
+
+On Windows and Linux the same page stands in front of another order of work. There a card makes in a minute what a Mac did not in three, and making all of it before the
+street held up play. So the street is built at once behind the page, its shaders are made beside that for its own surfaces, and the page goes when the
+picture runs smoothly: two seconds with thirty pictures each and no gap of over a fifth of a second (at the latest after 25 s). The street is put together between
+two pictures of the engine, so the page is drawn from inside that (`Preparing.Step`); only what is moved or drawn straight into the page shows then, a new size, a new scale or a
+label's new text does not. Look at real pictures of the screen after a change to it: the log cannot tell.
+
+On a Mac the materials then take the very shaders
+that were prepared (`OneShader.cs`): the engine makes everything again for a second shader of the same words. The log says how long each part took and how long the bar
+stood still. `cold.sh` empties the game's folder, but not the system's own store of shaders, which macOS keeps for each app: only an app identifier
+that a Mac has never seen starts as a new player's does.
+
+The Mac app needs macOS 14, on Intel too: older ones cannot take some of the baked shaders, and a build made for macOS 13 ended at its start. The system refuses to
+open it there: "You can’t use this version of the application “Hearth” with this version of macOS", and which one it needs. It goes by `LSMinimumSystemVersion`, which stands in the
+preset's `additional_plist_content`; the versions for each processor that Godot writes (`application/min_macos_version_*`) are not heeded, but the baker goes by the one for
+`arm64`. Keep all three alike, and do not lower them: `export.sh` stops when a shader does not fit, `sign-macos.sh` when the key is missing.
 
 ### Opening it the first time
 
 **Windows** shows "Windows protected your PC": More info, then Run anyway. The build is not signed.
 
-**macOS**: unpack `Hearth.zip`, move Hearth to Applications and open it. The app is signed ad hoc and not notarised by Apple, so macOS says that it
+**macOS** (14 or later): unpack `Hearth.zip`, move Hearth to Applications and open it. The app is signed ad hoc and not notarised by Apple, so macOS says that it
 could not check it for malware and offers only Done or Move to Trash. Choose **Done**, open **System Settings, Privacy & Security**,
 scroll down to the line about Hearth, choose **Open Anyway** and confirm with your password or fingerprint. That line is there for about an hour after the
 attempt; if it is gone, try to open Hearth again. This is needed once for each download. (Control-click and Open no longer

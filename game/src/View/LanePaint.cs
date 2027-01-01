@@ -102,7 +102,7 @@ void fragment() {
             // Snow caught on what of a tree or a bush faces the sky.
             .Replace("{DUST}", leaf ? "col = mix(col, vec3(0.80, 0.84, 0.90), snow * 0.88 * smoothstep(0.15, 0.75, normalize(v_face).y));" : "");
         if (lone) code = code.Replace("shader_type spatial;", "shader_type spatial;\n#define LONE");
-        return Shaders[(twoSided, leaf, lone)] = new Shader { Code = code };
+        return Shaders[(twoSided, leaf, lone)] = Hearth.View.OneShader.Of(code);
     }
 
     /// <summary>The paint on one node's own surface: what <see cref="Encode"/> puts on a batch's vertices, as this material's settings.</summary>

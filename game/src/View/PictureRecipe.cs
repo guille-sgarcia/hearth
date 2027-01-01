@@ -111,6 +111,20 @@ public sealed record PictureRecipe
         return made;
     }
 
+    Viewport.Msaa Samples => Msaa switch { >= 4 => Viewport.Msaa.Msaa4X, >= 2 => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Disabled };
+
+    /// <summary>
+    /// Tell the engine how many samples a pixel will have, before the first mesh is loaded. It makes the card's shaders ready ahead for the number
+    /// in the project's settings, whatever the window has (Godot 4.7, <c>RenderForwardClustered::update</c>): with another one there, all it made was for
+    /// a picture nobody sees, and the right ones were made while the first pictures waited. The same goes for the depth of the shadow maps.
+    /// </summary>
+    public void Announce()
+    {
+        ProjectSettings.SetSetting("rendering/anti_aliasing/quality/msaa_3d", (int)Samples);
+        ProjectSettings.SetSetting("rendering/lights_and_shadows/directional_shadow/16_bits", !DeepShadow);
+        ProjectSettings.SetSetting("rendering/lights_and_shadows/positional_shadow/atlas_16_bits", !DeepShadow);
+    }
+
     /// <summary>Put it on the picture: the environment's effects, the viewport's smoothing and the shadow maps. (Not the scale: <see cref="PictureSettings.SetScale"/>.)</summary>
     public void Apply(Viewport viewport, Godot.Environment env, DirectionalLight3D? sun)
     {
@@ -130,7 +144,8 @@ public sealed record PictureRecipe
         env.GlowEnabled = Glow;
         if (env.Sky is { } sky) sky.RadianceSize = Radiance switch { >= 256 => Sky.RadianceSizeEnum.Size256, >= 128 => Sky.RadianceSizeEnum.Size128, _ => Sky.RadianceSizeEnum.Size64 };
 
-        viewport.Msaa3D = Msaa switch { >= 4 => Viewport.Msaa.Msaa4X, >= 2 => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Disabled };
+        viewport.Msaa3D = Samples;
+        Announce();
         viewport.ScreenSpaceAA = Smooth switch { >= 2 => Viewport.ScreenSpaceAAEnum.Smaa, 1 => Viewport.ScreenSpaceAAEnum.Fxaa, _ => Viewport.ScreenSpaceAAEnum.Disabled };
         viewport.AnisotropicFilteringLevel = Aniso switch
         {

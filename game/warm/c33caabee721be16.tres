@@ -1,0 +1,287 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_q1nxc"]
+code = "shader_type spatial;
+render_mode skip_vertex_transform, cull_disabled;
+uniform float roughness_base = 0.82;
+uniform float band_lo = 0.0;
+uniform float band_hi = 0.0;
+uniform float band_skip = 0.0;
+uniform vec3 band_color = vec3(0.0);
+uniform float band_roughness = 0.5;
+uniform int weave = 0;
+uniform float tile = 60.0;
+// How deep the weave stands, how much its threads shade the colour, how fuzzy it is, how rumpled.
+uniform float relief = 1.0;
+uniform float threads = 0.25;
+uniform float fuzz = 0.4;
+uniform float rumple = 0.08;
+// How much of the white cross threads shows (denim).
+uniform float cross_threads = 0.0;
+// Seams (Seams.Sew): how much they show, the hem's lowest edge and its turn-up, the side seam's depth as a + b · height.
+uniform float sewn = 0.0;
+uniform float hem_at = 0.0;
+uniform float hem_wide = 0.018;
+uniform vec2 side_seam = vec2(0.0);
+uniform sampler2DArray weave_map : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
+// The cloth's palette (LookPalette): the paint is COLOR.rgb + CUSTOM1 · (top, bottom, accent).
+uniform vec3 pal_top = vec3(0.8);
+uniform vec3 pal_bottom = vec3(0.3);
+uniform vec3 pal_accent = vec3(0.8);
+varying vec3 rest;
+varying vec3 ink;
+varying float nap;
+
+float hearth_hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float hearth_noise(vec3 x) {
+	vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hearth_hash(i + vec3(0, 0, 0)), hearth_hash(i + vec3(1, 0, 0)), f.x),
+	               mix(hearth_hash(i + vec3(0, 1, 0)), hearth_hash(i + vec3(1, 1, 0)), f.x), f.y),
+	           mix(mix(hearth_hash(i + vec3(0, 0, 1)), hearth_hash(i + vec3(1, 0, 1)), f.x),
+	               mix(hearth_hash(i + vec3(0, 1, 1)), hearth_hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+// The same noise, and which way it climbs: value in w, slope in xyz.
+vec4 hearth_rise(vec3 x) {
+	vec3 i = floor(x); vec3 f = fract(x);
+	vec3 u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+	float a = hearth_hash(i), b = hearth_hash(i + vec3(1, 0, 0)), c = hearth_hash(i + vec3(0, 1, 0)), d = hearth_hash(i + vec3(1, 1, 0));
+	float e = hearth_hash(i + vec3(0, 0, 1)), g = hearth_hash(i + vec3(1, 0, 1)), h = hearth_hash(i + vec3(0, 1, 1)), k = hearth_hash(i + vec3(1, 1, 1));
+	float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d, k5 = a - c - e + h, k6 = a - b - e + g, k7 = -a + b + c - d + e - g - h + k;
+	return vec4(du * vec3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y),
+		a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z);
+}
+
+vec3 hearth_bend(vec3 n, vec3 slope, vec3 px, vec3 py, vec3 rx, vec3 ry) {
+	vec3 a = cross(py, n), b = cross(n, px);
+	float det = dot(px, a);
+	return normalize(abs(det) * n - sign(det) * (dot(slope, rx) * a + dot(slope, ry) * b) + n * 1e-12);
+}
+vec3 hearth_sides(vec3 rx, vec3 ry) {
+	vec3 g = abs(cross(rx, ry)); g /= max(g.x + g.y + g.z, 1e-20);
+	g *= g; g *= g; g *= g;
+	return g / max(g.x + g.y + g.z, 1e-20);
+}
+
+float hearth_gloss(float ndh, float ndv, float ndl, float r) {
+	float a = max(r * r, 0.002), q = ndh * ndh * (a * a - 1.0) + 1.0;
+	return a * a / (PI * q * q) * 0.5 / max(mix(2.0 * ndl * ndv, ndl + ndv, a), 0.02);
+}
+float hearth_glance(float f0, float vdh) { return f0 + (1.0 - f0) * pow(1.0 - clamp(vdh, 0.0, 1.0), 5.0); }
+
+uniform vec3 panel = vec3(0.0);
+uniform vec4 cuff = vec4(0.0);
+uniform vec3 trim = vec3(0.0);
+uniform int motif = 0;
+
+void vertex() {
+	rest = CUSTOM0.xyz;
+	ink = CUSTOM1.xyz;
+	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 px = dFdx(VERTEX), py = dFdy(VERTEX), rx = dFdx(rest), ry = dFdy(rest);
+	vec3 side = hearth_sides(rx, ry);
+	vec3 paint = COLOR.rgb + ink.x * pal_top + ink.y * pal_bottom + ink.z * pal_accent;
+	bool band = band_hi > band_lo && rest.y > band_lo && rest.y < band_hi && !(rest.z > 0.0 && abs(rest.x) < band_skip);
+	bool leather = band && band_roughness < 0.6;
+	float layer = leather ? 3.0 : float(weave), size = leather ? 50.0 : tile;
+	// (A little softer than the sharpest the screen holds: threads two pixels wide beat against the pixels in rings.)
+	const float soften = 0.8;
+	// Once several threads share a pixel, their mean is the last mip.
+	// Keep the larger printed shapes and folds at every distance.
+	float detail = 1.0 - smoothstep(0.002, 0.0045, min(length(rx), length(ry)));
+	vec4 thread = vec4(0.0);
+	vec3 slope = vec3(0.0);
+	float worn = 0.0;
+	if (detail > 0.0) {
+
+		float freq = size * exp2(soften);
+		vec4 sx = textureGrad(weave_map, vec3(rest.zy * size, layer), rx.zy * freq, ry.zy * freq);
+		vec4 sy = textureGrad(weave_map, vec3(rest.xz * size, layer), rx.xz * freq, ry.xz * freq);
+		vec4 sz = textureGrad(weave_map, vec3(rest.xy * size, layer), rx.xy * freq, ry.xy * freq);
+
+		thread = sx * side.x + sy * side.y + sz * side.z;
+		slope = vec3(0.0, sx.g - 0.5, sx.r - 0.5) * side.x + vec3(sy.r - 0.5, 0.0, sy.g - 0.5) * side.y + vec3(sz.rg - 0.5, 0.0) * side.z;
+		slope *= 2.0 * relief;
+		vec4 soft = hearth_rise(rest * vec3(17.0, 26.0, 17.0)), crease = hearth_rise(rest * vec3(38.0, 74.0, 38.0) + 5.0);
+		if (!band) slope += (soft.xyz * vec3(0.7, 1.0, 0.7) + crease.xyz * vec3(0.35, 0.7, 0.35)) * rumple;
+		slope *= detail;
+		worn = ((soft.w - 0.5) * 0.6 + (crease.w - 0.5) * 0.4) * detail;
+	}
+	if (detail < 1.0) thread = mix(textureLod(weave_map, vec3(0.0, 0.0, layer), 8.0), thread, detail);
+	vec3 c = paint;
+	float rough = roughness_base;
+	nap = fuzz;
+	if (band) {
+		float edge = min(rest.y - band_lo, band_hi - rest.y);
+		c = band_color * (0.82 + 0.18 * smoothstep(0.0, 0.0025, edge)) * (leather ? 0.78 + 0.34 * thread.b : 1.0);
+		rough = band_roughness;
+		nap = leather ? 0.0 : fuzz;
+	} else {
+		// (About its mean, so a cloth keeps the colour it was given at any distance.)
+		c *= 1.0 + (thread.b - 0.72) * threads + worn * 0.14;
+		vec3 pale = mix(paint, vec3(0.62, 0.66, 0.70), 0.55);
+		c = mix(c, pale, clamp(thread.a + worn * 0.25, 0.0, 1.0) * cross_threads);
+	}
+	if (sewn > 0.0 && !band) {
+		// How much of a millimetre's line a pixel can still show.
+		float px_wide = length(rx) + length(ry), clear_ = sewn * (1.0 - smoothstep(0.0015, 0.005, px_wide));
+		if (clear_ > 0.0) {
+			float blur = max(px_wide * 0.5, 0.0003);
+			// Two edges sewn together: a fine gully, the cloth drawn in toward it. Then the stitches: along the hem, and beside denim's seams.
+			float d = rest.z - side_seam.x - side_seam.y * rest.y, on_side = smoothstep(0.25, 0.6, side.x);
+			float gully = exp(-d * d / (0.0011 * 0.0011)) * on_side;
+			slope.z += d / 0.0011 * gully * 0.5 * clear_;
+			c *= 1.0 - 0.32 * gully * clear_;
+			float up = rest.y - hem_at - hem_wide, turn = exp(-up * up / (0.0016 * 0.0016));
+			slope.y += up / 0.0016 * turn * 0.35 * clear_;
+			c *= 1.0 - 0.16 * turn * clear_;
+			float along = rest.x + rest.z, every = 0.0032;
+			float hem_stitch = (1.0 - smoothstep(0.0004, 0.0004 + blur, abs(up))) * smoothstep(0.25, 0.4, abs(fract(along / every) - 0.5) * 2.0);
+			float side_stitch = (1.0 - smoothstep(0.0004, 0.0004 + blur, abs(abs(d) - 0.0042))) * step(0.0, -d) * smoothstep(0.25, 0.4, abs(fract(rest.y / every) - 0.5) * 2.0) * on_side;
+			vec3 yarn = mix(c * 0.8, vec3(0.42, 0.22, 0.07), step(0.01, cross_threads) * 0.75);
+			c = mix(c, yarn, max(hem_stitch, side_stitch * step(0.01, cross_threads)) * clear_ * 0.85);
+		}
+	}
+
+	if (panel.x > 0.0 && !band) {
+		vec2 p = vec2(rest.x, panel.y - rest.y);
+		float aa = clamp(length(fwidth(p)), 0.001, 0.025);
+		float x = abs(p.x), y = p.y + 0.008 * sin(p.x * 19.0 + rest.z * 14.0);
+		float mask = 0.0;
+		vec3 accent = pal_accent;
+		if (motif == 1) {
+			float stripe = abs(fract(y / 0.075) - 0.5);
+			mask = (1.0 - smoothstep(0.18 - aa*6.0, 0.18 + aa*6.0, stripe)) * smoothstep(0.07, 0.09, y);
+		} else if (motif == 2) {
+			// Wrap a whole number of repeats around the dress so a dot
+			// stays round at the sides and closes across the back seam.
+			vec2 dot_at = vec2(atan(p.x, rest.z) * 16.0 / TAU, y / 0.058);
+			dot_at.x += 0.5 * mod(floor(dot_at.y), 2.0);
+			mask = 1.0 - smoothstep(0.009 - aa*0.45, 0.009 + aa*0.45, length(fract(dot_at) - 0.5) * 0.058);
+		} else if (motif >= 3 && rest.z > 0.0 && x < 0.16) {
+			vec2 q = vec2(p.x, 0.16 - p.y) / 0.085;
+			// Keep the badge on one side of a placket or open front.
+			if (panel.x == 5.0 || panel.x == 6.0)
+				q = vec2(p.x - 0.103, 0.125 - p.y) / 0.036;
+			q.y -= 0.1;
+			float d;
+			if (motif == 3) {
+				q.y -= 0.67 * sqrt(abs(q.x));
+				d = length(q) - 0.85;
+			} else {
+				float a = mod(atan(q.x, q.y) + PI / 5.0, 2.0 * PI / 5.0) - PI / 5.0;
+				d = length(q) * (cos(a) + 2.1 * abs(sin(a))) - 1.0;
+			}
+			mask = 1.0 - smoothstep(-aa*6.0, aa*6.0, d);
+		} else if (panel.x == 2.0 && motif == 0) {
+			// A stranded yoke: diamonds between two narrow rows of stitches.
+			float v = y - 0.098 + 0.044 * smoothstep(0.0, panel.z, x);
+			float u = abs(fract((p.x + rest.z * 0.48) / 0.064) - 0.5);
+			float d = min(abs(abs(v) - 0.046) - 0.006, abs(v) + u * 0.075 - 0.031);
+			mask = 1.0 - smoothstep(-aa*0.55, aa*0.55, d);
+		} else if (panel.x == 3.0 && motif == 0) {
+			mask = smoothstep(0.08, 0.088, y - 0.28*x) * (1.0 - smoothstep(0.168, 0.176, y - 0.28*x));
+		}
+		c = mix(c, accent, mask * 0.88 * smoothstep(0.2, 0.85, ink.x));
+		// Keep high-contrast binding out of the vertex palette. Otherwise
+		// the paint error keeps even a distant sleeve at portrait density.
+		if (trim.x > 0.0) {
+			float arm = dot(vec2(x - cuff.x, cuff.y - rest.y), vec2(sin(cuff.z), cos(cuff.z)));
+			float sleeve = cuff.w > 0.0 ? smoothstep(panel.z, panel.z + 0.05, x) : 0.0;
+			float hem = 1.0 - smoothstep(0.019 - aa, 0.019 + aa, rest.y - trim.x);
+			float wrist = smoothstep(cuff.w - 0.028 - aa, cuff.w - 0.028 + aa, arm);
+			vec3 knit = pal_top * 0.57 + accent * 0.22;
+			c = mix(c, pal_top * 0.62, hem * (1.0 - sleeve));
+			c = mix(c, panel.x == 1.0 || panel.x == 5.0 ? accent : knit, wrist * sleeve);
+			if (panel.x == 1.0 && cuff.w > 0.0) {
+				vec3 neck = vec3(p.x, p.y + 0.058, rest.z - trim.y - 0.018);
+				float d = length(neck / vec3(trim.z + 0.026, 0.058, trim.z + 0.030));
+				c = mix(c, accent, 1.0 - smoothstep(1.24 - aa*9.0, 1.24 + aa*9.0, d));
+			}
+		}
+		if ((panel.x == 5.0 || panel.x == 6.0) && rest.z > 0.0) {
+			bool open = panel.x == 6.0;
+			float offset = open ? 0.059 : 0.0;
+			float edge = abs(x - offset);
+			float band_w = open ? 0.013 : 0.009;
+			c *= 0.74 + 0.26 * smoothstep(band_w - aa, band_w + aa, edge);
+			float d = length(vec2(p.x + offset, mod(p.y + 0.023, 0.074) - 0.037));
+			float button = 1.0 - smoothstep(0.009 - aa*0.5, 0.009 + aa*0.5, d);
+			c = mix(c, accent, button * smoothstep(open ? 0.11 : 0.02, 0.135, p.y));
+		}
+		// Purl valleys are visible even when the individual fibres disappear.
+		if (panel.x == 2.0 || panel.x >= 6.0) {
+			float rib = (p.x + rest.z * 0.56) * 440.0 + sin(y * 620.0);
+			c *= 1.0 + 0.10 * cos(rib) * (1.0 - smoothstep(0.002, 0.012, aa));
+		}
+	}
+
+	ALBEDO = clamp(c, 0.0, 1.0);
+	NORMAL = hearth_bend(NORMAL, slope, px, py, rx, ry);
+	ROUGHNESS = rough;
+	SPECULAR = leather ? 0.45 : 0.2;
+	AO = mix(1.0, thread.b, 0.35 * relief) * mix(0.55, 1.0, smoothstep(-1.0, 0.45, dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
+	AO_LIGHT_AFFECT = 0.25;
+}
+void light() {
+	float ndl = dot(NORMAL, LIGHT), ndv = clamp(dot(NORMAL, VIEW), 0.001, 1.0), lambert = max(ndl, 0.0);
+
+	// Reciprocal clip w gives the perspective depth here in light().
+	float distant_edge = smoothstep(3.5, 5.6, 1.0 / max(FRAGCOORD.w, 0.0001));
+	vec3 edge_tint = distant_edge * sqrt(clamp(ALBEDO * 4.0, vec3(0.0), vec3(1.0)));
+	float edge_light = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	edge_light *= edge_light;
+	// At twilight borrow a little of the sky even on the shadow side.
+	// Saturate the return in daylight; zero incident light gives zero fill.
+	float return_ = LIGHT_IS_DIRECTIONAL ? smoothstep(0.0, 0.16, dot(LIGHT_COLOR, vec3(0.333))) : 0.0;
+	DIFFUSE_LIGHT += edge_tint * 0.048 * return_ * (1.0 - edge_light);
+	float cool = smoothstep(0.0, 0.18, LIGHT_COLOR.b - LIGHT_COLOR.r);
+	SPECULAR_LIGHT += edge_tint * 0.039 * return_ * (1.0 - ATTENUATION * (1.0 - cool)) * edge_light;
+	SPECULAR_LIGHT += edge_tint * 0.064 * edge_light * edge_light
+		* (0.13 * return_ + (0.4 + 0.6 * max(dot(NORMAL, LIGHT), 0.0)) * ATTENUATION * LIGHT_COLOR / PI);
+
+	float soft = 0.3 * nap, wrapped = clamp((ndl + soft) / (1.0 + soft), 0.0, 1.0);
+	vec3 light = ATTENUATION * LIGHT_COLOR;
+	DIFFUSE_LIGHT += mix(lambert, wrapped, step(0.01, nap)) * light / PI;
+	vec3 h = normalize(LIGHT + VIEW);
+	float ndh = clamp(dot(NORMAL, h), 0.0, 1.0);
+	if (nap > 0.0) {
+		// Fibres standing off the cloth (Charlie's distribution, Neubelt's visibility).
+		float a = 0.42, sin2 = max(1.0 - ndh * ndh, 0.008);
+		float d = (2.0 + 1.0 / a) * pow(sin2, 0.5 / a) / (2.0 * PI);
+		float v = 1.0 / (4.0 * max(lambert + ndv - lambert * ndv, 0.05));
+		SPECULAR_LIGHT += mix(vec3(0.05), sqrt(ALBEDO), 0.6) * d * v * lambert * light * nap * 0.45;
+	}
+	SPECULAR_LIGHT += hearth_glance(0.04, max(dot(VIEW, h), 0.0)) * hearth_gloss(ndh, ndv, lambert, ROUGHNESS) * lambert * light * SPECULAR_AMOUNT * mix(1.0, 0.4, nap);
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_q1nxc")
+shader_parameter/roughness_base = 0.82
+shader_parameter/band_lo = 0.0
+shader_parameter/band_hi = 0.0
+shader_parameter/band_skip = 0.0
+shader_parameter/band_color = Vector3(0, 0, 0)
+shader_parameter/band_roughness = 0.5
+shader_parameter/weave = 0
+shader_parameter/tile = 60.0
+shader_parameter/relief = 1.0
+shader_parameter/threads = 0.25
+shader_parameter/fuzz = 0.4
+shader_parameter/rumple = 0.08
+shader_parameter/cross_threads = 0.0
+shader_parameter/sewn = 0.0
+shader_parameter/hem_at = 0.0
+shader_parameter/hem_wide = 0.018
+shader_parameter/side_seam = Vector2(0, 0)
+shader_parameter/pal_top = Vector3(0.8, 0.8, 0.8)
+shader_parameter/pal_bottom = Vector3(0.3, 0.3, 0.3)
+shader_parameter/pal_accent = Vector3(0.8, 0.8, 0.8)
+shader_parameter/panel = Vector3(0, 0, 0)
+shader_parameter/cuff = Vector4(0, 0, 0, 0)
+shader_parameter/trim = Vector3(0, 0, 0)
+shader_parameter/motif = 0

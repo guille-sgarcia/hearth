@@ -65,7 +65,7 @@ jobs:
         run: dotnet build game/Hearth.csproj --configuration Release
 
   exports:
-    name: Windows and macOS
+    name: Windows
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -98,7 +98,7 @@ jobs:
           sha512sum -c wanted.txt
           unzip -q "$editor" -d ~/godot
           mv ~/godot/Godot_v*_mono_linux_x86_64 ~/godot/editor
-          unzip -q -j "$templates" templates/version.txt templates/macos.zip 'templates/windows_*_x86_64*.exe' -d ~/godot/templates
+          unzip -q -j "$templates" templates/version.txt 'templates/windows_*_x86_64*.exe' -d ~/godot/templates
           rm -rf "$RUNNER_TEMP/dl"
       - name: Put them where Godot looks
         run: |
@@ -122,7 +122,7 @@ jobs:
       - name: Export
         env:
           SHA: ${{ github.sha }}
-        run: HEARTH_BUILD="${SHA:0:8}" game/tools/export.sh "$RUNNER_TEMP/out" windows macos
+        run: HEARTH_BUILD="${SHA:0:8}" game/tools/export.sh "$RUNNER_TEMP/out" windows
       - name: Compare furniture edits with a full redraw
         run: |
           set -euo pipefail
@@ -174,13 +174,6 @@ jobs:
         with:
           name: untried-windows
           path: ${{ runner.temp }}/out/windows
-          if-no-files-found: error
-          retention-days: 1
-      - name: Hand the macOS build on
-        uses: actions/upload-artifact@v4
-        with:
-          name: untried-macos
-          path: ${{ runner.temp }}/out/macos
           if-no-files-found: error
           retention-days: 1
 
@@ -286,6 +279,11 @@ jobs:
             # (A picture comes out even when a shader in it does not compile: that part is only black.)
             shaders "$name.txt" || bad=1
           done
+          # A shader nobody gathered is no fault, only a longer first start for every player: said on the run's page, and the run goes on.
+          new="$(cat title.txt house.txt | tr -d '\r' | grep -a '^Shaders: not in game/warm: ' | sed 's/^Shaders: not in game\/warm: //' | sort -u || true)"
+          if [ -n "$new" ]; then echo "::warning title=Shaders not gathered::$(wc -l <<< "$new" | tr -d ' ') drawn in these pictures are not in game/warm. Run game/tools/gather-shaders.sh and commit what changed: $(head -8 <<< "$new" | tr '\n' ',' | sed 's/,$//; s/,/, /g')"
+          elif [ "$(cat title.txt house.txt | grep -ac '^Shaders: all of these are in game/warm')" = 2 ]; then echo "Every shader in these pictures is in game/warm"
+          else echo "::warning title=Shaders not looked at::Nothing was said of the shaders in these pictures: is game/warm in the build?"; fi
           exit $bad
       # (Here, because only a game with a window hears it.)
       - name: The day is kept at a log-off
@@ -300,22 +298,66 @@ jobs:
           retention-days: 14
 
   macos:
-    name: Sign it and start it on macOS
-    needs: exports
+    name: Make it, sign it and start it on macOS
+    needs: tests
     # (Not an older one: macOS 15 lets through the signature macOS 26 refuses.)
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 100
+    env:
+      GODOT_VERSION: 4.7.2-stable
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/setup-dotnet@v4
         with:
-          name: untried-macos
-          path: untried
+          dotnet-version: "8.0.x"
+      - name: Godot for the Mac and its export template, from the last run
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-mono-mac-${{ env.GODOT_VERSION }}-1
+      - name: Fetch Godot and its export template
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/godot/templates "$RUNNER_TEMP/dl"
+          cd "$RUNNER_TEMP/dl"
+          from="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION"
+          editor="Godot_v${GODOT_VERSION}_mono_macos.universal.zip"
+          templates="Godot_v${GODOT_VERSION}_mono_export_templates.tpz"
+          for file in SHA512-SUMS.txt "$editor" "$templates"; do curl -fsSL --retry 5 -O "$from/$file"; done
+          grep -F -e "  $editor" -e "  $templates" SHA512-SUMS.txt > wanted.txt
+          test "$(wc -l < wanted.txt)" -eq 2
+          shasum -a 512 -c wanted.txt
+          ditto -x -k "$editor" ~/godot
+          unzip -q -j "$templates" templates/version.txt templates/macos.zip -d ~/godot/templates
+          rm -rf "$RUNNER_TEMP/dl"
+      - name: Put them where Godot looks
+        run: |
+          set -euo pipefail
+          echo "GODOT=$HOME/godot/Godot_mono.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+          at="$HOME/Library/Application Support/Godot/export_templates"
+          mkdir -p "$at"
+          ln -s ~/godot/templates "$at/$(cat ~/godot/templates/version.txt)"
+      - name: The imported art, from the last run
+        uses: actions/cache@v4
+        with:
+          path: |
+            game/.godot/imported
+            game/.godot/uid_cache.bin
+            game/models
+          key: art-mac-${{ env.GODOT_VERSION }}-${{ hashFiles('public/models/**', 'src/building/assets/**', 'game/ui/**', 'game/audio/**', 'game/project.godot') }}
+          restore-keys: art-mac-${{ env.GODOT_VERSION }}-
+      # Twenty minutes, nearly all of it Apple's compiler on the shaders: what a player's Mac would else do at its first start.
+      - name: Export, with the shaders made ready
+        env:
+          SHA: ${{ github.sha }}
+        run: HEARTH_BUILD="${SHA:0:8}" game/tools/export.sh "$PWD/untried-out" macos
       - name: Sign it with Apple's codesign
         run: |
           set -euo pipefail
           mkdir signed macos
-          ditto -x -k untried/Hearth.zip signed
+          ditto -x -k untried-out/macos/Hearth.zip signed
           game/tools/sign-macos.sh signed/Hearth.app
           # (A zip of its own: an artifact's zip forgets which files may be run.)
           ditto -c -k --keepParent signed/Hearth.app macos/Hearth.zip

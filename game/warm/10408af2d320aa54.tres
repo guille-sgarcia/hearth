@@ -1,0 +1,58 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_1i70p"]
+code = "
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx, world_vertex_coords;
+uniform sampler2D sheet : hint_default_white, filter_linear_mipmap, repeat_disable;
+uniform float falling = 0.0;
+uniform float lying = 0.0;
+uniform vec2 wind = vec2(0.0);
+uniform float clock = 0.0;
+uniform float snow = 0.0;
+varying flat vec3 col;
+varying flat int cell;
+mat3 turn(vec3 a, float t) {
+	float s = sin(t); float c = cos(t); float o = 1.0 - c;
+	return mat3(vec3(o*a.x*a.x+c, o*a.x*a.y+a.z*s, o*a.z*a.x-a.y*s), vec3(o*a.x*a.y-a.z*s, o*a.y*a.y+c, o*a.y*a.z+a.x*s), vec3(o*a.z*a.x+a.y*s, o*a.y*a.z-a.x*s, o*a.z*a.z+c));
+}
+void vertex() {
+	// x: its number, y: how high it falls from (0: it lies), z: its colour, w: its time.
+	float own = INSTANCE_CUSTOM.x;
+	float drop = INSTANCE_CUSTOM.y * 8.0;
+	vec3 root = MODEL_MATRIX[3].xyz;
+	vec3 off = VERTEX - root;
+	if (drop < 0.05) {
+		VERTEX = root + off * step(own, lying * (1.0 - smoothstep(0.2, 0.6, snow)));
+	} else {
+		float t = fract(clock * (0.55 + 0.3 * own) / drop * 0.8 + INSTANCE_CUSTOM.w);
+		float spin = clock * (1.6 + own * 2.0) + own * 40.0;
+		vec3 axis = normalize(vec3(sin(own * 50.0), 0.6, cos(own * 31.0)));
+		off = turn(axis, spin) * off;
+		vec3 drift = vec3(wind.x, 0.0, wind.y) * t * (0.35 + 0.5 * own) + vec3(sin(spin * 0.7), 0.0, cos(spin * 0.53)) * 0.28 * t;
+		VERTEX = root + vec3(0.0, drop * (1.0 - t), 0.0) + drift + off * step(own, falling) * smoothstep(0.0, 0.06, t) * smoothstep(1.0, 0.97, t);
+		NORMAL = normalize(turn(axis, spin) * vec3(0.0, 1.0, 0.0));
+	}
+	float z = INSTANCE_CUSTOM.z;
+	col = mix(mix(vec3(0.62, 0.30, 0.035), vec3(0.50, 0.105, 0.03), smoothstep(0.3, 0.6, z)), vec3(0.24, 0.115, 0.045), smoothstep(0.65, 0.95, z));
+	cell = z > 0.35 && z < 0.7 ? 13 : 12;
+}
+void fragment() {
+	vec4 s = texture(sheet, (vec2(float(cell % 4), float(cell / 4)) + UV) * 0.25);
+	ALBEDO = col * s.r * 1.333;
+	BACKLIGHT = col * 0.4;
+	ROUGHNESS = 0.8;
+	SPECULAR = 0.2;
+	ALPHA = s.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.4;
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_1i70p")
+shader_parameter/falling = 0.0
+shader_parameter/lying = 0.0
+shader_parameter/wind = Vector2(0, 0)
+shader_parameter/clock = 0.0
+shader_parameter/snow = 0.0

@@ -12,8 +12,8 @@ namespace Hearth.People;
 public static class Materials
 {
     // (Made by whoever comes first, and once: a figure's pieces are made side by side. Two that both found nothing made two of the same shader,
-    // each with its own pipelines, and the file a figure is kept in was another one each time that happened.)
-    static readonly Lazy<Shader> _skin = new(() => new Shader { Code = Surfaces.SkinShader.Code });
+    // each with its own pipelines, and the file a figure is kept in was another one each time that happened. Nor under a lock: OneShader says why.)
+    static readonly Hearth.View.OneShader.Kept _skin = new(() => Hearth.View.OneShader.Of(Surfaces.SkinShader.Code));
     static Shader SkinShader => _skin.Value;
 
     public static Material Skin(Appearance look, FacePainting? face)
@@ -137,7 +137,7 @@ public static class Materials
         if (code.Contains(" weave_map ")) m.SetShaderParameter("weave_map", Surfaces.SurfaceMaps.Weaves);
     }
 
-    static readonly Lazy<Shader> _lashes = new(() => new Shader { Code = Surfaces.HairShader.Lashes });
+    static readonly Hearth.View.OneShader.Kept _lashes = new(() => Hearth.View.OneShader.Of(Surfaces.HairShader.Lashes));
     public static Material Lashes(bool feminine)
     {
         var m = new ShaderMaterial { Shader = _lashes.Value, RenderPriority = 3 };
@@ -145,8 +145,8 @@ public static class Materials
         return m;
     }
 
-    static readonly Lazy<Shader> _cloth = new(() => new Shader { Code = Surfaces.ClothShader.Code("skip_vertex_transform") });
-    static readonly Lazy<Shader> _clothTwo = new(() => new Shader { Code = Surfaces.ClothShader.Code("skip_vertex_transform, cull_disabled") });
+    static readonly Hearth.View.OneShader.Kept _cloth = new(() => Hearth.View.OneShader.Of(Surfaces.ClothShader.Code("skip_vertex_transform")));
+    static readonly Hearth.View.OneShader.Kept _clothTwo = new(() => Hearth.View.OneShader.Of(Surfaces.ClothShader.Code("skip_vertex_transform, cull_disabled")));
     static Shader ClothShader => _cloth.Value;
     static Shader ClothTwoSided => _clothTwo.Value;
 
@@ -189,9 +189,7 @@ public static class Materials
     // A shoe's parts are one mesh: each part's number rides in UV.x and picks its colour and finish
     // here, so the line between a sole and an upper is exact, not stepped across a vertex.
     static Shader ShoeShader => _shoe.Value;
-    static readonly Lazy<Shader> _shoe = new(() => new Shader
-    {
-        Code = @"shader_type spatial;
+    static readonly Hearth.View.OneShader.Kept _shoe = new(() => Hearth.View.OneShader.Of(@"shader_type spatial;
 render_mode skip_vertex_transform, cull_disabled;
 uniform vec3 part_color[16];
 uniform float part_rough[16];
@@ -217,8 +215,7 @@ void fragment() {
 	ROUGHNESS = clamp(part_rough[id] + scuff * 0.12, 0.1, 1.0);
 	SPECULAR = 0.4;
 }
-",
-    });
+"));
 
     public static Material Shoe(Color[] colors, float[] roughness)
     {
@@ -242,8 +239,8 @@ void fragment() {
         m.SetShaderParameter("part_color", c);
     }
 
-    static readonly Lazy<Shader> _hair = new(() => Surfaces.CutOut.Made(Surfaces.HairShader.Code(false)));
-    static readonly Lazy<Shader> _locks = new(() => Surfaces.CutOut.Made(Surfaces.HairShader.Code(true)));
+    static readonly Hearth.View.OneShader.Kept _hair = new(() => Surfaces.CutOut.Made(Surfaces.HairShader.Code(false)));
+    static readonly Hearth.View.OneShader.Kept _locks = new(() => Surfaces.CutOut.Made(Surfaces.HairShader.Code(true)));
     static Shader HairShader => _hair.Value;
     static Shader LocksShader => _locks.Value;
 

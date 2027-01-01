@@ -23,6 +23,21 @@ public sealed partial class GroundUnder : GpuParticlesCollisionHeightField3D
         TopLevel = true;
     }
 
+    /// <summary>
+    /// Come in where things fall. In the tree the engine draws it at once, dry weather or not, and waits for the shader of everything in it; while a first start's page is up
+    /// hundreds of others are before those in the queue, and the page stood still for twelve seconds. So it waits until they are made, and is there before the first drop.
+    /// </summary>
+    public void Join(Node3D rain, bool falling)
+    {
+        if (!IsInsideTree() && (falling || !Play.Preparing.Making)) rain.AddChild(this);
+    }
+
+    /// <summary>Its rain goes: a node that never came in is nobody's to free.</summary>
+    public void Leave()
+    {
+        if (IsInstanceValid(this) && GetParent() == null) Free();
+    }
+
     /// <summary>Something under it has changed.</summary>
     public void Look() => _since = Now;
 
