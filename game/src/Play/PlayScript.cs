@@ -27,6 +27,7 @@ namespace Hearth.Play;
 /// close                 the window's own button (or the system's Quit)
 /// key B                 any Godot key name, "Shift+Tab" too
 /// drag right DX,DY      the mouse dragged with a button down; wheel up|down [N]
+/// strict                from here on the script stops at the first step that fails
 /// wait N                N frames; wait N minutes, of the sim; wait N seconds, of the clock on the wall; wait N seconds after the start
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
 /// picture PRESET        the picture's preset, not kept; recipe CHANGES, some of it changed (PictureRecipe.With)
@@ -97,16 +98,20 @@ public partial class PlayScript : Node
             GD.Print($"Script: no screen, the window is taken as {GetViewport().GetVisibleRect().Size}");
         }
         GD.Print($"Script: {_steps.Count} steps");
+        var strict = false;
         for (var i = 0; i < _steps.Count; i++)
         {
             string? wrong;
+            var (began, drawn) = (Godot.Time.GetTicksMsec(), Engine.GetProcessFrames());
+            if (_steps[i] == "strict") { strict = true; _passed++; GD.Print($"PASS {i + 1} strict"); continue; }
             try { wrong = await Do(_steps[i]); }
             catch (Exception error) { wrong = $"{error.GetType().Name}: {error.Message}"; }
             if (!IsInsideTree()) return;
             if (wrong == SKIP) { _skipped++; GD.Print($"SKIP {i + 1} {_steps[i]}  ({wrong})"); continue; }
             if (wrong == null) _passed++;
             else _failed++;
-            GD.Print($"{(wrong == null ? "PASS" : "FAIL")} {i + 1} {_steps[i]}{(wrong == null ? "" : $"  ({wrong})")}");
+            GD.Print($"{(wrong == null ? "PASS" : "FAIL")} {i + 1} {_steps[i]}{(wrong == null ? "" : $"  ({wrong})")}{FormattableString.Invariant($"  [{(Godot.Time.GetTicksMsec() - began) / 1000.0:0.0} s, {Engine.GetProcessFrames() - drawn} frames]")}");
+            if (strict && wrong != null) { GD.Print("Script: stopped at the first step that failed"); break; }
         }
         GD.Print($"Script: {_passed} passed, {_failed} failed{(_skipped > 0 ? $", {_skipped} skipped (pictures, without a screen)" : "")}");
         var code = _failed > 0 ? 1 : 0;
@@ -415,7 +420,7 @@ public partial class PlayScript : Node
         return null;
     }
 
-    async Task<string?> Click(string kind, string rest, bool press, int repeats = 0)
+    async Task<string?> Click(string kind, string rest, bool press)
     {
         Func<(Vector2? At, string Wrong)> where = kind switch
         {
@@ -450,15 +455,14 @@ public partial class PlayScript : Node
         }
         else if (over is { MouseFilter: Control.MouseFilterEnum.Stop }) return $"{Path(over)} is in the way";
         if (!press) return null;
-        // (Has the panel been painted again just before the click, so that its button is another one now, a hand clicks again. It is said, as it should be rare.)
         var button = kind == "hud" ? Find(rest) as BaseButton : null;
         var took = false;
         if (button != null) button.Pressed += () => took = true;
         Push(MouseButton.Left);
         await Frames(2);
-        if (button == null || took || repeats > 2 || IsInstanceValid(button) && button.IsInsideTree()) return null;
-        GD.Print($"Script: {rest} was painted again under the pointer");
-        return await Click(kind, rest, press, repeats + 1);
+        // (Not clicked again: whoever plays would have lost that click as well.)
+        if (button == null || took) return null;
+        return $"the click was lost: {(IsInstanceValid(button) && button.IsInsideTree() ? $"the button is at {button.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, button.Size)} now, the pointer at {_mouse}" : "the button was painted again under the pointer")}";
     }
 
     static string Path(Node node)

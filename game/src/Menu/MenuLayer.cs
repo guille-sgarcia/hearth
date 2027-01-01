@@ -61,7 +61,7 @@ public sealed partial class MenuLayer : CanvasLayer
         root.AddChild(stage);
         column = Make<PanelContainer>("Sheet", "Choices");
         stage.AddChild(column);
-        columnScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
+        columnScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.Reserve, FollowFocus = true };
         column.AddChild(columnScroll);
         choices = Column(8);
         choices.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -76,7 +76,7 @@ public sealed partial class MenuLayer : CanvasLayer
         inner.AddChild(sheetHead);
         tabs = Row(6);
         inner.AddChild(tabs);
-        scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = Control.SizeFlags.ExpandFill, FollowFocus = true };
+        scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.Reserve, SizeFlagsVertical = Control.SizeFlags.ExpandFill, FollowFocus = true };
         body = Column(10);
         body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         scroll.AddChild(Inset(body));
@@ -99,24 +99,24 @@ public sealed partial class MenuLayer : CanvasLayer
         PadActions();
         // (A wrapped line's height is known only once it has its width, a frame or two after it is written.)
         foreach (var part in new Control[] { choices, askBody }) part.MinimumSizeChanged += Settle;
-        GetViewport().SizeChanged += Relayout;
-        Prefs.Changed += Relayout;
+        GetViewport().SizeChanged += Anew;
+        Prefs.Changed += Anew;
         Relayout();
     }
 
     public override void _ExitTree()
     {
-        GetViewport().SizeChanged -= Relayout;
-        Prefs.Changed -= Relayout;
+        GetViewport().SizeChanged -= Anew;
+        Prefs.Changed -= Anew;
     }
 
     static ColorRect Shade(float strength) => new() { Color = new Color(HudTheme.InkDeep, strength), MouseFilter = Control.MouseFilterEnum.Stop };
 
-    /// <summary>Room on the right of what scrolls, for the bar.</summary>
+    /// <summary>Room on the right of what scrolls, between it and the bar. (The bar's own room is kept whether it is there or not: nothing gets narrower when it comes.)</summary>
     static MarginContainer Inset(Control inside)
     {
         var margin = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        margin.AddThemeConstantOverride("margin_right", 12);
+        margin.AddThemeConstantOverride("margin_right", 6);
         // (A focus ring or a button that grows under the pointer is not cut by the scroller's edge.)
         margin.AddThemeConstantOverride("margin_left", 5);
         margin.AddThemeConstantOverride("margin_top", 5);
@@ -169,6 +169,7 @@ public sealed partial class MenuLayer : CanvasLayer
         sheet.Visible = false;
         ShutAsk();
         Clear(choices);
+        top = null;
         fill();
         Relayout();
         root.Visible = true;
@@ -399,6 +400,18 @@ public sealed partial class MenuLayer : CanvasLayer
         Callable.From(() => { placing = false; if (IsInstanceValid(root)) Place(root.Size); }).CallDeferred();
     }
 
+    /// <summary>Where the column's top stays, once something has come late: what is added then goes under what is there. Null: it stands in the middle.</summary>
+    float? top;
+
+    void Stay() { if (Active) top ??= column.Position.Y; }
+
+    /// <summary>Another window, or other sizes: everything finds its place again.</summary>
+    void Anew()
+    {
+        top = null;
+        Relayout();
+    }
+
     void Place(Vector2 size)
     {
         var tall = size.Y - Edge * 2;
@@ -407,8 +420,9 @@ public sealed partial class MenuLayer : CanvasLayer
         column.Size = new Vector2(wide, 0);
         var frame = column.GetCombinedMinimumSize().Y;
         var high = Mathf.Min(tall, frame + ((Control)columnScroll.GetChild(0)).GetCombinedMinimumSize().Y);
-        column.Size = new Vector2(wide, high);
-        column.Position = new Vector2(Edge, (size.Y - high) / 2);
+        var from = top is { } held ? Mathf.Clamp(held, Edge, size.Y / 2) : (size.Y - high) / 2;
+        column.Size = new Vector2(wide, Mathf.Min(high, size.Y - Edge - from));
+        column.Position = new Vector2(Edge, from);
         var x = Edge + wide + Gap;
         var w = Mathf.Min(SheetWidth * (float)Math.Sqrt(Prefs.Now.TextSize), size.X - x - Edge);
         sheet.Size = new Vector2(w, Mathf.Min(tall, 760));
