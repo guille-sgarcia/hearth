@@ -9,13 +9,14 @@ python3 -B art/fittings/bath.py
 python3 -B art/fittings/study.py
 python3 -B art/fittings/phone.py
 python3 -B art/fittings/rowan.py
+python3 -B art/fittings/rooms.py
 python3 -B art/fittings/bathroom.py
 python3 -B art/fittings/check.py --all
 node scripts/home-inventory.mjs > docs/swarm/HOME-INVENTORY.md
 bash game/tools/sync-models.sh
 ```
 
-The Python sources supersede the original Blender exports for these fifteen paths only. The three Rowan kitchen fronts come from rowan.py, the arched mirror from bathroom.py. Run this generator last if rebuilding the older library. The catalog double bed is separate from the single beds baked into cinder-lane.glb. The three Ash bookcases share a model. The bedroom instance is scaled to 70 percent.
+The Python sources supersede the original Blender exports for these fifteen paths only. The desks, the open bookshelf, the basin vanity, the linen column, the larder and the plain chair come from rooms.py. The three Rowan kitchen fronts come from rowan.py, the arched mirror from bathroom.py. Run this generator last if rebuilding the older library. The catalog double bed is separate from the single beds baked into cinder-lane.glb. The three Ash bookcases share a model. The bedroom instance is scaled to 70 percent.
 
 ## Work from the silhouette inward
 

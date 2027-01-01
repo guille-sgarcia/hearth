@@ -41,6 +41,7 @@ public static class LaneFurniture
         // Keep the baked roots. BuiltinDrawing still moves, hides and restores each by id.
         Replace("ash-fridge", "fridge", "fridge_");
         Replace("ash-sofa", "sofa", "sofa_");
+        Replace("ash-desk", "home/house-desk", "desk_");
         foreach (var house in new[] { "ash", "birch", "maple", "willow", "moss", "orchard" }) Replace($"{house}-bed", "bed", "bed_");
         foreach (var house in new[] { "birch", "cedar", "maple", "willow", "moss", "orchard" }) Replace($"{house}-cupboard", "home/house-cupboard", "cup_");
         // The rugs were slabs in three flat colours, the same in every house.
@@ -97,7 +98,16 @@ public static class LaneFurniture
         desk.GetParent().AddChild(chair);
         var def = Builtins.ById("ash-desk-chair");
         if (def != null) chair.GlobalPosition = new Vector3((float)def.X, 0, (float)def.Z);
-        foreach (var part in parts) part.Reparent(chair, true);
+        // (Three slabs on two sticks. Its stand-in looks at the desk from the same spot.)
+        foreach (var part in parts)
+        {
+            desk.RemoveChild(part);
+            part.Free();
+        }
+        if (BuildKit.Shared.Make("seat") is not { } seat) return;
+        seat.Basis = desk.Basis;
+        chair.AddChild(seat);
+        PlacedModel.Attach(seat, "seat", "ash-desk-chair");
     }
 
     /// <summary>After the lane is indexed (its floors measured), before its collision: every piece indoors onto its floor.</summary>
@@ -110,7 +120,6 @@ public static class LaneFurniture
             // (A piece inside another rides on it.)
             if (Ancestor(piece, pieces)) continue;
             if (Lift(lane, new List<Node3D> { piece })) lifted++;
-            LegsToFloor(lane, piece);
         }
         var bedside = Builtins.ById("ash-lamp")!.Nodes.Select((name) => lane.City.FindChild(name, true, false)).OfType<Node3D>().ToList();
         if (bedside.Count > 0 && Lift(lane, bedside)) lifted++;
@@ -154,24 +163,5 @@ public static class LaneFurniture
         if (up is < 0.01f or > 0.6f) return false;
         foreach (var node in nodes) node.GlobalPosition += new Vector3(0, up, 0);
         return true;
-    }
-
-    /// <summary>
-    /// The writing desk's legs were authored short at both ends (they stop 11 cm under its top and 11 cm above its
-    /// chair's feet): each is drawn out to reach from the floor to the top.
-    /// </summary>
-    static void LegsToFloor(LaneIndex lane, Node3D piece)
-    {
-        if (piece.GetNodeOrNull<MeshInstance3D>("desk_top") is not { } top) return;
-        var under = LaneIndex.WorldBox(top).Position.Y;
-        foreach (var child in piece.GetChildren())
-        {
-            if (child is not MeshInstance3D leg || !leg.Name.ToString().StartsWith("desk_leg")) continue;
-            var box = LaneIndex.WorldBox(leg);
-            if (FloorUnder(lane, box) is not { } floor || box.Size.Y < 0.05f) continue;
-            var grow = (under - floor) / box.Size.Y;
-            if (grow is < 1f or > 2f) continue;
-            leg.GlobalTransform = new Transform3D(Basis.FromScale(new Vector3(1, grow, 1)), new Vector3(0, floor - box.Position.Y * grow, 0)) * leg.GlobalTransform;
-        }
     }
 }

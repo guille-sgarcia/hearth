@@ -166,9 +166,7 @@ public static class Catalog
     {
         if (piece.Builtin != null)
         {
-            // The lane desk stands on the bottoms of its legs. Its top and feet are
-            // at .765 and .115 in the authored model, before LaneFurniture.Rest.
-            if (piece.Builtin == "ash-desk") return .765 - .115;
+            if (piece.Builtin == "ash-desk") return .65; // (home/house-desk)
             if (piece.Kind == "desk") return EntryOf("prop", "bedroom/desk")!.Top!.Value;
             if (piece.Kind == "cupboard") return 1.56 - .055;
             if (piece.Catalog == "bookcase")
