@@ -122,6 +122,7 @@ public static class ShaderGather
                             for (var i = 0; i < drops.DrawPasses; i++) Mesh(drops.GetDrawPassMesh(i), shape);
                             break;
                         case CpuParticles3D drops: Mesh(drops.Mesh, shape); break;
+                        case Label3D text: Add(Painted(text)); break;
                     }
                     break;
                 case WorldEnvironment world: Add(world.Environment?.Sky?.SkyMaterial); break;
@@ -133,6 +134,30 @@ public static class ShaderGather
         Visit(root);
         return made;
     }
+
+    /// <summary>What the engine itself paints such a text with (`BaseMaterial3D::get_material_for_2d`): it hands that material to nobody, and a like one has the same shader.</summary>
+    static StandardMaterial3D Painted(Label3D text) => new()
+    {
+        ResourceName = "Letters",
+        ShadingMode = text.Shaded ? BaseMaterial3D.ShadingModeEnum.PerPixel : BaseMaterial3D.ShadingModeEnum.Unshaded,
+        Transparency = text.AlphaCut switch
+        {
+            Label3D.AlphaCutMode.Discard => BaseMaterial3D.TransparencyEnum.AlphaScissor,
+            Label3D.AlphaCutMode.OpaquePrepass => BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass,
+            Label3D.AlphaCutMode.Hash => BaseMaterial3D.TransparencyEnum.AlphaHash,
+            _ => BaseMaterial3D.TransparencyEnum.Alpha,
+        },
+        CullMode = text.DoubleSided ? BaseMaterial3D.CullModeEnum.Disabled : BaseMaterial3D.CullModeEnum.Back,
+        VertexColorIsSrgb = true,
+        VertexColorUseAsAlbedo = true,
+        NoDepthTest = text.NoDepthTest,
+        FixedSize = text.FixedSize,
+        TextureRepeat = false,
+        AlphaAntialiasingMode = text.AlphaAntialiasingMode,
+        TextureFilter = text.TextureFilter,
+        BillboardKeepScale = text.Billboard != BaseMaterial3D.BillboardModeEnum.Disabled,
+        BillboardMode = text.Billboard,
+    };
 
     static string Name(string key) => Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(key)))[..16].ToLowerInvariant();
 

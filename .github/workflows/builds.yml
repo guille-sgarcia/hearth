@@ -94,7 +94,7 @@ jobs:
           func new_ones() -> Array:
           	var out := []
           	for kind in ["SceneForwardClusteredShaderRD", "ParticlesShaderRD"]:
-          		var top := "user://shader_cache/" + kind
+          		var top: String = "user://shader_cache/" + str(kind)
           		for d in DirAccess.get_directories_at(top):
           			for e in DirAccess.get_directories_at(top + "/" + d):
           				if not had.has(e): had[e] = true; out.append(kind.left(5) + " " + e.left(8))
