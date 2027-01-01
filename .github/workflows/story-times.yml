@@ -1,0 +1,34 @@
+name: story-times
+on:
+  push:
+    branches: [swarm/story-crime-try]
+    paths: [.github/workflows/story-times.yml]
+permissions:
+  contents: read
+jobs:
+  times:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        ref: [8d6ccb1149f361d78c74971eaf96b818ce49a5cf, f66c44c4369f7239da1a28e8cec3099b3f2e22e1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: dotnet test game/tests --configuration Release --logger "trx;LogFileName=t.trx" --results-directory out
+      - if: always()
+        run: |
+          python3 - <<'P'
+          import re,glob,collections
+          s=open(glob.glob('out/*.trx')[0]).read()
+          by=collections.Counter(); one=collections.Counter(); n=collections.Counter()
+          for name,h,m,sec in re.findall(r'testName="([^"]+)"[^>]*duration="(\d+):(\d+):([\d.]+)"',s):
+              t=int(h)*3600+int(m)*60+float(sec); c=re.sub(r'\(.*','',name); by[c.rsplit('.',1)[0]]+=t; one[c]+=t; n[c]+=1
+          print('TOTAL %.0f'%sum(one.values()))
+          for k,v in by.most_common(70): print('CLASS %7.1f %s'%(v,k))
+          for k,v in one.most_common(140): print('TEST %7.1f x%d %s'%(v,n[k],k))
+          P
