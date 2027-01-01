@@ -481,13 +481,42 @@ public sealed class HairStrings : Swing
         _hair.Cut();
     }
 
+    /// <summary>
+    /// Where the groom draws each point: with the head at the root, and the further down the more as it hangs from there.
+    /// (Carried round with the head alone, long hair stood out level behind whoever bent over their work.) Not on a pillow,
+    /// nor for a head laid back, where it lies as it was combed.
+    /// </summary>
+    void Groom(Transform3D head, bool lies)
+    {
+        var up = head.Basis.Y.Normalized();
+        float lean = MathF.Acos(Math.Clamp(up.Y, -1, 1)), ahead = head.Basis.Z.Normalized().Y;
+        // (Bent forward their face looks down; laid back it looks up.)
+        float hangs = lies || lean < 1e-3f ? 0 : 1 - Math.Clamp((ahead - 0.35f) / 0.4f, 0, 1);
+        hangs *= 1 - Math.Clamp((lean - 1.9f) / 0.6f, 0, 1);
+        var axis = up.Cross(Vector3.Up);
+        bool turns = hangs > 0 && axis.LengthSquared() > 1e-8f;
+        if (turns) axis = axis.Normalized();
+        int per = _links + 1;
+        for (int c = 0; c < _chains.Length; c++)
+        {
+            var root = head * (_rest[c * per] - _head);
+            for (int l = 0; l < per; l++)
+            {
+                int i = c * per + l;
+                var from = head.Basis * (_rest[i] - _rest[c * per]);
+                if (turns && l > 0) from = from.Rotated(axis, lean * hangs * 0.85f * MathF.Sqrt(l / (float)_links));
+                _hair.Target[i] = _hair.Ride[i] = BodyShell.Num(root + from);
+            }
+        }
+    }
+
     public ClothSolver Solver => _hair;
     public override void Restart() => _hair.Restart();
 
     public override void Tick(float dt, ExtraPose pose, in Around at)
     {
         for (int b = 0; b < Bone.Count; b++) _world[b] = at.World * pose.Global(b);
-        for (int i = 0; i < _rest.Length; i++) _hair.Target[i] = _hair.Ride[i] = BodyShell.Num(_world[Bone.Head] * (_rest[i] - _head));
+        Groom(_world[Bone.Head], at.Seat.On && at.Seat.Edge >= Ledge.Endless);
         if (at.Near > 0)
         {
             _shell.Pose(_hair.Body, _world, at.Scale);
