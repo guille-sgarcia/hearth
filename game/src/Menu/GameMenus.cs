@@ -277,24 +277,33 @@ public sealed partial class GameMenus : Node, IMenuHost
         return (focus, yaw, TitlePitch, TitleDistance);
     }
 
+    static ulong mark; static void Mark(string at) { var now = Godot.Time.GetTicksUsec(); GD.Print($"[up] pause {at} {(now - mark) / 1000.0:0.0} ms, frame {Engine.GetProcessFrames()}"); mark = now; } //TMP
     /// <summary>Hold the day and open the pause menu.</summary>
     public async void Pause()
     {
         if (opening || menu.Active || Elsewhere) return;
         opening = true;
+        Mark("start"); //TMP
         pace = Session.Sim.Pace;
         Session.Sim.Pace = 0;
         on.Hud.ClosePopups();
+        Mark("popups"); //TMP
         Rest(true);
+        Mark("rest"); //TMP
         menu.Ahead();
+        Mark("ahead"); //TMP
         // (The picture for a save: the street without the HUD, once it has been drawn so.)
         for (var i = 0; i < 2; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (!IsInsideTree()) return;
+        Mark("two frames"); //TMP
         picture = Thumb();
+        Mark("thumb"); //TMP
         try { Day = await Session.Sim.Ask((world) => SaveSlots.Describe(world)); }
         catch (Exception) { Day = null; }
+        Mark("asked"); //TMP
         opening = false;
         menu.OpenPause();
+        Mark("opened"); //TMP
     }
 
     public void Resume()
