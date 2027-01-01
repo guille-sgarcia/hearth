@@ -6,7 +6,7 @@ namespace Hearth.View;
 /// <summary>Says each frame that held the picture up, and what went on in it (<c>--timings</c>): the collector's stops, pipelines the card was made to ready, the scripts' own part.</summary>
 public partial class LongFrames : Node
 {
-    const int Long = 60;
+    const int Long = 50;
     static readonly RenderingServer.RenderingInfo[] Pipes = [RenderingServer.RenderingInfo.PipelineCompilationsCanvas, RenderingServer.RenderingInfo.PipelineCompilationsMesh, RenderingServer.RenderingInfo.PipelineCompilationsSurface, RenderingServer.RenderingInfo.PipelineCompilationsDraw, RenderingServer.RenderingInfo.PipelineCompilationsSpecialization];
 
     /// <summary>It is being said (nothing is put together for it else).</summary>

@@ -23,6 +23,8 @@ public interface IMenuHost
     Task<string?> Begin(string householdId, string agentId, bool makeOver);
     /// <summary>Stage the title camera on this household and its residents when picked in New Game.</summary>
     void FocusHome(string householdId, string? agentId = null) { }
+    /// <summary>How far the day that is being opened is, 0 to 1; null: none is.</summary>
+    float? Opening => null;
     /// <summary>Back to the day.</summary>
     void Resume();
     /// <summary>The way out past the saves: true when the day is safe, or the player goes without it (<see cref="SaveDesk.Leave"/>).</summary>

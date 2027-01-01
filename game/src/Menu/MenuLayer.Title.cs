@@ -78,7 +78,7 @@ public sealed partial class MenuLayer
         var all = TitleBanner();
         var newest = shelf?.Slots.FirstOrDefault((slot) => !slot.Damaged);
         // (Another look, another button: it opens the save as it was seen then.)
-        if (newest != null) all.Add(($"Continue {looks}", () => Choice("Continue", "play", $"{Who(newest.Card)}\n{When(newest.Card)}", () => Do("Opening the day…", () => host.Load(newest), failed: Refresh), first: true)));
+        if (newest != null) all.Add(($"Continue {looks}", () => Choice("Continue", "play", $"{Who(newest.Card)}\n{When(newest.Card)}", () => Do("Opening the day…", () => host.Load(newest), failed: Refresh, day: true), first: true)));
         else if (shelf == null) all.Add(("Waiting", Waiting));
         if (newest == null && shelf != null) all.Add(("First game", () => Choice("New game", "house-line", "Choose a household, or make one your own", () => Toggle("new"), "new", first: true)));
         else all.Add(("New game", () => Choice("New game", "house-line", "", () => Toggle("new"), "new")));
@@ -255,6 +255,6 @@ public sealed partial class MenuLayer
 
     void Start(bool makeOver)
     {
-        if (homeId is { } home && personId is { } person) Do("The first morning…", () => host.Begin(home, person, makeOver));
+        if (homeId is { } home && personId is { } person) Do("The first morning…", () => host.Begin(home, person, makeOver), day: true);
     }
 }
