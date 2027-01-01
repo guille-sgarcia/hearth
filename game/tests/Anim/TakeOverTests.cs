@@ -88,4 +88,66 @@ public class TakeOverTests
         was = Where(p); float cycles = p.Anim.Cycles; var next = Body(Of("jeans", "sweater"), false); next.TakeFrom(p); p = next; Assert.Equal(cycles, p.Anim.Cycles);
         for (int f = 65; f < 80; f++) { Frame(f); var now = Where(p); Assert.True(Most(was, now) < usual + 0.02f, $"{at}: {Most(was, now) * 1000:0} mm in frame {f} (up to {usual * 1000:0} before)"); was = now; }
     }
+
+    /// <summary>
+    /// What somebody is at goes on with it: the tool stays in the hand, the belt at its speed, the way into the bath and onto the bike where it was.
+    /// "for good": a new figure in the old one's place. "and back": other clothes put on beside the figure kept, and off again (a towel, gym clothes).
+    /// </summary>
+    [Theory]
+    [InlineData("act cook")] [InlineData("act brush teeth")] [InlineData("act shower")] [InlineData("act punch bag")]
+    [InlineData("do treadmill run")] [InlineData("do pull ups")] [InlineData("do bench press")] [InlineData("do dumbbells")]
+    [InlineData("bathing")] [InlineData("bathing, end")] [InlineData("bike")] [InlineData("treadmill walk")]
+    public void WhatTheyAreAtGoesOnWithTheNewFigure(string what)
+    {
+        foreach (bool back in new[] { false, true })
+            foreach (float at in new[] { 1.2f, 2.6f, 5.3f, 8.8f })
+            {
+                var alone = Run(at, false, back); var changed = Run(at, true, back);
+                for (int f = 0; f < alone.Count; f++) Assert.True(changed[f] < alone[f] + 0.02f, $"{what}{(back ? ", and back" : "")}, changed at {at:0.0} s: something went {changed[f] * 1000:0} mm in frame {f} (by itself {alone[f] * 1000:0})");
+            }
+
+        List<float> Run(float at, bool change, bool back)
+        {
+            var p = Body(Of("jeans", "tee"), true); var other = Body(Of("jeans", "sweater"), true); var went = new List<float>(); var was = Where(p);
+            var script = Station.Of(what) is null ? MotionScript.Find(what) : null; var visit = script is null ? new MachineVisit(Station.Of(what)!.Value, 1.1f) : null;
+            int from = (int)(at * 60);
+            for (int f = 0; f < from + 50; f++)
+            {
+                if (change && (f == from || back && f == from + 25))
+                {
+                    var old = p; var was2 = State(old); float cycles = old.Anim.Cycles;
+                    if (back) { other.CarryOnFrom(old); (p, other) = (other, old); } else { other.TakeFrom(old); p = other; }
+                    Assert.Equal(was2, State(p)); Assert.Equal(cycles, p.Anim.Cycles);
+                }
+                Drive(p, f / 60f); p.Step(1 / 60f);
+                var now = Where(p); if (f >= from) went.Add(Most(was, now)); was = now;
+            }
+            return went;
+
+            void Drive(Puppet who, float t)
+            {
+                if (script is not null) { who.SeatHeight = script.Seat ?? 0.46f; who.Ground = script.Ground ?? ((_, _) => 0); script.Drive(who, t); return; }
+                var act = Hearth.Core.Sim.Acts.ById(what); var place = Station.Of(what)!.Value;
+                if (t <= 0) who.SetPose(PoseKind.Idle, 0);
+                who.Ground = (_, z) => place.Up > 0 && MathF.Abs(z) < 0.88f ? place.Up : 0;
+                visit!.Step(t <= 0 ? 0 : 1 / 60f, t < 0.8f ? "enter" : "hold", t < 0.8f ? t : t - 0.8f, 20.8f - t, true, false, who.Anim.Acts.Move == MachineVisit.GetOn);
+                who.Carried = visit.Carried; who.StepsUp = visit.StepsUp; who.Anim.Acts.Led = visit.Led(who.Anim.Acts.Move);
+                who.Anim.Acts.Play(visit.Acts ? act : null); who.MoveTo(visit.At.X, visit.At.Y, visit.Yaw);
+            }
+        }
+
+        static (string?, string, string, bool, float, float, bool, bool, (string, float)?, PoseKind) State(Puppet p)
+        {
+            var a = p.Anim.Acts; return (a.Act?.Id, a.Move, string.Join("+", a.With), a.Has, a.Round, a.Belt, p.Carried, p.StepsUp, a.Led, p.Kind);
+        }
+    }
+
+    /// <summary>The case would prove nothing if nothing were in hand or no belt ran when they are changed.</summary>
+    [Fact]
+    public void AToolAndABeltAreThereToBeTakenOver()
+    {
+        var cook = Body(Of("jeans", "tee"), true); var script = MotionScript.Find("act cook"); for (int f = 0; f < 160; f++) { script.Drive(cook, f / 60f); cook.Step(1 / 60f); }
+        var run = Body(Of("jeans", "tee"), true); script = MotionScript.Find("do treadmill run"); for (int f = 0; f < 320; f++) { script.Drive(run, f / 60f); run.Step(1 / 60f); }
+        Assert.NotEmpty(cook.Anim.Acts.With); Assert.True(run.Anim.Acts.Belt > 1);
+    }
 }

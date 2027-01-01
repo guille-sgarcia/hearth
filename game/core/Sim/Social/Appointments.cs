@@ -105,6 +105,9 @@ public static partial class SocialStories
             var act = p.Channels?.Posture ?? p.Action;
             if (act == null || act.EventId == item.Id || act.Next?.Label == $"To {Happenings.Named(w, item)}") continue;
             if (act.Type == "use" && act.Verb == "eat" && p.Needs.Hunger < 30) continue;
+            // (The meal before they leave, see Decisions.MealBefore: a plate begun is finished, it takes a few minutes.)
+            if (p.Needs.Hunger < 75 && item.StartsAt - Life.Now(w) is var left && left > 0 && (act.Type == "use" && act.Verb == "eat" ||
+                (act.Next?.Verb == "eat" || act.Label == Actions.WAIT_FOR_KITCHEN) && left > Decisions.WalkMinutes(p, item.X, item.Z) - 10)) continue;
             SocialModel.DropMember(w, p.Id);
             Actions.CancelAction(w, p);
             p.ThinkAt = Life.Now(w);

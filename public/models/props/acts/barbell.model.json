@@ -1,0 +1,13 @@
+{
+  "class": "accessory",
+  "source": "art/fittings/training.py",
+  "contacts": {
+    "grip": [
+      0,
+      0,
+      0
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "acts/barbell"
+}

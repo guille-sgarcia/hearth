@@ -64,12 +64,26 @@ public class ActsTests
         foreach (var tool in tools) Assert.True(Tools.All.ContainsKey(tool), $"no tool \"{tool}\"");
         foreach (var face in faces) Assert.True(ActFaces.All.ContainsKey(face), $"no face \"{face}\"");
         var root = Hearth.Core.Tests.Building.Gltf.RepoRoot();
-        foreach (var tool in Tools.All.Values) Assert.True(File.Exists(Path.Combine(root, "public/models", tool.Model)), tool.Model);
+        foreach (var tool in Tools.All.Values) Assert.True(File.Exists(tool.Model.StartsWith("building/") ? Path.Combine(root, "src/building/assets", tool.Model[9..]) : Path.Combine(root, "public/models", tool.Model)), tool.Model);
         foreach (var act in MotionScript.Everyone())
         {
             foreach (var move in act.Moves) Assert.True(ActClips.For(move.Clip).Loop, $"{act.Id}: \"{move.Clip}\" is held, so it has to go round");
             foreach (var aside in act.Asides) Assert.False(ActClips.For(aside.Clip).Loop, $"{act.Id}: \"{aside.Clip}\" is played once");
         }
+    }
+
+    /// <summary>Whatever act a use turns out to be, the things for it were among those read on the way.</summary>
+    [Fact]
+    public void WhatAnActIsDoneWithIsKnownWhenTheySetOff()
+    {
+        foreach (var (fixture, clip, label) in Acts.Uses)
+            for (var roll = 0.05; roll < 1; roll += 0.1)
+            {
+                Assert.Contains(Acts.ForUse(clip, fixture, label, roll), Acts.At(fixture));
+                Assert.Contains(Acts.ForUse(clip, fixture, label, roll), Acts.At(fixture, clip));
+            }
+        // (And not everything there is.)
+        Assert.True(Acts.At("shower").SelectMany(a => a.Moves).SelectMany(m => m.With).Distinct().Count() < 4);
     }
 
     // ---- the clips
@@ -112,7 +126,7 @@ public class ActsTests
     public void HandsAreOnTheWork(string look)
     {
         var parts = BodiesInMotionTests.Person(look);
-        foreach (var move in new[] { "stir", "chop", "fork and plate", "type", "write", "read", "rub hands", "brush teeth" })
+        foreach (var move in new[] { "stir", "chop", "fork and plate", "type", "write", "read", "rub hands", "brush teeth", "bike", "pull ups", "stretch down" })
         {
             var (hand, where) = Contact.Worst(parts, MotionScript.Find("do " + move));
             Assert.True(hand < 0.03f, $"{look} {move}: a hand is {hand * 1000:0} mm from its place ({where})");

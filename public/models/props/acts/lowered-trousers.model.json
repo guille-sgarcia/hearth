@@ -1,0 +1,13 @@
+{
+  "class": "accessory",
+  "source": "art/fittings/chores.py",
+  "contacts": {
+    "ankles": [
+      0,
+      0.1,
+      0
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "acts/lowered-trousers"
+}

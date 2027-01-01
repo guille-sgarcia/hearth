@@ -173,14 +173,17 @@ public static class HomeRooms
         }
     }
 
+    /// <summary>The walls and doors of the house at a place, as they stand (null: none, or the household's own lot).</summary>
+    internal static HouseholdModel? ModelAt(World world, double x, double z) =>
+        Layout.InsideClosedHouse(x, z) is { } house ? Edited(world, house.Id) ? world.Buildings[house.Id] : Baked(world, house.Id) : world.Buildings.GetValueOrDefault("cinder-green");
+
     /// <summary>The scored room a body stands in (city metres, story), or null outside every closed room.</summary>
     public static RoomScore? RoomAt(World world, double x, double z, double story)
     {
         var house = Layout.InsideClosedHouse(x, z);
         if (house != null)
         {
-            var model = Edited(world, house.Id) ? world.Buildings[house.Id] : Baked(world, house.Id);
-            if (model == null) return null;
+            if (ModelAt(world, x, z) is not { } model) return null;
             var local = Geom.CityToLocal(model.CityAnchor, new Vec2(x, z));
             return Of(world, house.Id).FirstOrDefault((room) => room.Story == story && Geom.PointInPolygon(local, room.Polygon));
         }

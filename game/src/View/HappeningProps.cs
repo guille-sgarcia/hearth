@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using Hearth.Core.Sim;
@@ -210,6 +211,36 @@ public partial class HappeningProps : Node3D
         root.AddChild(light);
         _flames.Add((light, 1.2f, spot.Z));
         return root;
+    }
+
+    static readonly Dictionary<(string Kind, float X, float Z, bool Covered), (Vector2 At, float Yaw)[]> _places = new();
+
+    /// <summary>
+    /// The places to be at what a happening puts out (<see cref="OnTheGreen"/>), in the city, and the way to face there: two on
+    /// each blanket, clear of its hamper and toward the middle; two on either side of each bed, near enough to have the hands in it.
+    /// </summary>
+    public static (Vector2 At, float Yaw)[] Places(HappeningSpot spot)
+    {
+        var key = (spot.Kind, spot.X, spot.Z, spot.Covered);
+        if (_places.TryGetValue(key, out var known)) return known;
+        if (_places.Count > 16) _places.Clear();
+        var all = new List<(Vector2, float)>();
+        void Put(Standing thing, double x, double z, double turn)
+        {
+            var at = thing.At(x, z);
+            all.Add((new Vector2((float)at.X, (float)at.Z), (float)(thing.Yaw + turn)));
+        }
+        if (spot.Kind == "picnic")
+            foreach (var blanket in OnTheGreen.Blankets(spot.X, spot.Z, spot.Covered))
+            {
+                Put(blanket, -0.34, 0.12, Math.PI - 0.2);
+                // (In front of the hamper, which stands on this side.)
+                Put(blanket, 0.36, -0.34, Math.PI + 0.2);
+            }
+        else if (spot.Kind == "planting")
+            foreach (var bed in OnTheGreen.For(spot.Kind, spot.X, spot.Z, spot.Radius, spot.Covered))
+                foreach (var x in new[] { -0.4, 0.4 }) { Put(bed, x, 0.68, Math.PI); Put(bed, x, -0.68, 0); }
+        return _places[key] = all.ToArray();
     }
 
     /// <summary>A few blankets on the grass with a basket each.</summary>

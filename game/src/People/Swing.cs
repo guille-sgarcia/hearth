@@ -163,7 +163,7 @@ public sealed class BodyShell
         var m = person.Plan.Marks; var j = s._j;
         bool Trunk(int b) => b is Bone.Chest or Bone.Spine or Bone.Neck;
         // (Hair lies on what is worn there, not on the skin under it.)
-        float worn = Outfit.Worn(person.Look), sleeve = person.Look.TopStyle is "tank" or "dress" ? 0 : worn;
+        float worn = Outfit.Worn(person.Look), sleeve = person.Look.TopStyle is "tank" or "dress" or Outfit.TOWEL ? 0 : worn;
         foreach (float down in new[] { 0.045f, 0.1f, 0.16f, 0.225f }) s.Bar(Bone.Chest, m.ShoulderY - down, Trunk, 0.002f - worn);
         s.Add(Bone.Chest, new Vector3(m.Shoulder.X, m.Shoulder.Y, m.Shoulder.Z), m.ArmRadius + sleeve, Bone.Chest, new Vector3(-m.Shoulder.X, m.Shoulder.Y, m.Shoulder.Z), m.ArmRadius + sleeve);
         foreach (var (arm, fore) in new[] { (Bone.ArmL, Bone.ForeL), (Bone.ArmR, Bone.ForeR) })

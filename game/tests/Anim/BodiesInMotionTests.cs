@@ -188,6 +188,28 @@ public class BodiesInMotionTests
         Assert.True(share < 0.28, $"{share * 100:0}% of the hair on the chest and back is in the {look}'s top");
     }
 
+    /// <summary>Bent over their work, long hair hangs from the head: it stood out level behind them, combed to the head's own frame.</summary>
+    [Fact]
+    public void LongHairHangsFromABentHead()
+    {
+        var look = Studio.Row()[0].Clone(); look.Hair = "long";
+        var m = new Mannequin(FigureParts.Of(look).Dress()); var script = MotionScript.Find("act make bed");
+        var hair = m.Swings.OfType<HairStrings>().First().Solver;
+        float most = 0, bent = 0; int per = 5;
+        for (int f = 0; f < 240; f++)
+        {
+            m.Step(script, f / 60f, 1 / 60f);
+            var head = m.Puppet.Posing.Frames()[Bone.Head].Basis.Y.Normalized();
+            bent = MathF.Max(bent, MathF.Acos(Math.Clamp(head.Y, -1, 1)));
+            if (f < 120) continue;
+            // (The lower half of the strand at the back of the head, chain 2 of five.)
+            var way = hair.Out[2 * per + 4] - hair.Out[2 * per + 2];
+            most = MathF.Max(most, MathF.Acos(Math.Clamp(-way.Y / way.Length(), -1, 1)));
+        }
+        Assert.True(bent > 0.6f, $"the head is only {bent:0.00} from upright");
+        Assert.True(most < 0.75f, $"the strand is {most:0.00} from plumb, the head {bent:0.00}");
+    }
+
     /// <summary>A hoodie's cords swing as they run, hang still again after, and end where they are cut to be.</summary>
     [Fact]
     public void LooseEndsSwingAndComeToRest()

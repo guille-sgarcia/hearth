@@ -274,7 +274,7 @@ public static class HudCapture
                 if (use.Light != null || use.Verb == "eat" && obj.Servings <= 0) continue;
                 if (need.Id == "energy" ? use.Verb != "sleep" : need.Id == "hunger" ? use.Verb != "eat" :
                     Needs.UseGain(use.Verb, use.Clip).Of(need.Id) <= 0) continue;
-                if (ObjectActions.ReservedBy(world, obj.Id, player.Id) || Actions.AlreadyListed(world, player, obj.Id)) break;
+                if (ObjectActions.PieceTaken(world, obj.Id, player.Id) || Actions.AlreadyListed(world, player, obj.Id)) break;
                 best = distance;
                 help = new HudHelp(need, obj.Id, obj.Label, use.Id, use.Label, obj.X, obj.Z, obj.Story ?? 0);
                 break;
@@ -602,7 +602,7 @@ public static class HudCapture
             var offers = ObjectActions.OffersFor(obj);
             if (offers.Count == 0) continue;
             best = d;
-            var taken = ObjectActions.ReservedBy(world, obj.Id, player.Id);
+            var taken = ObjectActions.PieceTaken(world, obj.Id, player.Id);
             text = taken ? $"{obj.Label} is in use" : obj.Servings == 0 ? $"{obj.Label} is empty" : $"E · {offers[0].Label} · {obj.Label}";
             reach = taken || obj.Servings == 0 ? new HudReach("object", obj.Id, "", text, obj.X, floor + 1.1, obj.Z) : new HudReach("object", obj.Id, offers[0].Label, obj.Label, obj.X, floor + 1.1, obj.Z);
         }
@@ -759,7 +759,7 @@ public static class HudCapture
         }
         var obj = world.Objects.FirstOrDefault((o) => o.Id == target);
         if (obj == null) return null;
-        var taken = ObjectActions.ReservedBy(world, obj.Id, player.Id);
+        var taken = ObjectActions.PieceTaken(world, obj.Id, player.Id);
         var holder = taken ? ObjectActions.UsedBy(world, obj.Id, player.Id) : null;
         var offers = ObjectActions.OffersFor(obj);
         var mine = Actions.AlreadyListed(world, player, obj.Id);
