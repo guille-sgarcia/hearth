@@ -137,7 +137,7 @@ public sealed record PictureRecipe
             >= 16 => Viewport.AnisotropicFiltering.Anisotropy16X, >= 8 => Viewport.AnisotropicFiltering.Anisotropy8X, >= 4 => Viewport.AnisotropicFiltering.Anisotropy4X,
             >= 2 => Viewport.AnisotropicFiltering.Anisotropy2X, _ => Viewport.AnisotropicFiltering.Disabled,
         };
-        viewport.MeshLodThreshold = Lod;
+        viewport.MeshLodThreshold = Godot.OS.GetEnvironment("STRIP") == "lod" ? 0 : Lod;
         RenderingServer.GISetUseHalfResolution(HalfBounce);
         viewport.PositionalShadowAtlasSize = LampShadow;
         viewport.PositionalShadowAtlas16Bits = !DeepShadow;

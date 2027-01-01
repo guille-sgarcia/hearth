@@ -50,6 +50,12 @@ public partial class LaneView : Node3D
 
     public override void _Ready()
     {
+        if (int.TryParse(OS.GetEnvironment("STRIP"), out var down))
+            foreach (var node in City.FindChildren("*-house_gable_?", "MeshInstance3D", true, false))
+            {
+                ((Node3D)node).Position += Vector3.Down * down * .001f;
+                GD.Print($"STRIP {node.Name} {((Node3D)node).Position.Y:0.000}");
+            }
         LaneFurniture.Sort(City);
         Lane = LaneIndex.Build(City);
         LaneFurniture.Rest(Lane);
