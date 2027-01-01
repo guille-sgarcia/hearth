@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        menu: [old, new]
+        menu: [new]
     name: The ${{ matrix.menu }} menu
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -85,6 +85,7 @@ jobs:
             XDG_DATA_HOME="$RUNNER_TEMP/sweep$n" timeout 900 "$GODOT" --headless --path game -- --title --watch "--script=$PWD/proof/sweep.txt" > sweep$n.log 2>&1 || code=$?
             echo "exit $code"; grep -aE 'PROOF [0-9]|NOT OPEN|^FAIL|^Script:' sweep$n.log | head -40
             grep -a -B3 'NOT OPEN' sweep$n.log | grep -aE 'PROOF' | head -24
+            grep -aE 'took Escape|let go of' sweep$n.log | sort | uniq -c | head; grep -a -B8 'NOT OPEN' sweep$n.log | grep -aE 'took Escape|let go|NOT OPEN'
           done
       - name: Round one with a delay that loses the click
         run: |

@@ -49,3 +49,9 @@ s=s.replace(a,'''            case "late": { var ms = (int)Num(kind); Hearth.Menu
 '''+a,1)
 s=s.replace('    Vector2 _mouse;\n','    Vector2 _mouse;\n    bool Took;\n',1)
 open(g+p,'w').write(s)
+
+p='/src/Hud/GameHud.cs'; s=open(g+p).read()
+a='            var top = popups.Latest;\n            if (top == duty.Root)'; assert s.count(a)==1
+s=s.replace(a,'            var top = popups.Latest;\n            GD.Print($"PROOF the HUD took Escape: {top?.Name} {top?.GetType().Name}, card {card.Expanded}, duty {duty.Expanded}");\n            if (top == duty.Root)')
+open(g+p,'w').write(s)
+edit('/src/Menu/GameMenus.cs',[('is { } held) held.ReleaseFocus();','is { } held) { GD.Print($"PROOF Escape let go of {held.Name}"); held.ReleaseFocus(); }')])

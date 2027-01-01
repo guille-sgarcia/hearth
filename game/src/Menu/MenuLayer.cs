@@ -61,7 +61,7 @@ public sealed partial class MenuLayer : CanvasLayer
         root.AddChild(stage);
         column = Make<PanelContainer>("Sheet", "Choices");
         stage.AddChild(column);
-        columnScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
+        columnScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.Reserve, FollowFocus = true };
         column.AddChild(columnScroll);
         choices = Column(8);
         choices.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -76,7 +76,7 @@ public sealed partial class MenuLayer : CanvasLayer
         inner.AddChild(sheetHead);
         tabs = Row(6);
         inner.AddChild(tabs);
-        scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = Control.SizeFlags.ExpandFill, FollowFocus = true };
+        scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.Reserve, SizeFlagsVertical = Control.SizeFlags.ExpandFill, FollowFocus = true };
         body = Column(10);
         body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         scroll.AddChild(Inset(body));
@@ -112,11 +112,11 @@ public sealed partial class MenuLayer : CanvasLayer
 
     static ColorRect Shade(float strength) => new() { Color = new Color(HudTheme.InkDeep, strength), MouseFilter = Control.MouseFilterEnum.Stop };
 
-    /// <summary>Room on the right of what scrolls, for the bar.</summary>
+    /// <summary>Room on the right of what scrolls, between it and the bar. (The bar's own room is kept whether it is there or not: nothing gets narrower when it comes.)</summary>
     static MarginContainer Inset(Control inside)
     {
         var margin = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        margin.AddThemeConstantOverride("margin_right", 12);
+        margin.AddThemeConstantOverride("margin_right", 6);
         // (A focus ring or a button that grows under the pointer is not cut by the scroller's edge.)
         margin.AddThemeConstantOverride("margin_left", 5);
         margin.AddThemeConstantOverride("margin_top", 5);
