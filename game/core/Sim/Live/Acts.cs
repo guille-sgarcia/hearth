@@ -113,6 +113,7 @@ public static class Acts
 
         // ---- at work, and out in the lane
         new("shift", "focus", new[] { M("sort"), M("write standing", 0.6, "pen", "paper") }) { Asides = new[] { A("look up", "", 2), A("reach out", "", 2), A("wipe brow", "effort"), A("stretch", "yawn", 0.5) }, Every = 8 },
+        new("bake", "focus", new[] { M("sort", 3), M("load") }) { Asides = new[] { A("reach out", "focus", 2), A("wipe brow", "effort", 2), A("look up", "smile") }, Every = 7 },
         new("warm hands", "bliss", new[] { M("warm hands") }) { Asides = new[] { A("rub palms", "smile", 2) }, Every = 6 },
         new("market", "", new[] { M("look over") }) { Asides = new[] { A("reach out", "puzzle", 2), A("lean in", "surprise"), A("hand on chin once", "puzzle") }, Every = 5 },
         new("audience", "delight", new[] { M("groove", 2), M("clap") }) { Asides = new[] { A("fist up", "delight") }, Every = 8 },

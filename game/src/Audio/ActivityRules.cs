@@ -251,6 +251,14 @@ public static class ActivityRules
             case "audience" or "birthday":
                 return new ActivityCue("act-clap", 3.8f, 6.4f, -6f);
 
+            case "bake":
+                return (roll % 3) switch
+                {
+                    0 => new ActivityCue("act-stir", 3.4f, 5.6f, -9f),
+                    1 => new ActivityCue("act-pan", 5.0f, 8.0f, -10f),
+                    _ => new ActivityCue("act-chop", 3.6f, 6.0f, -12f),
+                };
+
             case "shift":
                 return (roll % 3) switch
                 {

@@ -258,16 +258,12 @@ public partial class Main : Node3D
         MaterialVariants.Watch(GetTree());
         var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         city.Name = "CinderLane";
+        WorkplaceShells.Place(city);
         AddChild(city);
-        // The clinic and the reading room stand past the end of the baked lane.
-        var shells = new Node3D { Name = "WorkplaceShells" };
-        AddChild(shells);
-        WorkplaceShells.Place(shells);
 
         _camera = new OrbitCamera { Name = "Camera" };
         _view = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };
         AddChild(_view);
-        _view.Batches.Also(shells);
         AddChild(_camera);
         _people = new PeopleView(!syncBuilds) { MaxFigures = maxPeople };
         _people.Faces.UnionWith(faces);

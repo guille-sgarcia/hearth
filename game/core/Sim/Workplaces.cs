@@ -49,14 +49,41 @@ public static class Workplaces
     public static readonly IReadOnlyList<WorkSite> WORK_SITES = new[]
     {
         Room("harbor", "Harbor", "Keep the ledger", "harbor-clerk", "harbor", 50, 51.15, 6.35, new[] { new WorkTool(51.15, 6.35, 0.9, 1.35) }),
-        Room("bakery", "Bakery", "Bake", "bakery", "bakery", 58.4, 62.85, 7.5, new[] { new WorkTool(62.85, 7.5, 1.45, 1.05), new WorkTool(59.7, 5.15, 1.05, 0.62) }),
+        Room("bakery", "Bakery", "Bake", "bakery", "bakery", 58.4, 62.85, 7.5, new[] {
+            new WorkTool(61.625, 7.91, 1.95, 1.06), // the oven
+            new WorkTool(62.75, 6.1, 0.74, 2.1), // the bench
+            new WorkTool(60, 5.77, 0.6, 1.99), // the counter
+            new WorkTool(58.71, 6.05, 0.38, 2.34), // the bread shelves
+            new WorkTool(59.5, 8.13, 0.66, 0.5), // the trolley
+            new WorkTool(64.44, 6.325, 0.48, 2.1), // the stores
+            new WorkTool(63.8, 8.03, 1.6, 0.7), // sacks and mixer
+            new WorkTool(63.785, 3.545, 1.58, 0.52), // the window table
+            new WorkTool(59.4, 3.73, 1.6, 0.64), // a table for two
+        }),
         Room("ferry", "Ferry", "Take the wheel", "ferry", "ferry", 66.8, 70, 7.55, new[] { new WorkTool(70, 7.55, 1.15, 0.85) }),
         Room("dye-works", "Dye works", "Stir the vats", "dye-works", "dye-works", 75.2, 76.4, 6.5, new[] { new WorkTool(76.4, 6.5, 0.95, 0.95), new WorkTool(80.4, 6.5, 0.95, 0.95) }),
         Room("orchard-rows", "Orchard", "Sort the fruit", "orchard", "orchard-rows", 83.6, 86.8, 7.4, new[] { new WorkTool(86.8, 7.4, 1.7, 0.75) }),
         Room("kiln-market", "Kiln market", "Fire the kiln", "kiln-tender", "kiln-market", 92, 96.45, 7.25, new[] { new WorkTool(96.45, 7.25, 1.25, 1.15) }),
         Room("ellison-stall", "Ellison stall", "Tend the stall", "stall-keeper", "ellison-stall", 100.4, 101.4, 6.2, new[] { new WorkTool(101.4, 6.2, 0.72, 1.7) }),
         Room("press", "Print shop", "Run the press", "print-shop", "press", 108.8, 112, 7.45, new[] { new WorkTool(112, 7.45, 1.65, 0.85) }),
-        Room("clinic", "Lane clinic", "See the visit", "clinic", "clinic", 117.2, 119.2, 6.4, new[] { new WorkTool(119.2, 6.4, 1.15, 0.7) }, true),
+        Room("clinic", "Lane clinic", "See the visit", "clinic", "clinic", 117.2, 119.2, 6.4, new[] {
+            new WorkTool(121.47, 6.3, 0.7, 1.44), // the desk
+            new WorkTool(120.97, 6.3, 0.26, 0.44), // the stool at it
+            new WorkTool(118.4, 6.825, 0.42, 0.47), // the trolley
+            new WorkTool(117.65, 7.54, 0.6, 0.74), // the drip
+            new WorkTool(121.73, 8.17, 0.5, 0.52), // the files
+            new WorkTool(121.48, 5.16, 0.44, 0.44), // the patient's chair
+            new WorkTool(117.725, 6.14, 0.75, 2.06), // the couch
+            new WorkTool(118.36, 6.1, 0.34, 0.52), // its step
+            new WorkTool(119.66, 8.175, 3.58, 0.53), // the sink and counter
+            new WorkTool(122.76, 8.13, 1.44, 0.46), // the scales, and the corner behind the medicines
+            new WorkTool(123.15, 6.7, 0.66, 1.44), // the medicines
+            new WorkTool(123.08, 5.55, 0.8, 0.72), // the wheelchair
+            new WorkTool(123.22, 4.23, 0.5, 1.68), // the chairs to wait on
+            new WorkTool(122.32, 3.54, 0.64, 0.42), // the low table
+            new WorkTool(117.78, 3.71, 0.72, 0.66), // the plant
+            new WorkTool(117.42, 4.43, 0.22, 0.62), // the leaflets
+        }, true),
         Room("reading-room", "Reading room", "Take the class", "reading-room", "reading-room", 125.6, 127.6, 6.5, new[] { new WorkTool(127.6, 6.5, 1.4, 0.7) }, true),
     };
 

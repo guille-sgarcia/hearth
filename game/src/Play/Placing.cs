@@ -221,6 +221,12 @@ public static class Placing
         place.Working = action == "shift";
         if (talking && agent.Posture != "go") place.Kind = PoseKind.Talk;
         else if (place.Working) place.Kind = PoseKind.Work;
+        // At work they are at the piece they work at, not a step away from it.
+        if (WorkSpots.Of(agent) is { } spot)
+        {
+            (place.X, place.Z, place.Yaw, place.FreeYaw) = (spot.X, spot.Z, spot.Yaw, false);
+            if (spot.Seat is { } seat) (place.Kind, place.Seat) = (PoseKind.Sit, seat);
+        }
         // Talking where they stand, they face the one they talk with.
         if (talking && agent.Posture != "go" && agent.PartnerId is { } partnerId)
         {
@@ -229,7 +235,7 @@ public static class Placing
                 if (other.Id != partnerId) continue;
                 var tx = other.X - agent.X;
                 var tz = other.Z - agent.Z;
-                if (tx * tx + tz * tz > 0.04) place.Yaw = MathF.Atan2((float)tx, (float)tz);
+                if (tx * tx + tz * tz > 0.04 && place.Kind != PoseKind.Sit) place.Yaw = MathF.Atan2((float)tx, (float)tz);
                 break;
             }
         }

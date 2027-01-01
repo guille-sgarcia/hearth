@@ -24,7 +24,7 @@ public sealed class LaneCollision
         var solids = new HashSet<MeshInstance3D>(lane.Solids);
         foreach (var (mesh, kind) in lane.Meshes)
         {
-            if (mesh.Mesh is null || kind is "door_panel" || lane.Glass.Contains(mesh)) continue;
+            if (mesh.Mesh is null || kind is "door_panel" or "goods" || lane.Glass.Contains(mesh)) continue;
             var shape = mesh.Mesh.CreateTrimeshShape();
             if (shape is null) continue;
             var solid = solids.Contains(mesh);

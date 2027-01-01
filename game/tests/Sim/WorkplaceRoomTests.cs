@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hearth.Core.Sim;
+using Xunit;
+
+namespace Hearth.Core.Tests.Sim;
+
+/// <summary>The furnished workplaces: nobody is shut in, and whoever works there is at the piece they work at.</summary>
+[Collection("Walk field")]
+public class WorkplaceRoomTests
+{
+    public static IEnumerable<object[]> Sites => Workplaces.WORK_SITES.Select(site => new object[] { site.Id });
+
+    static WorkSite Site(string id) => Workplaces.WorkSiteById(id)!;
+
+    [Theory, MemberData(nameof(Sites))]
+    public void WhoeverStandsInsideWalksOutToTheLane(string id)
+    {
+        var site = Site(id);
+        var (world, player) = Living();
+        var (free, outside) = (0, new List<string>());
+        for (var x = site.MinX + .5; x < site.MaxX - .4; x += .4)
+            for (var z = site.MinZ + .5; z < site.MaxZ - .4; z += .4)
+            {
+                if (Grid.BodyBlocked(x, z, Grid.PINCH_RADIUS)) continue;
+                free++;
+                if (!WalksOut(world, player, site, x, z)) outside.Add($"{x - site.DoorX:0.00},{z - 5.85:0.00}");
+            }
+        Assert.True(outside.Count == 0, $"{id}: shut in at {string.Join("; ", outside)}");
+        Assert.True(free > 30, $"{id}: {free} free spots");
+    }
+
+    [Theory]
+    [InlineData("bakery")]
+    [InlineData("clinic")]
+    public void SomebodySavedWhereAPieceNowStandsIsClearOfItAndWalksOut(string id)
+    {
+        var site = Site(id);
+        foreach (var tool in site.Tools)
+        {
+            var (made, them) = Living();
+            (them.X, them.Z) = (tool.X, tool.Z);
+            var world = SaveFormat.LoadWorld(SaveFormat.SaveWorld(made));
+            var player = world.Agents.First(agent => agent.Id == them.Id);
+            Assert.False(Grid.BodyBlocked(player.X, player.Z, Grid.BODY_RADIUS), $"{id}: in {tool}");
+            Assert.True(WalksOut(world, player, site, player.X, player.Z), $"{id}: shut in by {tool}");
+        }
+    }
+
+    static (World, Agent) Living()
+    {
+        var world = Worlds.CreateLane(11);
+        var player = world.Agents.First(agent => agent.Role == "player");
+        Autonomy.Set(world, player, "off");
+        world.Clock.Minute = 10 * 60;
+        // (The others keep off: this is about the furniture.)
+        world.Agents.RemoveAll(agent => agent != player && Workplaces.InsideWorkplace(agent.X, agent.Z) != null);
+        return (world, player);
+    }
+
+    static bool WalksOut(World world, Agent player, WorkSite site, double x, double z)
+    {
+        Actions.CancelAction(world, player);
+        (player.X, player.Z, player.Story, player.Action) = (x, z, 0, null);
+        if (!Actions.QueueWalk(world, player, site.DoorX, 1.7, 0).Ok) return false;
+        for (var i = 0; i < 60 && player.Z > site.MinZ - .2; i++) SimLoop.Simulate(world, .25);
+        return player.Z <= site.MinZ - .2;
+    }
+
+    static AgentSnapshot At(double x, double z, string action = "shift", string posture = "shift") =>
+        new AgentSnapshot("a", "A", "resident", x, z, 0, 0, action, null, null, null, 1, 1, 1, 1, 1, 1, 1, 0, "content", null, null, new Appearance()) { Posture = posture };
+
+    [Theory]
+    [InlineData("bakery")]
+    [InlineData("clinic")]
+    public void TheyStandOrSitAtTheEdgeOfTheirPiece(string id)
+    {
+        var site = Site(id);
+        var spots = new List<WorkSpots.Spot>();
+        foreach (var (x, z) in WorkSpots.Stands(site))
+        {
+            Assert.False(Grid.BodyBlocked(x, z, Grid.BODY_RADIUS), $"{id}: the floor at {x}, {z}");
+            var spot = WorkSpots.Of(At(x, z));
+            Assert.NotNull(spot);
+            var at = spot!.Value;
+            spots.Add(at);
+            // The edge ahead of them: near enough to reach over, and they are not inside it. (The stool is theirs.)
+            var pieces = site.Tools.Where(tool => at.Seat == null || tool.Sx > .3).ToList();
+            var ahead = pieces.Select(tool => Ahead(tool, at)).Where(d => d != null).Min();
+            Assert.NotNull(ahead);
+            Assert.InRange(ahead!.Value, .2, .5);
+            Assert.DoesNotContain(pieces, tool => Math.Abs(at.X - tool.X) < tool.Sx / 2 + .1 && Math.Abs(at.Z - tool.Z) < tool.Sz / 2 + .1);
+            // Drawn near where the sim has them: others go round them there.
+            Assert.True(Math.Sqrt(Math.Pow(at.X - x, 2) + Math.Pow(at.Z - z, 2)) < .55);
+        }
+        Assert.True(Math.Sqrt(Math.Pow(spots[0].X - spots[1].X, 2) + Math.Pow(spots[0].Z - spots[1].Z, 2)) > .7);
+        Assert.Null(WorkSpots.Of(At(site.UseX, site.UseZ, "go", "go")));
+        Assert.Null(WorkSpots.Of(At(site.UseX, site.UseZ, "use")));
+        Assert.Null(WorkSpots.Of(At(site.UseX + 1.6, site.UseZ - 1.6)));
+    }
+
+    [Theory]
+    [InlineData("bakery")]
+    [InlineData("clinic")]
+    public void WhereverInTheRoomAShiftBeginsBothAreAtTheirWork(string id)
+    {
+        var site = Site(id);
+        for (var z = site.MinZ + .7; z < site.UseZ; z += .3)
+        {
+            var (world, player) = Living();
+            var other = world.Agents.First(agent => agent != player);
+            foreach (var agent in new[] { player, other })
+            {
+                (agent.X, agent.Z, agent.Story, agent.Action) = (site.DoorX, z, 0, null);
+                Shift.BeginShift(agent, id, world);
+                Assert.NotNull(WorkSpots.Of(At(agent.X, agent.Z)));
+            }
+            Assert.NotEqual(WorkSpots.Of(At(player.X, player.Z)), WorkSpots.Of(At(other.X, other.Z)));
+            // An hour on, and after a save, they are still there; and where the second used to be saved, they are put right.
+            (player.X, player.Z) = (site.UseX + .85, site.UseZ);
+            var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world));
+            var (a, b) = (loaded.Agents.First(agent => agent.Id == player.Id), loaded.Agents.First(agent => agent.Id == other.Id));
+            Assert.NotNull(WorkSpots.Of(At(a.X, a.Z)));
+            Assert.NotEqual(WorkSpots.Of(At(a.X, a.Z)), WorkSpots.Of(At(b.X, b.Z)));
+        }
+    }
+
+    [Fact]
+    public void ALoadLeavesWhoeverStandsClearWhereTheyAre()
+    {
+        // A hand's breadth off the counter's corner, where the squares round both would meet and the bodies do not.
+        var (world, player) = Living();
+        (player.X, player.Z) = (60.55, 4.35);
+        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world)).Agents.First(agent => agent.Id == player.Id);
+        Assert.Equal((60.55, 4.35), (loaded.X, loaded.Z));
+    }
+
+    static double? Ahead(WorkTool tool, WorkSpots.Spot at)
+    {
+        var (fx, fz) = (Math.Sin(at.Yaw), Math.Cos(at.Yaw));
+        for (var d = 0.0; d < 1; d += .01)
+            if (Math.Abs(at.X + fx * d - tool.X) < tool.Sx / 2 && Math.Abs(at.Z + fz * d - tool.Z) < tool.Sz / 2) return d;
+        return null;
+    }
+}

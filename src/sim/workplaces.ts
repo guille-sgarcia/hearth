@@ -85,8 +85,15 @@ export const WORK_SITES: WorkSite[] = [
     { x: 51.15, z: 6.35, sx: 0.9, sz: 1.35 },
   ]),
   room("bakery", "Bakery", "Bake", "bakery", "bakery", 58.4, 62.85, 7.5, [
-    { x: 62.85, z: 7.5, sx: 1.45, sz: 1.05 },
-    { x: 59.7, z: 5.15, sx: 1.05, sz: 0.62 },
+    { x: 61.625, z: 7.91, sx: 1.95, sz: 1.06 }, // the oven
+    { x: 62.75, z: 6.1, sx: 0.74, sz: 2.1 }, // the bench
+    { x: 60, z: 5.77, sx: 0.6, sz: 1.99 }, // the counter
+    { x: 58.71, z: 6.05, sx: 0.38, sz: 2.34 }, // the bread shelves
+    { x: 59.5, z: 8.13, sx: 0.66, sz: 0.5 }, // the trolley
+    { x: 64.44, z: 6.325, sx: 0.48, sz: 2.1 }, // the stores
+    { x: 63.8, z: 8.03, sx: 1.6, sz: 0.7 }, // sacks and mixer
+    { x: 63.785, z: 3.545, sx: 1.58, sz: 0.52 }, // the window table
+    { x: 59.4, z: 3.73, sx: 1.6, sz: 0.64 }, // a table for two
   ]),
   room("ferry", "Ferry", "Take the wheel", "ferry", "ferry", 66.8, 70, 7.55, [
     { x: 70, z: 7.55, sx: 1.15, sz: 0.85 },
@@ -108,7 +115,22 @@ export const WORK_SITES: WorkSite[] = [
     { x: 112, z: 7.45, sx: 1.65, sz: 0.85 },
   ]),
   room("clinic", "Lane clinic", "See the visit", "clinic", "clinic", 117.2, 119.2, 6.4, [
-    { x: 119.2, z: 6.4, sx: 1.15, sz: 0.7 },
+    { x: 121.47, z: 6.3, sx: 0.7, sz: 1.44 }, // the desk
+    { x: 120.97, z: 6.3, sx: 0.26, sz: 0.44 }, // the stool at it
+    { x: 118.4, z: 6.825, sx: 0.42, sz: 0.47 }, // the trolley
+    { x: 117.65, z: 7.54, sx: 0.6, sz: 0.74 }, // the drip
+    { x: 121.73, z: 8.17, sx: 0.5, sz: 0.52 }, // the files
+    { x: 121.48, z: 5.16, sx: 0.44, sz: 0.44 }, // the patient's chair
+    { x: 117.725, z: 6.14, sx: 0.75, sz: 2.06 }, // the couch
+    { x: 118.36, z: 6.1, sx: 0.34, sz: 0.52 }, // its step
+    { x: 119.66, z: 8.175, sx: 3.58, sz: 0.53 }, // the sink and counter
+    { x: 122.76, z: 8.13, sx: 1.44, sz: 0.46 }, // the scales, and the corner behind the medicines
+    { x: 123.15, z: 6.7, sx: 0.66, sz: 1.44 }, // the medicines
+    { x: 123.08, z: 5.55, sx: 0.8, sz: 0.72 }, // the wheelchair
+    { x: 123.22, z: 4.23, sx: 0.5, sz: 1.68 }, // the chairs to wait on
+    { x: 122.32, z: 3.54, sx: 0.64, sz: 0.42 }, // the low table
+    { x: 117.78, z: 3.71, sx: 0.72, sz: 0.66 }, // the plant
+    { x: 117.42, z: 4.43, sx: 0.22, sz: 0.62 }, // the leaflets
   ], true),
   room("reading-room", "Reading room", "Take the class", "reading-room", "reading-room", 125.6, 127.6, 6.5, [
     { x: 127.6, z: 6.5, sx: 1.4, sz: 0.7 },

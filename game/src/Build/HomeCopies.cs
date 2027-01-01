@@ -56,7 +56,8 @@ public static class HomeCopies
         or "decor/table-lamp" or "decor/floor-lamp"
         or "living/table-lamp" or "living/floor-lamp" or "living/side-table" or "living/loveseat"
         or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table"
-        or "table" or "dining/dining-chair" or "television" or "living/television";
+        or "table" or "dining/dining-chair" or "television" or "living/television"
+        or "shells/bakery" or "shells/clinic";
 
     /// <summary>Give a placed piece (tinted already) its copy.</summary>
     public static void Add(Node3D node, string stem, string? finish, bool propTint = false)
@@ -94,7 +95,7 @@ public static class HomeCopies
     /// </summary>
     static (ArrayMesh Whole, ArrayMesh Few)? Join(Node3D root, List<MeshInstance3D> meshes, string stem)
     {
-        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink";
+        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink" || stem.StartsWith("shells/");
         // Compatibility multiplies the sampled diffuse tile by the raw vertex
         // channel in display space. Only the original vertex paint is linear.
         bool display = matching && RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";

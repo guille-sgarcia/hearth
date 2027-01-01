@@ -256,6 +256,7 @@ public static class SaveFormat
         BuildLife.SettleBath(world);
         BuildLife.SyncBuiltins(world, loading: true);
         if (Broken(world) is { } broken) throw new InvalidDataException($"Save is damaged ({broken})");
+        ClearOfFittings(world);
         Upkeep.Labels(world);
         RunNote.Restore(world);
         // (Their mood is worked out once a sim minute and not saved: worked out again now, not nought until the next.)
@@ -267,6 +268,19 @@ public static class SaveFormat
             agent.Emotion = felt;
         }
         return world;
+    }
+
+    /// <summary>A workplace has been furnished since: whoever was saved where a piece now stands is on the clear floor beside it, and who was at work there is at their work.</summary>
+    static void ClearOfFittings(World world)
+    {
+        foreach (var agent in world.Agents)
+        {
+            if ((agent.Story ?? 0) != 0 || Workplaces.WORK_SITES.FirstOrDefault(room => agent.X > room.MinX && agent.X < room.MaxX && agent.Z > room.MinZ && agent.Z < room.MaxZ) is not { } site) continue;
+            if (site.Tools.Exists(tool => JsMath.Hypot(Math.Max(0, Math.Abs(agent.X - tool.X) - tool.Sx / 2), Math.Max(0, Math.Abs(agent.Z - tool.Z) - tool.Sz / 2)) < Grid.PINCH_RADIUS) &&
+                Actions.ClearSpot(world, agent, site.DoorX, site.UseZ - 1, 0) is { } clear) (agent.X, agent.Z) = (clear.X, clear.Z);
+            if (WorkSpots.Has(site) && agent.Action is { Type: "shift" } shift && shift.WorkplaceId == site.Id &&
+                !WorkSpots.Stands(site).Any(at => JsMath.Hypot(agent.X - at.X, agent.Z - at.Z) < .6)) Careers.Beside(world, agent, site);
+        }
     }
 
     /// <summary>What a day cannot be played without and nothing above makes good: the first of it that is missing, or null.</summary>

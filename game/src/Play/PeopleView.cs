@@ -47,6 +47,8 @@ public partial class PeopleView : Node3D
         /// <summary>Where and when the floor was last felt for: it is asked again when they have moved, or a moment later.</summary>
         public (float X, float Z, float Story, bool Standing) FloorAt = (float.NaN, 0, 0, false);
         public double FloorTime;
+        /// <summary>At work, or on the step to or from it: where they are drawn.</summary>
+        public Vector2? ToWork;
         public bool Seen;
         public double MemoryStamp = -1;
         public double TalkStamp = -1;
@@ -581,6 +583,31 @@ public partial class PeopleView : Node3D
         if (figure.NearLost && !rig.Queued && !rig.Failed && rig.LookRef != null) Queue(rig, rig.LookRef);
     }
 
+    /// <summary>
+    /// The sim puts whoever begins a shift at their place at once: they are seen to walk the step or two there, and back
+    /// from the piece (<see cref="WorkSpots"/>) to where the sim has them when it is over.
+    /// </summary>
+    void ToWork(Rig rig, Person person, in AgentSnapshot agent, ref Placement place)
+    {
+        var at = WorkSpots.Of(agent) != null;
+        if (!at && rig.ToWork == null) return;
+        var goal = new Vector2(place.X, place.Z);
+        if (rig.ToWork is not { } from)
+        {
+            from = new Vector2(person.Position.X, person.Position.Z);
+            if (rig.Fresh || !person.Visible || from.DistanceTo(goal) > 4) from = goal;
+        }
+        var way = goal - from;
+        if (way.Length() > (at ? 0.03f : 0.12f) && way.Length() < 4)
+        {
+            // (Away from it they are already walking: a little quicker than that, to be where they are.)
+            from = from.MoveToward(goal, (float)_dt * (at ? 1.1f : 2.4f));
+            (place.X, place.Z, place.Yaw, place.Kind) = (from.X, from.Y, MathF.Atan2(way.X, way.Y), PoseKind.Idle);
+            rig.ToWork = from;
+        }
+        else rig.ToWork = at ? goal : null;
+    }
+
     void Place(Rig rig, Person person, in AgentSnapshot agent, SimSnapshot snap)
     {
         var place = Placing.Of(agent, snap, _objects);
@@ -611,6 +638,7 @@ public partial class PeopleView : Node3D
                 rig.FloorTime = _clock;
             }
         }
+        ToWork(rig, person, agent, ref place);
         var x = place.X;
         var z = place.Z;
         var yaw = place.Yaw;
@@ -826,6 +854,7 @@ public partial class PeopleView : Node3D
             if (person.Kind != PoseKind.Talk) return null;
             return Acts.ForTone(agent.TalkTone, person.Speaking);
         }
+        if (WorkSpots.Of(agent) is { } spot) { if (place.Kind == PoseKind.Idle) return null; rig.Top = spot.Top; return Acts.ById(spot.Act); }
         if (agent.Action == "shift") { rig.Top = Placing.TopOf("cook", ""); return Acts.ForAction("shift"); }
         if (agent.LingerAt is { } at) { rig.Top = at == "planting" ? 0 : 0.8f; return Acts.ForAction("linger", at); }
         if (agent.Posture is "go" or "ride" || agent.Held != null) return null;

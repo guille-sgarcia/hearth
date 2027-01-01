@@ -1,0 +1,89 @@
+{
+  "class": "building",
+  "source": "art/fittings/shops.py",
+  "stem": "shells/bakery",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      -2.9
+    ],
+    "doorway": [
+      0,
+      0.06,
+      -2.7
+    ],
+    "bench edge": [
+      0.78,
+      0.92,
+      0.3
+    ],
+    "counter": [
+      -1.3,
+      1.18,
+      -0.2
+    ],
+    "oven mouth": [
+      0,
+      0.87,
+      1.6
+    ]
+  },
+  "moving_parts": [
+    "path_front",
+    "w_w_base",
+    "w_w_upper",
+    "w_w_bars",
+    "w_w_glass",
+    "w_e_base",
+    "w_e_upper",
+    "w_e_bars",
+    "w_e_glass",
+    "w_n_base",
+    "w_n_upper",
+    "w_n_bars",
+    "w_n_glass",
+    "w_s_base",
+    "w_s_upper",
+    "w_s_bars",
+    "w_s_glass",
+    "w_s_case",
+    "door_l",
+    "door_l_glass",
+    "door_r",
+    "door_r_glass",
+    "front_shop",
+    "front_awning",
+    "front_sign",
+    "yard_tubs",
+    "roof_main",
+    "roof_end",
+    "roof_chimney",
+    "ceiling_slab",
+    "ceiling_beams",
+    "in_oven",
+    "in_bench",
+    "goods_bench",
+    "in_counter",
+    "in_case",
+    "goods_counter",
+    "in_racks",
+    "goods_racks",
+    "w_w_menu",
+    "in_store",
+    "goods_store",
+    "in_mixer",
+    "goods_sacks",
+    "in_trolley",
+    "goods_trolley",
+    "in_window",
+    "goods_window",
+    "in_table",
+    "goods_table",
+    "goods_rugs",
+    "w_w_curtains",
+    "w_e_curtains",
+    "w_n_hung"
+  ],
+  "far": "HomeCopies"
+}
