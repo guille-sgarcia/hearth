@@ -77,17 +77,17 @@ public static class HudSimCommands
                 break;
             }
             case HudCommand.PinWant pin when Find(pin.AgentId) is { } agent:
-                if (Wants.Pin(agent, pin.WantId))
+                if (Believed.In(world, () => Wants.Pin(agent, pin.WantId)))
                 {
-                    var want = agent.Life?.Wants.FirstOrDefault((w) => w.Id == pin.WantId);
+                    var want = Believed.In(world, () => agent.Life?.Wants.FirstOrDefault((w) => w.Id == pin.WantId));
                     if (want != null) notice?.Invoke(want.Pinned ? $"Pinned: {want.Label}" : $"Unpinned: {want.Label}");
                 }
                 break;
-            case HudCommand.Goal goal when Find(goal.AgentId) is { } agent:
-                if (LifeGoals.Choose(world, agent, goal.Key) && goal.Key != null)
+            case HudCommand.Goal goal when (Find(goal.AgentId) ?? Believed.Unfound(world, goal.AgentId)) is { } agent:
+                if (Believed.In(world, () => LifeGoals.Choose(world, agent, goal.Key)) && goal.Key != null)
                 {
                     Guide.Do(world, "goal");
-                    notice?.Invoke($"{agent.Name.Split(' ')[0]}'s goal: {LifeGoals.TitleOf(world, agent, goal.Key)}");
+                    notice?.Invoke($"{agent.Name.Split(' ')[0]}'s goal: {Believed.In(world, () => LifeGoals.TitleOf(world, agent, goal.Key))}");
                 }
                 break;
             case HudCommand.Host host when Find(host.AgentId) is { } agent:
@@ -102,7 +102,7 @@ public static class HudSimCommands
             case HudCommand.EndGuide:
                 Guide.Dismiss(world);
                 break;
-            case HudCommand.Dress dress when Find(dress.AgentId) is { } agent:
+            case HudCommand.Dress dress when (Find(dress.AgentId) ?? Believed.Unfound(world, dress.AgentId)) is { } agent:
                 Hearth.Core.Sim.Dress.ChangeInto(world, agent, dress.Occasion, "player");
                 notice?.Invoke($"{agent.Name.Split(' ')[0]} changed");
                 break;
@@ -168,8 +168,7 @@ public static class HudSimCommands
                 var played = Households.SwitchHousehold(world, switchHome.HouseholdId);
                 var name = world.Households.FirstOrDefault((h) => h.Id == switchHome.HouseholdId)?.Name ?? "home";
                 if (played != null) notice?.Invoke($"Playing {played.Name.Split(' ')[0]} at {name}");
-                // (Whoever lived there alone and has not been found: no more than the list of people says.)
-                else if (world.Life?.Crime?.Bodies.Find((body) => body.HouseholdId == switchHome.HouseholdId) is { } unseen) notice?.Invoke($"{unseen.Name.Split(' ')[0]}: {HudCapture.Missed(world, unseen.At).Replace("Not", "not", StringComparison.Ordinal)}");
+                else notice?.Invoke("They cannot be played just now");
                 break;
             }
             case HudCommand.Money money:

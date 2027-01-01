@@ -418,19 +418,6 @@ public sealed class Near : JsObject
     public string Relation { get; set; } = "";
 }
 
-/// <summary>One line of somebody's list of people, for as long as nobody knows that there is nobody behind it.</summary>
-public sealed class Known : JsObject
-{
-    public string Who { get; set; } = "";
-    public string Word { get; set; } = "";
-    public string Title { get; set; } = "";
-    public string Stage { get; set; } = "";
-    /// <summary>How close they felt, this one to them and they to this one (0..100), and whether they were friends.</summary>
-    public double Mine { get; set; }
-    public double Theirs { get; set; }
-    public bool? Friend { get; set; }
-}
-
 /// <summary>Somebody who has been killed and not been found yet. They are off the lane already; nobody knows it.</summary>
 public sealed class Body : JsObject
 {
@@ -447,13 +434,8 @@ public sealed class Body : JsObject
     public List<Near> Close { get; set; } = new();
     /// <summary>Where they worked.</summary>
     public string? Career { get; set; }
-    /// <summary>How they stood with those who knew them, as those people's lists had it.</summary>
-    public List<Known> Known { get; set; } = new();
-    /// <summary>What a list of the household still shows of them: which place they had in it, their wool, and how they looked and how old (for their picture).</summary>
-    public double? Seat { get; set; }
-    public string? Wool { get; set; }
-    public Appearance? Look { get; set; }
-    public string? Stage { get; set; }
+    /// <summary>What every list still has of them (<see cref="Believed"/>).</summary>
+    public Left? Left { get; set; }
     /// <summary>Whom their marks go to once they are found, and how many.</summary>
     public string? Heir { get; set; }
     public double? Marks { get; set; }
@@ -486,6 +468,9 @@ public sealed class CrimeState : JsObject
     public List<Plan> Plans { get; set; } = new();
     public List<Sign> Signs { get; set; } = new();
     public List<Body> Bodies { get; set; } = new();
+    /// <summary>Which house is played, and when somebody of it last saw each person (<see cref="Believed.NotSeenSince"/>).</summary>
+    public string? SeenBy { get; set; }
+    public OrderedMap<double> LastSeen { get; set; } = new();
     /// <summary>Where everybody has been lately, kept only while there is a reason to (<see cref="Trail"/>).</summary>
     public List<Stay> Trail { get; set; } = new();
     /// <summary>Household id → until when they keep the door locked.</summary>

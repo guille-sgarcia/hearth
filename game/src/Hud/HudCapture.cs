@@ -80,7 +80,14 @@ public static class HudCapture
     {
         var cached = Last.GetOrCreateValue(world);
         if (cached.View != null && cached.Key == Key(world, controlledId, cardTarget)) return cached.View;
-        var view = SocialModel.ReadTogether(world, () => Read(world, controlledId, cardTarget));
+        // (As it is believed to be: nobody on it is missing whom nobody has found. What can be seen to be empty is, though: a chair, and who is within reach.)
+        var view = Believed.In(world, () => SocialModel.ReadTogether(world, () => Read(world, controlledId, cardTarget)));
+        if (view != null && world.Life?.Crime?.Bodies.Count > 0 && world.Agents.Find((agent) => agent.Id == view.AgentId) is { } me)
+            view = view with
+            {
+                Prompt = PromptFor(world, me, out var near), Reach = near,
+                Card = cardTarget == null ? null : CardFor(world, me, cardTarget),
+            };
         cached.Key = Key(world, controlledId, cardTarget);
         return cached.View = view;
     }
@@ -133,7 +140,7 @@ public static class HudCapture
                 id => world.Objects.FirstOrDefault(o => o.Id == id)?.Label ?? "");
             return new HudBond(row.Other.Id, FirstName(row.Other.Name), word, title, Life.PairLabel(world, player.Id, row.Other.Id))
                 {
-                    FullName = person.Name, Activity = run?.Label ?? SocialModel.PostureOf(person) switch
+                    FullName = person.Name, Activity = Missed(world, person.Id) ?? run?.Label ?? SocialModel.PostureOf(person) switch
                     {
                         "sleep" => "Asleep", "wash" => "Washing", "eat" => "Eating", "sit" => "Sitting",
                         "walk" => "Walking", "work" => "Working", "talk" => "Talking", _ => "Free"
@@ -143,19 +150,11 @@ public static class HudCapture
                     Memories = ReactionHistory.Strongest(player, row.Other.Id)
                 };
         }).ToList();
-        // (Nobody knows yet that there is nobody there. They have just not been seen.)
-        foreach (var body in world.Life?.Crime?.Bodies ?? new())
-            if (body.Known.Find((row) => row.Who == player.Id) is { } knew)
-                bonds.Add(new HudBond(body.Who, FirstName(body.Name), knew.Word, knew.Title, knew.Stage) { FullName = body.Name, Activity = Missed(world, body.At), Place = "", Memories = ReactionHistory.Strongest(player, body.Who) });
-
         var memberIds = home?.MemberIds ?? new List<string> { player.Id };
         var members = memberIds.Select((id) => world.Agents.FirstOrDefault((a) => a.Id == id))
             .Where((a) => a != null)
-            .Select((a) => new HudMember(a!.Id, a.Name, string.IsNullOrEmpty(a.Wearing?.Occasion) ? null : a.Wearing.Occasion))
+            .Select((a) => new HudMember(a!.Id, a.Name, string.IsNullOrEmpty(a.Wearing?.Occasion) ? null : a.Wearing.Occasion) { Missing = a.Id == player.Id ? null : Missed(world, a.Id) })
             .ToList();
-        // (The same for the household: they keep their place in it.)
-        var unseen = (world.Life?.Crime?.Bodies ?? new()).Where((body) => body.HouseholdId == player.HouseholdId).OrderBy((body) => body.Seat ?? 99).ToList();
-        foreach (var body in unseen) members.Insert((int)Math.Min(body.Seat ?? 99, members.Count), new HudMember(body.Who, body.Name, null) { Missing = Missed(world, body.At) });
         var homes = world.Households.Select((h) => new HudHome(h.Id, h.Name, h.Id == player.HouseholdId)).ToList();
 
         var duties = Workplaces.AllSites.Select((site) => Duties.DutyViewOf(world, site.Id)).Where((v) => v != null).Select((v) => v!).ToList();
@@ -164,7 +163,6 @@ public static class HudCapture
 
         var people = new Dictionary<string, HudPerson>();
         foreach (var agent in world.Agents) people[agent.Id] = new HudPerson(FirstName(agent.Name), Hearth.Core.Sim.Look.Wools.For(world, agent).Name);
-        foreach (var body in world.Life?.Crime?.Bodies ?? new()) people[body.Who] = new HudPerson(FirstName(body.Name), body.Wool ?? "");
 
         return new HudState
         {
@@ -589,12 +587,13 @@ public static class HudCapture
         return null;
     }
 
-    /// <summary>"Not seen since 20:00": the half hour before, and the day where it was another one.</summary>
-    internal static string Missed(World world, double at)
+    /// <summary>"Not seen since 20:00": the half hour before, and the day where it was another one; null for anybody seen in the last hours.</summary>
+    static string? Missed(World world, string id)
     {
+        if (Believed.NotSeenSince(world, id) is not { } at) return null;
         var since = Math.Floor((at - 1) / 30) * 30;
-        var days = Math.Floor(world.Clock.Day) - Math.Floor(since / 1440);
-        return $"Not seen since {Time.FormatClock(since % 1440)}{(days >= 1 ? " yesterday" : "")}";
+        var day = Math.Floor(since / 1440);
+        return $"Not seen since {Time.FormatClock(since % 1440)}{(Math.Floor(world.Clock.Day) - day) switch { <= 0 => "", 1 => " yesterday", < 7 => $" on {Calendar.WeekdayName(day)}", _ => ", days ago" }}";
     }
 
     static string Fallback(string? verb, string? clip) =>
@@ -610,7 +609,10 @@ public static class HudCapture
         return string.IsNullOrEmpty(word) ? "" : char.ToUpperInvariant(word[0]) + word[1..];
     }
 
-    public static HudCard? CardFor(World world, Agent player, string target)
+    public static HudCard? CardFor(World world, Agent player, string target) =>
+        target.StartsWith(PERSON, StringComparison.Ordinal) ? Believed.In(world, () => CardOf(world, player, target)) : CardOf(world, player, target);
+
+    static HudCard? CardOf(World world, Agent player, string target)
     {
         if (target.StartsWith(GROUND))
         {

@@ -148,7 +148,7 @@ static class Traces
         if (way.Own) Missing(world, plan, item, who, way);
         var sky = Weathers.WeatherOf(world);
         double gone = now + (sky.Wet ? 10 : 36) * 60;
-        if (!indoors || sky.Wet)
+        if (!indoors || sky.Wet && who.HomeChunkId != item.Place)
             Here(Clue("trace", "chance", SHOE, who.Id, who.Id, "deed", "A shoe print in the soft ground", item.Place, item.X, item.Z, 0, $"{item.Place}/way"), $"It is the size and the tread of {name}'s", true, gone);
         WentOut(world, plan, item, who);
         OutToo(world, plan, item, who);
@@ -158,10 +158,16 @@ static class Traces
         foreach (var other in world.Agents)
         {
             if (other.Id == who.Id || other.Id == target.Id || !Grown.Is(other) || other.HomeChunkId == item.Place) continue;
-            if (item.Stays.FindLast((stay) => stay.Who == other.Id && stay.Place == item.Place && stay.Until - stay.From >= 4) is not { } was || Dice(world, plan, "other" + other.Id) < 0.45) continue;
-            var left = Clue(indoors ? "print" : "trace", "chance", indoors ? HAND : SHOE, other.Id, other.Id, "stay", indoors ? "A hand print by the door" : "A shoe print in the soft ground", item.Place, item.X, item.Z, 0, $"{item.Place}/way");
-            left.At = Math.Min(was.Until, now);
-            Here(left, indoors ? $"It is {Life.First(other)}'s" : $"It is the size and the tread of {Life.First(other)}'s", true, indoors ? null : gone);
+            if (item.Stays.FindLast((stay) => stay.Who == other.Id && stay.Place == item.Place && stay.Until - stay.From >= 4) is not { } was) continue;
+            void Theirs(string kind, string text, string reading, double? fades)
+            {
+                var left = Clue(kind, "chance", kind == "print" ? HAND : SHOE, other.Id, other.Id, "stay", text, item.Place, item.X, item.Z, 0, $"{item.Place}/way");
+                left.At = Math.Min(was.Until, now);
+                Here(left, reading, true, fades);
+            }
+            if (indoors && Dice(world, plan, "other" + other.Id) >= 0.45) Theirs("print", "A hand print by the door", $"It is {Life.First(other)}'s", null);
+            // (The ground before a door is as soft for them, on a wet day.)
+            if ((!indoors || sky.Wet) && Dice(world, plan, (indoors ? "tread" : "other") + other.Id) >= 0.45) Theirs("trace", "A shoe print in the soft ground", $"It is the size and the tread of {Life.First(other)}'s", gone);
         }
         Quarrels(world, plan, item, who, target);
         // Time to put things straight, for a careful one whom nobody disturbed.
@@ -264,7 +270,7 @@ static class Traces
             if (Channels.RunningActivities(other).Exists((action) => action.Type == "shift")) continue;
             // (Whoever did it has been on the way for a while. Only now and then is it told of somebody who had just gone out, or that alone would clear them.)
             if (item.At - last.Until < 30 && Dice(world, plan, "just" + other.Id) < 0.75) continue;
-            if (world.Agents.Find((one) => one.Id != other.Id && one.Id != who.Id && Grown.Is(one) && item.Stays.Exists((stay) => stay.Who == one.Id && stay.Place == other.HomeChunkId && stay.From <= last.Until && stay.Until >= last.Until)) is not { } mate) continue;
+            if (world.Agents.Find((one) => one.Id != other.Id && Grown.Is(one) && item.Stays.Exists((stay) => stay.Who == one.Id && stay.Place == other.HomeChunkId && stay.From <= last.Until && stay.Until >= last.Until)) is not { } mate) continue;
             var clue = Clue("seen", "chance", 0.45, other.Id, other.Id, "sight", $"{Life.First(other)} went out at about {About(last.Until)}, and did not say where", other.HomeChunkId, 0, 0, 0, "");
             (clue.CaseId, clue.Holder, clue.At) = (item.Id, mate.Id, last.Until);
             Crime.Leave(world, clue);
@@ -304,7 +310,7 @@ static class Traces
             if (who.Id == item.Doer || who.Id == item.Victim || !Grown.Is(who) || who.Life?.Moodlets.Exists((mood) => mood.Id is "dark:fear" or "dark:shock" && mood.Value <= -5) != true || state.Clues.Exists((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Points == who.Id)) continue;
             foreach (var other in world.Agents)
             {
-                if (other.Id == who.Id || other.Id == item.Doer || !Grown.Is(other) || other.HouseholdId != who.HouseholdId && !Spoke(other, who, item.At) || Life.Hash(world, item.Id + who.Id + other.Id, "shaken", Math.Floor(now / 1440)) > 0.16) continue;
+                if (other.Id == who.Id || !Grown.Is(other) || other.HouseholdId != who.HouseholdId && !Spoke(other, who, item.At) || Life.Hash(world, item.Id + who.Id + other.Id, "shaken", Math.Floor(now / 1440)) > 0.16) continue;
                 var clue = Clue("manner", "chance", 0.34, who.Id, who.Id, "fear", $"{Life.First(who)} has not been right since that night. Jumps at every knock", "", 0, 0, 0, "");
                 (clue.CaseId, clue.Holder) = (item.Id, other.Id);
                 Crime.Leave(world, clue);
@@ -369,7 +375,7 @@ static class Traces
         {
             // (Each at a minute of their own: not all in the first one.)
             if (other.Id == item.Doer || other.Id == item.Victim || !Grown.Is(other) || !Trail.Outdoors(other.X, other.Z) || since < 1 + Life.Hash(world, item.Id + other.Id, "minute") * (Sim.Deed.AFTER - 6)) continue;
-            if (Sim.Deed.Witness(world, other, item.Doer, item.Victim) is { } saw && AlsoSeen(world, item, other.Id, saw.Id, Trail.PlaceOf(other), other.X, other.Z, now)) return;
+            if (Sim.Deed.Witness(world, other, item.Victim, item.Id) is { } saw && AlsoSeen(world, item, other.Id, saw.Id, Trail.PlaceOf(other), other.X, other.Z, now)) return;
         }
     }
 

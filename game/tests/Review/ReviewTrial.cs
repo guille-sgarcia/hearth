@@ -31,28 +31,49 @@ public class ReviewTrial : IDisposable
             var world = SaveFormat.LoadWorld(real.Save);
             var item = Crime.CaseOf(world, real.CaseId)!;
             Traces(world, item, seed);
+            // (And as it stands three hours after the deed, when everybody has come in who will: on a copy, with every sample read and everybody asked.)
+            BuildLife.ResetPublished();
+            var late = SaveFormat.LoadWorld(real.Save);
+            late.Clock.TimeScale = Time.PACE_SCALE[3];
+            var then = Crime.CaseOf(late, real.CaseId)!;
+            while (Life.Now(late) < then.At + 200) SimLoop.Simulate(late, 1);
+            Traces(late, then, seed, "LATE");
+            Asked(late, then, seed);
+            BuildLife.ResetPublished();
             var officer = world.Agents.Where((agent) => Grown.Is(agent) && agent.Id != real.Doer && agent.Id != real.Victim && Crime.MayLead(world, item.Id, agent.Id) == null && !Disposition.Has(agent, "loner"))
                 .OrderBy((agent) => Life.Hash(world, agent.Id, "review-officer")).FirstOrDefault();
             if (officer == null) { Kit.Out($"JUST {seed} unstaffed"); continue; }
-            foreach (var how in new[] { "patient", "prompt", "critic" })
+            foreach (var how in new[] { "patient", "critic", "resident", "town" })
             {
                 // (The old way only where it was asked for: its own choice of officer.)
-                if (how == "critic" && seed is < 930000 or >= 951000) continue;
-                var who = how == "critic" ? world.Agents.Where((b) => Grown.Is(b) && b.Id != real.Doer && b.Id != real.Victim && Crime.MayLead(world, item.Id, b.Id) == null && !Disposition.Has(b, "loner")).OrderBy((b) => Life.Hash(world, b.Id, "officer")).First().Id : officer.Id;
-                Kit.Out($"JUST {seed} {real.Kind} {real.Way} story {item.Story:0} best {real.Best:0} innocent {real.Innocent:0} {how} {Work(real, who, how, days, seed)}");
+                var who = officer.Id;
+                Kit.Out($"JUST {seed} {real.Kind} {real.Way} story {item.Story:0} best {real.Best:0} innocent {real.Innocent:0} {how} {Work(real, who, how, how == "patient" ? days : 7, seed)}");
             }
         }
     }
 
     /// <summary>What there is, whom it points at, and whether it is so: for what the wording gives away.</summary>
-    static void Traces(World world, Case item, int seed)
+    static void Asked(World world, Case item, int seed)
+    {
+        var names = (world.Life!.Family?.People ?? new()).ToDictionary((person) => person.Id, (person) => person.Name.Split(' ')[0]);
+        foreach (var agent in world.Agents) names[agent.Id] = Life.First(agent);
+        foreach (var agent in world.Agents.Where((agent) => Grown.Is(agent) && agent.Id != item.Victim))
+            foreach (var topic in new[] { "where", "saw", "heard" })
+            {
+                if (Detecting.Ask(world, item.Id, agent.Id, Crime.TOWN, topic, "calm", 0.9).Statement is not { } said) continue;
+                var text = said.Clues.Count > 0 ? "tells something" : Kit.Shape(world, names, said.Text, agent.Id, item.Victim);
+                Kit.Out($"ASK {seed} {(agent.Id == item.Doer ? "doer" : "innocent")} {topic} {(said.Uneasy ? "uneasy" : "calm")} | {text}");
+            }
+    }
+
+    static void Traces(World world, Case item, int seed, string tag = "TRACE")
     {
         var names = (world.Life!.Family?.People ?? new()).ToDictionary((person) => person.Id, (person) => person.Name.Split(' ')[0]);
         foreach (var agent in world.Agents) names[agent.Id] = Life.First(agent);
         foreach (var clue in Crime.StateOf(world).Clues.Where((clue) => clue.CaseId == item.Id))
         {
             var about = clue.Points ?? "";
-            Kit.Out($"TRACE {seed} {(clue.Points == null ? "nobody" : clue.Points == item.Doer ? "doer" : "innocent")} {clue.Kind}/{clue.Shows}/{clue.Strength:0.00}/{clue.Source.Split(':')[0]}{(clue.Mistaken == true ? "/mistaken" : "")} | {Kit.Shape(world, names, clue.Text, about, item.Victim)} | {Kit.Shape(world, names, clue.Reading ?? "", about, item.Victim)}");
+            Kit.Out($"{tag} {seed} {(clue.Points == null ? "nobody" : clue.Points == item.Doer ? "doer" : "innocent")} {clue.Kind}/{clue.Shows}/{clue.Strength:0.00}/{clue.Source.Split(':')[0]}{(clue.Mistaken == true ? "/mistaken" : "")}/{clue.At - item.At:0}/{(clue.Lab == true ? "lab" : "plain")} | {Kit.Shape(world, names, clue.Text, about, item.Victim)} | {Kit.Shape(world, names, clue.Reading ?? "", about, item.Victim)}");
         }
     }
 
@@ -64,11 +85,14 @@ public class ReviewTrial : IDisposable
         var state = world.Life!.Crime!;
         state.Calm = double.MaxValue;
         var me = Kit.P(world, officerId);
-        Kit.Detective(world, me);
+        var hands = how is "patient" or "critic";
+        if (how != "town") Kit.Detective(world, me, hands);
+        if (how == "resident") foreach (var agent in world.Agents) agent.Role = "resident";
         var item = Crime.CaseOf(world, real.CaseId)!;
         var start = Life.Now(world);
         double next = start, shift = -1;
         var (blocked, orders, refused) = (0, 0, 0);
+        var (led, lost) = (false, 0);
         var story = new List<string>();
         var hearings = new List<string>();
         var ended = "open";
@@ -78,8 +102,8 @@ public class ReviewTrial : IDisposable
         {
             var now = Life.Now(world);
             var minute = world.Clock.Minute;
-            if (shift != world.Clock.Day && minute is >= 460 and < 870 && Town.WorkDay(Careers.Police, world.Clock.Day)) { shift = world.Clock.Day; Actions.AttendWork(world, me, Station.Id, "follow"); }
-            if (me.Action is { Type: "shift", WorkplaceId: Station.Id, Waypoints: null, PoliceOrder: null } && now >= next)
+            if (hands && shift != world.Clock.Day && minute is >= 460 and < 870 && Town.WorkDay(Careers.Police, world.Clock.Day)) { shift = world.Clock.Day; Actions.AttendWork(world, me, Station.Id, "follow"); }
+            if (hands && me.Action is { Type: "shift", WorkplaceId: Station.Id, Waypoints: null, PoliceOrder: null } && now >= next)
             {
                 next = now + 3;
                 if (how == "critic") { if (Crime.File(world, item.Id) is { } file) PoliceRound.Next(world, me, file, true); }
@@ -94,6 +118,8 @@ public class ReviewTrial : IDisposable
                 }
             }
             var order = me.Action?.PoliceOrder;
+            // (The file was theirs, and has gone to somebody else.)
+            if (item.Lead == me.Id) led = true; else if (led) { led = false; lost++; }
             // (Who stands how, just before a hearing is held.)
             var hearing = item.State == "charged" && item.Hearing is { Guilty: null } set && set.At - now is < 12 and > -40 ? item.Hearing : null;
             var before = hearing != null ? Standing(world, item) : "";
@@ -117,7 +143,7 @@ public class ReviewTrial : IDisposable
             foreach (var clue in state.Clues.Where((clue) => clue.CaseId == item.Id)) Kit.Out($"TELL {seed} {how} CLUE {clue.State} {clue.Kind}/{clue.Shows} {clue.Strength:0.00} points {clue.Points} holder {clue.Holder} src {clue.Source}{(clue.Mistaken == true ? " MISTAKEN" : "")}: {clue.Text} / {clue.Reading}");
             foreach (var said in item.Statements) Kit.Out($"TELL {seed} {how} SAID {said.Who} {said.Topic} {said.About} claims {said.Claims} backs {said.Backs} denies {said.Denies} false {said.False} kept {said.Kept}: {said.Text}");
         }
-        return $"{ended}{(ended == "open" && item.State != "open" ? "-" + item.State : "")} arrests {arrests.Count(who => who != real.Doer)}/{arrests.Count} heard {heard} orders {orders} refused {refused} blocked {blocked} {string.Join(" ", hearings)} END {Standing(world, item)}";
+        return $"{ended}{(ended == "open" && item.State != "open" ? "-" + item.State : "")} arrests {arrests.Count(who => who != real.Doer)}/{arrests.Count} heard {heard} orders {orders} refused {refused} blocked {blocked} lost {lost} manner {state.Clues.Count((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Source == "guilt")}/{state.Clues.Count((clue) => clue.CaseId == item.Id && clue.Kind == "manner" && clue.Source == "fear")} {string.Join(" ", hearings)} END {Standing(world, item)} WHY {(ended == "right" || !world.Agents.Exists((agent) => agent.Id == real.Doer) ? "-" : Law.MayArrest(world, item.Id, real.Doer, Crime.TOWN) ?? "could be arrested")} best {(world.Agents.Exists((agent) => agent.Id == real.Doer) ? NaturalCases.Most(world, item.Id, real.Doer) : 0):0}";
     }
 
     /// <summary>Everybody's weight, the highest first: "doer 71 named, nia 40".</summary>

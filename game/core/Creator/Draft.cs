@@ -91,7 +91,9 @@ public static class CreatorDraft
     }
 
     /// <summary>The household's members as deep copies, in household order.</summary>
-    public static List<Member> MembersOf(World world, string householdId, Catalogue? cat = null)
+    public static List<Member> MembersOf(World world, string householdId, Catalogue? cat = null) => Believed.In(world, () => MembersNow(world, householdId, cat));
+
+    static List<Member> MembersNow(World world, string householdId, Catalogue? cat)
     {
         var home = world.Households.FirstOrDefault((h) => h.Id == householdId);
         var ids = home?.MemberIds ?? world.Agents.Where((a) => a.HouseholdId == householdId).Select((a) => a.Id).ToList();
@@ -182,7 +184,7 @@ public static class CreatorDraft
         {
             var wearing = LookApply.ValidateWearing(m.Wearing, m.Look);
             LookProject.WornLook(m.Look, wearing, Cat(cat));
-            return (M: m, Agent: m.AgentId != null ? world.Agents.FirstOrDefault((a) => a.Id == m.AgentId) : null);
+            return (M: m, Agent: m.AgentId != null ? world.Agents.FirstOrDefault((a) => a.Id == m.AgentId) ?? Believed.Unfound(world, m.AgentId) : null);
         }).ToList();
 
         var home = world.Households.FirstOrDefault((h) => h.Id == householdId);
@@ -252,7 +254,9 @@ public static class CreatorDraft
     }
 
     /// <summary>The people a household's new person could know, for the Story tab: the household first, then the neighbours.</summary>
-    public static List<StoryPerson> NeighboursOf(World world, string householdId)
+    public static List<StoryPerson> NeighboursOf(World world, string householdId) => Believed.In(world, () => NeighboursNow(world, householdId));
+
+    static List<StoryPerson> NeighboursNow(World world, string householdId)
     {
         var home = world.Households.FirstOrDefault((h) => h.Id == householdId);
         var order = (home?.MemberIds ?? new List<string>()).ToList();

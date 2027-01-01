@@ -25,15 +25,8 @@ public static class Aftermath
         var body = new Body { Who = target.Id, CaseId = item.Id, Name = target.Name, HouseholdId = target.HouseholdId, Years = Math.Floor(Aging.YearsOf(target)), At = now, Place = item.Place, X = item.X, Z = item.Z, Story = item.Story };
         var career = Careers.JobOf(world, target.Id)?.CareerId;
         body.Career = career;
-        (body.Seat, body.Wool, body.Look, body.Stage) = (Households.HouseholdById(world, target.HouseholdId)?.MemberIds.IndexOf(target.Id), Look.Wools.For(world, target).Name, target.Appearance, target.LifeStage);
-        // (As far as anybody knows they are still about: they stay on the list of whoever knew them.)
-        foreach (var other in world.Agents)
-            if (other.Id != target.Id && Relationships.RelationshipsFor(world, other.Id).Any((row) => row.Other.Id == target.Id))
-            {
-                var (word, title) = SocialModel.DescribeBond(world, other.Id, target.Id);
-                body.Known.Add(new Known { Who = other.Id, Word = word, Title = title, Stage = Life.PairLabel(world, other.Id, target.Id),
-                    Mine = SocialModel.Feelings(world, other.Id, target.Id).Closeness, Theirs = SocialModel.Feelings(world, target.Id, other.Id).Closeness, Friend = Life.BondOf(world, other.Id, target.Id)?.Stage is "friend" or "good_friend" or "close_friend" ? true : null });
-            }
+        // (As far as anybody knows they are still about.)
+        body.Left = Believed.Of(world, target);
         body.Close = Passing.Depart(world, target, body).Select((row) => new Near { Who = row.Who.Id, How = row.How, Relation = row.Relation }).ToList();
         state.Bodies.Add(body);
         // (Nor does the family tree say so until they are found.)

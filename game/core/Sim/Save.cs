@@ -218,6 +218,7 @@ public static class SaveFormat
     static World Repair(World world, bool legacyRoles)
     {
         foreach (var agent in world.Agents) RepairAgent(agent, world);
+        foreach (var body in world.Life?.Crime?.Bodies ?? new()) if (body?.Left?.Who is { Id.Length: > 0 } unfound) RepairAgent(unfound, world);
         if (legacyRoles) SocialStories.RestoreRoles(world);
         world.Objects = RefreshFurniture(world.Objects);
         world.SchemaVersion = SimSchema.SCHEMA_VERSION;

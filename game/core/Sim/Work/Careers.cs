@@ -425,7 +425,9 @@ public static partial class Careers
 
     // ---- another job -------------------------------------------------------------------------------
 
-    static int Holders(World world, string careerId) => world.Economy.Households.Sum((home) => home.Employments.Count((job) => job.CareerId == careerId));
+    static int Holders(World world, string careerId) => world.Economy.Households.Sum((home) => home.Employments.Count((job) => job.CareerId == careerId))
+        // (The place of somebody nobody has found is not free: for all anybody knows they are late.)
+        + (world.Life?.Crime?.Bodies.Count((body) => body.Left?.Job is { } job && job.CareerId == careerId && !world.Economy.Households.Exists((home) => home.Employments.Exists((held) => held.CharacterId == body.Who))) ?? 0);
 
     /// <summary>The places taking somebody on this week, as this person would find them. The stall always does.</summary>
     public static List<WorkOpening> Openings(World world, Agent agent)
