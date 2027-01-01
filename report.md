@@ -1,103 +1,97 @@
-**FIX FIRST**
+**MERGE**
 
-# Review of swarm/people-touch at c51a992f, merged locally into swarm/next 6fd30b9e
+# Re-check of swarm/people-touch at 87309286, merged locally into swarm/next 47e10992
 
-Two faults block. Both sit in the new easing and both are small to mend. At a steady 60 fps the change does what its maker says.
+Both faults that blocked are mended, seen in the running game. Nothing new that blocks. The first report is [report-1-c51a992f.md](report-1-c51a992f.md).
 
-## Blocks
+## My earlier points
 
-**1. Below about 60 fps the easing takes ordinary movement for a break, and arms hang still.** `game/src/People/Unbroken.cs:56`, the same scheme at 73 (hips) and 87 (height of the feet)
+| Point | Now | How I know |
+|---|---|---|
+| 1. Arms hang still below 60 fps | Mended. At 15 and 30 fps hug, kiss, high five and shove are right ([pictures](pictures/7-15fps-mended.jpg)). Palms meet from 240 down to 10 fps as on the base | seen, and probe |
+| 2. A load in a hug is not sudden | Mended. She sits from the first picture ([pictures](pictures/8-load-mended.jpg)) | seen, and probe |
+| 3. Leak at `Touch.cs:57` | Mended. 2 of 40 touches still in memory, as on the base; it was 40 | probe |
+| 4. Foot jump when a pick-up is dropped with an order to sit | Mended for sitting: at most 102 mm in a frame at 60 fps, it was 480. Not for lying down, see below | probe |
+| 5. No test for the step goal and the paint | Mended, see Tests | run |
+| 6. Movement tests at 60 fps only | Mended: 60, 30, 20, 15 fps, uneven, far off, one long frame | read and run |
+| Dark dots at the corners of the mouth | Gone in all eight faces, open and laughing ([pictures](pictures/9-laugh-base-left-merge-right.jpg), base left, merge right) | seen |
+| Hands too slow on people far off; creator's stored pictures; feet after `Put()` | Mended in the code; the load film and the probe show nothing of it any more | read, partly run |
 
-- **Seen in the game at 15 fps** ([`1-shove-hug-15fps.jpg`](pictures/1-shove-hug-15fps.jpg)): a high five misses, the one who is shoved falls back before the other's arms are up, and in a hug the arms stay folded until the two already stand together. On the base all three are right.
-- **Measured with my probe** (soren/mira, touches nobody cuts short). How far a hand is at most from where the same touch has it at 240 fps, and for how long it is more than 100 mm away:
+Hands against the same touch at 240 fps, worst over all pairs of bodies, touches that end by themselves (mm, merge / base):
 
-| | 60 fps merge | base | 30 fps merge | base | 20 fps merge | base |
-|---|---|---|---|---|---|---|
-| hug | 312 mm, 0.85 s | 141, 0.12 | 529 mm, 1.57 s | 182, 0.27 | 581 mm, 2.15 s | 140, 0.30 |
-| kiss | 372 mm, 0.37 s | 99, 0 | 484 mm, 1.27 s | 99, 0 | 826 mm, 1.80 s | 98, 0 |
-| dance | 14 mm, 0 | 14, 0 | 719 mm, 1.10 s | 22, 0 | 843 mm, 2.05 s | 34, 0 |
-| cuddle | 12 mm, 0 | 12, 0 | 408 mm, 0.60 s | 21, 0 | 536 mm, 1.75 s | 28, 0 |
-| high five | 77 mm, 0 | 17, 0 | 700 mm, 0.93 s | 37, 0 | 688 mm, 1.35 s | 55, 0 |
-| shove | 402 mm, 0.32 s | 23, 0 | 633 mm, 0.90 s | 47, 0 | 653 mm, 1.20 s | 100, 0.05 |
-| pick up | 136 mm, 0.17 s | 26, 0 | 593 mm, 2.20 s | 57, 0 | 1060 mm, 4.30 s | 86, 0 |
+| | 60 fps | 30 fps | 20 fps | 15 fps |
+|---|---|---|---|---|
+| hug | 63 / 269 | 267 / 268 | 265 / 266 | 263 / 264 |
+| kiss | 81 / 114 | 80 / 122 | 80 / 114 | 150 / 148 |
+| dance | 10 / 10 | 22 / 22 | 34 / 34 | 47 / 47 |
+| cuddle | 35 / 183 | 43 / 181 | 69 / 222 | 85 / 261 |
+| high five | 42 / 59 | 144 / 391 | 158 / 491 | 143 / 486 |
+| shove | 33 / 26 | 96 / 200 | 105 / 106 | 148 / 195 |
+| pick up | 27 / 27 | 62 / 62 | 89 / 89 | 128 / 128 |
 
-  Nearest the wrists come in a high five: 84 mm at 30 fps on both sides; at 20 fps 275 mm on the merge, 87 on the base.
-- **Cause (read):** the limit is a fixed angle per frame (0.05 rad), whatever the length of the frame. After a break the remembered speed is only multiplied by 0.8 and never set to the new one. So a movement that simply goes on breaks again in every frame, and the joint is held where it was until the movement is over.
-- **Who meets it:** anybody at 30 fps or less. One frame of 200 ms sets it off as well. Inferred, not filmed: also people more than 22 m away or out of the picture on a fast computer, because `PeopleView.Attend` poses them 30, 15 or 10 times a second. For comparison, High with two hugging pairs runs at about 50 fps on this M4.
-- **Direction:** judge the change of speed per second and not per frame, take over the new speed after a break, and scale `Went` when the frame length changes. Test at 15, 20 and 30 fps, with uneven frames, and with one frame of 200 ms.
+The 267 in a hug is one pair (heavy/mira), and the base has it too.
 
-**2. Loading during a hug is no longer sudden.** `Puppet.Put()`, `game/src/People/Puppet.cs:147`
+## Left over, none of it blocks
 
-- **Seen in the game** ([`2-load-in-a-hug.jpg`](pictures/2-load-in-a-hug.jpg)): somebody who sits on the sofa in the save appears over it, in the sitting pose, one arm still out, and sinks into place. On the base she is seated at once.
-- **Measured:** the hips start at 0.87 m instead of 0.55 m and need about 0.6 s. Loaded into a bed, the head starts about 1 m off. The same up to 0.2 s after a touch was dropped (tried); by the code, up to 0.5 s.
-- **Cause (read):** `Put()` does not reset `_unbroken`, nor a running `_shift`.
-- **See it again:** sit down, F5, hug out on the street, F9 in the middle of it.
-- Travel and lot change were not run. They go through the same `Begin()`, so the same is to be expected.
+1. **Told to lie down in the very frame a pick-up is dropped, a foot goes 473 mm** (base 99). The mend at `Puppet.cs` covers sitting only. A cuddle ended with an order to lie down: a hand up to 447 mm in a frame at 30 fps (base 143). Probe only. I infer that it hardly happens: to bed one walks and sits first.
+2. **A pick-up called off just as the lifting starts** (`Touch.cs:432`): for 0.1 to 0.4 s the hands are not quite at the child yet. The child's feet hardly leave the ground. Probe only.
+3. **A mouth wide open** has its upper lip arched more than before and looks a little strained. Seen; a matter of taste.
+4. **Read, not run:** someone hidden in the middle of a touch (a cab) and shown again within 0.75 m of the same place would ease out of the old pose for about half a second. Away from there it is forgotten.
 
-## Should be fixed, need not hold the merge
+Leads that came to nothing: teeth through the lip in a laugh (none to be seen, eight faces); a leap when a touch is cut short and the next follows at once (73 mm at most); a loose limit in the test with one long frame (a fault put there is caught all the same).
 
-3. **Touches that follow straight on each other are never let go.** `Touch.cs:57`: `_first` is not cut, so each keeps the one before. Run: after 40 in a row 40 are still in memory, on the base 2. They go when a touch starts without a predecessor. Setting `from._first = null` should do it.
-4. **A pick-up dropped at 0.9 s, with the order to sit in the same frame:** a foot of the grown-up goes 480 mm in one frame (base 88). Probe only, rare.
-5. **Two mends have no test.** Taken out, all 167 of these tests still pass: the slower goal of a step (`Puppet.cs:421`), and the paint of mouth, hair and light.
-6. **All new movement tests step at 1/60 s only.** That is why fault 1 got through green.
+## New since the last time, and looked at in the game
 
-## Small
-
-- The corners of an open mouth: the lining is redder, but two of the men still have a dark dot at each outer corner ([`4-mouth-corners.jpg`](pictures/4-mouth-corners.jpg)). "No black pits" is not quite so.
-- Read, not run: for people posed less often, hands let go too slowly, because `Touch.Reach` counts one frame of the view and not the time since they were last posed (`Touch.cs:418`).
-- Read, not run: the creator's stored tile pictures keep the old hair and mouths, as `TilePictures.VERSION` was not raised.
-- Older than this change, for whoever works there next: after a touch, `Put()` leaves the feet near the world's origin for some frames (`_treads` survives `Replant`; the probe shows it on the base too).
-
-## What holds
-
-- **60 fps:** a hug, kiss or dance that is dropped now lets the arms sink over several frames; on the base they are down in the next one ([`3-hug-let-go-60fps.jpg`](pictures/3-hug-let-go-60fps.jpg)). In my runs of orders and changes of clothes no hand went further than 109 mm in a frame, where without the easing it was up to 811.
-- **Child:** hugged, picked up, and dropped for somebody else: set on the feet properly.
-- **Clothes changed in the middle of a touch, and 0.1 s after it was dropped:** no leap (probe).
-- **Stairs, walking, sitting down and lying down after a touch:** no sole under the ground, and none off it that was not so on the base (probe).
-- **Skirts:** two skirts in a hug, one pulled away to somebody else, sitting on the sofa: nothing explodes, nothing stays behind (films). The maker's own tool, run on the merge: at most 13 mm in the other's leg over 25 pairings, and never into the wearer.
-- **Faces:** by day and by lamp on Medium, by moonlight and lamp on Low: no dots, no blocks. Greying fair hair of six colours, aged 42 to 70: no stripes, warmer than before ([`5`](pictures/5-greying-fair-hair.jpg), [`6`](pictures/6-low-moon-and-lamp.jpg)).
-- No exception and no NaN in any log of the runs that count.
+A cuddle and getting up from it, an order to walk in a long hug and in the step towards a kiss, a hug at 3x speed and while paused, other clothes in the middle of a hug, people of other heights in a hug, two skirts, a child hugged and dropped early and late ([some of them](pictures/10-new-films.jpg)). All fine.
 
 ## Tests
 
-On the merge: 652 of 652 people, anim, view and stair tests pass. I did not run the whole suite. With parts taken out (167 tests each time):
+On the merge: 752 of 752 people, anim, view, stair and creator tests. I did not run the whole suite. Each mend taken out by itself (118 tests each time), and every one is noticed:
 
 | Taken out | Fail |
 |---|---|
-| the easing | 10 |
-| the skirt going round the other's legs | 7 |
-| the way back after a drop | 5 |
-| the slower goal of a step | 0 |
-| the paint | 0 |
+| the easing | 9 or more |
+| the slower goal of a step | 3 |
+| forgetting at a load | 4 |
+| feet held while sitting | 1 |
+| hands by the clock | 9 or more |
+| closed corners of the mouth | 4 |
+| paint of the mouth | 4 |
+| hair | 1 |
+| evened light | 1 |
+| skirt round the other's legs | 4 |
+| a quick hand choosing afresh after a long frame | 1 |
+
+The tests for hair and light look at the words of the shader, not at a picture.
 
 ## Speed
 
-Order changed from pair to pair, 1600x900, `--max-people=9`, 700 frames a stop. Median over the pairs of the change in median frame time:
+1600x900, four pairs each in changing order, 700 frames a stop, a quiet machine this time. Change of the median frame time:
 
-| | street | nine people, three near | nine people, rain | two pairs hugging in skirts |
+| | two pairs hugging in skirts | street | nine people, three near | nine people, rain |
 |---|---|---|---|---|
-| Medium | -0.6 % (4 pairs) | -1.7 % (4) | -0.9 % (4) | -1.6 % (5) |
-| High | +0.8 % (4) | 0.0 % (4) | -0.9 % (4) | +0.7 % (4) |
-| Low | +0.1 % (1) | -1.1 % (1) | -5.4 % (1) | +0.4 % (2) |
+| Medium | +0.4 % | +0.1 % | -0.1 % | +0.9 % |
+| High | -1.8 % | -7.3 % | -0.6 % | -0.8 % |
+| Low, one pair | +0.6 % | +0.5 % | 0.0 % | -0.5 % |
 
-- **No slowdown found, and the 3 % limit not proved.** Other makers were working on this Mac, and single pairs differ by up to 25 %. Most of Low and Medium sits at 8.3 ms, the 120 Hz limit of the screen. No card times: the driver reports none.
-- **Processor only, without the engine, four rounds:** a hugging pair costs some 10 to 60 microseconds a frame more (best of each run, 114-257 before, 127-282 after).
-- **Frames over 30 ms** on both sides, in no pattern; I cannot pin one on the change.
-- **Allocation:** in the game the same per frame. In the probe 152 and 168 bytes a frame averaged over 1.5 s; I take the 16 for the small objects made once per touch.
+- No slowdown found. Medium and Low sit at 8.3 ms, the limit of the 120 Hz screen, so a small cost could hide there. High is above it. The -7.3 % is noise (single pairs from -15 to +8).
+- Script time of the hugging pairs on Medium: +3.9 %, a tenth of a millisecond. Processor only, without the engine: 5 to 26 microseconds more a frame for a hugging pair.
+- Frames over 30 ms: one on the merge, 85 on the base, all of those in one run. Nothing new.
+- Allocation in the game as before.
 
-Builds with `--no-incremental` (Debug), sha256:
+Debug, `--no-incremental`, sha256:
 
 | | Hearth.dll | Hearth.Core.dll |
 |---|---|---|
-| base 6fd30b9e | 350fd37afa4b7dc4725ee6fc214221f5440da3e074d85c007f3f9badc6cbe15d | 0031dddb8cce64bc4cd2610eabead9453f0433a3eeb08aa51bbc08bcb042b8b8 |
-| merge | d993629e3ba0386c4ea0f9ed84b21b809d3054845d0fc39c28c866d0ec79dfaf | 9040e6119f4cedb9056852325b97905f4ecad1847de541b519c5fb28b9a08fb1 |
-| base, timed | 4cb7c6dae1b8d2671df29ccda537a8f82e61371acecc4451b88c5633912258b0 | b5683b4853d6330e232222e21694d189e68343ac1f507a2c6ba2d99758dd21a6 |
-| merge, timed | ec856d6632b247ef895240eb4fd95a2b4c6be7afb4a1dbe970225cff512f6de1 | 753774cde5d333835d2861ab58f0b256dec6aee26d11d64cf108ed461162ed2c |
+| base 47e10992 | 0ff366d0bbaa4109771963dab58d81d8773fe7fe371c5eaa125e7b133079c333 | f98819fe9a32e2b630fc6a986b721fac7a2764d741e927c7c31c0543dbcea9b0 |
+| merge | d591abcaf5406b8c9b790fba8fc3f00fc9c790e104f08b834987220a25fff663 | c90203be5549607ba619da279510c679928fa40a04a52265d069f6c03fbed283 |
+| base, timed | 3dd1a405c3500f61dbc4d32a6dbb8591cc6a9e62d0bbdd4cb23c759882c6614b | 6f0d0949aafc4cf7b41b838f4e2d63a1767ab3800182cfa08c7c5d2f732fa125 |
+| merge, timed | 99437604eae5ce8dbf4c5de3ea4b36c742b2147e0063e3695d5da8e780a3ead0 | 0a51f23bddfe5a91ebcff7fda666a632ff609eb210bb1f54a636a623e2d325fb |
 
-The timed builds have one more stop in the bench, the same on both sides, for the two hugging pairs.
+The timed builds have one more stop in the bench, the same on both sides.
 
 ## Not checked
 
-- In the game: a cuddle (the sofa would not take two; probe only), getting into a cab, stairs, a change of clothes in a touch, 3x speed, pause, an order from the sim in the middle of a hug (my script for it did not film the touch on both sides), touches of the elderly, long coats.
-- A skirt next to furniture, other than sitting on the sofa.
-- Memory over a long game with deaths and people moving away. Read only: what is kept of a partner is dropped after 1.5 s, and no freed node is touched.
+- In the game: a pick-up ended by an order (the grown-up had walked off in both tries; probe only), getting into a cab in the middle of a touch, stairs right after a touch (probe only), touches of the elderly.
+- Memory over a long game with deaths and people moving away.
+- Faces by lamp and moonlight again: the code for them has not changed since I looked, but the lamps of 47e10992 are new.
