@@ -290,7 +290,7 @@ public partial class PeopleView
 
     ShowerFitting? NewShower(string id, Vector3 at, float yaw) => _fittings!.Of(id, node => new ShowerFitting(node, at, yaw));
 
-    /// <summary>Out of the shower in a towel: they walk off in it, and change where they next stand still (at the latest before anything else is begun).</summary>
+    /// <summary>Out of the shower in a towel: they walk off in it, and change where they next stand still (at the latest before anything else is begun, and at once when they are on their way out of the house).</summary>
     void Redress(Rig rig, in AgentSnapshot agent)
     {
         rig.ComeOut += (float)_dt;
@@ -298,7 +298,7 @@ public partial class PeopleView
         bool stood = person.Kind == PoseKind.Idle && person.Motion.Speed < 0.06f && person.Puppet.Touch == null;
         // (Stood out on the mat: the hair rubbed dry, and round into the clothes at the end of it.)
         if (stood && rig.Dried == 0 && rig.ComeOut > 0.06f) { rig.Dried = rig.ComeOut; person.Anim.Gesture(ActClips.For("rub hair dry")); }
-        bool now = agent.Action is "use" or "shift" or "talk" || rig.ComeOut > 6 || !Weathers.IsSheltered(agent.X, agent.Z) && agent.Story <= 0;
+        bool now = agent.Action is "use" or "shift" or "talk" || rig.ComeOut > 6 || Leaves(agent) || !Weathers.IsSheltered(agent.X, agent.Z) && agent.Story <= 0;
         if (rig.Whirl >= 1 && !now)
         {
             if (stood && rig.Dried > 0 && rig.ComeOut > rig.Dried + ActClips.For("rub hair dry").Seconds * 0.8f) { rig.Whirl = 0; person.Anim.Gesture(ActClips.For("whirl")); }
@@ -306,6 +306,20 @@ public partial class PeopleView
         }
         if (now || rig.Whirl > 0.45f) Change(rig, Costume.Own);
     }
+
+    /// <summary>Their way ends outside the walls they are in: they dress where they are, not on the doormat with the door open.</summary>
+    static bool Leaves(in AgentSnapshot agent)
+    {
+        if (double.IsNaN(agent.GoalX) || agent.Action != "go") return false;
+        var (house, work) = (Layout.InsideClosedHouse(agent.X, agent.Z), Workplaces.InsideWorkplace(agent.X, agent.Z));
+        return house != null && Layout.InsideClosedHouse(agent.GoalX, agent.GoalZ) != house || work != null && Workplaces.InsideWorkplace(agent.GoalX, agent.GoalZ) != work;
+    }
+
+    /// <summary>Everybody there is a figure for, for a check.</summary>
+    public System.Collections.Generic.IEnumerable<string> Ids => _rigs.Keys;
+
+    /// <summary>In a towel, on foot, and on the way out of the house, for a check.</summary>
+    public bool OutInATowel(in AgentSnapshot agent) => _rigs.TryGetValue(agent.Id, out var rig) && rig.Wears is Costume.Towel or Costume.Swim && Leaves(agent);
 
     /// <summary>How far somebody is still turned by a turn on the spot (0: not at all), for a check.</summary>
     public float Askew(string id) => _rigs.TryGetValue(id, out var rig) && rig.Whirl < 1 ? MathF.Min(rig.Whirl, 1 - rig.Whirl) + 0.05f : 0;
@@ -359,6 +373,26 @@ public partial class PeopleView
                 if (MathF.Abs(at.Y) < 1 && ShowerWay.InTheWay(at.X, at.Z, shower.Folds)) { shower.Blocked = true; break; }
             }
         }
-        _fittings.Step(dt);
+        if (_afterwards == null) AddChild(_afterwards = new Afterwards(this));
+        _afterwards.Left = dt;
+    }
+
+    Afterwards? _afterwards;
+
+    /// <summary>
+    /// What moves on the pieces has its turn once the house is drawn (<see cref="PlayHouse"/>, which comes after the people): a piece made anew
+    /// this frame has its door as open as it was before anybody sees it. With the people it was shut for a frame at every redrawing.
+    /// </summary>
+    sealed partial class Afterwards : Node
+    {
+        readonly PeopleView _of;
+        public float? Left;
+        public Afterwards(PeopleView of) => (_of, Name, ProcessPriority) = (of, "What moves on the pieces", PlayHouse.Turn + 1);
+        public override void _Process(double delta)
+        {
+            if (Left is not { } dt) return;
+            Left = null;
+            _of._fittings?.Step(dt);
+        }
     }
 }

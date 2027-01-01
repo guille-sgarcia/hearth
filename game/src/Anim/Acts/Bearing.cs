@@ -110,7 +110,7 @@ public readonly record struct Station(float Ahead, float Up = 0, bool Turned = f
         ["paint at easel"] = new(-0.62f),
         ["telephone"] = new(-ActClips.HandsetAhead),
         // (Clear of the doors' swing, on the side of the grip.)
-        ["fridge snack"] = new(-0.90f, Aside: 0.12f), ["load clothes"] = new(-0.84f, Aside: -0.10f), ["fold clothes"] = new(-0.84f, Aside: -0.10f),
+        ["fridge snack"] = new(-0.90f, Aside: 0.12f), ["dish from the cupboard"] = new(-0.77f, Aside: 0.03f), ["load clothes"] = new(-0.84f, Aside: -0.10f), ["fold clothes"] = new(-0.84f, Aside: -0.10f),
     };
 
     /// <summary>The station of an act (null: it is done where people come to the piece).</summary>

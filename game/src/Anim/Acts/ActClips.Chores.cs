@@ -53,5 +53,17 @@ public static partial class ActClips
         .Hand(L, Space.Floor, S(0, 0.10f, 0.98f, 0.36f, Hollow), S(0.33f, 0.0f, 0.98f, 0.72f, Hollow), S(0.42f, 0.0f, 0.99f, 0.72f, Hollow), S(0.64f, 0.08f, 1.08f, 0.32f, Hollow), S(1, 0.12f, 1.10f, 0.26f, Hollow))
         .Hand(R, Space.Floor, S(0, 0.22f, 0.98f, 0.18f, Loose), S(0.4f, 0.34f, 1.02f, 0.24f, Pushing), S(0.6f, 0.42f, 1.04f, 0.24f, Pushing), S(0.8f, 0.34f, 1.04f, 0.42f, Pushing), S(0.96f, 0.20f, 1.04f, 0.52f, Pushing), S(1, 0.20f, 1.03f, 0.50f, Pushing));
 
-    static Clip[] Chores() => [OpenDrum(), FillDrum(), EmptyDrum(), ShutDrum(), SetDial(), FoldInHands(), OpenFridge(), TakeFromFridge()];
+    // The right leaf is half a cupboard wide. Follow its arc with the right hand
+    // while the left takes a plate, then push the panel as the plate clears it.
+    static Clip OpenCupboard() => Step("open cupboard", 1).Down((0, 0.12f), (0.25f, 0.62f), (0.72f, 0.44f), (1, 0.42f))
+        .Hand(R, Space.Floor, S(0, 0.15f, 0.88f, 0.28f, Loose),
+            With(0.25f, default, 0.056f, 0.71f, 0.52f, OnGrip), With(0.48f, default, 0.09f, 0.71f, 0.38f, OnGrip),
+            With(0.65f, default, 0.27f, 0.71f, 0.25f, OnGrip), S(1, 0.44f, 0.78f, 0.25f, Pushing));
+    static Clip TakeDish() => Step("take a dish", 1.5f, 0.36f).Down((0, 0.42f), (0.36f, 0.62f), (0.64f, 0.22f), (0.9f, 0.35f), (1, 0.12f))
+        .Hand(L, Space.Floor, S(0, -0.12f, 0.89f, 0.26f, Hollow), S(0.34f, 0.13f, 0.82f, 0.62f, Hollow),
+            S(0.43f, 0.13f, 0.86f, 0.60f, Hollow), S(0.64f, -0.08f, 0.94f, 0.30f, Hollow), S(1, -0.12f, 1.10f, 0.26f, Hollow))
+        .Hand(R, Space.Floor, S(0, 0.44f, 0.78f, 0.25f, Pushing), S(0.60f, 0.43f, 0.80f, 0.25f, Pushing),
+            S(0.8f, 0.26f, 0.80f, 0.30f, Pushing), S(0.96f, 0.14f, 0.82f, 0.51f, Pushing), S(1, 0.15f, 0.86f, 0.45f, Loose));
+
+    static Clip[] Chores() => [OpenDrum(), FillDrum(), EmptyDrum(), ShutDrum(), SetDial(), FoldInHands(), OpenFridge(), TakeFromFridge(), OpenCupboard(), TakeDish()];
 }

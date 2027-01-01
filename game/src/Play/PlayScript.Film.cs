@@ -13,7 +13,7 @@ namespace Hearth.Play;
 /// <code>
 /// build open|done
 /// lay SHELF_ID x,z[,degrees]                      in build mode: stand a piece there, unpaid
-/// perform NAME WHO OBJECT OFFER [n= ms= yaw= pitch= dist= from= up= wide=]
+/// perform NAME WHO OBJECT OFFER [n= ms= yaw= pitch= dist= from= up= wide= settle=FRAMES]
 ///                                                 WHO, stood by the piece (or from=METRES off it), takes that offer; filmed from the first step on
 /// next WHO,WHO...                                 in the next perform they come after them: stood waiting a little way off, with the same offer on their list
 /// during N given ...                             that, at the Nth picture of the next film (new clothes in the middle of it)
@@ -80,17 +80,17 @@ public partial class PlayScript
                 _people.FilmRoll = set.TryGetValue("roll", out var roll) ? roll : null;
                 // (The picture first, the walls out of it, and then the doing: its beginning is what is looked at too.)
                 // (Hands can only be on a thing that is drawn where the sim has it.)
-                if (_people.Beds?.Drawn(w[3]) is { } drawn)
+                if (_people.Beds?.Drawn(_filmedAt) is { } drawn)
                 {
                     var spot = drawn.GlobalPosition;
-                    var stands = await _session.Sim.Ask((world) => world.Objects.FirstOrDefault((o) => o.Id == w[3]) is { } o ? new Vector2((float)o.X, (float)o.Z) : new Vector2(spot.X, spot.Z));
+                    var stands = await _session.Sim.Ask((world) => world.Objects.FirstOrDefault((o) => o.Id == _filmedAt) is { } o ? new Vector2((float)o.X, (float)o.Z) : new Vector2(spot.X, spot.Z));
                     if (stands.DistanceTo(new Vector2(spot.X, spot.Z)) > 0.2f) GD.Print($"Script: {w[3]} is drawn at {spot.X:0.00},{spot.Z:0.00}, the sim has it at {stands.X:0.00},{stands.Y:0.00}");
                 }
-                else GD.Print($"Script: {w[3]} has no node of its own");
+                else GD.Print($"Script: {_filmedAt} has no node of its own");
                 _look(aim);
                 _camera.Yaw = way + Mathf.DegToRad(Of("yaw", 75));
                 Frame(Of);
-                await Frames(30);
+                await Frames((int)Of("settle", 30));
                 // (Asked again if something else took them first: a film of nobody shows nothing.)
                 for (var tries = 0; tries < 4; tries++)
                 {
@@ -106,7 +106,7 @@ public partial class PlayScript
                     });
                     if (wrong != null) { await Frames(40); continue; }
                     string? now = null;
-                    for (var i = 0; i < 90 + 120 * Of("from", 0) && now != "use" && (now != "go" || i < 30 || Of("from", 0) == 0); i++) { await Frames(1); now = await _session.Sim.Ask<string?>((world) => Named(world, w[2])?.Action?.Type); }
+                    for (var i = 0; i < 90 + 120 * Of("from", 0) && now != "use" && (now != "go" || i < (int)Of("settle", 30) || Of("from", 0) == 0); i++) { await Frames(1); now = await _session.Sim.Ask<string?>((world) => Named(world, w[2])?.Action?.Type); }
                     // (On the way to it is good enough, with a way to go.)
                     if (now == "use" || now == "go" && Of("from", 0) > 0) break;
                     wrong = $"they are at {now ?? "nothing"} instead";

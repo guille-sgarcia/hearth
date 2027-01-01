@@ -64,6 +64,8 @@ public static class Acts
         new("grill, open", "focus", new[] { M("turn food", 1, "turner", "griddle") }) { Asides = new[] { A("wave smoke", "disgust", 2), A("wipe brow", "effort") } },
         new("fridge snack", "", new[] { M("open fridge", 1), M("take from fridge", 1.5, "bowl in hand"), M("nibble", 1.7, "bowl in hand") }) { InOrder = true, Asides = new[] { A("bite", "savour") }, Every = 2.4 },
         new("eat standing", "", new[] { M("pick at plate", 1, "fork", "plate in hand") }) { Opening = "reach up", Asides = new[] { A("fork bite", "savour") }, Every = 2.6 },
+        // (Out of a cupboard with a door to open.)
+        new("dish from the cupboard", "", new[] { M("open cupboard", 1), M("take a dish", 1.5, "plate in hand"), M("pick at plate", 1.7, "fork", "plate in hand") }) { InOrder = true, Asides = new[] { A("fork bite", "savour") }, Every = 2.6 },
         new("eat", "", new[] { M("fork and plate", 1, "fork", "plate") }) { Asides = new[] { A("fork bite", "savour", 5), A("look up", "") }, Every = 2.6 },
 
         // ---- the bathroom and the washing
@@ -294,6 +296,7 @@ public static class Acts
             for (var roll = 0.0; roll < 1; roll += 0.1) acts.Add(ForUse(way, at, label, roll));
         }
         if (acts.Contains(BY_ID["grill"])) acts.Add(BY_ID["grill, open"]);
+        if (acts.Contains(BY_ID["eat standing"])) acts.Add(BY_ID["dish from the cupboard"]);
         if (acts.Contains(BY_ID["toilet"])) acts.Add(BY_ID["toilet, undone"]);
         return acts;
     }

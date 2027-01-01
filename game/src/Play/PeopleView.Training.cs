@@ -62,15 +62,14 @@ public partial class PeopleView
         if (rig.Person != null && agent.Wearing != "active" && MeansToTrain(agent)) Ready(rig, agent.Appearance, Costume.Sport);
         if (rig.Person == null || agent.Action != "use" || Posted.ContainsKey(agent.Id) || agent.ObjectId is not { } id || !_objects.TryGetValue(id, out var piece)) return;
         var clip = agent.Clip ?? "";
-        // (Work at a piece with doors is stood at as a machine is, in whatever they have on.)
-        bool chore = clip is "snack" or "wash" or "dry";
+        bool chore = AtDoors(id, clip);
         // (A dance and a game of chess: only where they stand is the view's.)
         bool beside = clip is "dance" or "rinse" or "water" or "call" || clip == "cook" && piece.Fixture == "grill" || clip == "admire" && piece.Fixture == "chess" || clip == "craft" && piece.Fixture == "easel";
         if (clip != "exercise" && !Acts.Trains(clip) && !chore && !beside) return;
         // (The same roll as the act has: which of two ways it is done.)
         if (rig.Using != id + " " + clip) { rig.Using = id + " " + clip; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; rig.Away = 0; rig.Workout = agent.HoldLeft; }
         var ahead = new Vector2((float)(piece.X - piece.UseX), (float)(piece.Z - piece.UseZ));
-        if (Station.Of((FilmAct ?? Acts.ForUse(clip, piece.Fixture, agent.UseLabel, rig.Roll).Id), rig.Person.Anim.Acts.Fit) is not { } station)
+        if (Station.Of((FilmAct ?? ForPiece(id, clip, piece, agent, rig.Roll).Id), rig.Person.Anim.Acts.Fit) is not { } station)
         {
             // (Exercise by a piece that is not for it, a bed: on the floor where they come to it, their back to it.)
             if (clip != "exercise") return;
@@ -132,7 +131,7 @@ public partial class PeopleView
     MachineFitting? NewMachine(string id, Vector3 way) => _fittings!.Of(id, node => new MachineFitting(node, way));
 
     /// <summary>Where the piece has them this frame.</summary>
-    static void AtStation(Rig rig, in AgentSnapshot agent, ref Placement place)
+    void AtStation(Rig rig, in AgentSnapshot agent, ref Placement place)
     {
         if (rig.Training is not { } t) return;
         if (rig.Visit is { } visit)
@@ -141,7 +140,7 @@ public partial class PeopleView
             place = new Placement { X = there.X, Z = there.Y, Yaw = MathF.Atan2(t.Ahead.X, t.Ahead.Y) + visit.Yaw, Kind = PoseKind.Idle, Talking = false };
             return;
         }
-        float time = (float)agent.StageTime; bool chore = agent.Clip is "snack" or "wash" or "dry";
+        float time = (float)agent.StageTime; bool chore = AtDoors(agent.ObjectId, agent.Clip);
         float on = agent.Stage switch
         {
             "enter" => Mixer<int>.Smooth(time / (float)ObjectActions.ENTER_SECONDS.GetValueOrDefault(agent.Clip ?? "", 0.8) / (chore ? Begun : 1)),

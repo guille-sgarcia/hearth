@@ -231,11 +231,11 @@ jobs:
       - name: Do everything once
         run: |
           set -euo pipefail
-          { echo "wait 40"; echo "alone mira"; echo "wait 60"; for i in $(seq "$ACTS_ROUNDS"); do echo "every mira"; done; } > "$RUNNER_TEMP/acts.txt"
+          { echo "wait 40"; echo "alone mira"; echo "wait 60"; echo "given use mira ash-shower wash-up"; echo "steady 45 ash-shower oak,walnut"; echo "wait 300"; for i in $(seq "$ACTS_ROUNDS"); do echo "every mira"; done; } > "$RUNNER_TEMP/acts.txt"
           XDG_DATA_HOME="$RUNNER_TEMP/acts-world" timeout 2400 "$GODOT" --headless --path game -- \
             --new --day=7 --hour=11 --picture=low --max-people=6 --faces=mira \
             --passers=off --hud=off --weather=clear --script="$RUNNER_TEMP/acts.txt" > "$RUNNER_TEMP/acts.log" 2>&1 || code=$?
-          grep -aE '^(Every|PASS|FAIL|Script|Binding)|ERROR|Exception' "$RUNNER_TEMP/acts.log" | head -200
+          grep -aE '^(Every|Steady|PASS|FAIL|Script|Binding)|ERROR|Exception' "$RUNNER_TEMP/acts.log" | head -200
           exit "${code:-0}"
 
   windows:

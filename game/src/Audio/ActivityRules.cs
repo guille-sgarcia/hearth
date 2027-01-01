@@ -187,7 +187,7 @@ public static class ActivityRules
                     _ => new ActivityCue("act-kettle", 4.6f, 7.2f, -8f),
                 };
 
-            case "eat" or "eat standing" or "fridge snack":
+            case "eat" or "eat standing" or "fridge snack" or "dish from the cupboard":
                 return new ActivityCue("act-cutlery", 2.8f, 4.8f, -7f);
 
             case "wash hands":

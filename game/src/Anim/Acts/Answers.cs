@@ -13,8 +13,8 @@ public static class Answers
         "open drum" => Smooth((round - 0.28f) / 0.5f),
         "fill drum" or "empty drum" => 1,
         "shut drum" => 1 - Smooth((round - 0.22f) / 0.62f),
-        "open fridge" => Smooth((round - 0.25f) / 0.6f),
-        "take from fridge" => 1 - Smooth((round - 0.58f) / 0.38f),
+        "open fridge" or "open cupboard" => Smooth((round - 0.25f) / 0.6f),
+        "take from fridge" or "take a dish" => 1 - Smooth((round - 0.58f) / 0.38f),
         _ => 0,
     };
 

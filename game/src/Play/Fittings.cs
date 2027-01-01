@@ -71,7 +71,7 @@ public static class FittingShaders
     public static void Ready(Node under)
     {
         if (FigureShaders.Off) return;
-        foreach (var (mesh, shader) in ShowerFitting.Samples.Concat(BathFitting.Samples).Concat(FlushFitting.Samples).Concat(WorkFitting.Samples).Append(Person.Screen))
+        foreach (var (mesh, shader) in ShowerFitting.Samples.Concat(BathFitting.Samples).Concat(FlushFitting.Samples).Concat(WorkFitting.Samples).Concat(EaselFitting.Samples).Append(Person.Screen))
         {
             shader.GetRid();
             under.AddChild(new MeshInstance3D { Name = "Fitting made ready", Mesh = mesh, MaterialOverride = new ShaderMaterial { Shader = shader }, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled });
