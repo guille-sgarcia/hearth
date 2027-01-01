@@ -78,7 +78,7 @@ public sealed partial class Preparing : Node
         Built();
         _page.Say("Something went wrong, and Hearth has to close. Please start it again.");
         GD.PushError("Preparing: the street was not finished");
-        GetTree().CreateTimer(8).Timeout += () => GetTree().Quit(1);
+        GetTree().CreateTimer(8).Timeout += () => WayOut.Quit(GetTree(), 1);
     }
 
     double Far()
