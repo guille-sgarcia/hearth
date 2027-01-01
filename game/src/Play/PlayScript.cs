@@ -51,6 +51,8 @@ public partial class PlayScript : Node
     const double PATIENCE = 40;
     /// <summary>Longer for what somebody has to walk to or do first.</summary>
     const double DOING = 180;
+    /// <summary>And for two who have to come face to face in a day of their own, which is another each time.</summary>
+    const double MEETING = 300;
     readonly PlaySession _session;
     readonly PlayInput _input;
     readonly PlayBuild _build;
@@ -207,7 +209,7 @@ public partial class PlayScript : Node
                 {
                     var wrong = Holds(what);
                     return not ? wrong == null ? "it is so" : null : wrong;
-                }, !not && kind is "doing" or "reaction" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
+                }, !not && kind == "reaction" ? MEETING : !not && kind is "doing" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
             }
             // smooth SECONDS MS: that long, and no frame longer than that (the worst is printed)
             case "smooth":
@@ -852,12 +854,10 @@ public partial class PlayScript : Node
                     Life.Ensure(world).Question = null;
                     return null;
                 // (Something comes up for the played person now, if it holds: core/Sim/Story/Situations.)
-                // (given story none: nothing waits for an answer, nor will today.)
+                // (given story none: nothing waits for an answer now. Something may again at the next half hour.)
                 case "story" when w[1] == "none":
                 {
-                    var told = Director.StateOf(world);
-                    told.Open.Clear();
-                    told.NextAt = told.NextOwn = Life.Now(world) + 1440;
+                    Director.StateOf(world).Open.Clear();
                     return null;
                 }
                 case "story": return Director.Start(world, w[1], me.Id) ? null : $"{w[1]} does not hold for {me.Id}";
