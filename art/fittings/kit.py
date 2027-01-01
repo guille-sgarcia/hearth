@@ -17,6 +17,16 @@ def cross(a, b):
     return tuple(a[i-2]*b[i-1] - a[i-1]*b[i-2] for i in range(3))
 
 
+def linear(v):
+    """One sRGB byte as the light it stands for, by the curve the engine uses."""
+    v /= 255
+    return v/12.92 if v <= .04045 else ((v+.055)/1.055)**2.4
+
+
+# The palest of the heartwood tile. As a base colour under the tile 'heartgrain' it gives the same wood.
+HEARTWOOD = tuple(linear(v) for v in (180,119,82))
+
+
 def tile(kind):
     """Seamless relief. Grain runs along U. A tile spans half a metre."""
     def chunk(name, data):
@@ -25,10 +35,15 @@ def tile(kind):
     def pixel(x, y):
         if callable(kind): return kind(x,y)
         u, v = tau*x/128, tau*y/128
-        if kind == 'heartwood':
+        if kind in ('heartwood','heartgrain'):
             grain = 32*v+1.8*sin(u+2*sin(v))+.7*cos(3*u+7*v)
             light = int(8*cos(grain)+6*sin(8*v+sin(u))+3*sin(51*v))
-            return bytes((163+light,102+light,65+light))
+            wood = (163+light,102+light,65+light)
+            if kind == 'heartwood':
+                return bytes(wood)
+            # The grain without its brown, for a piece that is sold in other finishes.
+            pale = [linear(v)/b for v,b in zip(wood,HEARTWOOD)]
+            return bytes(min(255,round(255*(12.92*v if v <= .0031308 else 1.055*v**(1/2.4)-.055))) for v in pale)
         if kind == 'quilt':
             # The same UVs travel over the sleeper in DuvetView.
             col = 'ba5e46'
@@ -239,7 +254,7 @@ class Piece:
                 g.setdefault('textures',[]).append(dict(source=index))
                 mat['pbrMetallicRoughness']['baseColorTexture'] = dict(index=index)
             if name == 'clay' or kind == 'oak':
-                paint = 'quilt' if name == 'clay' else 'heartwood'
+                paint = 'quilt' if name == 'clay' else 'heartgrain' if name in self.base_colors else 'heartwood'
                 index = len(textures)
                 textures[paint] = index
                 g['images'].append(dict(bufferView=view(tile(paint)),mimeType='image/png',name=paint))

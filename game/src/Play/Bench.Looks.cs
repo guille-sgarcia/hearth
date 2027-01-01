@@ -66,6 +66,11 @@ public partial class Bench
                         GD.Print($"Piece tone {piece.SceneFilePath} {(mesh.VisibilityRangeBegin > 0 ? "far" : "near")} {mesh.GetActiveMaterial(i)?.ResourceName} {Tone(mesh, i)}");
             }
         }
+        foreach (var lamp in all.Where((l) => l.SceneFilePath.Contains("ceiling-light") || l.SceneFilePath.Contains("pendant") || l.SceneFilePath.Contains("chandelier")))
+        {
+            lamp.Visible = !s.Name.Contains("-hide");
+            foreach (var mesh in Hearth.Build.BuildKit.Meshes(lamp)) mesh.Transparency = s.Name.Contains("-ghost") ? .7f : 0;
+        }
         if (!s.Name.StartsWith("find-")) return s;
         var parts = s.Name.Split('-');
         var stem = string.Join("-", parts.Skip(1).SkipLast(2));
