@@ -9,7 +9,7 @@ s=s.replace('''    public bool Step()
     {
         _frames.Add(PROBE.Elapsed.TotalMilliseconds); PROBE.Restart();
 ''')
-s=s.replace('''            case "tool": _build''','''            case "mark": GD.Print($"MARK {value} longest {_frames.Skip(1).DefaultIfEmpty().Max():0.0} over30 {_frames.Count(f => f > 30)} first {string.Join(' ', _frames.Take(9).Select(f => f.ToString("0")))}"); _frames.Clear(); break;
+s=s.replace('''            case "tool": _build''','''            case "mark": GD.Print($"MARK {value} longest {_frames.Skip(1).DefaultIfEmpty().Max():0.0} over30 {_frames.Count(f => f > 30)} median {_frames.Order().ElementAt(_frames.Count / 2):0.00} mean {_frames.Skip(1).DefaultIfEmpty().Average():0.00} frames {_frames.Count} first {string.Join(' ', _frames.Take(9).Select(f => f.ToString("0")))}"); _frames.Clear(); break;
             case "marks": _build.MARKS(400); break;
             case "undo": { var t = System.Diagnostics.Stopwatch.StartNew(); _build.Undo(); GD.Print($"DID undo {t.Elapsed.TotalMilliseconds:0.0}"); break; }
             case "redo": { var t = System.Diagnostics.Stopwatch.StartNew(); _build.Redo(); GD.Print($"DID redo {t.Elapsed.TotalMilliseconds:0.0}"); break; }
@@ -33,3 +33,7 @@ p=sys.argv[1]+'/game/core/Sim/BuildLife.cs'; s=open(p).read()
 a='    public static bool OutsideLot(HouseholdModel model, HouseholdModel? before = null)\n'; assert s.count(a)==1
 s=s.replace(a,'    public static bool OutsideLot(HouseholdModel model, HouseholdModel? before = null) { OutsideLot0(model, before); return false; }\n    static bool OutsideLot0(HouseholdModel model, HouseholdModel? before = null)\n')
 open(p,'w').write(s)
+# FIXED set: the picture keeps its preset's own scale, whatever the frame rate.
+p=sys.argv[1]+'/game/src/View/FrameKeeper.cs'; s=open(p).read()
+a='if (!PictureSettings.Following) return;'; assert s.count(a)==1
+open(p,'w').write(s.replace(a,'if (!PictureSettings.Following || System.Environment.GetEnvironmentVariable("FIXED") != null) return;'))
