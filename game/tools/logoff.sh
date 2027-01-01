@@ -4,6 +4,7 @@
 # message is answered the day must be on the disk, the game must end by itself with 0, and the next start must not say that it broke off.
 # Before that, what is no log-off: on Windows one that is called off, after which nothing is saved and play goes on; on a Mac the player's own Quit,
 # in a game of its own, which must still go the way of the window's button.
+# LOGOFF_FLAGS: more flags for the game.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/apart.sh"
@@ -21,7 +22,7 @@ SYSTEM='^The system ends the game: the day is saved'
 
 play() { # program...: a new game, up to its quick save
   apart "$logs/data"; alone
-  "$@" --resolution 1280x720 -- --watch --new --picture=low "--script=given purse 77;wait 30;key F5;wait 100000" > "$logs/out" 2> "$logs/err" & pid=$!
+  "$@" --resolution 1280x720 -- ${LOGOFF_FLAGS:-} --watch --new --picture=low "--script=given purse 77;wait 30;key F5;wait 100000" > "$logs/out" 2> "$logs/err" & pid=$!
   local at=0; until [ -n "$(save quick)" ]; do
     kill -0 "$pid" 2> /dev/null && [ "$at" -lt 600 ] || no "It never got to its day"
     sleep 1; at=$((at + 1)); done

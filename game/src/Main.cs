@@ -542,12 +542,14 @@ public partial class Main : Node3D
     {
         var eye = _camera.GlobalPosition;
         _session.Refresh(delta, eye.X, eye.Z);
+        Hearth.View.ShaderKeep.Play(delta);
         ReadSim();
         _bench?.Direct(_state);
         foreach (var tv in Televisions)
             if (tv.IsVisibleInTree()) tv.Update(_session.Snapshot, _state.Hour, delta);
         foreach (var lamp in Lamps)
             if (lamp.IsVisibleInTree()) lamp.Update(_state);
+        View.LampView.Share(Lamps);
         if (Watched() is { } watched) _lookAt = watched;
         // (Someone on the doorstep: the door leaf must not press the camera into their knees.)
         _camera.Nearest = _follow ? OrbitCamera.MinPull : 4.2f;
@@ -794,16 +796,24 @@ public partial class Main : Node3D
         // (The day is written first, however long that takes; only then may a hung end be cut short.)
         _session?.FinishSaving();
         LogOff.Unheed();
-        GD.Print("Closed: nothing is left to save");
+        if (WayOut.LastSave is { IsCompleted: true } told && (told.Exception?.Message ?? told.Result) is { } wrong)
+        {
+            GD.PushError($"Told to end, and the day was not saved: {wrong}");
+            GD.Print("Closed: the day could not be saved");
+            WayOut.Quit(GetTree(), WayOut.NOT_SAVED);
+        }
+        else GD.Print("Closed: nothing is left to save");
+        Faults.Closed();
         WayOut.Begin();
         WayOut.Hide();
         _session?.Dispose();
         WayOut.Settle(() => PeopleView.Idle);
         PeopleView.DropWaiting();
         WayOut.HandBack();
-        WayOut.KeepShaders();
         Faults.End();
         Strain.End();
+        // (Last: whoever starts the game again meanwhile finds the day saved and no mark of a game that is still there.)
+        if (WayOut.Full <= 0) Hearth.View.ShaderKeep.Close();
         WayOut.Still();
     }
 

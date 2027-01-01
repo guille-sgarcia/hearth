@@ -21,6 +21,8 @@ public partial class PeopleView
         public const float Soil = 0.24f;
         public required string Event;
         public required int Index;
+        /// <summary>The kind of happening it is at ("": a bench at work).</summary>
+        public string Kind = "";
         public required Act Act;
         public required Vector2 To;
         public required float Yaw;
@@ -60,11 +62,11 @@ public partial class PeopleView
             bench.Heading = person.Rotation.Y;
             rig.Nook = bench;
         }
-        wanted |= works && rig.Nook is { Bench: true };
+        wanted = rig.Nook switch { { Bench: true } => works, { } had => wanted && had.Kind == agent.LingerAt, null => wanted };
         if (rig.Nook is not { } nook)
         {
             if (!wanted || person.Motion.Speed > 0.15f || FreePlace(agent.LingerAt!, sim, snap) is not { } free) return;
-            rig.Nook = nook = new Nook { Event = free.Event, Index = free.Index, To = free.At, Yaw = free.Yaw, At = sim, Heading = person.Rotation.Y, Act = Acts.ById(agent.LingerAt == "picnic" ? "picnic, seated" : "planting, kneeling") };
+            rig.Nook = nook = new Nook { Event = free.Event, Index = free.Index, Kind = agent.LingerAt!, To = free.At, Yaw = free.Yaw, At = sim, Heading = person.Rotation.Y, Act = Acts.ById(agent.LingerAt == "picnic" ? "picnic, seated" : "planting, kneeling") };
         }
         float dt = (float)_dt;
         if (dt <= 0) return;
@@ -120,16 +122,15 @@ public partial class PeopleView
     /// <summary>The nearest place nobody has, within a few steps.</summary>
     (string Event, int Index, Vector2 At, float Yaw)? FreePlace(string kind, Vector2 from, SimSnapshot snap)
     {
-        if (!HappeningProps.Places.TryGetValue(kind, out var places)) return null;
         (string, int, Vector2, float)? best = null;
         float near = 4.5f;
         foreach (var item in snap.Town.Events)
         {
             if (item.Kind != kind || item.State != "on") continue;
-            var middle = new Vector2((float)item.X, (float)item.Z);
+            var places = HappeningProps.Places(new(item.Id, item.Kind, (float)item.X, (float)item.Z, (float)item.Radius, item.Covered));
             for (int i = 0; i < places.Length; i++)
             {
-                var at = middle + places[i].At;
+                var at = places[i].At;
                 float far = at.DistanceTo(from);
                 if (far >= near) continue;
                 bool taken = false;

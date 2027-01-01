@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using Godot;
+using Hearth.Core.Sim;
 
 namespace Hearth.View;
 
@@ -90,28 +92,26 @@ public partial class HappeningProps : Node3D
 
     Node3D? Build(HappeningSpot spot) => spot.Kind switch
     {
-        "market" => Market(spot, spot.Covered ? 2 : 3),
-        "cider" => Market(spot, 1),
-        "bonfire" => spot.Covered ? Lanterns(spot, 4) : Fire(spot),
-        "lanterns" => Lanterns(spot, 6),
+        "market" or "cider" => Market(spot),
+        "bonfire" => spot.Covered ? Lanterns(spot) : Fire(spot),
+        "lanterns" => Lanterns(spot),
         "picnic" => Blankets(spot),
         "planting" => Beds(spot),
         _ => null,
     };
 
-    /// <summary>Stalls round the spot, each facing its middle: posts, a counter, crates and a striped awning.</summary>
-    Node3D Market(HappeningSpot spot, int stalls)
+    /// <summary>The stalls, where the simulation has them (<see cref="OnTheGreen"/>): posts, a counter, crates and a striped awning.</summary>
+    Node3D Market(HappeningSpot spot)
     {
         var root = new Node3D { Name = $"Market_{spot.Id}" };
         string[] stripes = { "#b8442e", "#2f6b52", "#c9973a" };
         var wood = Mat("#8a6646");
         var canvas = Mat("#efe6d2", 0.9f);
         string[] produce = { "#c84a2c", "#e2a33a", "#6f9a3c", "#8c3b5a", "#d9c25a" };
-        var ring = stalls == 1 ? 0f : Mathf.Min(2.6f, spot.Radius * 0.62f);
-        for (var i = 0; i < stalls; i++)
+        var stalls = OnTheGreen.For(spot.Kind, spot.X, spot.Z, spot.Radius, spot.Covered);
+        for (var i = 0; i < stalls.Count; i++)
         {
-            var angle = stalls == 1 ? Mathf.Pi : i * Mathf.Tau / stalls + 0.4f;
-            var stall = new Node3D { Position = new Vector3(Mathf.Sin(angle) * ring, 0, Mathf.Cos(angle) * ring), Rotation = new Vector3(0, angle + Mathf.Pi, 0) };
+            var stall = new Node3D { Position = At(spot, stalls[i], 0), Rotation = new Vector3(0, (float)stalls[i].Yaw, 0) };
             root.AddChild(stall);
             // Front faces +z (toward the middle). Counter 1.8 x 0.7, posts at the corners.
             Box(stall, new Vector3(1.8f, 0.08f, 0.7f), new Vector3(0, 0.86f, 0.15f), wood);
@@ -194,16 +194,15 @@ public partial class HappeningProps : Node3D
     }
 
     /// <summary>Posts round the spot, each hung with a glowing paper lantern.</summary>
-    Node3D Lanterns(HappeningSpot spot, int posts)
+    Node3D Lanterns(HappeningSpot spot)
     {
         var root = new Node3D { Name = $"Lanterns_{spot.Id}" };
         var post = Mat("#3b3430");
         string[] paper = { "#f2b14a", "#e8794a", "#f3d27a" };
-        var ring = Mathf.Min(2.4f, spot.Radius * 0.7f);
-        for (var i = 0; i < posts; i++)
+        var posts = OnTheGreen.For(spot.Kind, spot.X, spot.Z, spot.Radius, spot.Covered);
+        for (var i = 0; i < posts.Count; i++)
         {
-            var a = i * Mathf.Tau / posts;
-            var at = new Vector3(Mathf.Sin(a) * ring, 0, Mathf.Cos(a) * ring);
+            var at = At(spot, posts[i], 0);
             Cylinder(root, 0.03f, 1.9f, at + new Vector3(0, 0.95f, 0), post);
             var lamp = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.14f, Height = 0.32f }, MaterialOverride = Mat(paper[i % paper.Length], 0.7f, 2.2f), Position = at + new Vector3(0, 1.72f, 0) };
             root.AddChild(lamp);
@@ -214,37 +213,34 @@ public partial class HappeningProps : Node3D
         return root;
     }
 
-    /// <summary>How far out the blankets lie, and which way each is.</summary>
-    const float BlanketRing = 2.4f;
-    static float BlanketTurn(int i) => i * Mathf.Tau / 4 + 0.3f;
+    static readonly Dictionary<(string Kind, float X, float Z, bool Covered), (Vector2 At, float Yaw)[]> _places = new();
 
     /// <summary>
-    /// The places to be at what a happening puts out: two on each blanket, facing the middle; six along the beds, on both sides.
-    /// Metres from the happening's middle, and the way to face. (Empty: there are none.)
+    /// The places to be at what a happening puts out (<see cref="OnTheGreen"/>), in the city, and the way to face there: two on
+    /// each blanket, clear of its hamper and toward the middle; two on either side of each bed, near enough to have the hands in it.
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, (Vector2 At, float Yaw)[]> Places = new Dictionary<string, (Vector2, float)[]> { ["picnic"] = OnBlankets(), ["planting"] = AtBeds() };
-
-    static (Vector2, float)[] OnBlankets()
+    public static (Vector2 At, float Yaw)[] Places(HappeningSpot spot)
     {
-        var all = new (Vector2, float)[8];
-        for (var i = 0; i < 8; i++)
+        var key = (spot.Kind, spot.X, spot.Z, spot.Covered);
+        if (_places.TryGetValue(key, out var known)) return known;
+        if (_places.Count > 16) _places.Clear();
+        var all = new List<(Vector2, float)>();
+        void Put(Standing thing, double x, double z, double turn)
         {
-            var a = BlanketTurn(i / 2);
-            var at = new Vector3(i % 2 == 0 ? 0.36f : -0.36f, 0, BlanketRing + 0.12f).Rotated(Vector3.Up, a);
-            all[i] = (new Vector2(at.X, at.Z), a + Mathf.Pi + (i % 2 == 0 ? 0.2f : -0.2f));
+            var at = thing.At(x, z);
+            all.Add((new Vector2((float)at.X, (float)at.Z), (float)(thing.Yaw + turn)));
         }
-        return all;
-    }
-
-    static (Vector2, float)[] AtBeds()
-    {
-        var all = new (Vector2, float)[12];
-        for (var i = 0; i < 12; i++)
-        {
-            var near = i % 2 == 0;
-            all[i] = (new Vector2(-2.2f + i / 4 * 2.2f + (i / 2 % 2 == 0 ? -0.4f : 0.4f), -1.2f + (near ? 0.68f : -0.68f)), near ? Mathf.Pi : 0);
-        }
-        return all;
+        if (spot.Kind == "picnic")
+            foreach (var blanket in OnTheGreen.Blankets(spot.X, spot.Z, spot.Covered))
+            {
+                Put(blanket, -0.34, 0.12, Math.PI - 0.2);
+                // (In front of the hamper, which stands on this side.)
+                Put(blanket, 0.36, -0.34, Math.PI + 0.2);
+            }
+        else if (spot.Kind == "planting")
+            foreach (var bed in OnTheGreen.For(spot.Kind, spot.X, spot.Z, spot.Radius, spot.Covered))
+                foreach (var x in new[] { -0.4, 0.4 }) { Put(bed, x, 0.68, Math.PI); Put(bed, x, -0.68, 0); }
+        return _places[key] = all.ToArray();
     }
 
     /// <summary>A few blankets on the grass with a basket each.</summary>
@@ -252,27 +248,27 @@ public partial class HappeningProps : Node3D
     {
         var root = new Node3D { Name = $"Picnic_{spot.Id}" };
         string[] cloth = { "#c0504a", "#3f6f8f", "#d9b24c", "#5b8a4f" };
-        for (var i = 0; i < 4; i++)
-        {
-            var a = BlanketTurn(i);
-            var at = new Vector3(Mathf.Sin(a) * BlanketRing, 0.015f, Mathf.Cos(a) * BlanketRing);
-            Box(root, new Vector3(1.3f, 0.02f, 1.0f), at, Mat(cloth[i], 0.95f), a);
-            Box(root, new Vector3(0.3f, 0.2f, 0.22f), at + new Vector3(0, 0.1f, 0.34f).Rotated(Vector3.Up, a), Mat("#a3804f"), a);
-        }
+        var blankets = OnTheGreen.Blankets(spot.X, spot.Z, spot.Covered);
+        for (var i = 0; i < blankets.Count; i++) Box(root, new Vector3(1.3f, 0.02f, 1.0f), At(spot, blankets[i], 0.015f), Mat(cloth[i], 0.95f), (float)blankets[i].Yaw);
+        foreach (var hamper in OnTheGreen.For(spot.Kind, spot.X, spot.Z, spot.Radius, spot.Covered)) Box(root, new Vector3(0.3f, 0.2f, 0.22f), At(spot, hamper, 0.115f), Mat("#a3804f"), (float)hamper.Yaw);
         return root;
     }
+
+    /// <summary>Where a thing of this happening stands, from the happening's middle.</summary>
+    static Vector3 At(HappeningSpot spot, Standing thing, float y) => new((float)thing.X - spot.X, y, (float)thing.Z - spot.Z);
 
     /// <summary>Raised beds of fresh soil with seedlings, for planting day.</summary>
     Node3D Beds(HappeningSpot spot)
     {
         var root = new Node3D { Name = $"Beds_{spot.Id}" };
-        for (var i = 0; i < 3; i++)
+        foreach (var place in OnTheGreen.For(spot.Kind, spot.X, spot.Z, spot.Radius, spot.Covered))
         {
-            var at = new Vector3(-2.2f + i * 2.2f, 0, -1.2f);
-            Box(root, new Vector3(1.6f, 0.22f, 0.8f), at + new Vector3(0, 0.11f, 0), Mat("#7a5a3e"));
-            Box(root, new Vector3(1.5f, 0.04f, 0.7f), at + new Vector3(0, 0.22f, 0), Mat("#3e2c20", 0.98f));
+            var bed = new Node3D { Position = At(spot, place, 0), Rotation = new Vector3(0, (float)place.Yaw, 0) };
+            root.AddChild(bed);
+            Box(bed, new Vector3(1.6f, 0.22f, 0.8f), new Vector3(0, 0.11f, 0), Mat("#7a5a3e"));
+            Box(bed, new Vector3(1.5f, 0.04f, 0.7f), new Vector3(0, 0.22f, 0), Mat("#3e2c20", 0.98f));
             for (var s = 0; s < 5; s++)
-                Box(root, new Vector3(0.08f, 0.12f, 0.08f), at + new Vector3(-0.6f + s * 0.3f, 0.29f, (s % 2) * 0.2f - 0.1f), Mat("#5d9a3e", 0.7f));
+                Box(bed, new Vector3(0.08f, 0.12f, 0.08f), new Vector3(-0.6f + s * 0.3f, 0.29f, (s % 2) * 0.2f - 0.1f), Mat("#5d9a3e", 0.7f));
         }
         return root;
     }
