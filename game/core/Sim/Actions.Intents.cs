@@ -30,6 +30,11 @@ public static partial class Actions
             }
             return;
         }
+        if (intent.OfferId is Club.GO_ID or Club.WAIT_ID)
+        {
+            Club.Begin(world, agent, intent);
+            return;
+        }
         if (intent.OfferId == "day-walk")
         {
             var stop = Seasons.SeasonIndex(world.Clock.Day, world.Town!.SeasonDays) == 1 ? Happenings.PICNIC : Happenings.MARKET;
@@ -45,7 +50,7 @@ public static partial class Actions
                 state = rollX.State;
                 var rollZ = Rng.RangeRng(state, Math.Max(Layout.BOUNDS.MinZ + 1, agent.Z - 7), Math.Min(Layout.BOUNDS.MaxZ - 1, agent.Z + 7));
                 state = rollZ.State;
-                if (!Grid.BodyBlocked(rollX.Value, rollZ.Value, 0.05, StoryOf(agent)))
+                if (!Grid.BodyBlocked(rollX.Value, rollZ.Value, 0.05, StoryOf(agent)) && !Club.OffLimits(agent, rollX.Value, rollZ.Value))
                 {
                     world.Rng = state;
                     Go(world, agent, rollX.Value, rollZ.Value, Followup.Idle());
@@ -341,7 +346,13 @@ public static partial class Actions
                     Life.OnShiftMissed(world, agent, job.Site.Name);
                 }
                 var leavingWork = PostureOf(agent)?.Type == "shift" || GoingTo(agent, toWork) || Commute.AtWorkplace(agent, job.Site);
-                if (!leavingWork || !self || Commute.AtHome(agent)) continue;
+                if (!leavingWork || !self || Commute.AtHome(agent) || Club.Bound(world, agent)) continue;
+                if (Club.AfterWork(world, agent))
+                {
+                    Club.Drop(world, agent);
+                    BeginIntent(world, agent, new Intent { Type = "fun", OfferId = Club.GO_ID });
+                    if (Club.Bound(world, agent)) continue;
+                }
                 var toHome = CommuteAim.Home();
                 if (!GoingTo(agent, toHome) && !Headway.Avoids(world, agent, "home"))
                 {
@@ -426,6 +437,7 @@ public static partial class Actions
         }
         if (next.Type == "idle")
         {
+            if (next.Label == Club.GO) Club.Arrived(world, agent);
             var destination = replacing?.EventId ?? (next.Label == "Go here" ? WeddingReception.WalkedIn(world, agent)?.Id : null);
             if (destination is { } attending && Happenings.EventById(world, attending) is { State: "planned" or "on" })
             {
@@ -583,6 +595,14 @@ public static partial class Actions
             TurnFromCounter(world, agent, replacing, obj.UseX, obj.UseZ - 2, "cinder-green");
             return;
         }
+        if (Club.Is(obj) && Club.TurnedAway(world, agent, obj, next.Label) is { } sorry)
+        {
+            ReleaseClaim(world, agent, obj.Id);
+            Remember(world, agent, sorry, place: Club.ID, weight: 16, slant: -0.1);
+            if (agent.Role == "player") Notify(world, sorry);
+            Done();
+            return;
+        }
         obj.OccupantId = agent.Id;
         if (next.Verb == "eat" && next.Clip != "snack" && obj.Servings != null && agent.Carried?.Kind != "food") obj.Servings -= 1;
         // Check again at arrival. The order may have waited behind another meal.
@@ -606,6 +626,6 @@ public static partial class Actions
         });
         agent.Yaw = JsTrig.Atan2(obj.X - agent.X, obj.Z - agent.Z);
         ObjectActions.ClaimWatchSeat(world, obj, agent.Id);
-        Dress.Redress(world, agent);
+        Dress.Redress(world, agent, Club.Is(obj) ? () => Life.Hash(world, agent.Id, "club-dress", world.Clock.Day) : null);
     }
 }

@@ -1143,6 +1143,7 @@ public static partial class Actions
             else Remember(world, agent, "The counter is closed", place: "cinder-green", weight: 24, slant: -0.25);
             return Outcome.Fail("The counter is closed");
         }
+        if (Club.WhyNot(world, agent, obj, offer.Label) is { } sorry) return Outcome.Fail(sorry);
         if (!Autonomy.PlayingSelf(agent) && AlreadyListed(world, agent, obj.Id)) return Outcome.Fail("Already on your list");
         if (ObjectActions.ReservedBy(world, obj.Id, agent.Id))
         {

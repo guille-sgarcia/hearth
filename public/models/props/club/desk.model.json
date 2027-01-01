@@ -1,0 +1,18 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/gym.py",
+  "stem": "club/desk",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "counter": [
+      0,
+      1.07,
+      0.2
+    ]
+  },
+  "far": "HomeCopies"
+}

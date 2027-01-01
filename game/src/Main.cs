@@ -259,6 +259,7 @@ public partial class Main : Node3D
         var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         city.Name = "CinderLane";
         WorkplaceShells.Place(city);
+        ClubShell.Place(city);
         AddChild(city);
 
         _camera = new OrbitCamera { Name = "Camera" };

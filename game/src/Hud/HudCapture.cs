@@ -655,8 +655,10 @@ public static class HudCapture
         var items = offers.Select((offer) =>
         {
             var hungry = offer.Verb == "eat" && empty;
-            var disabled = (offer.Light == null && (taken || mine || unreachable)) || hungry;
-            var hint = disabled ? (hungry && !taken ? "Nothing left in it for now" : why) : "";
+            var busy = (offer.Light == null && (taken || mine || unreachable)) || hungry;
+            var sorry = busy ? null : Club.WhyNot(world, player, obj, offer.Label);
+            var disabled = busy || sorry != null;
+            var hint = sorry != null ? sorry : disabled ? (hungry && !taken ? "Nothing left in it for now" : why) : "";
             return new HudCardItem(offer.Id, offer.Label, disabled, hint);
         }).ToList();
         // A better one of it, for whoever lives with it.

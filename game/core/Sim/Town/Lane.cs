@@ -33,6 +33,7 @@ public static partial class Worlds
         town.Costs = true;
         town.FairStart = true;
         BuildLife.SettleBath(world);
+        Club.Ensure(world);
         Furnish.Settle(world, "ash");
         SocialStories.FirstImpressions(world);
         return world;

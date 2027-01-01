@@ -95,8 +95,25 @@ public static class ObjectActions
         ["chess"] = new[] { new ObjectOffer("chess", CHESS, "work", "admire", 12) },
         ["guitar"] = new[] { new ObjectOffer("play", GUITAR, "work", "strum", 12) },
         ["telescope"] = new[] { new ObjectOffer("look", STARS, "work", "admire", 8) },
+        ["treadmill"] = Workouts.For("treadmill"),
+        ["bike"] = Workouts.For("bike"),
+        ["press"] = Workouts.For("press"),
+        ["dumbbells"] = Workouts.For("dumbbells"),
+        ["pullup"] = Workouts.For("pullup"),
+        ["punchbag"] = Workouts.For("punchbag"),
+        // The Bellows (Club).
+        ["clubdesk"] = new[] { Still("club-day", Club.PAY, 1.5), Still("club-join", Club.JOIN, 2) },
+        ["clubbar"] = new[] { Still("club-water", Club.WATER, 2), Still("club-drink", Club.DRINK, 5), Still("club-snack", Club.SNACK, 6) },
+        ["clublocker"] = new[] { Still("club-change", Club.CHANGE, 2), Still("club-back", Club.BACK, 2) },
+        ["clubchair"] = new[] { new ObjectOffer("club-draughts", Club.DRAUGHTS, "sit", "sit", 16) },
+        ["clubstool"] = new[] { new ObjectOffer("club-perch", Club.PERCH, "sit", "sit", 9) },
+        ["clubboard"] = new[] { Still("club-notices", Club.NOTICES, 2.5) },
+        ["clubcooler"] = new[] { Still("club-water", Club.WATER, 2) },
+        ["clubfloor"] = new[] { new ObjectOffer("club-dance", Club.DANCE, "work", "dance", 8) },
         ["mat"] = new[] { new ObjectOffer("exercise", Crafts.EXERCISE, "work", "exercise", 14) },
     };
+
+    static ObjectOffer Still(string id, string label, double hold) => new(id, label, "work", "admire", hold);
 
     public const string GUITAR = "Play guitar", CHESS = "Think over a chess game", STARS = "Look through the telescope";
 
@@ -195,7 +212,7 @@ public static class ObjectActions
             var seat = fixture == "table" ? SeatBeside(world, obj, agentId, TABLE_SEAT_REACH) : SeatBeside(world, obj, agentId);
             if (seat != null) return new Spot(seat.UseX, seat.UseZ);
         }
-        if (clip is "tidy" or "exercise")
+        if (clip == "tidy" || clip == "exercise" && !(Club.Is(obj) || fixture is "treadmill" or "press"))
         {
             var side = BedSide(obj);
             if (side != null) return side.Value;

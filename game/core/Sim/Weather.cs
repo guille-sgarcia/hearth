@@ -37,7 +37,7 @@ public static class Weathers
 
     /// <summary>A roof: a house, the green's pavilion, or a workplace. The open lawn is not one.</summary>
     public static bool IsSheltered(double x, double z) =>
-        Layout.InsideClosedHouse(x, z) != null || Layout.InsidePavilion(x, z) != null || Workplaces.InsideWorkplace(x, z) != null;
+        Layout.InsideClosedHouse(x, z) != null || Layout.InsidePavilion(x, z) != null || Workplaces.InsideWorkplace(x, z) != null || ClubPlan.Stands && ClubPlan.Within(x, z);
 
     /// <summary>Weather for this seed, day, and three-hour block, with the default season length.</summary>
     /// <summary>"Rain", "Snow"... for a kind ("rain", "snow").</summary>

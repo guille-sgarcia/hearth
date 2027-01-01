@@ -102,6 +102,12 @@ public sealed class LaneLights
                 omni.DistanceFadeBegin = 40f;
                 omni.DistanceFadeLength = 12f;
             }
+            // (Many still pieces stand around this one: its shadow is drawn in two halves instead of six sides, and its light ends at the walls.)
+            if (structure == Hearth.Core.Sim.Club.ID && lampKind == "" && light is OmniLight3D lounge)
+            {
+                lounge.OmniShadowMode = OmniLight3D.ShadowMode.DualParaboloid;
+                lounge.OmniRange = 7.5f;
+            }
             light.LightEnergy = 0;
             socket.AddChild(light);
             _lamps.Add(lamp);

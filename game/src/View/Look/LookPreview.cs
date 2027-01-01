@@ -86,6 +86,7 @@ public partial class LookPreview : Node3D
         var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         city.Name = "CinderLane";
         WorkplaceShells.Place(city);
+        ClubShell.Place(city);
         AddChild(city);
         _camera = new OrbitCamera { Name = "Camera" };
         _lane = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };

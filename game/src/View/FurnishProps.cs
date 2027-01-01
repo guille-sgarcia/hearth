@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
 
@@ -21,15 +22,17 @@ public static class FurnishProps
     public static void Place(LaneIndex lane, Node3D parent, ICollection<string> inWorld, bool replaced = false)
     {
         var changed = replaced;
-        foreach (var piece in Furnish.Every)
+        foreach (var piece in Furnish.Every.Concat(ClubShell.Pieces))
         {
-            if (replaced && !inWorld.Contains(piece.Id) && lane.Pieces.TryGetValue(piece.Id, out var gone))
+            // (What nobody uses in the club is no piece of the sim's: it is there when the club is.)
+            var there = inWorld.Contains(piece.Id) || piece.Kind == "still" && inWorld.Contains("club-desk");
+            if (replaced && !there && lane.Pieces.TryGetValue(piece.Id, out var gone))
             {
                 lane.Pieces.Remove(piece.Id);
                 gone.QueueFree();
                 continue;
             }
-            if (!inWorld.Contains(piece.Id) || lane.Pieces.ContainsKey(piece.Id)) continue;
+            if (!there || lane.Pieces.ContainsKey(piece.Id)) continue;
             var path = $"res://models/props/{piece.Model}".SimplifyPath();
             if (!ResourceLoader.Exists(path)) continue;
             var node = GD.Load<PackedScene>(path).Instantiate<Node3D>();
@@ -46,6 +49,8 @@ public static class FurnishProps
         node.SetMeta("extras", new Godot.Collections.Dictionary { ["hearth_id"] = piece.Id, ["hearth_kind"] = "prop", ["hearth_structure"] = piece.ChunkId });
         parent.AddChild(node);
         var floor = lane.Structures.TryGetValue(piece.ChunkId, out var s) && s.FloorTop > 0.05f ? s.FloorTop : (float)Steps.HOUSE_FLOOR;
+        // (The Bellows' boards lie a finger over its slab: a rug would be under them.)
+        if (piece.ChunkId == Club.ID && piece.Kind == "still" && piece.Sx == 0) floor += 0.016f;
         node.GlobalPosition = new Vector3((float)piece.X, floor, (float)piece.Z);
         node.Rotation = new Vector3(0, (float)piece.Yaw, 0);
         if (piece.Kind == "desk") DrawUp(node);

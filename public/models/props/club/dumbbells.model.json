@@ -1,0 +1,18 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/gym.py",
+  "stem": "club/dumbbells",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "grip": [
+      0,
+      0.79,
+      -0.02
+    ]
+  },
+  "far": "HomeCopies"
+}

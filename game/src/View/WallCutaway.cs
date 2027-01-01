@@ -85,7 +85,8 @@ public sealed class WallCutaway
             {
                 var plan = lane.Structures[id].Plan;
                 if (at.X < plan.Position.X || at.X > plan.End.X || Mathf.Abs(at.Z - RestOf(wall).Centre.Z) > (canopy ? 1.2f : .35f)) continue;
-                if (box.Position.Y > .25f && !lane.Structures[id].Jambs.Contains(mesh)) _hung.Add((mesh, id));
+                // (Off the ground, or standing on it as tall as the wall: a shop's pilasters.)
+                if ((box.Position.Y > .25f || box.End.Y > 1.5f) && !lane.Structures[id].Jambs.Contains(mesh)) _hung.Add((mesh, id));
                 break;
             }
         }

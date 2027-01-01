@@ -19,6 +19,7 @@ public static class Dress
     {
         var action = agent.Action;
         if (action?.Type == "use" && action.Verb == "sleep") return "sleep";
+        if (action?.Type == "use" && Club.Active(world, agent, action)) return "active";
         if (action?.Type == "shift") return Workplaces.WorkSiteById(action.WorkplaceId)?.Dress ?? "everyday";
         return "everyday";
     }
@@ -28,6 +29,13 @@ public static class Dress
     public static bool Redress(World world, Agent agent, Func<double>? next = null)
     {
         var occasion = OccasionFor(world, agent);
+        // From the Bellows in their training things: what they came in goes back on, at home, or before a shift or bed.
+        if (occasion != "active" && Club.InKit(world, agent))
+        {
+            if (occasion == "everyday" && agent.Action?.Type != "shift" && !Commute.AtHome(agent)) return false;
+            Club.ChangeBack(world, agent);
+            if (occasion == "everyday") return true;
+        }
         if (occasion == "sleep") return ChangeInto(world, agent, "sleep", "sleep", null, next);
         if (DressLocked(world, agent)) return false;
         return ChangeInto(world, agent, occasion, "context", null, next);
@@ -37,6 +45,7 @@ public static class Dress
     public static bool ChangeInto(World world, Agent agent, string occasion, string reason, string? outfitId = null, Func<double>? next = null)
     {
         if (reason == "wake" && DressLocked(world, agent)) return false;
+        if (reason is "sleep" or "player") Club.Forget(world, agent);
         if (reason == "sleep") { agent.DressLock = null; JsJson.DeleteKey(agent, "dressLock"); }
         if (!agent.Look.Outfits.TryGetValue(occasion, out var list) || list.Count == 0) return false;
         if (reason == "player") agent.DressLock = Now(world) + PLAYER_LOCK_MINUTES;

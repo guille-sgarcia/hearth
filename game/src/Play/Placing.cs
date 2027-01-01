@@ -55,7 +55,7 @@ public static class Placing
         "soak" => 0.02f,
         "call" => 0.55f,
         "read" or "listen" => 0.62f,
-        "exercise" => 0.25f,
+        "exercise" => (float)(Workouts.Short(fixture) ?? 0.25),
         _ => 0.46f,
     };
 
@@ -66,6 +66,7 @@ public static class Placing
         if (clip == "toilet" || fixture == "toilet") return 0.46f;
         if (clip == "recline" || fixture == "lounge") return 0.42f;
         if (fixture == "bench") return 0.44f;
+        if (fixture == "clubstool") return 0.82f; // (Its counter is at 1.07.)
         if (fixture == "seat") return 0.47f; // (chairs are 46 to 48 centimetres high)
         return 0.46f;
     }

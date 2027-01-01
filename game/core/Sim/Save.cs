@@ -48,7 +48,7 @@ public static class SaveFormat
         });
         // The appearance is derived from look + wearing and is never saved ([JsonIgnore] on Agent).
         Write(writer, "agents", world.Agents);
-        Write(writer, "objects", world.Objects);
+        Write(writer, "objects", typeScriptOnly ? world.Objects.Where((obj) => !Club.Is(obj)).ToList() : world.Objects);
         Write(writer, "relationships", world.Relationships);
         // Affinity saturation can erase the last remaining effect between nudges.
         if (!typeScriptOnly) foreach (var row in world.Society.Feelings) BondLedger.Trim(row);
@@ -82,7 +82,7 @@ public static class SaveFormat
 
     /// <summary>
     /// serializeWorld(world, savedAt): the save envelope as JSON text. `typeScriptOnly` leaves out
-    /// what the TypeScript never wrote (<c>town</c>), for comparing with the TypeScript's saves.
+    /// what the TypeScript never wrote (<c>town</c>, the club's pieces), for comparing with the TypeScript's saves.
     /// </summary>
     public static string SaveWorld(World world, string? savedAt = null, bool typeScriptOnly = false)
     {
@@ -254,6 +254,7 @@ public static class SaveFormat
         foreach (var infant in world.Life?.Family?.Infants ?? new()) Heads.Fill(world, infant.Id, infant.Look);
         Town.Ensure(world);
         BuildLife.SettleBath(world);
+        Club.Ensure(world);
         BuildLife.SyncBuiltins(world, loading: true);
         if (Broken(world) is { } broken) throw new InvalidDataException($"Save is damaged ({broken})");
         ClearOfFittings(world);

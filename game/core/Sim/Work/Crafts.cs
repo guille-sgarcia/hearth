@@ -122,6 +122,13 @@ public static class Crafts
     internal static void Finished(World world, Agent agent, string clip, SimObject? obj, string? label)
     {
         if (obj == null || !Works.On(world) || agent.Life == null) return;
+        if (Workouts.Of(label) is { } workout) Workouts.Done(world, agent, obj, workout);
+        if (Club.Is(obj))
+        {
+            if (label == EXERCISE) Exercised(world, agent);
+            Club.Finished(world, agent, obj, clip, label);
+            return;
+        }
         if (label == LiveOffers.WRITE && Skills.Level(agent, "writing") >= 1) Wrote(world, agent);
         switch (label)
         {
@@ -179,9 +186,7 @@ public static class Crafts
                 Say(world, agent, $"{Selling.Word(jar)[..1].ToUpperInvariant()}{Selling.Word(jar)[1..]} preserves, put up in jars");
                 return;
             case EXERCISE:
-                Learn(world, agent, "fitness", 3);
-                agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy - 6);
-                Life.AddMoodlet(world, agent, "exercised", "Good and stretched", 2 + Skills.Level(agent, "fitness"), "happy", 360);
+                Exercised(world, agent);
                 return;
             case ACCOUNTS:
                 Works.Note(world, "accounts:" + agent.HouseholdId);
@@ -191,6 +196,13 @@ public static class Crafts
         }
         if (clip == "water") Learn(world, agent, "gardening", 1.5);
         Upkeep.Used(world, agent, obj);
+    }
+
+    static void Exercised(World world, Agent agent)
+    {
+        Learn(world, agent, "fitness", 3);
+        agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy - 6);
+        Life.AddMoodlet(world, agent, "exercised", "Good and stretched", 2 + Skills.Level(agent, "fitness"), "happy", 360);
     }
 
     static void Wrote(World world, Agent agent)
@@ -282,14 +294,14 @@ public static class Crafts
             if (obj.ChunkId != agent.HomeChunkId || obj.Unreachable == true) continue;
             var broken = Upkeep.Broken(world, obj.Id);
             var fixture = ObjectActions.FixtureOf(obj);
-            var id = broken ? "mend" : fixture switch { "desk" or "easel" => "paint", "stereo" or "radio" => "sing", "plant" => "herbs", "bed" or "mat" => "exercise", "counter" => "carve", _ => "" };
-            if (id.Length == 0 || !broken && id != likes || ObjectActions.ReservedBy(world, obj.Id, agent.Id) || !Shows(world, agent, obj, id)) continue;
+            var id = broken ? "mend" : fixture switch { "desk" or "easel" => "paint", "stereo" or "radio" => "sing", "plant" => "herbs", "bed" or "mat" => "exercise", "treadmill" => "tread-run", "press" => "press", "counter" => "carve", _ => "" };
+            if (id.Length == 0 || !broken && (id is "tread-run" or "press" ? "exercise" : id) != likes || ObjectActions.ReservedBy(world, obj.Id, agent.Id) || !Shows(world, agent, obj, id)) continue;
             var far = JsMath.Hypot(agent.X - obj.UseX, agent.Z - obj.UseZ) * 0.35;
             if (broken)
             {
                 if (Life.Hash(world, agent.Id, "tries", Works.Today(world)) < 0.35 + 0.15 * Skills.Level(agent, "handiness")) consider(24 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 12 - far, Intent.Use("work", obj.Id, "mend"));
             }
-            else consider(6 + fun * 0.3 + (Works.Did(world, $"{(id == "sing" ? "music" : "fitness")}:{agent.Id}") ? -12 : 0) - far, Intent.Use("work", obj.Id, id));
+            else consider(6 + fun * 0.3 + (Works.Did(world, $"{(id == "sing" ? "music" : "fitness")}:{agent.Id}") ? -12 : 0) + (id is "tread-run" or "press" ? 4 : 0) - far, Intent.Use("work", obj.Id, id));
         }
     }
 }

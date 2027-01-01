@@ -131,9 +131,9 @@ public class WorkplaceRoomTests
     {
         // A hand's breadth off the counter's corner, where the squares round both would meet and the bodies do not.
         var (world, player) = Living();
-        (player.X, player.Z) = (60.55, 4.35);
+        (player.X, player.Z) = (60.55, 4.55);
         var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world)).Agents.First(agent => agent.Id == player.Id);
-        Assert.Equal((60.55, 4.35), (loaded.X, loaded.Z));
+        Assert.Equal((60.55, 4.55), (loaded.X, loaded.Z));
     }
 
     static double? Ahead(WorkTool tool, WorkSpots.Spot at)
