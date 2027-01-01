@@ -70,6 +70,13 @@ public partial class PeopleView
     {
         if (rig.Person is not { Visible: true, Figure: { } figure } person || agent.Action != "use" || agent.Stage is not (null or "hold") || agent.ObjectId is not { } id) return;
         var acts = person.Anim.Acts;
+        if (acts.Move is "paint strokes" or "look at the picture")
+        {
+            if (!_objects.TryGetValue(id, out var easel) || easel.Fixture != "easel" || Beds is not { } shown || person.Position.DistanceSquaredTo(_eye) > 26 * 26) return;
+            _fittings ??= new Fittings(shown.Drawn, this);
+            (_fittings.Had<EaselFitting>(id) ?? _fittings.Of(id, static node => new EaselFitting(node)))?.Drive(acts.Done, acts.Move == "paint strokes" && acts.Round < 0.62f);
+            return;
+        }
         if (acts.Move is not ("rub hands" or "pour" or "stir" or "turn food" or "open lid" or "shut lid") || !_objects.TryGetValue(id, out var piece) || Beds is not { } drawn) return;
         if (person.Position.DistanceSquaredTo(_eye) > 26 * 26) return;
         _fittings ??= new Fittings(drawn.Drawn, this);
