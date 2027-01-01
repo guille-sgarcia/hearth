@@ -11,7 +11,8 @@ namespace Hearth;
 // SPEED_FILM="SECONDS:WHAT;...": once everybody is drawn, do these things at these moments of a film and write down every frame.
 // WHAT: hour=H (the clock jumps) · weather=KIND · pace=0..3 · save · load · dolly=FROM,TO,SECONDS · end
 // Two balls before the lens are lit by no lamp and no sun, only by what the sky (and the bounce) lends: a matt one and a shiny one.
-// · look=X,Z,YAW,PITCH,DISTANCE
+// · look=X,Z,YAW,PITCH,DISTANCE[,HEIGHT]
+// SPEED_FILM_SCALE=0.6: the picture is drawn on this share of the lines throughout (Auto is off).
 // SPEED_FILM_QUIET=1: no pictures, only what each frame cost the card. SPEED_FILM_CROP=X,Y,W,H: this part of the pictures, at full size.
 // SPEED_FILM_TO: the folder. SPEED_FILM_KEEP: a picture every so many frames (and each of the forty after something was done).
 public partial class Main
@@ -29,6 +30,8 @@ public partial class Main
         public MeshInstance3D? Matt, Shiny;
         public string Was = "";
         public ulong Last;
+        public long Mine, All;
+        public double Held;
     }
 
     Film? _film;
@@ -57,6 +60,11 @@ public partial class Main
         {
             if (_people.Agents == 0 || _people.Built < _people.Agents || LaneBatches.Frames() < 2) return;
             film.Begun = true;
+            if (float.TryParse(System.Environment.GetEnvironmentVariable("SPEED_FILM_SCALE"), CultureInfo.InvariantCulture, out var share))
+            {
+                typeof(PictureSettings).GetProperty("Following")!.SetValue(null, false);
+                PictureSettings.SetScale(GetViewport(), share);
+            }
             GD.Print($"Film: begins, {_people.BuildQueue} still to be cut, batches done: {_view.Batches.Done}");
         }
         var view = GetViewport().GetViewportRid();
@@ -90,7 +98,10 @@ public partial class Main
             if (film.Crop == null) small.Resize(480, 270, Image.Interpolation.Bilinear);
             film.Kept.Add(($"{film.Frame:00000}", small));
         }
-        film.Was = string.Create(CultureInfo.InvariantCulture, $"{_air.Hour:F4},{_air.Weather},{_camera.TargetDistance:F3}");
+        // (What was allocated since the last frame: by this thread, by all; and how long the collector held everything up, and which.)
+        var (mine, all, held) = (GC.GetAllocatedBytesForCurrentThread(), GC.GetTotalAllocatedBytes(), GC.GetTotalPauseDuration().TotalMilliseconds);
+        film.Was = string.Create(CultureInfo.InvariantCulture, $"{_air.Hour:F4},{_air.Weather},{_camera.TargetDistance:F3},{GetViewport().Scaling3DScale:F2},{mine - film.Mine},{all - film.All},{held - film.Held:F2},{GC.CollectionCount(0)},{GC.CollectionCount(1)},{GC.CollectionCount(2)}");
+        (film.Mine, film.All, film.Held) = (mine, all, held);
         if (film.DollyAt >= 0)
         {
             var share = Math.Clamp((film.Clock - film.DollyAt) / film.For, 0, 1);
@@ -113,7 +124,7 @@ public partial class Main
             else if (what.StartsWith("look="))
             {
                 var n = arg.Split(',').Select((s) => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
-                _lookAt = new Vector3(n[0], 1.2f, n[1]);
+                _lookAt = new Vector3(n[0], n.Length > 5 ? n[5] : 1.2f, n[1]);
                 _follow = false;
                 (_camera.Yaw, _camera.Pitch, _camera.TargetDistance) = (n[2], n[3], n[4]);
                 _camera.Snap();
@@ -128,7 +139,7 @@ public partial class Main
             else if (what == "end")
             {
                 System.IO.Directory.CreateDirectory(film.To_);
-                System.IO.File.WriteAllLines(System.IO.Path.Combine(film.To_, "frames.csv"), film.Rows.Prepend("frame,clock,ms,gpu,hour,weather,distance,matt_r,matt_g,matt_b,shiny_r,shiny_g,shiny_b,dome_r,dome_g,dome_b," + string.Join(',', Enumerable.Range(0, 144).Select((i) => $"t{i}"))));
+                System.IO.File.WriteAllLines(System.IO.Path.Combine(film.To_, "frames.csv"), film.Rows.Prepend("frame,clock,ms,gpu,hour,weather,distance,scale,own_bytes,all_bytes,gc_ms,gen0,gen1,gen2,matt_r,matt_g,matt_b,shiny_r,shiny_g,shiny_b,dome_r,dome_g,dome_b," + string.Join(',', Enumerable.Range(0, 144).Select((i) => $"t{i}"))));
                 foreach (var (name, kept) in film.Kept) kept.SavePng(System.IO.Path.Combine(film.To_, $"{name}.png"));
                 GD.Print($"Film: written, {film.Rows.Count} frames");
                 _film = null;
