@@ -290,6 +290,10 @@ public sealed class WallCutaway
         }
         var step = 1f - Mathf.Exp(-Mathf.Max(0f, dt) * PictureRate);
         foreach (var (mesh, goal) in _goals) Step(mesh, goal.Goal, goal.Floor, step);
+        // A coping or a crown moulding lies on its wall's top. Put away, it did not go down with the wall but was pressed flat where it
+        // hung, a white strip across the open rooms for most of a second: it is there when its wall stands, and not on the way.
+        foreach (var (mesh, _) in _goals)
+            if (RestOf(mesh) is { Cap: not null, Easing: true }) mesh.Visible = false;
 
         // A window box hangs on its wall: when the wall is down to its stub (or put away), so is the box.
         foreach (var (mesh, walls) in _dressings)

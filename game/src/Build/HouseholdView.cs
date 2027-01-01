@@ -441,8 +441,9 @@ void fragment() {
         var roofsChanged = SyncSection(this, model.Roofs, _roofNodes,
             (r) => r.Id,
             (r) => Draws?.Invoke(r.Id) == false ? null
-                : $"{r.A.X:0.###},{r.A.Z:0.###}-{r.B.X:0.###},{r.B.Z:0.###}|{r.Depth:0.###}|{r.Rise:0.###}|{r.Eave:0.###}|{r.Form}|{r.Covering}|{r.Color}|{r.Story ?? 0}|{r.Chimney}|{r.Dormer}",
-            (r) => PlaceRoof(r));
+                : UnderRooms(r, rooms) ? null
+                : RoofKey(r, Against(r, rooms, out var joins), joins, groundTop),
+            (r) => PlaceRoof(Against(r, rooms, out var joins), groundTop, joins));
 
         var stairsFloorKey = string.Join(";", model.Stairs.Select((s) => $"{s.Id}:{s.Position.X:0.###},{s.Position.Z:0.###}:{s.Rotation:0.###}:{s.Story ?? 0}"));
         var finishKey = string.Join(";", model.FloorFinishes.OrderBy((kv) => kv.Key).Select((kv) => $"{kv.Key}={kv.Value}"));
@@ -1094,29 +1095,85 @@ void fragment() {
         ["grout"] = ("floor-tile", "Grout"),
     };
 
-    Node3D PlaceRoof(RoofSpan roof)
+    /// <summary>
+    /// A roof laid by hand stays in the house when a story is built over it. Where that story's rooms cover all of it, it would
+    /// stand in them from wall to wall: it is not drawn until they are gone.
+    /// </summary>
+    static bool UnderRooms(RoofSpan roof, Dictionary<double, List<Room>> rooms)
+    {
+        var above = rooms.Where(one => one.Key > Stories.StoryOf(roof.Story)).SelectMany(one => one.Value).ToList();
+        double dx = roof.B.X - roof.A.X, dz = roof.B.Z - roof.A.Z, length = Math.Sqrt(dx * dx + dz * dz);
+        if (above.Count == 0 || length < 0.01) return false;
+        // (A hand inside the edges: a roof over the same walls ends where the rooms do.)
+        for (var i = 0; i <= 8; i++)
+            for (var j = 0; j <= 8; j++)
+            {
+                double along = 0.05 + 0.9 * i / 8, across = (0.05 + 0.9 * j / 8 - 0.5) * roof.Depth / length;
+                var at = new Vec2(roof.A.X + dx * along - dz * across, roof.A.Z + dz * along + dx * across);
+                if (!above.Any(room => Geom.PointInPolygon(at, room.Polygon))) return false;
+            }
+        return true;
+    }
+
+    /// <summary>Sides of a roof, in its own frame: the two ends of its ridge, and across it.</summary>
+    [Flags] public enum RoofSides { None = 0, Start = 1, End = 2, Left = 4, Right = 8 }
+
+    /// <summary>
+    /// A roof beside a higher story ends in its wall: the eaves would hang into the room behind it. Where two roofs share a room
+    /// (round the corner of a smaller story) each ends in the seam between them. Such a side has no board or gutter (<paramref name="joins"/>).
+    /// </summary>
+    static RoofSpan Against(RoofSpan roof, Dictionary<double, List<Room>> rooms, out RoofSides joins)
+    {
+        joins = RoofSides.None;
+        var above = rooms.Where(one => one.Key > Stories.StoryOf(roof.Story)).SelectMany(one => one.Value).ToList();
+        double dx = roof.B.X - roof.A.X, dz = roof.B.Z - roof.A.Z, length = Math.Sqrt(dx * dx + dz * dz), half = roof.Depth / 2;
+        if (above.Count == 0 || length < 1) return roof;
+        (dx, dz) = (dx / length, dz / length);
+        // (In metres along the ridge and across it, from the middle.)
+        var middle = new Vec2((roof.A.X + roof.B.X) / 2, (roof.A.Z + roof.B.Z) / 2);
+        Vec2 At(double along, double across) => new(middle.X + dx * along - dz * across, middle.Z + dz * along + dx * across);
+        const double Out = 0.25, Back = Clear + Over;
+        var own = rooms.GetValueOrDefault(Stories.StoryOf(roof.Story)) ?? new();
+        // How far this side draws back. `edge` is a point along it (from -1/2 to 1/2), so far out.
+        double Side(Func<double, double, Vec2> edge, RoofSides side, ref RoofSides joined)
+        {
+            var spots = Enumerable.Range(0, 9).Select(i => 0.9 * (i / 8.0 - 0.5)).ToList();
+            if (!spots.Any(at => above.Any(room => Geom.PointInPolygon(edge(at, Out), room.Polygon)) || own.Any(room => Geom.PointInPolygon(edge(at, Out), room.Polygon) && Geom.PointInPolygon(edge(at, -Out), room.Polygon)))) return 0;
+            joined |= side;
+            return Back;
+        }
+        var start = -length / 2 + Side((at, past) => At(-length / 2 - past, at * roof.Depth), RoofSides.Start, ref joins);
+        var end = length / 2 - Side((at, past) => At(length / 2 + past, at * roof.Depth), RoofSides.End, ref joins);
+        var left = -half + Side((at, past) => At(at * length, -half - past), RoofSides.Left, ref joins);
+        var right = half - Side((at, past) => At(at * length, half + past), RoofSides.Right, ref joins);
+        if (end - start < 0.5 || right - left < 0.5) return roof;
+        return roof with { A = At(start, (left + right) / 2), B = At(end, (left + right) / 2), Depth = right - left };
+    }
+
+    Node3D PlaceRoof(RoofSpan roof, float groundTop, RoofSides joins)
     {
         var dx = (float)(roof.B.X - roof.A.X);
         var dz = (float)(roof.B.Z - roof.A.Z);
         var length = Mathf.Max(0.01f, Mathf.Sqrt(dx * dx + dz * dz));
-        var hip = roof.Form == "hip" && Kit.Has("hip");
+        var hip = roof.Form == "hip";
         var shed = roof.Form == "shed";
-        var stem = hip ? "hip" : shed ? "roof-shed" : "roof";
         var slate = roof.Form is null or "gable" && roof.Covering == "slate" && roof.Color == "slate-dark";
-        var node = slate ? new Node3D() : Kit.Make(stem) ?? new Node3D();
+        var node = new Node3D();
         node.Name = $"Roof_{roof.Id}";
-        node.Position = new Vector3((float)roof.A.X, (float)roof.Eave, (float)roof.A.Z);
+        // (The model puts the ground story's eaves at 2.4 m; the lane's own houses have walls of 2.7 m, which came up through the roof.)
+        var eave = Stories.StoryOf(roof.Story) > 0 ? (float)roof.Eave : Mathf.Max((float)roof.Eave, groundTop);
+        node.Position = new Vector3((float)roof.A.X, eave, (float)roof.A.Z);
         node.Rotation = new Vector3(0, Mathf.Atan2(-dz, dx), 0);
         var rise = roof.Form == "flat" ? Mathf.Min((float)roof.Rise, 0.22f) : (float)roof.Rise;
+        // (Over a seam the eaves are in the room: lifted to the walls' top there.)
+        if ((joins & (RoofSides.Left | RoofSides.Right)) != 0 || hip && joins != 0)
+            node.Position += Vector3.Up * (rise * Over / (Mathf.Min((float)roof.Depth, hip ? length : float.MaxValue) / 2 + Clear));
         node.Scale = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         Tag(node, "roof", Stories.StoryOf(roof.Story), roof.Id);
-        if (slate) SlateGable(node, length, (float)roof.Depth, rise);
-        else
-        {
-            DressRoof(node, roof);
-            if (!hip && !shed) Underlay(node);
-            if (!hip) TileSlope(node, length);
-        }
+        if (hip) HipRoof(node, length, (float)roof.Depth, rise, TileColor(Kit, roof.Color ?? roof.Covering), joins);
+        else if (shed) ShedRoof(node, length, (float)roof.Depth, rise, TileColor(Kit, roof.Color ?? roof.Covering), Siding(roof), joins);
+        else if (slate) SlateGable(node, length, (float)roof.Depth, rise);
+        else GableRoof(node, length, (float)roof.Depth, rise, TileColor(Kit, roof.Color ?? roof.Covering), Siding(roof), joins);
         var parent = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         if (roof.Dormer == true) node.AddChild(Ornament("dormer", roof, length, parent, "#efe6d8"));
         if (roof.Chimney == true) node.AddChild(Ornament("chimney", roof, length, parent, "#6e5a52"));
@@ -1172,73 +1229,196 @@ void fragment() {
         roof.AddChild(new MeshInstance3D { Mesh = shapes.Commit(), Scale = Vector3.One / roof.Scale });
     }
 
-    // The kit contains slates with open joints, fascia and gutters but no deck. The deck
-    // follows the kit's two pitches, just under the tabs, so rooms cannot show through.
-    static void Underlay(Node3D roof)
-    {
-        var shapes = new Shapes();
-        var surface = shapes.On(Plain("underlay", Color.FromHtml("#35383c")));
-        var run = Vector3.Right * BuildKit.RoofLength;
-        var ridge = Vector3.Up * (BuildKit.RoofRise - .055f);
-        foreach (var side in new[] { -1f, 1f })
-        {
-            var eave = new Vector3(0, -.055f, side * BuildKit.RoofDepth / 2);
-            var normal = new Vector3(0, BuildKit.RoofDepth / 2, side * BuildKit.RoofRise).Normalized();
-            Shapes.Quad(surface, ridge, ridge + run, eave + run, eave, normal);
-        }
-        roof.AddChild(new MeshInstance3D { Name = "Underlay", Mesh = shapes.Commit() });
-    }
+    /// <summary>
+    /// All that a roof is drawn from. (Where it ends depends on the rooms of its own and of higher stories, the gable on the siding
+    /// below: <paramref name="lies"/> and <paramref name="joins"/> are what <see cref="Against"/> makes of it.)
+    /// </summary>
+    string RoofKey(RoofSpan r, RoofSpan lies, RoofSides joins, float groundTop) =>
+        $"{lies.A.X:0.###},{lies.A.Z:0.###}-{lies.B.X:0.###},{lies.B.Z:0.###}|{lies.Depth:0.###}|{r.Rise:0.###}|{r.Eave:0.###}|{r.Form}|{r.Covering}|{r.Color}|{r.Story ?? 0}|{r.Chimney}|{r.Dormer}|{joins}|{groundTop:0.###}|{SidingOf(r)}";
 
-    void DressRoof(Node3D node, RoofSpan roof)
+    /// <summary>What the walls under a roof wear outside.</summary>
+    Material Siding(RoofSpan roof) =>
+        Skin(SidingOf(roof));
+
+    string SidingOf(RoofSpan roof) =>
+        _drawn?.Walls.FirstOrDefault(wall => wall.Exterior != null && Stories.StoryOf(wall.Story) == Stories.StoryOf(roof.Story))?.Exterior ?? "clapboard";
+
+    /// <summary>The colour of a roof's tiles, from the name of its covering or of the colour chosen for it.</summary>
+    public static Color TileColor(BuildKit kit, string name) =>
+        name == "slate-dark" ? Color.FromHtml("#566174")
+        : RoofMaterial.TryGetValue(name, out var source) && kit.MaterialNamed(source.Stem, source.Material) is BaseMaterial3D paint ? paint.AlbedoColor
+        : Color.FromHtml("#9a6a52");
+
+    /// <summary>
+    /// Four slopes that meet in a ridge (in a point over a square plan), tiled in metres. The kit's piece for it is no hip roof but a
+    /// slab with two blocks on it, saved standing on edge.
+    /// </summary>
+    public static void HipRoof(Node3D roof, float length, float depth, float rise, Color color, RoofSides joins = RoofSides.None)
     {
-        var shingle = BuildKit.FindSuffix(node, "_shingle");
-        var slate = BuildKit.FindSuffix(node, "_slate");
-        var useSlate = roof.Covering == "slate";
-        if (shingle != null) shingle.Visible = !useSlate || slate == null;
-        if (slate != null) slate.Visible = useSlate;
-        var color = roof.Color ?? (roof.Covering == "tile" ? "tile" : null);
-        if (color == null || !RoofMaterial.TryGetValue(color, out var source)) return;
-        var material = color == "slate-dark" ? Plain("slate-dark", Color.FromHtml("#566174")) :
-            Kit.MaterialNamed(source.Stem, source.Material);
-        var slope = useSlate && slate != null ? slate : shingle;
-        if (material == null) return;
-        if (slope is MeshInstance3D mesh) mesh.MaterialOverride = material;
-        else if (slope == null && node is MeshInstance3D whole) whole.MaterialOverride = material;
+        var (shapes, near) = (new Shapes(), new Shapes());
+        // As the gable: past both wall caps, and a little further for the eaves.
+        float half = depth / 2 + Clear, ends = Mathf.Min(half, length / 2 + Clear), west = ends - Clear, east = length - west;
+        // The way down from the ridge, 0 there and 1 over the walls. Each slope reaches to where its neighbours begin.
+        var foot = 1 + Over / Mathf.Min(half, ends);
+        Vector3 Corner(int x, int z, float down) => new((x < 0 ? west : east) + x * ends * down, rise * (1 - down), z * half * down);
+        foreach (var z in new[] { -1, 1 }) Slope(shapes, near, color, Corner(-1, z, 0), Corner(1, z, 0), Corner(-1, z, foot), Corner(1, z, foot), true, joins.HasFlag(z < 0 ? RoofSides.Left : RoofSides.Right));
+        foreach (var x in new[] { -1, 1 }) Slope(shapes, near, color, Corner(x, -1, 0), Corner(x, 1, 0), Corner(x, -1, foot), Corner(x, 1, foot), true, joins.HasFlag(x < 0 ? RoofSides.Start : RoofSides.End));
+        Ridge(shapes, color, west - .05f, east + .05f, rise);
+        Lay(roof, "Hip", shapes, near);
     }
 
     /// <summary>
-    /// The kit's covering is a 1 m module of shingle (or slate) courses: stretched over a whole roof
-    /// its tabs smear into long stripes with the deck showing between them. Lay it as modules instead,
-    /// one about every metre along the roof (the fascia, gutter and deck stay stretched; they are plain).
+    /// One slope over the whole depth, high along one long wall, with that side and both ends closed up to it. (The kit's piece is one
+    /// half of a gable: it left the other half of the house open to the sky.)
     /// </summary>
-    static void TileSlope(Node3D node, float length)
+    public static void ShedRoof(Node3D roof, float length, float depth, float rise, Color color, Material siding, RoofSides joins = RoofSides.None)
     {
-        var count = Math.Max(1, Mathf.RoundToInt(length / BuildKit.RoofLength));
-        foreach (var suffix in new[] { "_shingle", "_slate" })
+        var (shapes, near) = (new Shapes(), new Shapes());
+        float half = depth / 2 + Clear, fall = rise / (half * 2), low = half + Over, high = -half - Over;
+        float Y(float z) => fall * (half - z);
+        float west = -Clear - Over / 2, east = length - west;
+        Slope(shapes, near, color, new(west, Y(high), high), new(east, Y(high), high), new(west, Y(low), low), new(east, Y(low), low), false, joins.HasFlag(RoofSides.Right));
+        var trim = Painted(shapes, Barge);
+        foreach (var (x, side, sort) in new[] { (west, Vector3.Left, RoofSides.Start), (east, Vector3.Right, RoofSides.End) })
+            if (!joins.HasFlag(sort)) Shapes.Quad(trim, new(x, Y(high) + .03f, high), new(x, Y(low) + .03f, low), new(x, Y(low) - .1f, low), new(x, Y(high) - .1f, high), side);
+        Shapes.Quad(trim, new(west, Y(high) + .03f, high), new(east, Y(high) + .03f, high), new(east, Y(high) - .1f, high), new(west, Y(high) - .1f, high), Vector3.Forward);
+        float back = -depth / 2 - Face, front = depth / 2 + Face;
+        foreach (var end in new[] { -1, 1 })
+            Ends(shapes, siding, length, end, new(0, -.04f, back), new(0, Y(back) - Under, back), new(0, Mathf.Max(-.03f, Y(front) - Under), front), new(0, -.04f, front));
+        foreach (var (z, side, skin) in new[] { (back, Vector3.Forward, siding), (back + Face * 2, Vector3.Back, Inside(null)) })
+            Shapes.Quad(shapes.On(skin), new(-Face, -.04f, z), new(length + Face, -.04f, z), new(length + Face, Y(z) - Under, z), new(-Face, Y(z) - Under, z), side);
+        Lay(roof, "Shed", shapes, near);
+    }
+
+    /// <summary>
+    /// Two slopes and their closed ends (a flat roof is a very low one). The kit's piece is one metre of roof: stretched over a house its
+    /// boards were half a metre wide and its rafter feet lumps under the eaves, reaching into the room, and it has no ends.
+    /// </summary>
+    public static void GableRoof(Node3D roof, float length, float depth, float rise, Color color, Material siding, RoofSides joins = RoofSides.None)
+    {
+        var (shapes, near) = (new Shapes(), new Shapes());
+        float half = depth / 2 + Clear, low = half + Over, west = -Clear - Over / 2, east = length - west;
+        float Y(float z) => rise * (1 - Mathf.Abs(z) / half);
+        foreach (var z in new[] { -low, low })
         {
-            if (BuildKit.FindSuffix(node, suffix) is not MeshInstance3D slope || slope.Mesh == null || !slope.Visible) continue;
-            if (count == 1) { RoofSlopes.Under(slope); continue; }
-            var parent = slope.GetParent();
-            // Each module is fitted to its own span (the kit's courses run past the module's ends).
-            var box = slope.Transform * slope.Mesh.GetAabb();
-            // A little longer than its span, so no deck shows at the joins; every other module sits
-            // a few millimetres proud so the overlap does not flicker.
-            var fit = BuildKit.RoofLength * 1.06f / Mathf.Max(0.01f, box.Size.X);
-            for (var i = 0; i < count; i++)
-            {
-                var module = new MeshInstance3D
-                {
-                    Name = $"{slope.Name}_{i}",
-                    Mesh = slope.Mesh,
-                    MaterialOverride = slope.MaterialOverride,
-                    CastShadow = slope.CastShadow,
-                    Transform = new Transform3D(Basis.FromScale(new Vector3(fit / count, 1, 1)), new Vector3((BuildKit.RoofLength * (i - 0.03f) - box.Position.X * fit) / count, i % 2 * 0.006f, 0)) * slope.Transform,
-                };
-                parent.AddChild(module);
-                RoofSlopes.Under(module);
-            }
-            slope.Visible = false;
+            Slope(shapes, near, color, new(west, rise, 0), new(east, rise, 0), new(west, Y(z), z), new(east, Y(z), z), false, joins.HasFlag(z < 0 ? RoofSides.Left : RoofSides.Right));
+            foreach (var (x, side, sort) in new[] { (west, Vector3.Left, RoofSides.Start), (east, Vector3.Right, RoofSides.End) })
+                if (!joins.HasFlag(sort)) Shapes.Quad(Painted(shapes, Barge), new(x, rise + .03f, 0), new(x, Y(z) + .03f, z), new(x, Y(z) - .1f, z), new(x, rise - .1f, 0), side);
         }
+        var front = depth / 2 + Face;
+        foreach (var end in new[] { -1, 1 })
+            Ends(shapes, siding, length, end, new(0, -.04f, -front), new(0, Y(front) - Under, -front), new(0, rise - Under, 0), new(0, Y(front) - Under, front), new(0, -.04f, front));
+        Ridge(shapes, color, west, east, rise);
+        Lay(roof, "Gable", shapes, near);
+    }
+
+    /// <summary>The wall between the top of an end wall and the roof over it, seen from outside and from the room.</summary>
+    static void Ends(Shapes shapes, Material siding, float length, int end, params Vector3[] edge)
+    {
+        foreach (var (x, side, skin) in new[] { (Face, 1, siding), (-Face, -1, Inside(null)) })
+        {
+            var at = new Vector3(end < 0 ? -x : length + x, 0, 0);
+            Vector2 Uv(Vector3 p) => new(p.Z, p.Y);
+            for (var i = 1; i + 1 < edge.Length; i++)
+                Shapes.Tri(shapes.On(skin), at + edge[0], at + edge[i], at + edge[i + 1], Vector3.Right * (end * side), Uv(edge[0]), Uv(edge[i]), Uv(edge[i + 1]));
+        }
+    }
+
+    // Past the wall caps, the eaves beyond that, the faces of a wall, and a finger under the boards.
+    /// <summary>A roof as drawn from afar, and over it the near one's tiles with their edges and gaps, gone past a dozen metres.</summary>
+    static void Lay(Node3D roof, string name, Shapes shapes, Shapes near)
+    {
+        roof.AddChild(new MeshInstance3D { Name = name, Mesh = shapes.Commit(), Scale = Vector3.One / roof.Scale });
+        roof.AddChild(new MeshInstance3D
+        {
+            Name = name + "_tiles", Mesh = near.Commit(), Scale = Vector3.One / roof.Scale, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            VisibilityRangeEnd = 12, VisibilityRangeEndMargin = 4, VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
+        });
+    }
+
+    const float Clear = .15f, Over = .16f, Face = .105f, Under = .02f;
+    static readonly Color Barge = Color.FromHtml("#765344"), Metal = Color.FromHtml("#8b9096");
+
+    /// <summary>The one surface all painted parts of a roof share (one draw call, however many colours), set to paint in this colour.</summary>
+    static SurfaceTool Painted(Shapes shapes, Color color)
+    {
+        if (!Made.TryGetValue("roof-paint", out var paint))
+            Made["roof-paint"] = paint = new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.88f };
+        var surface = shapes.On(paint);
+        surface.SetColor(color);
+        return surface;
+    }
+
+    static void Ridge(Shapes shapes, Color color, float west, float east, float rise)
+    {
+        Painted(shapes, color.Darkened(.18f));
+        shapes.Box(new(west, rise - .05f, -.1f), new(east, rise + .055f, .1f), _ => Made["roof-paint"]);
+    }
+
+    /// <summary>A gutter of a hand's width along an eave. Round a hip its ends go on by its own depth, so that two meet in the corner.</summary>
+    static void Gutter(Shapes shapes, Vector3 from, Vector3 to, Vector3 outward, bool corners)
+    {
+        var along = (to - from).Normalized();
+        Vector3 At(bool end, float away, float up) => (end ? to : from) + outward * away + Vector3.Up * up + (corners ? along * (end ? away : -away) : Vector3.Zero);
+        void Strip(float a0, float u0, float a1, float u1, Vector3 normal) =>
+            Shapes.Quad(Painted(shapes, Metal), At(false, a0, u0), At(true, a0, u0), At(true, a1, u1), At(false, a1, u1), normal);
+        Strip(.005f, -.11f, .075f, -.11f, Vector3.Down);
+        Strip(.075f, -.11f, .11f, -.03f, (outward + Vector3.Down * .4f).Normalized());
+        Strip(.11f, -.03f, .095f, -.03f, Vector3.Up);
+        Strip(.095f, -.03f, .07f, -.085f, (Vector3.Up * .4f - outward).Normalized());
+        Strip(.07f, -.085f, .005f, -.085f, Vector3.Up);
+        if (corners) return;
+        foreach (var end in new[] { false, true })
+            Shapes.Quad(Painted(shapes, Metal), At(end, .005f, -.11f), At(end, .075f, -.11f), At(end, .11f, -.03f), At(end, .005f, -.03f), end ? along : -along);
+    }
+
+    /// <summary>A slope from its top edge a0-b0 to its eave a1-b1, tiled in rows along the eave, with a board and a gutter under that.</summary>
+    static void Slope(Shapes shapes, Shapes near, Color color, Vector3 a0, Vector3 b0, Vector3 a1, Vector3 b1, bool hips, bool seam)
+    {
+        var bed = Painted(near, color.Darkened(.45f));
+        var tiles = new[] { 0f, .05f, -.04f, .09f, -.07f }.Select(by => by < 0 ? color.Lightened(-by) : color.Darkened(by)).ToArray();
+        var along = (b1 - a1).Normalized();
+        var fall = (a1 - a0) - along * (a1 - a0).Dot(along);
+        var normal = along.Cross(fall).Normalized();
+        if (normal.Y < 0) normal = -normal;
+        Shapes.Tri(bed, a0, b1, a1, normal, Vector2.Zero, Vector2.One, Vector2.Down);
+        if (a0.DistanceTo(b0) > .001f) Shapes.Tri(bed, a0, b0, b1, normal, Vector2.Zero, Vector2.Right, Vector2.One);
+        var run = fall.Length();
+        fall /= run;
+        float width = a1.DistanceTo(b1), from = (a0 - a1).Dot(along), to = (b0 - a1).Dot(along);
+        Vector3 At(float u, float v) => a0 + fall * v + along * (u - from);
+        (float Left, float Right) Edge(float v) => (Mathf.Lerp(from, 0, v / run), Mathf.Lerp(to, width, v / run));
+        var rows = Mathf.CeilToInt(run / .32f);
+        void Course(Shapes on, int row, float gap, float above, float below)
+        {
+            float top = run * row / rows, end = run * (row + 1) / rows - gap;
+            var (upper, lower) = (Edge(top), Edge(end));
+            for (var j = 0; ; j++)
+            {
+                var start = j * .44f - row % 2 * .22f;
+                if (start >= width) break;
+                float l0 = Mathf.Clamp(start, upper.Left, upper.Right), r0 = Mathf.Clamp(start + .44f - gap, upper.Left, upper.Right);
+                float l1 = Mathf.Clamp(start, lower.Left, lower.Right), r1 = Mathf.Clamp(start + .44f - gap, lower.Left, lower.Right);
+                if (Mathf.Max(r0 - l0, r1 - l1) < .004f) continue;
+                Vector3 a = At(l0, top) + normal * above, b = At(r0, top) + normal * above, c = At(r1, end) + normal * below, d = At(l1, end) + normal * below;
+                var tile = Painted(on, tiles[(row * 3 + j * 7 + j * row) % tiles.Length]);
+                if (r1 - l1 > .001f) Shapes.Tri(tile, a, c, d, normal, Vector2.Zero, Vector2.One, Vector2.Down);
+                if (r0 - l0 > .001f) Shapes.Tri(tile, a, b, c, normal, Vector2.Zero, Vector2.Right, Vector2.One);
+            }
+        }
+        for (var row = 0; row < rows; row++)
+        {
+            Course(near, row, .008f, .006f, .029f);
+            // (The same tiles with no gaps, under these: a gap thinner than a pixel crawls.)
+            Course(shapes, row, 0, -.006f, -.006f);
+        }
+        var outward = new Vector3(normal.X, 0, normal.Z).Normalized();
+        if (!seam) Shapes.Quad(Painted(shapes, Barge), a1, b1, b1 + Vector3.Down * .1f, a1 + Vector3.Down * .1f, outward);
+        if (!seam) Gutter(shapes, a1, b1, outward, hips);
+        if (!hips) return;
+        var lift = normal * .034f;
+        foreach (var (top, low, inward) in new[] { (a0, a1, along), (b0, b1, -along) })
+            Shapes.Quad(Painted(shapes, color.Darkened(.18f)), top + lift, low + lift, low + inward * .13f + lift, top + inward * .13f + lift, normal);
     }
 
     Node3D Ornament(string kind, RoofSpan roof, float length, Vector3 parentScale, string color)
@@ -1251,8 +1431,9 @@ void fragment() {
         };
         node.Name = $"Roof_{roof.Id}_{kind}";
         node.Scale = new Vector3(1 / parentScale.X, 1 / parentScale.Y, 1 / parentScale.Z);
+        // (A hip's ridge is short, or only a point: in the middle it always stands on it. A shed is highest along its back wall.)
         if (kind == "chimney" && made != null)
-            node.Position = new Vector3(BuildKit.RoofLength * 0.68f, BuildKit.RoofRise - 0.16f / parentScale.Y, 0);
+            node.Position = new Vector3(BuildKit.RoofLength * (roof.Form == "hip" ? 0.5f : 0.68f), BuildKit.RoofRise - 0.16f / parentScale.Y, roof.Form == "shed" ? -0.42f * BuildKit.RoofDepth : 0);
         else
             node.Position = new Vector3(BuildKit.RoofLength * (kind == "dormer" ? 0.42f : 0.68f), kind == "dormer" ? 0.35f : 0.7f, kind == "dormer" ? 0.35f : 0);
         return node;
