@@ -16,6 +16,8 @@ public sealed record PlanPerson(string First, string Family, double Years, strin
     /// <summary>A career id, or null for nobody's hands but their own.</summary>
     public string? Career { get; init; }
     public LookV2? Look { get; init; }
+    /// <summary>The player has said that they are nothing in particular to somebody here: nothing is supposed of them any more.</summary>
+    public bool Loose { get; init; }
     public string Name => string.Join(" ", new[] { First.Trim(), Family.Trim() }.Where((part) => part.Length > 0));
 }
 
@@ -63,7 +65,7 @@ public sealed record HouseholdPlan
         var frame = next() < 0.5 ? "feminine" : "masculine";
         var first = Casts.NameFor(frame, next, People.Select((person) => person.First).ToList());
         var family = People.Count > 0 ? People[0].Family : Casts.FamilyFor(next);
-        return this with { People = People.Append(new PlanPerson(first, family, Age(years), frame)).ToList() };
+        return (this with { People = People.Append(new PlanPerson(first, family, Age(years), frame)).ToList() }).WithParents();
     }
 
     /// <summary>Take someone out; the others keep what they are to each other.</summary>
@@ -71,7 +73,7 @@ public sealed record HouseholdPlan
     {
         if (at < 0 || at >= People.Count) return this;
         int Down(int i) => i > at ? i - 1 : i;
-        return this with { People = People.Where((_, i) => i != at).ToList(), Ties = Ties.Where((tie) => tie.A != at && tie.B != at).Select((tie) => tie with { A = Down(tie.A), B = Down(tie.B) }).ToList() };
+        return (this with { People = People.Where((_, i) => i != at).ToList(), Ties = Ties.Where((tie) => tie.A != at && tie.B != at).Select((tie) => tie with { A = Down(tie.A), B = Down(tie.B) }).ToList() }).WithParents();
     }
 
     /// <summary>Change someone. A new age drops the ties it makes impossible, and a job nobody that age holds.</summary>
@@ -87,6 +89,22 @@ public sealed record HouseholdPlan
         plan = plan with { Ties = plan.Ties.Where((tie) => plan.CouldBe(tie)).ToList() };
         // (Three in a row of brothers can be too far apart end to end: the last thing said goes first.)
         while (plan.Wrong != null && plan.Ties.Count > 0) plan = plan with { Ties = plan.Ties.Take(plan.Ties.Count - 1).ToList() };
+        return plan.WithParents();
+    }
+
+    /// <summary>
+    /// A child nobody has said anything about is the child of the first here who is old enough (and of their partner): a boy of four no more shares a house than he rents it.
+    /// The player can say otherwise, and then that holds. Grown people share the house until something else is said.
+    /// </summary>
+    HouseholdPlan WithParents()
+    {
+        var plan = this;
+        for (var at = 0; at < People.Count; at++)
+        {
+            if (Grown.Is(People[at].Years) || People[at].Loose || plan.Ties.Any((tie) => tie.A == at || tie.B == at)) continue;
+            for (var other = 0; other < People.Count; other++)
+                if (plan.Options(other, at).Contains("parent")) { plan = plan.Relate(other, at, "parent"); break; }
+        }
         return plan;
     }
 
@@ -158,7 +176,7 @@ public sealed record HouseholdPlan
     public HouseholdPlan Relate(int a, int b, string? kind)
     {
         var plain = this with { Ties = Ties.Where((tie) => tie != Between(a, b)).ToList() };
-        if (kind == null) return plain;
+        if (kind == null) return plain with { People = People.Select((person, i) => i == a || i == b ? person with { Loose = true } : person).ToList() };
         if (!Options(a, b).Contains(kind)) return this;
         var tie = kind == "child" ? new CastTie(b, a, "parent") : new CastTie(a, b, kind);
         var made = plain with { Ties = plain.Ties.Append(tie).ToList() };

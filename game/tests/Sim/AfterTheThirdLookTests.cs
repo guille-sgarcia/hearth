@@ -39,6 +39,28 @@ public class AfterTheThirdLookTests : IDisposable
         return w;
     }
 
+    // ---- from the pictures of the join
+
+    [Fact]
+    public void AChildAddedToAHouseholdIsSomebodysChildUntilThePlayerSaysOtherwise()
+    {
+        // (As the page does it: somebody of 28, made younger a step at a time.)
+        var plan = HouseholdPlan.Fresh(5).Add(6);
+        Assert.Null(plan.TieOf(0, 1));
+        foreach (var by in new[] { 10, 10, 1, 1, 1, 1 }) plan = plan.Edit(1, (p) => p with { Years = p.Years - by });
+        Assert.Equal((4, "parent", "child"), (plan.People[1].Years, plan.TieOf(0, 1), plan.TieOf(1, 0)));
+        Assert.Equal("parent", HouseholdPlan.Fresh(5).Add(6, 4).TieOf(0, 1));
+        // Of both of a pair, and another grown one shares the house.
+        var two = HouseholdPlan.Fresh(5).Add(6, 31).Relate(0, 1, "partners").Add(7, 40).Add(8, 2);
+        Assert.Equal(("parent", "parent", null, null), (two.TieOf(0, 3), two.TieOf(1, 3), two.TieOf(2, 3), two.TieOf(0, 2)));
+        // The first who is old enough, not the first.
+        Assert.Equal((null, "parent"), HouseholdPlan.Fresh(5).Edit(0, (p) => p with { Years = 20 }).Add(6, 45).Add(7, 9) is var late ? (late.TieOf(0, 2), late.TieOf(1, 2)) : default);
+        // What the player has said holds, whatever is changed after.
+        var loose = plan.Relate(0, 1, null).Edit(1, (p) => p with { Years = 6 }).Add(9, 50);
+        Assert.Equal((null, null), (loose.TieOf(0, 1), loose.TieOf(2, 1)));
+        Assert.Equal("siblings", plan.Edit(0, (p) => p with { Years = 24 }).Relate(0, 1, "siblings").Edit(1, (p) => p with { Years = 5 }).TieOf(0, 1));
+    }
+
     // ---- 1: what happens in a house while the player plays another is not the player's doing
 
     /// <summary>
