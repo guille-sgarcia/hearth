@@ -1,0 +1,114 @@
+===== view
+- high | True | Five baked bakery loaves are not cleared and float in the new shop | WorkplaceShells.cs 77 
+  F: Clear() removes only nodes whose own hearth_structure equals the site id. In cinder-lane.glb, five children of chunk_bakery have hearth_kind=furniture but no hearth_structure: bakery_loaf, bakery_loaf_b, bakery_signloaf, bakery_window_loaf and bakery_window_loaf_b (read from the file's JSON). They survive while the table, window board and sign they rested on are freed. bakery_loaf stays at local (-2.05, 0.95, -0.70), in the air just behind the new counter, whose west edge is x=-1.92. The two window loaves stay at local (1.55, 1.50, -2.25) and (1.85, 1.42, -2.28), about half a metre above the new window table (top 0.65, its goods up to 0.92), so they show through the street window. bakery_signloaf stays at (0, 2.46, -2.80). It has no structure id, so the workplace cutaway never puts it away and it hangs there when the street wall goes. All five are also indexed and get collision bodies, because their kind is furniture and not goods. 
+  X: Treat a node as belonging to the site if its own structure is the id, or if it has no structure and its nearest chunk ancestor has hearth_chunk == id. This is how LaneBatches.StructureOf resolves it. The simplest form is to also free every child of the node whose hearth_chunk is the id, keeping the chunk node itself and any ground. 
+  V: 
+- medium | True | The reading room's panes are not indexed as glass, so its probe is lit as a windowless room and its windows block clicks | WorkplaceShells.cs 151 
+  F: The reading room now goes through LaneIndex, which recognises glass only by names ending in _glass or _pane, or containing clerestory. Its panes are named room_glass_e, room_glass_w, room_glass_n, room_glass_sl, room_glass_sr, room_pane_l and room_pane_r, and MarkRoom does not rename them, so LaneStructure.Glass is empty for it. InteriorProbes then computes glazing = 0 and sets AmbientColorEnergy to 0.34. The five windows add up to about 5.0 m2 over a 35.75 m2 plan (ratio 0.14, above the 0.13 threshold), which should give 1.0, so the room gets about a third of its daylight fill. LaneCollision also skips only lane.Glass, so each pane gets a WorldLayer body (the five windows also SolidLayer). A click through a reading-room window stops at the glass, contrary to LanePick's rule that glass has no collision. 
+  X: In MarkRoom, rename the panes so the index recognises them, as is already done for the floor: for example id + "_" + name + "_glass" for names starting with glass or pane. Work out the face and kind from the original name first. 
+  V: 
+===== geometry
+- medium | True | The six loaves over the oven mouth are buried in the chimney breast | shops.py 195 
+  F: The loaves are centred at z 1.70 with depth .15 (computed z 1.627 to 1.773), x -.87 to .87, y 1.69 to 1.80. The brick breast made on line 178 starts at y 1.69 with its front at z 1.64, x +-.93, and has only receded to about z 1.676 at y 1.80. So almost the whole of every loaf is inside solid brick. Only slivers of crust (about 1 to 5 cm) show on the front of the breast, and the ledge (z 1.53 to 1.64) looks empty. 
+  X: Set the breast back (its front at about z 1.80 at the foot) so the ledge is deep enough for the loaves. Or move the loaves to about z 1.58 and make them about .10 deep to fit the 11 cm ledge. 
+  V: 
+- medium | True | The clinic stool stands on floor the sim treats as free | Workplaces.cs 70 
+  F: After the group move the stool is at local (.40, .45) and covers x .21 to .67, z .23 to .67. The desk rectangle starts at x .72 and no other rectangle covers the stool, so it sticks out up to 51 cm into walkable floor. A body of radius .42 may pass the desk with its centre at x .30, and .42 when squeezing at .30. That is straight through the stool, and through the worker drawn sitting on it at (.40, .45). 
+  X: Give the stool its own WorkTool here and in src/sim/workplaces.ts. The use point (0, .30) has to stay free, so move the desk, stool and the clinic spot in WorkSpots.cs east by about .25 first. The aisle to the wheelchair (x 1.42 to 2.38) then narrows to about .7. Otherwise push the stool under the desk, in the kneehole at z .15 to .77. 
+  V: 
+- medium | True | The wheelchair's footrests stick 22 cm out of its rectangle | shops.py 542 
+  F: The rectangle covers x 2.38 to 3.06. The model reaches x 2.16 with the footplates (y .13) and x 2.25 with the leg tubes and front frame, and the front casters reach 2.32. Somebody walking the aisle between the desk and the wheelchair may have their centre at x 1.96 (2.08 squeezing), so their feet and shins go through the footplates. At the back the handles reach x 3.10, about 2 cm into the wall lining at 3.083. 
+  X: Widen the rectangle to x 2.15 to 3.08 (centre about 123.015, sx .93) in Workplaces.cs and workplaces.ts. Or shorten or fold the footrests in wheel(), and move the chair 2 cm off the wall. 
+  V: 
+- low | True | The couch curtain hangs across walkable floor with no rectangle | shops.py 480 
+  F: The curtain hangs from y .30 to 2.13 along z -1.02, x -3.06 to -2.20. The couch rectangle ends at z -.74 and the leaflet stand's at x -2.87, so the cloth is up to 31 cm outside any rectangle. A body of radius .42 may stand at about (-2.3, -1.16), 14 cm from the cloth plane, and a squeezing one at (-2.3, -1.04), inside it. Their body goes through the curtain. 
+  X: Draw the curtain back to the wall (x -3.06 to about -2.85), or add a thin WorkTool for it at about local (-2.63, -1.02), .86 x .10, in both files. 
+  V: 
+- low | True | The clinic plant goes through the front wall and window, and overhangs the floor | shops.py 536 
+  F: The plant is at (-2.72, -2.25) with size 1.15. Leaves reach z -2.83 at (x -3.02, y .85), which is past the outer wall face at -2.81, so a tip shows outside. Another reaches (x -2.50, y 1.0, z -2.72), through the glass of the west front window. On the room side, leaves at y .8 to .95 reach z -1.63 where the rectangle ends at z -1.92, which is 29 cm over walkable floor at waist height. 
+  X: Make the plant smaller (size about .75) and move it to about z -2.15, or limit its leaf spread. Then check its extents against the wall at z -2.58 and the rectangle. 
+  V: 
+- low | False | The sim blocks 1 m of empty floor beside the clinic scales | Workplaces.cs 75 
+  F: The rectangle 'the scales, and the corner behind the medicines' covers x 1.64 to 3.08, z 2.05 to 2.51. The scales fill only x 1.64 to 2.08. The remaining 1.0 x .46 m has nothing in it, so the player sees an open corner between the medicine cabinet (ends z 1.57) and the back wall where nobody can go, stopped by something invisible. 
+  X: Put something visible there, such as a linen bin or a screen about 1 m wide. Or cut the rectangle to the scales (centre 122.26, sx .44) if the corner passes the walk-out test. 
+  V: The empty corner exists, but the rectangle is not what keeps people out. The only way in is between the scales' corner (2.08, 2.05) and the medicines rectangle's corner (2.42, 1.57), a gap of .588 m. A squeezing body needs .60 m and a full one .84 m. Cutting the rectangle to the scales would still l
+- low | False | The iron oven door sticks 12 cm out in front of the oven's rectangle | shops.py 180 
+  F: The door folded back covers x -.80 to -.48 and reaches z 1.41 at y .88 to 1.26, as does its handle. The oven rectangle starts at z 1.53. The ledge under the log store (line 189) also reaches z 1.45 at ankle height. Somebody squeezing past the front of the oven with their centre at z 1.23 has an arm or hip through the door. 
+  X: Fold the door flatter against the brick (yaw about .1, z about 1.57) and bring the ledge to z 1.53. Or start the oven rectangle at z 1.41, though the second worker's spot at z 1.22 would then be too close. 
+  V: The overhang is real (glb in_oven reaches z 1.409, rectangle starts at 1.53), but I could not trace the stated failure. A full body stops at z 1.11, 30 cm from the door's tip, which clears a person. Standing at z 1.23 needs the .30 squeeze, which StepFree allows only when its squeeze flag is set (Sl
+- low | True | The two bakery peels stand in the air, leaning on nothing | shops.py 191 
+  F: The comment says they stand against the oven's side. They are at x 1.08 to 1.11 and 1.17 to 1.20, while the oven body ends at x .95 (ledge 1.02), and they lean away from it towards the back wall. Their tips end at z about 2.09 and 2.24, while the wall lining is at z 2.58. So they balance on end about 35 cm or more short of the wall. 
+  X: Lean them in -x so the tops touch the oven side (x .95 to 1.02), or move them about .34 further back so the blades rest on the back wall. 
+  V: 
+- low | True | A bakery window board cuts through the end of the bread shelves | shops.py 280 
+  F: The west window at z -2.1 to -1.0 gets an inside board from sash() that runs to z -.90 and x -3.0, at y .965 to 1.01. The shelves' corner post is at x -3.06 to -3.02, z -.95 to -.91. The board goes right through the post and ends inside the shelf unit, above the second row. 
+  X: Shorten that window to end at about z -1.15, or start the shelves at z -.85 and move their rectangle to match. 
+  V: 
+- low | True | The clinic couch's pillow hovers over the raised headrest | shops.py 471 
+  F: The headrest is tilted .35 rad and the pillow is laid level at y .86. At the pillow's lower edge (z about .92) the headrest's surface is about y .78, so the pillow floats about 7 cm above it. At its upper edge (z about 1.20) it is sunk about 3 cm into the headrest. 
+  X: Tilt the pillow with the headrest: mark before the loaf, then move with the same lean of -.35, its underside on the headrest's surface. 
+  V: 
+===== look
+- high | None | Clinic: west and middle have no examination equipment; the room reads as an office with a bed | shops.py 473 
+  F: In c5.png and c4.png, from the couch to the desk (x -2.2..+.4) there is only a low step and a stool on pale floor. There is no instrument trolley, lamp, drip stand or stethoscope. The gym and lounge sheets show several trade pieces per zone. The clinic uses 28,223 of 60,000 triangles, so this is a lack of content, not budget. 
+  X: Add three pieces round the couch. (1) A steel two-shelf trolley on castors at x -2.2..-1.8, z .75..1.2, top at .82, with a kidney dish, rolled bandages, a bottle and a folded cloth, about 1,800 triangles; add its footprint to Workplaces.cs and workplaces.ts. (2) An exam lamp on a jointed wall arm at x -3.08, z 1.42, y 1.75, its head over (-2.6, 1.55, .9), about 700. (3) A drip stand with a bag in the dead corner at (-2.85, 0, 1.62), height 1.95, about 600. Also put a stethoscope on the free desk corner (x .85..1.1, y .755, z .8..1.1), about 400. All of it stays west of x -1.8 or on the desk, so the aisle is clear. 
+  V: 
+- high | None | Bakery: the oven fire does not glow | shops.py 161 
+  F: Both 'ember' faces use the default ShopPaint, which has no emission (only ShopGlow is in s.glow), and WorkplaceShells.Lamps has no light at the oven. At night the centrepiece of the room is a dim printed picture. It is also a flat rectangle only .28 high (y .86..1.14) in an opening that rises to about 1.46, with clean red brick around it instead of soot. 
+  X: Give the embers an emissive sheet material (the bakery has 11 materials, limit 12). Add 5-7 tapered flame tongues and glowing log undersides at x -.3..+.3, y .88..1.25, z 1.78..1.92. Line the mouth with a soot-dark curved vault behind the arch, radius .42, z 1.64..1.95. About 600 triangles. Add a small warm shadowless lamp at (0, 1.05, 1.5), range about 2.5 m, so the hearth and floor pick it up. 
+  V: 
+- high | None | Both rooms: the entrance half of the floor is bare | shops.py 526 
+  F: In b5.png and c5.png about a third of each picture is empty tile inside the doors. The lounge sheet carries the same kind of floor with three patterned rugs. Here nothing marks the entrance or groups the waiting chairs, and the clinic is almost only sage and white. 
+  X: Use flat pieces under 8 mm, which the aisle allows. Clinic: a bordered woven rug under the waiting group at x 1.3..2.55, z -2.45..-.95, in rust, navy and cream with a fringe (about 250 triangles plus one sheet cell), and a door mat at x -.6..+.6, z -1.65..-1.0. Bakery: a coir mat with a dark border and a wheat motif at the same door place, and a round braided rug of radius .75 under the table at (-2.2, -2.05). About 300 triangles each. Keep mats north of z -1.7, clear of the door leaves. 
+  V: 
+- high | None | Street fronts: the plants read as cacti and balls | shops.py 395 
+  F: Foliage and flowers are smooth 'loaf' ellipsoids. In c5.png the clinic's window boxes are plainly two rows of barrel cacti with a pink ball on each. The bakery tubs (shops.py 127-130) are green eggs with coloured lumps. They are the nearest objects to the street camera and fall furthest below the reference foliage. 
+  X: Replace them with leaf blades and petals, reusing the blade loop of Shop.plant. Clinic boxes (x +-1.45..+-2.85, y .82..1.1, z about -2.98): 9 clumps each of 8 bent leaves and 2-3 five-petal flowers, plus 4 trailing stems over the front edge, about 1,600 triangles per box. Bakery tubs at (+-1.72, -3.22): 14 blades and 9 flowers each, about 900 per tub. Removing the ellipsoids pays back part of this. 
+  V: 
+- medium | None | Clinic: the curtain hangs from nothing when the room is open | shops.py 476 
+  F: The rail is in node 'ceiling_rail', which MarkPart marks as ceiling, so it goes when the roof opens. The curtain is in 'w_w_curtain' and stays. In c4.png and c5.png it is a stiff, free-standing corrugated sheet with its top edge in the air, which reads as sheet metal. 
+  X: Put the rail (y 2.16) and two wall brackets at (-3.08, 2.16, -1.02) and (-3.08, 2.16, 1.5) in the w_w_curtain node. Add 10 rings along x -3.06..-2.2 at z -1.02, and a hem band at y .3..0.36. Vary fold depth and spacing, flaring at the hem and pinched at the top, using 4-5 rows instead of 2. About 700 triangles. 
+  V: 
+- medium | None | Clinic: the dots on the floor are cut into halves and quarters | shop_atlas.py 225 
+  F: The lino cell draws its corner discs only at pixels 0 and 64. The parts that belong at pixel 128 are never drawn on the far edges. Each 1 m repeat therefore has one whole dot, two half dots and one quarter dot. It shows all over the floor in c5.png as a misprint, on the largest surface in the room. 
+  X: Draw the discs for i and j in range(3), at 0, 64 and 128, so the clipped parts meet across the repeat. No triangles. 
+  V: 
+- medium | None | Bakery: no water, and nothing that makes the drinks on the table | shops.py 302 
+  F: A working bakery with dough, a mixer and bowls has no sink or tap. The table for two has cups, but there is no coffee machine, kettle or urn in the shop. The store worktop (x 2.58..3.08) holds only loose tins with bare oak between them. 
+  X: On the store worktop, move the bowls to z -.1 and set an enamel sink at x 2.68..2.98, z .12..0.46, with a brass swan-neck tap against the wall at (3.0, 1.2, .29) and a cloth over the edge, about 900 triangles. For drinks, put a brass and enamel coffee urn with a tap and a row of 4 cups at x 2.72..3.0, z 1.0..1.45, moving the books there up to the shelf. About 1,100 triangles. 
+  V: 
+- medium | None | Clinic: large blank white slabs on the medicine cabinet, and no patient records | shops.py 506 
+  F: The cabinet (x 2.42..3.07, z .15..1.55, 2.04 high) shows the player its bare top and one flat side, the biggest undetailed white shape in c5.png and c2.png. The north wall floor between the bin and the scales is empty, and a clinic where the worker writes up visits has nowhere to keep them. 
+  X: Put two lidded boxes, a wicker basket and rolled blankets on the top at x 2.6..3.0, y 2.04, z .3..1.4 (about 700 triangles), and a framed inset panel on the south side at z .15 (about 120). Stand a four-drawer steel filing cabinet with label holders and one drawer ajar at x 1.1..1.56, z 2.12..2.57, height 1.12, under the window sill, about 900. Add its footprint to the tools; that gap is already too narrow to enter. 
+  V: 
+- medium | None | Bakery: the hanging sign is not a pretzel | shops.py 117 
+  F: The curve closes on itself without ever crossing, so it draws a single pointed loop. In b5.png the sign reads as a horse collar or a worn ring, though the comment calls it a pretzel. It is the trade sign seen along the lane. 
+  X: Replace it with a real pretzel path in the sign's own plane at x -3.2, centred on y 2.27, z -3.28, about .36 wide: a wide lower bow, two strands that cross and twist once in the middle, and ends laid on the bow. Offset the strands by +-.025 in x at the crossings. Use 44 points with 8 sides, thicker at the bow (.034) than at the ends (.018), and about 14 salt grains. About 850 triangles. 
+  V: 
+- medium | None | Bakery: the firewood reads as open pipes with square blocks in them | shops.py 187 
+  F: s.pipe has no end caps, and line 188 puts a square .08 butcher face over each round end. In b3.png and b5.png the store under the oven is a grid of dark half-tubes with pale cubes, in the middle of the view from the door. 
+  X: Close each of the 18 logs with a 9-sided cut end at z 1.497 with a darker bark rim and a ring or two of grain. Vary radius (.05..0.075), length and turn, split 5 of them into wedges, and leave one gap in the top row. About 500 triangles more, same place (x -.5..+.5, y .2..0.6, z 1.5..1.7). 
+  V: 
+- medium | None | Both rooms: upper walls and windows are undressed | shops.py 482 
+  F: Every window is a bare sash, and the plaster above the tiles is empty over most of the east and west walls. In the clinic the only west wall picture, the body chart at z -.62..-.16, is hidden by the curtain from the door side in c5.png. The lounge and board sheets have bunting, posters, notices and shelves on the same height of wall. 
+  X: Bakery: gingham half curtains on a brass rod in the side windows at x +-3.03, z -2.1..-1.0, y 1.0..1.5 (about 300 triangles each), and an apron and cap on a peg at (3.06, 1.65, -.78), about 250. Clinic: cream roller blinds a third down in the same position on the east (z -1.9..-.5) and west (z -.1..1.2) windows, about 80 each. Move the body chart to the clear west wall at z -2.2, y 1.5..2.15, and add a framed certificate and a cork board of notices on the east wall at z -.3..+.1, y 1.45..2.0, about 350. 
+  V: 
+- medium | None | Both fronts: the raised letters have broken corners | shopkit.py 297 
+  F: Each letter is a set of square-ended bars that overlap at an angle. The joints leave notches and spurs, clear on the C of CLINIC in c5.png and the B, R and Y of BAKERY in b3.png. They look like taped sticks on the one element every player reads. 
+  X: In words(), join strokes that share an end with a mitred corner or an 8-sided disc of the stroke's width and depth, and break the round of B, C and R into 5-6 segments. Add a thin brighter front face to the gold letters so they stand off the board at (0, 2.515, -2.92). About 500 triangles for BAKERY and 400 for CLINIC. 
+  V: 
+- low | None | Bakery: the till is two plain boxes on a third | shops.py 264 
+  F: At the end of the counter the till shows customers a blank olive block with a smaller block on top. In b5.png and b3.png it reads as a toaster or a parcel. The comment promises a brass drum of keys, but the keys are a flat picture on the far side only. 
+  X: At the same place (x -1.82..-1.46, z .58..0.9, y 1.18..1.58), make a curved-front cash register: a stepped body with a 6-segment curved key bank facing the server, three rows of raised round keys, a side crank, a drawer with a pull, a price window on top facing the customer at x -1.46, and an embossed panel on the customer side. About 900 triangles. 
+  V: 
+- low | None | Bakery: three grey sticks poke out of the loaf on the gable plaque | shops.py 95 
+  F: The cuts on the loaf are upright boxes reaching y 3.785, while the loaf's rounded top is lower at x +-.11. In b5.png they stand up like candles, at the centre of the facade. 
+  X: Lay the cuts on the crust: three slanted lens-shaped slashes at x -.11, 0 and .11, y 3.64..3.73, following the front of the loaf at z about -2.91, in pale crumb with a raised lip. About 120 triangles. 
+  V: 
+- low | None | Clinic: the scales stand across the middle of a window | shops.py 457 
+  F: The rod and height bar (x 1.64..2.08, up to y 2.05) cross the north window at x 1.3..2.3, y 1.2..2.1. White and steel against a bright pane and white bars, the scales get lost in c5.png and read as part of the sash, so one of the few medical pieces goes unseen. 
+  X: Move the north window to x 1.15..1.75, still over the filing cabinet, and shift the scales east to x 1.92..2.32, against solid wall. They stay inside the existing footprint, which runs to x 3.08. Add a dark height strip with ticks up the rod and a round dial at y 1.5. About 200 triangles. 
+  V: 
+
+2027-01-01: swarm/workplaces 2ceec98d + club-2: picture run out11 aborted (134): "Maximum amount of reflection probes in use (16) exceeded", null framebuffer. My clinic + reading room probes and the Bellows' take the lane over 16. Must be mended BEFORE anything is shown: no more than 16 in use (InteriorProbes), with a test. CI on 2ceec98d failed too: read which job.
+CI of 2ceec98d: DutiesTests.FinishesRoutineWorkOnItsOwnAfterThePlayerLeavesWithoutPayingAFollowedShift fails (bakery bench?); model standard: club/cooler near .985 far 1.37 (is it red on swarm/club-2 alone too?).
