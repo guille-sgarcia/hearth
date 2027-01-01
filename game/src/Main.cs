@@ -307,6 +307,7 @@ public partial class Main : Node3D
         // The living street: seasons, snow, cabs, happenings, passers-by.
         _street = new TownLife(_session, _view, _state) { Passers = passers, MaxPassers = maxPassers, ForceCover = snowCover };
         AddChild(_street);
+        _people.Cabs = _street.Cabs;
 
         _menus = new GameMenus(new GameMenus.Hooks
         {
@@ -554,6 +555,7 @@ public partial class Main : Node3D
         // (Someone on the doorstep: the door leaf must not press the camera into their knees.)
         _camera.Nearest = _follow ? OrbitCamera.MinPull : 4.2f;
         var near = _lookAt ?? _state.Player ?? Vector3.Zero;
+        _street?.Drive(delta);
         _people.Sync(Drawn, _session.ControlledId, near, _state);
         _little.Sync(_session.Snapshot, near);
         Listen(delta);

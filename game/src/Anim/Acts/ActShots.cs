@@ -178,7 +178,7 @@ public static partial class ActClips
             Stir(), Chop("chop", 1.7f, 0.055f, 0.3f), Chop("chop hard", 1.15f, 0.11f, 0.34f), TurnOver(), Nibble(), PickAtPlate(), ForkAndPlate(),
             RubHands(), BrushTeeth(), WashHair(), ScrubArms("scrub arms"), ScrubArms("scrub arms seated"),
             Load(), Fold(), SmoothSheet(), ShakeCloth(), Sweep(), Pour(), HoldSwitch(), HandOnChin(), Rock(),
-            WaitSeated(), RestSeated(), LeanBack(), Soak(), LeanClose(), ChinOnHand(), Weep(),
+            WaitSeated(), RestSeated(), HoldWheel(), LeanBack(), Soak(), LeanClose(), ChinOnHand(), Weep(),
             Type(), Mouse(), Write("write", 0.2f), Write("write standing", 0.3f), PoreOver(), Read(), Browse(),
             WatchScreen(), PhoneToEar(), Groove(), DanceStep(), DanceSwing(), Strum(), Squat(), ArmRaises(),
             Sort(), WarmHands(), LookOver(), Clap(), SipAndStand(), Dig(),

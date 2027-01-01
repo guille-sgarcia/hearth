@@ -33,6 +33,59 @@ def side(p, m, color, s):
     return bulge
 
 
+# The kerb side is the car's own right, -X: cars keep right. That front door opens, from behind the front wheel to the middle
+# pillar. (The rear one is half wheel arch: nobody gets through it.)
+DOOR = (-.198,.405)
+SILL, SHELF = .293, .836
+
+
+def clip(triangle, axis, at):
+    """What of a triangle lies under a plane, and what over it, as triangles."""
+    low, high = [], []
+    for a,b in zip(triangle,triangle[1:]+triangle[:1]):
+        u,v = a[0][axis]-at,b[0][axis]-at
+        if u<=0: low.append(a)
+        if u>=0: high.append(a)
+        if u*v<0:
+            t = u/(u-v)
+            mix = [tuple(c+(d-c)*t for c,d in zip(x,y)) for x,y in zip(a,b)]
+            mix[1] = _safe_unit(mix[1],a[1])
+            low.append(tuple(mix)); high.append(tuple(mix))
+    def fan(points): return [[points[0],points[i],points[i+1]] for i in range(1,len(points)-1)]
+    return fan(low),fan(high)
+
+
+def carve(group, *room):
+    """Take out of a mesh what is in a box (low and high of x, y and z). Returns it, by material."""
+    taken = {}
+    for material,(vertices,indices) in group.items():
+        kept,out = [],[]
+        for i in range(0,len(indices),3):
+            inside = [[tuple(map(tuple,vertices[k])) for k in indices[i:i+3]]]
+            if any(all(v[0][axis]<=low for v in inside[0]) or all(v[0][axis]>=high for v in inside[0]) for axis,(low,high) in enumerate(room)):
+                kept += inside
+                continue
+            for axis,(low,high) in enumerate(room):
+                for at,over in ((low,True),(high,False)):
+                    halves = [clip(t,axis,at) for t in inside]
+                    kept += [t for a,b in halves for t in (a if over else b)]
+                    inside = [t for a,b in halves for t in (b if over else a)]
+            out += inside
+        for triangles,into in ((kept,group),(out,taken)):
+            known,corners,ids = {},[],[]
+            for t in triangles:
+                # (Nothing thinner than a hair, which has no side to face.)
+                (a,b,c),(d,e,f) = [[t[k][0][axis]-t[0][0][axis] for axis in range(3)] for k in (1,2)]
+                if (b*f-c*e)**2+(c*d-a*f)**2+(a*e-b*d)**2<1e-15: continue
+                for v in t:
+                    if v not in known:
+                        known[v] = len(corners)
+                        corners.append(v)
+                    ids.append(known[v])
+            into[material] = (corners,ids)
+    return {m:g for m,g in taken.items() if g[1]}
+
+
 def weather(vertices):
     """Road dust low on the body, a paler top and slow changes of tone, all in the corners."""
     for i,((x,y,z),n,uv,(r,g,b)) in enumerate(vertices):
@@ -127,28 +180,53 @@ def car(patrol=False):
     box(paint,ivory,0,.765,-.11,1.083,.103,1.47,.049)
     box(satin,'302f2c',0,.817,-.11,1.01,.035,1.34,.016)
     for s in (-1,1):
+        rod(metal,gold,[(s*.524,.826,-.776),(s*.524,.826,.555)],.012)
+    # The door is cut out of all that, and behind it room for whoever sits there, with their legs under the bonnet.
+    leaf = carve(p.group,(-.66,-.47),(SILL,.9),DOOR)
+    carve(p.group,(-.48,-.02),(SILL,.9),DOOR)
+    carve(p.group,(-.41,-.02),(SILL,.70),(DOOR[1],.63))
+    def wall(m,color,a,b,c,d,n):
+        p.grid(m,color,[[(pt,n,(0,0),1) for pt in row] for row in ((a,b),(d,c))])
+    def inner(m,color,x0,x1,y0,y1,z0,z1,faces):
+        """Walls seen from within: the sides of a box by the way they lie."""
+        for face in faces.split():
+            a,b,c,d,n = {'-x':((x0,y0,z1),(x0,y0,z0),(x0,y1,z0),(x0,y1,z1),(1,0,0)),'+x':((x1,y0,z0),(x1,y0,z1),(x1,y1,z1),(x1,y1,z0),(-1,0,0)),
+                         '-y':((x0,y0,z1),(x1,y0,z1),(x1,y0,z0),(x0,y0,z0),(0,1,0)),'+y':((x0,y1,z0),(x1,y1,z0),(x1,y1,z1),(x0,y1,z1),(0,-1,0)),
+                         '-z':((x0,y0,z0),(x1,y0,z0),(x1,y1,z0),(x0,y1,z0),(0,0,1)),'+z':((x1,y0,z1),(x0,y0,z1),(x0,y1,z1),(x1,y1,z1),(0,0,-1))}[face]
+            wall(m,color,a,b,c,d,n)
+    inner(satin,black,-.48,-.02,SILL,SHELF,*DOOR,'+x -y -z')
+    inner(satin,black,-.48,-.02,.70,SHELF,*DOOR,'+z')
+    inner(satin,black,-.48,-.41,SILL,.70,*DOOR,'+z')
+    inner(satin,black,-.41,-.02,SILL,.70,DOOR[1],.63,'-x +x -y +y +z')
+    inner(paint,deep,-.552,-.48,SILL,.80,*DOOR,'-y -z +z')
+    for s in (-1,1):
         for z,top in ((-.813,-.686),(.58,.393)):
             rod(paint,ivory,[(s*.506,.79,z),(s*.451,1.203,top)],.046,10)
         rod(paint,ivory,[(s*.506,.79,-.207),(s*.451,1.20,-.207)],.034)
-        rod(metal,gold,[(s*.524,.826,-.776),(s*.524,.826,.555)],.012)
         rod(metal,black,[(s*.50,.847,.455),(s*.634,.923,.433)],.017)
         box(paint,pine,s*.627,.931,.434,.138,.094,.073,.031)
         box(metal,'abc8cc',s*.627,.931,.396,.107,.067,.012,.005)
-        for z in (.136,-.506):
+        for z in (.091,-.506):
             box(paint,'824633',s*.228,.912,z,.411,.226,.118,.056)
             box(paint,'ad6846',s*.228,1.043,z,.244,.098,.092,.043)
-        box(paint,'432f29',s*.228,.872,.472,.43,.101,.135,.034)
+        box(paint,'432f29',s*.228,.872,.495,.43,.101,.095,.034)
         rod(satin,black,[(s*.223,.854,.567),(s*.23-.173,.924,.529)],.009)
         rod(satin,black,[(s*.23-.222,.932,.525),(s*.23+.051,.901,.541)],.011)
     def pane(a,b,c,d,n):
         p.grid(glass,'587582',[[(pt,n,(0,0),1) for pt in row] for row in ((a,b),(d,c))])
+    def sash(s):
+        rod(paint,ivory,[(s*.507,.80,.386),(s*.463,1.125,.386),(s*.4595,1.142,.368),(s*.4595,1.142,-.142),(s*.463,1.125,-.160),(s*.507,.80,-.160)],.015,7)
+    sash(1)
     for s in (-1,1):
         pane((s*.506,.811,-.80),(s*.506,.811,.567),(s*.451,1.20,.39),(s*.451,1.20,-.683),(s*.99,.14,0))
+    panes = {glass:p.group[glass]}
+    leaf |= carve(panes,(-.66,-.40),(.7,1.25),DOOR)
+    p.group |= panes
     for z,t in [(-.805,-.686),(.572,.393)]:
         pane((-.50,.811,z),(.50,.811,z),(.45,1.20,t),(-.45,1.20,t),(0,.36,.933 if z>0 else -.933))
-    rod(satin,black,[(.236+.115*cos(i*tau/24),.955+.107*sin(i*tau/24),.335-.036*sin(i*tau/24)) for i in range(25)],.014)
-    rod(metal,gold,[(.125,.955,.335),(.351,.955,.335)],.009)
-    rod(satin,black,[(.236,.955,.335),(.236,.849,.463)],.023)
+    rod(satin,black,[(.236+.108*cos(i*tau/24),.885+.1*sin(i*tau/24),.425-.036*sin(i*tau/24)) for i in range(25)],.014)
+    rod(metal,gold,[(.13,.885,.425),(.342,.885,.425)],.009)
+    rod(satin,black,[(.236,.885,.425),(.236,.85,.49)],.023)
     box(paint,ivory,0,1.192,-.145,1.008,.074,1.246,.036)
     box(paint,pine,0,1.238,-.145,1.055,.113,1.29,.056)
     box(paint,pine,0,1.28,-.145,.946,.065,1.153,.032)
@@ -163,6 +241,22 @@ def car(patrol=False):
             for j,row in enumerate(('1110111010101','0100101001001','0100111001001','0100101010101')):
                 for i,c in enumerate(row):
                     if c=='1': box(satin,pine,s*(i-6)*.024,1.427-j*.023,-.147+s*.079,.024,.023,.006)
+    box(paint,'824633',-.228,SILL+.006,.21,.39,.022,.34,.01)
+    box(paint,'824633',-.228,.545,.071,.40,.51,.085,.03)
+    # The door, hung at its front edge. (Every mesh begins with its rubber.)
+    p.hinge('DoorFrontR',(-.556,.47,DOOR[1]))
+    box(satin,black,-.478,.548,.1035,.022,.50,.575,.008)
+    for material,(vertices,indices) in leaf.items():
+        had,ids = p.group.setdefault(material,([],[]))
+        ids.extend(i+len(had) for i in indices)
+        had.extend(vertices)
+    box(paint,deep,-.525,.475,.1035,.040,.372,.597,.006)
+    box(metal,gold,-.464,.60,-.06,.012,.02,.10,.005)
+    for z,way in ((DOOR[0]+.001,-1),(DOOR[1]-.001,1)):
+        corners = [(-.566,.655,z),(-.487,.655,z),(-.487,.808,z),(-.540,.808,z)]
+        wall(paint,deep,*(corners if way>0 else corners[::-1]),(0,0,way))
+    wall(paint,ivory,(-.540,.808,DOOR[1]),(-.487,.808,DOOR[1]),(-.487,.808,DOOR[0]),(-.540,.808,DOOR[0]),(0,1,0))
+    sash(-1)
     # Model wheel profiles around Z then turn their local axle to X.
     contacts={'floor':[0,0,0]}
     for s in (-1,1):
@@ -181,6 +275,7 @@ def car(patrol=False):
                 for i,((x,y,d),(a,b,c),uv,tint) in enumerate(vertices):
                     vertices[i]=((pivot[0]+s*d,.28+y,z-s*x),(s*c,b,-s*a),uv,tint)
     weather(p.groups['Coach'][paint][0])
+    weather(p.groups['DoorFrontR'][paint][0])
     for group in p.groups.values():
         # (Rubber is every mesh's first surface. The importer drops corner colours there: its base colour is all there is.)
         vertices,indices = group[satin]
@@ -188,7 +283,7 @@ def car(patrol=False):
         for vertices,_ in group.values():
             vertices[:] = [(tuple(c*SCALE for c in v),*rest) for v,*rest in vertices]
     # The hips of whoever sits there. +X is the driver's own left: they sit behind the wheel.
-    for name,x,z in (('SeatDriver',.228,.255),('SeatFront',-.228,.255),('SeatRearL',.228,-.385),('SeatRearR',-.228,-.385)):
+    for name,x,z in (('SeatDriver',.228,.21),('SeatFront',-.228,.21),('SeatRearL',.228,-.385),('SeatRearR',-.228,-.385)):
         p.markers[name] = (x,.36,z)
     for places in (p.pivots,contacts,p.markers):
         for name,place in places.items(): places[name] = tuple(round(c*SCALE,4) for c in place)

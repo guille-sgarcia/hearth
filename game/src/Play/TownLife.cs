@@ -26,6 +26,10 @@ public partial class TownLife : Node3D
     StreetRides _rides = null!;
     HappeningProps _props = null!;
     PeopleView _passers = null!;
+    /// <summary>Those at the wheel of the cabs: a few figures that are always there, and hidden while no car is near.</summary>
+    PeopleView _drivers = null!;
+    readonly LaneState _driverState = new();
+    readonly SimSnapshot _driverSnap = new();
     readonly LaneState _passerState = new();
     readonly SimSnapshot _passerSnap = new();
     /// <summary>Which passer walks in which pool slot (a slot's figure keeps its look, so none is rebuilt).</summary>
@@ -68,6 +72,13 @@ public partial class TownLife : Node3D
         _passers = new PeopleView { MaxFigures = _slots.Length, KeepsShapes = false };
         _passers.Name = "Passers";
         AddChild(_passers);
+        _drivers = new PeopleView { MaxFigures = Math.Min(StreetRides.Drivers, MaxPassers), KeepsShapes = false, Cabs = _rides };
+        _drivers.Name = "Drivers";
+        AddChild(_drivers);
+        // (People of the town too, so their figures are there already.)
+        for (var i = 0; i < StreetRides.Drivers; i++)
+            _driverSnap.Agents.Add(new AgentSnapshot(StreetRides.DriverIds[i], "Driver", "passer", Townsfolk.WEST - 20, StreetMap.LANE_Z, 0, 0,
+                "ride", null, null, null, 80, 80, 80, 60, 70, 80, 80, 0, "content", null, null, Townsfolk.Looks[(2 * i + 1) % Townsfolk.Looks.Count]) { Posture = "ride" });
     }
 
     /// <summary>The snapshot's pieces when the furnishings were last stood: how many, and of which world.</summary>
@@ -109,12 +120,6 @@ public partial class TownLife : Node3D
         _snow.Open(_view.Opened);
         _snow.Stir(eye, Wind.Now, _snowing);
 
-        // The cabs under the riders.
-        _riders.Clear();
-        foreach (var agent in snap.Agents)
-            if (agent.Action == "ride" || agent.Posture == "ride") _riders.Add(new Rider(agent.Id, (float)agent.X, (float)agent.Z, (float)agent.Yaw));
-        _rides.Sync(_riders, dt, LampClock.Darkness(_state.Hour) > 0.4f);
-
         // The happenings on now.
         _spots.Clear();
         var busy = false;
@@ -127,6 +132,22 @@ public partial class TownLife : Node3D
         _props.Sync(_spots);
 
         if (Passers) DrawPassers(snap, busy, eye);
+    }
+
+    /// <summary>The cars, for whoever draws the people in them.</summary>
+    public ICabs Cabs => _rides;
+
+    /// <summary>The cabs under the riders, and who drives them: before the people are put in their places, or those in a car would be a frame behind it.</summary>
+    public void Drive(double delta)
+    {
+        var eye = _view.Camera.GlobalPosition;
+        _riders.Clear();
+        foreach (var agent in _session.Snapshot.Agents)
+            if (agent.Action == "ride" || agent.Posture == "ride")
+                _riders.Add(new Rider(agent.Id, (float)agent.X, (float)agent.Z, (float)agent.Yaw,
+                    agent.Stage switch { Actions.GETTING_IN => CabStage.In, Actions.GETTING_OUT => CabStage.Out, _ => CabStage.Drives }, (float)agent.StageTime));
+        _rides.Sync(_riders, (float)delta, LampClock.Darkness(_state.Hour) > 0.4f, eye);
+        _drivers.Sync(_driverSnap, null, eye, _driverState);
     }
 
     void DrawPassers(SimSnapshot snap, bool busy, Vector3 eye)

@@ -200,8 +200,9 @@ public sealed class SimSnapshot
                 agent.Appearance)
             {
                 Verb = action?.Verb,
-                Stage = action?.Stage,
-                StageTime = action?.StageTime ?? 0,
+                // (Who talks in a car is getting in or out of it all the same.)
+                Stage = (body.Posture is { Type: "ride" } ? body.Posture : action)?.Stage,
+                StageTime = (body.Posture is { Type: "ride" } ? body.Posture : action)?.StageTime ?? 0,
                 Posture = body.Posture?.Type,
                 Attention = body.Attention?.Type,
                 Climbing = action?.Waypoints is { Count: > 0 } way && (way[0].Story ?? agent.Story ?? 0) != (agent.Story ?? 0),

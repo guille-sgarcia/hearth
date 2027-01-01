@@ -178,6 +178,12 @@ public static partial class ActClips
 
     static Clip RestSeated() => Loop("rest seated", 8).Keys(Rig.Spine, Ch.RX, (0, 0), (0.5f, 0.02f)).Keys(Rig.Chest, Ch.RY, (0, 0.02f), (0.5f, -0.02f));
 
+    /// <summary>At a car's wheel, whose middle is the top they work at: a hand at either side of it, and a little to and fro.</summary>
+    static Clip HoldWheel() => Loop("hold wheel", 5)
+        .Hand(L, Space.Top, S(0, 0.115f, 0.025f, 0.165f, Hold.Upright), S(0.3f, 0.113f, 0.045f, 0.16f, Hold.Upright), S(0.65f, 0.115f, 0.01f, 0.168f, Hold.Upright))
+        .Hand(R, Space.Top, S(0, 0.115f, 0.025f, 0.165f, Hold.Upright), S(0.3f, 0.115f, 0.005f, 0.168f, Hold.Upright), S(0.65f, 0.113f, 0.04f, 0.16f, Hold.Upright))
+        .Keys(Rig.Head, Ch.RY, (0, 0), (0.3f, 0.06f), (0.65f, -0.05f));
+
     static Clip LeanBack() => Loop("lean back", 9)
         .Keys(Rig.Spine, Ch.RX, (0, -0.2f), (0.5f, -0.18f)).Set(Rig.Chest, Ch.RX, -0.06f).Set(Rig.Neck, Ch.RX, 0.1f)
         .Hand(L, Space.Chest, S(0, 0.17f, -0.32f, 0.12f, Hold.Flat), S(0.5f, 0.17f, -0.315f, 0.13f, Hold.Flat))

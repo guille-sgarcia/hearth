@@ -132,11 +132,15 @@ public sealed class Puppet
         (StillWalkSpeed, SeatHeight, BedHeight, PlantFeet, LookTarget, Little, Grown) = (old.StillWalkSpeed, old.SeatHeight, old.BedHeight, old.PlantFeet, old.LookTarget, old.Little, old.Grown);
         (_yaw, _wantYaw, _aimYaw, _visualY, _turn, _base, _lift) = (old._yaw, old._wantYaw, old._aimYaw, old._visualY, old._turn, old._base, old._lift);
         (_placed, _target, _standing, _treads, _still, _bed, _over) = (old._placed, old._target, old._standing, old._treads, old._still, old._bed, old._over);
+        Carried = old.Carried;
         Array.Copy(old._feet, _feet, _feet.Length);
         Posing.TakeFrom(old.Posing);
         Anim.TakeFrom(old.Anim);
         old.Touch?.TakeOver(old, this);
     }
+
+    /// <summary>How far something has carried them, a car they sit in. Their hair and clothes go along with it and do not stream behind.</summary>
+    public Vector3 Carried;
 
     /// <summary>The next <see cref="MoveTo"/> is not a way they go: they are there, turned so.</summary>
     public void Put() => _placed = false;
@@ -424,6 +428,7 @@ public sealed class Puppet
     public Around Around(Vector3 wind, float near = 1)
     {
         var world = Skeleton;
+        world.Origin -= Carried;
         var seat = new Ledge();
         float floor = (Space * Root).Origin.Y;
         if (Kind == PoseKind.Sleep) seat = new Ledge { On = true, Top = floor + BedHeight, Edge = Ledge.Endless, Forward = System.Numerics.Vector3.UnitZ };
@@ -433,6 +438,7 @@ public sealed class Puppet
             // (The seat ends a hand's breadth behind the knees, whatever it is: a chair, a stool, a sofa.)
             var g = Posing.Frames();
             var ahead = (Space * Root).Basis.Z.Normalized();
+            // (In the frame the cloth is in, which has not been carried.)
             float knees = MathF.Min((world * g[Bone.ShinL].Origin).Dot(ahead), (world * g[Bone.ShinR].Origin).Dot(ahead));
             seat = new Ledge { On = true, Top = floor + SeatHeight, Edge = knees - 0.1f * Plan.Marks.Scale, Forward = BodyShell.Num(ahead) };
         }
