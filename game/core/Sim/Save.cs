@@ -93,7 +93,11 @@ public static class SaveFormat
             writer.WriteStartObject();
             Write(writer, "schemaVersion", typeScriptOnly ? 2 : SimSchema.SCHEMA_VERSION);
             writer.WriteString("savedAt", savedAt);
-            if (!typeScriptOnly) writer.WriteNumber("storyRoles", 1);
+            if (!typeScriptOnly)
+            {
+                writer.WriteNumber("storyRoles", 1);
+                writer.WriteNumber("closedStories", 1);
+            }
             writer.WritePropertyName("world");
             WriteWorld(writer, world, typeScriptOnly);
             writer.WriteEndObject();
@@ -208,6 +212,9 @@ public static class SaveFormat
                 UPGRADES[version](world);
                 version += 1;
             }
+            // (Once: a roof taken off since then is meant to be off.)
+            if (!root.TryGetProperty("closedStories", out _) && world.Buildings != null)
+                foreach (var lot in world.Buildings.Keys.ToList()) world.Buildings[lot] = Building.Stories.CloseOldStories(world.Buildings[lot]);
             return Repair(world, !root.TryGetProperty("storyRoles", out var roles) ||
                 roles.ValueKind != JsonValueKind.Number || !roles.TryGetInt32(out var step) || step < 1);
         }

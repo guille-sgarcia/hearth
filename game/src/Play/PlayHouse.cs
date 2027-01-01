@@ -212,6 +212,9 @@ public partial class PlayHouse : Node3D
         }
         ShowAsh(!models.Any(m => m.AdoptedStructureId == AshBath.HOUSE), ashBath);
         RefreshPieces();
+#if DEBUG || HOUSEHOLD_TESTS
+        if (OS.GetCmdlineUserArgs().Contains("--check-headroom")) Headroom.Check(this, _view, _shells.Views, models);
+#endif
     }
 
     internal void RefreshPieces() => _beds.Refresh(_shells.Views, _ash);

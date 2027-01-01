@@ -416,7 +416,8 @@ public sealed partial class DrawnHouse
             if (kind is "opening" or "yard") continue;
             if (kind == "roof")
             {
-                node.Visible = mode == WallMode.Up || !(inside || beside && Hides(node, eye, player!.Value));
+                // (From upstairs the roof of a wing below is seen from above, as it is.)
+                node.Visible = mode == WallMode.Up || !(inside && level >= story || beside && Hides(node, eye, player!.Value));
                 continue;
             }
             // Inside, the stories over the person are away (their floors, walls and pieces).
