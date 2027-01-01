@@ -87,6 +87,51 @@ public class AfterTheThirdLookTests : IDisposable
         Assert.True(done, "never done after school");
     }
 
+    // ---- 5: the card at the cot told of an arrangement nobody had any more, and of pay that was used up
+
+    static World Parents(bool alone = false)
+    {
+        var plan = HouseholdPlan.Fresh(5).Edit(0, (p) => p with { Career = "harbor-clerk" });
+        plan = alone ? plan.Add(6, 1).Relate(0, 1, "parent") : plan.Add(6, 31).Edit(1, (p) => p with { Career = "bakery" }).Add(7, 1).Relate(0, 1, "partners").Relate(0, 2, "parent");
+        var w = NewGames.Begin(new NewGame(NewGames.FRESH, 3) { Own = plan }, 0.37);
+        Quiet(w);
+        S(w).Open.Clear();
+        return w;
+    }
+
+    static StoryCard AtTheCot(World w) { S(w).Open.Clear(); Assert.True(Care.Arrange(w, Me(w))); return Director.Waiting(w)!; }
+
+    [Fact]
+    public void TheCardAtTheCotTellsWhatIsSoNow()
+    {
+        string Silence(World w)
+        {
+            S(w).Open[0].Until = Life.Now(w);
+            w.Clock.Minute += 1;
+            Director.Tick(w, false);
+            return S(w).Past.Last().Line;
+        }
+        var w = Parents();
+        Assert.Contains("take turns", AtTheCot(w).By);
+        Assert.Contains("in turn", Silence(w));
+        Assert.True(Director.Answer(w, AtTheCot(w).Id, "paid").Ok);
+        Assert.Contains("the childminder goes on coming", AtTheCot(w).By);
+        Assert.Contains("childminder goes on having", Silence(w));
+        Assert.Equal("paid", w.Life!.Family!.Minding![Me(w).HouseholdId].Kind);
+        Assert.True(Director.Answer(w, AtTheCot(w).Id, "me").Ok);
+        var row = w.Life.Family.Minding[Me(w).HouseholdId];
+        foreach (var (had, says) in new[] { (0.0, "Half pay for five days"), (2, "Half pay for three more days"), (4, "one more day"), (5, "used up") })
+        {
+            row.Days = had;
+            var card = AtTheCot(w);
+            Assert.Contains($"{Life.First(Me(w))} goes on staying at home", card.By);
+            Assert.All(card.Choices.Where((c) => c.Id is "me" or "other"), (c) => Assert.Contains(says, c.Hint));
+        }
+        // (Nobody takes turns with themselves.)
+        var one = Parents(alone: true);
+        Assert.Contains($"{Life.First(Me(one))} stays at home", AtTheCot(one).By);
+    }
+
     /// <summary>Not for ever: after that it is let go, and said.</summary>
     [Fact]
     public void WhatCannotBeGotToAtAllIsLetGoAndSaid()

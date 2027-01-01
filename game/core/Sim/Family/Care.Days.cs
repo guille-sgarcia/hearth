@@ -200,6 +200,30 @@ public static partial class Care
         return true;
     }
 
+    /// <summary>What staying at home brings in now: half pay, for as many days as there are left of it.</summary>
+    internal static string PartPay(World world, string household) => (PAID_DAYS - (Arranged(world, household)?.Days ?? 0)) switch
+    {
+        <= 0 => "Without pay: the five days of half pay are used up",
+        1 => "Half pay for one more day, then none",
+        < PAID_DAYS and var left => $"Half pay for {(left > 3 ? "four" : left > 2 ? "three" : "two")} more days, then none",
+        _ => "Half pay for five days, then none",
+    };
+
+    /// <summary>What goes on when nobody says anything: what was settled before, or they see to it among themselves.</summary>
+    internal static (string Else, Func<string, string> Said) AsItIs(World world, string household)
+    {
+        var (row, grown) = (Arranged(world, household), Raising(world, household));
+        string First(string? id) => Family.NameOf(world, id ?? "").Split(' ')[0];
+        return row?.Kind switch
+        {
+            "paid" => ("the childminder goes on coming", (what) => $"The childminder goes on having {what}"),
+            "kin" => ($"{First(row.Who)} goes on having them", (what) => $"{First(row.Who)} goes on having {what}"),
+            "home" => ($"{First(row.Who)} goes on staying at home", (what) => $"{First(row.Who)} goes on staying at home with {what}"),
+            _ when grown.Count == 1 => ($"{Life.First(grown[0])} stays at home", (what) => $"{Life.First(grown[0])} stays at home with {what}"),
+            _ => ("one of them stays at home, and they take turns", (what) => $"Somebody stays at home with {what}, a day each in turn"),
+        };
+    }
+
     /// <summary>It has been settled: from now on, and from this morning if nobody has had to leave yet.</summary>
     internal static void Settled(World world, Agent me, string kind, string? who)
     {

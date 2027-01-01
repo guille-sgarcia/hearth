@@ -344,9 +344,9 @@ public static class Director
                     return new StoryCard(GOAL + agent.Id, "goal", turn.Title, agent.Id, null, $"{Life.First(agent)} has got this far, and there are two ways on.", turn.Question, turn.Choices, 0) { By = LifeGoals.UNHURRIED };
             return null;
         }
-        return new StoryCard(ask.Id, ask.Kind, view.Def.Title, view.Me.Id, view.Other?.Id, view.Def.Cause(view), view.Def.Text(view), view.Def.Answers.Where((answer) => answer.If?.Invoke(view) != false).OrderBy((answer) => Life.Hash(world, ask.Id, answer.Id)).Select((answer) => new StoryChoice(answer.Id, answer.Label(view), answer.Hint)).ToList(), ask.Until)
+        return new StoryCard(ask.Id, ask.Kind, view.Def.Title, view.Me.Id, view.Other?.Id, view.Def.Cause(view), view.Def.Text(view), view.Def.Answers.Where((answer) => answer.If?.Invoke(view) != false).OrderBy((answer) => Life.Hash(world, ask.Id, answer.Id)).Select((answer) => new StoryChoice(answer.Id, answer.Label(view), answer.Now?.Invoke(view) ?? answer.Hint)).ToList(), ask.Until)
         {
-            By = $"Without an answer by {Time.FormatClock(ask.Until % 1440)}{(Math.Floor(ask.Until / 1440) > Math.Floor(world.Clock.Day) ? " tomorrow" : "")}, {view.Def.Else}",
+            By = $"Without an answer by {Time.FormatClock(ask.Until % 1440)}{(Math.Floor(ask.Until / 1440) > Math.Floor(world.Clock.Day) ? " tomorrow" : "")}, {view.Def.ElseNow?.Invoke(view) ?? view.Def.Else}",
         };
     }
 
