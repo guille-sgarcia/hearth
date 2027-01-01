@@ -172,6 +172,17 @@ public class KitRulesTests
     }
 
     [Fact]
+    public void ALineWithoutAPlaceWaitsUntilItWasSeen()
+    {
+        Assert.True(KitRules.Waits(false, 0, 0));
+        Assert.True(KitRules.Waits(false, 0.2, 3));
+        Assert.False(KitRules.Waits(true, 0, 3));
+        // Seen already: its time runs on behind whoever passes. Old news is not kept.
+        Assert.False(KitRules.Waits(false, 1, 0));
+        Assert.False(KitRules.Waits(false, 0, 7));
+    }
+
+    [Fact]
     public void ALineInNobodysWayStaysInTheMiddle() =>
         Assert.Equal((0f, 0f), KitRules.OffHeads(new(100, 100, 300, 44), (0, 0), [new(200, 150, 60, 60)], (_) => true));
 

@@ -439,13 +439,16 @@ public partial class Main : Node3D
         // (Those who pass by are cut in the same workshop.)
         People = () => (_people.Built, _people.Agents, _people.BuildQueue == 0 && PeopleView.Pending == 0),
         Lane = () => _view.Batches.Done && _view.Materials.Flora is not { Done: false },
-        Hud = () => _hudOff || _hud.Ahead && _hud.PaintedFor == _session.ControlledId,
+        Hud = () => _hudOff || Nobody || _hud.Ahead && _hud.PaintedFor == _session.ControlledId,
     });
     Readiness? _ready;
 
+    /// <summary>The day is there, and there is nobody left in it to play: nobody to wait for either.</summary>
+    bool Nobody => _session.ControlledId == null && _session.Snapshot.Agents.Count > 0;
+
     (bool There, bool Face) Met()
     {
-        if (_session.ControlledId is not { } id) return (false, false);
+        if (_session.ControlledId is not { } id) return (Nobody, Nobody);
         bool face = _faces.Settled(id), there = _people.Has(id);
         if (face && !_metFace) GD.Print($"Start: the face at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");
         if (there && !_metThere) GD.Print($"Start: the person at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");

@@ -238,6 +238,10 @@ public static class KitRules
                 if (Good(line.W * share, up)) return (line.W * share, up);
         return null;
     }
+    /// <summary>A line that has stood this long was seen (seconds).</summary>
+    public const double SEEN = 0.5;
+    /// <summary>A line over somebody that finds no place and was not seen yet waits for one, but not so long that it is old news.</summary>
+    public static bool Waits(bool fits, double age, double waited) => !fits && age < SEEN && waited < 6;
     static readonly float[] Aside = [0, .15f, -.15f, .3f, -.3f, .42f, -.42f];
 
     /// <summary>

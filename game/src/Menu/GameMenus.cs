@@ -65,6 +65,8 @@ public sealed partial class GameMenus : Node, IMenuHost
     /// <summary>The picture for a save, on its way or there.</summary>
     Task<byte[]?> picture = Task.FromResult<byte[]?>(null);
     bool opening, onTitle, leaving, closing, played;
+    /// <summary>A day was put in and nobody has seen it yet: there is nothing of it to save.</summary>
+    bool unseen;
 
     public bool OnTitle => onTitle;
 
@@ -89,6 +91,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         Session.ViewCommand += Asked;
         Session.Picture = Thumb;
         Session.OtherGame = OtherGame;
+        Session.OpenCovered = OpenCovered;
         // (The window's own button takes the menu's way out: CloseAsked.)
         GetTree().AutoAcceptQuit = false;
         LogOff.Save = SaveNow;
@@ -316,8 +319,11 @@ public sealed partial class GameMenus : Node, IMenuHost
         if (on.Shown == null) return;
         Session.Sim.Pace = 0;
         // (Seen as it will be played: what the graphics card meets first in that view it meets before the menu goes.)
+        unseen = true;
         LeaveTitle();
-        await on.Shown();
+        try { await on.Shown(); }
+        // (The day is in and the title is left: it is played, as far as it is there.)
+        catch (Exception error) { GD.PushError($"The day could not be waited for: {error}"); }
     }
 
     /// <summary>The view is the played person's again, not the title's.</summary>
@@ -344,6 +350,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         Rest(false);
         LeaveTitle();
         played = true;
+        unseen = false;
         Session.Sim.Pace = 1;
         Session.CaptureHud();
         clock.Restart();
@@ -455,7 +462,7 @@ public sealed partial class GameMenus : Node, IMenuHost
     }
 
     public Task<bool> Farewell(bool save, System.Action saving, Func<string?, Task<Parting>> ask) =>
-        Session.Saves.Leave(save && !onTitle ? async () => await Session.Autosave(await picture) : Written, saving, ask);
+        Session.Saves.Leave(save && !onTitle && !unseen ? async () => await Session.Autosave(await picture) : Written, saving, ask);
 
     async Task<string?> Written()
     {
@@ -478,7 +485,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         {
             // (In the middle of opening a day: as soon as that is done. A save that takes long is no reason to wait to ask.)
             closing = opening || Covered?.Invoke() == true || menu.Busy && !Session.Saves.Busy;
-            if (closing) return;
+            if (closing) { menu.WillClose(); return; }
             if (!menu.Active) Hold();
             menu.Leave(true, always: true);
         }
@@ -496,7 +503,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         leaving = true;
         try
         {
-            if (!onTitle)
+            if (!onTitle && !unseen)
             {
                 Session.Sim.Pace = 0;
                 var saving = WayOut.LastSave = Session.Autosave(menu.Active ? Here : ThumbNow());
@@ -519,7 +526,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         if (leaving || opening) return Session.Saves.Idle.Wait(limit) ? null : "it took too long";
         leaving = true;
         GetTree().Quit();
-        if (onTitle) return Session.Saves.Idle.Wait(limit) ? null : "it took too long";
+        if (onTitle || unseen) return Session.Saves.Idle.Wait(limit) ? null : "it took too long";
         Session.Sim.Pace = 0;
         var saving = WayOut.LastSave = Session.Autosave(menu.Active ? Here : ThumbNow());
         return saving.Wait(limit) ? saving.Result : "it took too long";
@@ -539,6 +546,19 @@ public sealed partial class GameMenus : Node, IMenuHost
         if (menu.Active || opening) return Task.FromResult(false);
         Hold();
         return menu.AskOtherGame(slot);
+    }
+
+    /// <summary>The quick save, opened in play: the day stands still behind the menus' cover until the other one can be seen.</summary>
+    async Task<string?> OpenCovered(SaveSlot slot)
+    {
+        if (menu.Active || opening || Elsewhere) return await Session.OpenSlot(slot);
+        pace = Session.Sim.Pace;
+        Session.Sim.Pace = 0;
+        on.Hud.ClosePopups();
+        Rest(true);
+        var wrong = await menu.Cover("Opening the day…", () => Load(slot));
+        if (wrong != null) Resume();
+        return wrong;
     }
 
     public void PictureChanged(PictureSettings settings) => on.Picture(settings);

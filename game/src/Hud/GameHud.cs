@@ -323,12 +323,22 @@ public partial class GameHud : CanvasLayer
         if (state is not { } s) return heads;
         foreach (var id in s.People.Keys)
         {
-            if (FaceAt?.Invoke(id) is not { } face || Project?.Invoke(face) / AppliedScale is not { } middle ||
-                Project?.Invoke(face + Vector3.Up * 0.27f) / AppliedScale is not { } crown) continue;
-            var half = Vector2.One * middle.DistanceTo(crown);
-            heads[id] = new Rect2(middle - half, half * 2);
+            if (FaceAt?.Invoke(id) is not { } face || Project?.Invoke(face) is not { } middle) continue;
+            var half = Vector2.One * HalfHead(face, middle);
+            heads[id] = new Rect2(middle / AppliedScale - half, half * 2);
         }
         return heads;
+    }
+
+    // (Three ways, so that a head seen from above is not a dot.)
+    static readonly Vector3[] HeadWays = [Vector3.Up * .27f, Vector3.Right * .2f, Vector3.Back * .2f];
+
+    /// <summary>Half a head as it is drawn there, in units. <paramref name="at"/> is the face's place in pixels; <paramref name="air"/> makes it that much larger.</summary>
+    internal float HalfHead(Vector3 face, Vector2 at, float air = 1)
+    {
+        var half = 0f;
+        foreach (var way in HeadWays) if (Project?.Invoke(face + way * air) is { } p) half = Mathf.Max(half, at.DistanceTo(p));
+        return half / AppliedScale;
     }
 
     internal static ChoiceRing.Box BoxOf(Rect2 r) => new(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y);

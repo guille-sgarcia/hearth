@@ -302,6 +302,27 @@ public sealed partial class MenuLayer : CanvasLayer
         else Ask("That did not work", wrong, ("Close", null));
     }
 
+    /// <summary>A day that is opened in play, without a menu: only the sheet that says so.</summary>
+    public async System.Threading.Tasks.Task<string?> Cover(string doing, Func<System.Threading.Tasks.Task<string?>> work)
+    {
+        OpenQuestion();
+        busy = true;
+        Coming(doing);
+        try { return await work(); }
+        catch (Exception error) { return error.Message; }
+        finally
+        {
+            busy = false;
+            if (IsInstanceValid(this)) opening.Visible = false;
+        }
+    }
+
+    /// <summary>The window was told to close while a day opens: it is heard, and done as soon as that is through.</summary>
+    public void WillClose()
+    {
+        if (opening.Visible) { openingWords.Text = "The game closes as soon as this is done…"; Relayout(); }
+    }
+
     void Coming(string words)
     {
         openingWords.Text = words;
