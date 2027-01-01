@@ -105,7 +105,7 @@ public partial class HouseholdView
             var name = mesh.Name.ToString();
             if (!name.EndsWith("_trim") && !name.EndsWith("_glass")) continue;
             var at = lane.Standing[mesh];
-            var filtered = KeepWindows(mesh.Mesh, p => Kept(at * p));
+            var filtered = KeepWindows(Hearth.View.FoldingWall.MeshOf(mesh)!, p => Kept(at * p));
             if (filtered.GetSurfaceCount() == 0) continue;
             trim.Add(new MeshInstance3D { Mesh = filtered, Name = name, Transform = at, CastShadow = mesh.CastShadow });
         }
@@ -197,7 +197,7 @@ public partial class HouseholdView
 
     static void PaintStreet(MeshInstance3D mesh, Vector3 outward, Material finish, Action<MeshInstance3D, bool> add)
     {
-        var faces = mesh.Mesh.GetFaces();
+        var faces = Hearth.View.FoldingWall.MeshOf(mesh)!.GetFaces();
         var shapes = new Shapes();
         var lift = outward * .003f;
         Vector2 Uv(Vector3 p) => new(outward.X == 0 ? p.X : p.Z, p.Y);
@@ -209,7 +209,8 @@ public partial class HouseholdView
             Shapes.Tri(shapes.On(finish), a + lift, b + lift, c + lift, normal, Uv(a), Uv(b), Uv(c));
         }
         if (shapes.Empty) return;
-        var paint = new MeshInstance3D { Name = "OutsidePaint", Mesh = shapes.Commit(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        var paint = shapes.Sheet();
+        paint.Name = "OutsidePaint";
         mesh.AddChild(paint);
         add(paint, true);
     }

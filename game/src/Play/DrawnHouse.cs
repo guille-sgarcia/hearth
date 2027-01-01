@@ -451,7 +451,6 @@ public sealed partial class DrawnHouse
             {
                 piece.Stubbed = stub;
                 HouseholdView.CutHeads(node, stub);
-                if (OverLane) Tint(node, stub);
             }
             if (stub && piece.WallId != null) lowered.Add(piece.WallId);
         }
@@ -476,7 +475,7 @@ public sealed partial class DrawnHouse
     /// <summary>A drawn piece of the house as <see cref="Cut"/> needs it each frame, read once from its metadata.</summary>
     sealed record Piece(Node3D Node, string Kind, double Story, string? WallId, bool Partition, bool Indoors, float Height, float Length)
     {
-        /// <summary>Down to a stub, and wearing the stub's colour.</summary>
+        /// <summary>Down to a stub.</summary>
         public bool Stubbed { get; set; }
         public Vector3? Mount { get; init; }
         public bool Overhead { get; init; }
@@ -488,22 +487,6 @@ public sealed partial class DrawnHouse
     {
         foreach (var node in BuildKit.Walk(lamp))
             if (node != lamp && node is GeometryInstance3D or CollisionObject3D && ((Node3D)node).Visible != shown) ((Node3D)node).Visible = shown;
-    }
-    /// <summary>The colour the lane's own cut walls take, so a stub among them matches (the walls' paint is a surface override).</summary>
-    static void Tint(Node3D wall, bool cut)
-    {
-        foreach (var mesh in BuildKit.Meshes(wall))
-        {
-            for (var i = 0; mesh.Mesh != null && i < mesh.Mesh.GetSurfaceCount(); i++)
-            {
-                const string kept = "hearth_paint";
-                if (!mesh.HasMeta(kept)) mesh.SetMeta(kept, new Godot.Collections.Dictionary());
-                var paints = mesh.GetMeta(kept).AsGodotDictionary();
-                if (!paints.ContainsKey(i)) paints[i] = mesh.GetActiveMaterial(i);
-                var paint = paints[i].As<Material>();
-                mesh.SetSurfaceOverrideMaterial(i, cut && paint is BaseMaterial3D or ShaderMaterial ? WallCutaway.AsCut(paint) : paint);
-            }
-        }
     }
     readonly List<Piece> _pieces = new();
 

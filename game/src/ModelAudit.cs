@@ -274,11 +274,46 @@ public partial class ModelAudit : Node
     static Vector3I Cell(Vector3 p) => (Vector3I)(p / Step).Floor();
     static Vector3 RGB(Color c) => new(c.R, c.G, c.B);
 
+    // Every wall of the lane cut at its stub's height: both halves are there, no slot is left in the lower one,
+    // and the wall is as it was once it stands again. Says how long the cutting takes.
+    static void CheckStubs(View.LaneIndex lane)
+    {
+        var stubs = new View.StubMeshes();
+        var (walls, most, all, corners) = (0, 0.0, 0.0, 0);
+        var slowest = "";
+        foreach (var structure in lane.Structures.Values)
+        foreach (var wall in structure.Walls.Concat(structure.Jambs).Distinct())
+        {
+            if (wall.Mesh == null) continue;
+            var (whole, before) = (wall.Mesh, wall.GetChildCount());
+            var height = ((structure.FloorTop > .05f ? structure.FloorTop : .34f) + View.WallCutaway.StubRise - wall.GlobalPosition.Y) / wall.Scale.Y;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var halves = stubs.Of(whole, height);
+            var took = clock.Elapsed.TotalMilliseconds;
+            (walls, all) = (walls + 1, all + took);
+            if (took > most) (most, slowest) = (took, wall.Name);
+            if (halves == null) continue;
+            foreach (var half in new[] { halves.Below, halves.Above })
+                for (var s = 0; s < half.GetSurfaceCount(); s++) corners += half.SurfaceGetArrayLen(s);
+            if (halves.Below.GetAabb().End.Y > halves.Height + .001f || halves.Above.GetAabb().Position.Y < halves.Height - .001f)
+                throw new InvalidDataException($"{wall.Name}: cut at {halves.Height}, but the halves overlap");
+            var fold = new View.FoldingWall(stubs, wall);
+            foreach (var goal in new[] { 0f, 1f, 0f })
+                for (var n = 0; n < 2; n++) fold.To(goal, .4f, height);
+            fold.To(0, 1, height);
+            if (wall.Mesh != halves.Below || View.FoldingWall.MeshOf(wall) != whole) throw new InvalidDataException($"{wall.Name}: no stub");
+            fold.To(1, 1, height);
+            if (wall.Mesh != whole || wall.GetChildCount() != before || wall.HasMeta("hearth_whole")) throw new InvalidDataException($"{wall.Name}: not as it was once up again");
+        }
+        GD.Print($"Cut {walls} walls in {all:0.0} ms, the slowest {slowest} in {most:0.00} ms, {corners} corners in the halves");
+    }
+
     // A camera just inside or outside a reveal can hit only the liner.
     // Inspect both the transition and the settled wall in each camera mode.
     static void CheckWallLayers(View.LaneIndex lane, IEnumerable<MeshInstance3D> liners)
     {
         var cut = new View.WallCutaway(lane);
+        CheckStubs(lane);
         var surrounds = lane.Dressings.Where(m => View.LaneIndex.IsDoorSurround(m.Name.ToString()))
             .ToDictionary(m => m, m => m.Transform);
         if (surrounds.Count < 27) throw new InvalidDataException("missing outside door surrounds");
@@ -313,7 +348,7 @@ public partial class ModelAudit : Node
                     if (!frame.Transform.IsEqualApprox(rest))
                         throw new InvalidDataException($"{frame.Name}: distorted casing in {mode}");
                 if (liner.Visible != solid.Visible ||
-                    solid.Visible && Mathf.Abs(liner.Scale.Y - solid.Scale.Y) > .01f)
+                    solid.Visible && Mathf.Abs(cut.Up(liner) - cut.Up(solid)) > .01f)
                     throw new InvalidDataException($"{name}: exposed cladding in {mode} at {feet}");
             }
             cut.Update(null, at, View.WallMode.Up, 10);

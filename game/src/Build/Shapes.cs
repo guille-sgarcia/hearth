@@ -41,6 +41,23 @@ public sealed class Shapes
         return mesh;
     }
 
+    /// <summary>A sheet of paint or paper for a wall of the lane, with its arrays at hand for when the wall is cut (<see cref="Hearth.View.FoldingWall"/>).</summary>
+    public MeshInstance3D Sheet()
+    {
+        var (mesh, arrays) = (new ArrayMesh(), new Godot.Collections.Array());
+        for (var i = 0; i < _surfaces.Count; i++)
+        {
+            _surfaces[i].GenerateTangents();
+            var one = _surfaces[i].CommitToArrays();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, one);
+            mesh.SurfaceSetMaterial(i, _materials[i]);
+            arrays.Add(one);
+        }
+        var sheet = new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        sheet.SetMeta(Hearth.View.FoldingWall.ArraysOf, arrays);
+        return sheet;
+    }
+
     /// <summary>One triangle facing <paramref name="normal"/>, with UVs.</summary>
     public static void Tri(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 normal, Vector2 ua, Vector2 ub, Vector2 uc)
     {

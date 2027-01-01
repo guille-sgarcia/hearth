@@ -63,6 +63,7 @@ public partial class LaneView : Node3D
         HouseNumbers.Mount(Lane, this);
         LaneFixtures.Place(Lane, this);
         Cutaway = new WallCutaway(Lane);
+        Cutaway.Ahead();
         Batches = new LaneBatches(Lane, Materials, Cutaway);
         AddChild(Batches);
         Batches.Prime();
