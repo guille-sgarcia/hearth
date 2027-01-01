@@ -21,9 +21,9 @@ public partial class Main
         public readonly Queue<(double At, string What)> Steps = new();
         public readonly List<string> Rows = new();
         public readonly List<(string Name, Image Picture)> Kept = new();
-        public double Clock = -3, DollyAt = -1, From, To, For;
+        public double Clock = -6, DollyAt = -1, From, To, For;
         public int Frame, Since = 1000, Every = 15;
-        public bool Balls = true, Quiet = System.Environment.GetEnvironmentVariable("SPEED_FILM_QUIET") == "1";
+        public bool Begun, Balls = true, Quiet = System.Environment.GetEnvironmentVariable("SPEED_FILM_QUIET") == "1";
         public int[]? Crop = System.Environment.GetEnvironmentVariable("SPEED_FILM_CROP") is { Length: > 0 } crop ? crop.Split(',').Select(int.Parse).ToArray() : null;
         public string To_ = "";
         public MeshInstance3D? Matt, Shiny;
@@ -51,7 +51,14 @@ public partial class Main
                 }
             }
         }
-        if (_film is not { } film || _people.BuildQueue > 0 || _people.Built < _people.Agents || !_view.Batches.Done) return;
+        if (_film is not { } film) return;
+        // (Begun, it goes on: a save that loads is part of the film.)
+        if (!film.Begun)
+        {
+            if (_people.Agents == 0 || _people.Built < _people.Agents || LaneBatches.Frames() < 2) return;
+            film.Begun = true;
+            GD.Print($"Film: begins, {_people.BuildQueue} still to be cut, batches done: {_view.Batches.Done}");
+        }
         var view = GetViewport().GetViewportRid();
         if (film.Frame == 0) RenderingServer.ViewportSetMeasureRenderTime(view, true);
         if (film.Balls && film.Matt == null)
