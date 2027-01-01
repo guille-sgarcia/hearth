@@ -1,7 +1,7 @@
-name: in-look
+name: gate
 on:
   push:
-    branches: [sheets/terrain-in-look]
+    branches: [sheets/gate]
 permissions:
   contents: read
 jobs:
@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      matrix: {scene: [hud, things, gate, gate-before]}
+      matrix: {scene: [gate, gate-before], n: [1, 2]}
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
@@ -32,9 +32,9 @@ jobs:
           cd game; bash tools/sync-models.sh; dotnet build Hearth.csproj -v q -p:WarningLevel=0
           timeout 1500 "$GODOT" --headless --import > "$SHOTS/import.log" 2>&1 || echo "import: exit $?"
           case $S in
-            gate*) timeout -k 5 1500 xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --path . res://scenes/BuildPreview.tscn --audio-driver Dummy --resolution 1280x720 -- --verify-gate > "$SHOTS/gate.log" 2>&1 || echo "exit $?"; grep -a "\[gate\]" "$SHOTS/gate.log";;
+            gate*) for k in 1 2 3; do timeout -k 5 900 xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --path . res://scenes/BuildPreview.tscn --audio-driver Dummy --resolution 1280x720 -- --verify-gate > "$SHOTS/gate$k.log" 2>&1 || echo "exit $?"; grep -a "\[gate\]" "$SHOTS/gate$k.log" | grep -E "A5_|FAIL"; done;;
             *) bash "$P" $S;;
           esac
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'in-${{ matrix.scene }}', path: '${{ runner.temp }}/shots'}
+        with: {name: 'in-${{ matrix.scene }}-${{ matrix.n }}', path: '${{ runner.temp }}/shots'}
