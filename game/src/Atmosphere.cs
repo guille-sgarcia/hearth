@@ -151,8 +151,8 @@ public partial class Atmosphere : Node3D
 
     /// <summary>Frames drawn since the light last had to begin anew: a day put in, or the clock at another hour.</summary>
     public int SinceJump { get; private set; } = int.MaxValue;
-    /// <summary>The lit mist is a mix of this frame's and those before, which after a jump is the old hour's light: for so many frames it is this one's alone.</summary>
-    const int MistAnew = 8;
+    /// <summary>The lit mist is a mix of this frame's and those before, which after a jump is the old hour's light: until the bounced light it takes in has caught up, it is this one's alone.</summary>
+    const int MistAnew = 22;
     /// <summary>How far the clock goes between two frames before it is a jump: a quarter of an hour. (The fastest pace is a minute or so.)</summary>
     const float Jump = 0.25f;
 
