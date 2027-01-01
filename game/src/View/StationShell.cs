@@ -50,6 +50,14 @@ public partial class StationShell : Node3D
             }
         }
         shell.FindChild("Grille", true, false).Reparent(rooms, false);
+        // The bounced light keeps still things in its store even once they are hidden. The closed building would go on
+        // shutting the light out of the opened rooms, whose shadows then turn black (LaneIndex does this for the lane's roofs).
+        foreach (var part in new[] { facade, frontage })
+        {
+            if (part is GeometryInstance3D self) self.GIMode = GeometryInstance3D.GIModeEnum.Dynamic;
+            foreach (var node in part.FindChildren("*", "GeometryInstance3D", true, false))
+                ((GeometryInstance3D)node).GIMode = GeometryInstance3D.GIModeEnum.Dynamic;
+        }
         return (rooms, facade, frontage, wallArt);
     }
 
