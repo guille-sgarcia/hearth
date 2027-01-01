@@ -584,6 +584,8 @@ public static class HudCapture
             return (next.Label ?? Fallback(next.Verb, next.Clip), name(next.ObjectId), "walk");
         }
         if (action.Type == "use") return (action.Label ?? Fallback(action.Verb, action.Clip), name(action.ObjectId), action.Stage ?? "hold");
+        // (Over to a neighbour's, or up to somebody for a word: a resident on such a walk is walking too, and can be stopped like on any other.)
+        if (action.Type == "go" && agent.Role != "player" && Actions.WalkOf(agent, null) is { } about) return (about, "", "walk");
         return null;
     }
 

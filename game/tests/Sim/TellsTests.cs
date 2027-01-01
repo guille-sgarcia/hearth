@@ -332,6 +332,48 @@ public class TellsTests : IDisposable
         Assert.NotNull(Law.MayArrest(world, item.Id, own.Id, officer.Id));
     }
 
+    /// <summary>What a housemate's card says of a walk, walk by walk, for the one with a plan and for the others under the same roof.</summary>
+    [Fact]
+    public void AHousematesWalksReadTheSameWithAPlan()
+    {
+        var walks = new SortedDictionary<string, (int Doer, int Other)>(StringComparer.Ordinal);
+        for (var seed = 960201; seed < 960204; seed++)
+        {
+            BuildLife.ResetPublished();
+            var world = CrimeSample.NewGame(seed);
+            world.Clock.TimeScale = Time.PACE_SCALE[3];
+            while (world.Clock.Day < 4) SimLoop.Simulate(world, 1);
+            var me = world.Agents.First((agent) => agent.Role == "player");
+            var mates = world.Agents.Where((agent) => agent != me && Grown.Is(agent)).Take(4).ToList();
+            foreach (var mate in mates) if (mate.HouseholdId != me.HouseholdId) Life.Relocate(world, mate, me.HouseholdId);
+            var doer = mates[0];
+            var target = world.Agents.First((agent) => agent != me && !mates.Contains(agent) && Grown.Is(agent) && agent.HouseholdId != me.HouseholdId && !Plots.OnlyCarer(world, agent));
+            CrimeMotiveTests.Feud(world, doer.Id, target.Id, 20);
+            Crime.StateOf(world).Grudges.Add(new Grudge { Who = doer.Id, Target = target.Id, Kind = "feud", Text = "x", Heat = 95, Since = 0, Eased = Life.Now(world) });
+            if (Plots.Begin(world, doer, target).Plan is not { } plan) continue;
+            var last = new Dictionary<string, Hearth.Core.Sim.Action?>();
+            var end = Life.Now(world) + 8 * 1440;
+            while (Life.Now(world) < end && world.Agents.Contains(me))
+            {
+                SimLoop.Simulate(world, 0.3);
+                if (plan.State != "over") { plan.Doubt = 0; if (Brooding.GrudgeOf(world, doer.Id, target.Id) is { } hot) hot.Heat = 95; }
+                foreach (var mate in mates)
+                {
+                    if (!world.Agents.Contains(mate) || ReferenceEquals(last.GetValueOrDefault(mate.Id), mate.Action)) continue;
+                    last[mate.Id] = mate.Action;
+                    if (mate.Action is not { Type: "go" }) continue;
+                    var what = Hearth.Hud.HudCapture.DoingOf(world, me, mate) is { } doing ? Regex.Replace(doing.Label, @"\b(To|to|at) .*", "$1 ..") : "nothing";
+                    var had = walks.GetValueOrDefault(what);
+                    walks[what] = mate == doer ? (had.Doer + 1, had.Other) : (had.Doer, had.Other + 1);
+                }
+            }
+        }
+        foreach (var (what, (mine, theirs)) in walks) Console.WriteLine($"OUT CARD\t{mine}\t{theirs}\t{what}");
+        Assert.False(walks.ContainsKey("nothing"));
+        var (one, three) = walks["Walking"];
+        Assert.True(one > 5 && three > one, $"“Walking”: the one with the plan {one}, the three others {three}");
+    }
+
     /// <summary>A housemate with a plan is walking, as others are, and stops when they are asked to: not to set out again four minutes later.</summary>
     [Fact]
     public void AHousemateWithAPlanCanBeStopped()

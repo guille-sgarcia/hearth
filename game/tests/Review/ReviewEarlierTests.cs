@@ -423,6 +423,9 @@ public class ReviewEarlierTests : IDisposable
         // A relation comes up afterwards.
         var kin = Grownups(world).First((agent) => agent != doer && agent != victim && agent != me && agent.HouseholdId != me.HouseholdId);
         Life.Couple(world, me, kin, "living");
+        // (Ours: since the second review a name alone takes the file from nobody; what is enough for an arrest does.)
+        var seen = Crime.Leave(world, new Clue { CaseId = item.Id, Kind = "seen", Shows = "chance", Strength = 0.9, Points = kin.Id, Maker = kin.Id, Source = "review", Text = "x", Place = item.Place });
+        (seen.State, seen.FoundBy, seen.FoundAt) = ("found", Crime.TOWN, Life.Now(world));
         Detecting.Name(world, item.Id, kin.Id, Crime.TOWN);
         Assert.NotEqual(me.Id, item.Lead);
         Assert.False(Crime.Lead(world, item.Id, me.Id));
