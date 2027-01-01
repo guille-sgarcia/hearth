@@ -39,7 +39,7 @@ static class Headroom
     static bool _done;
 
     sealed record Lid(Vector3 A, Vector3 B, Vector3 C, bool Roof, string Name);
-    sealed record Row(string House, float Least, Vector2 At, string Under, double Share, int Points, float Need);
+    sealed record Row(string House, float Least, Vector2 At, string Under, double Share, int Points, float Need, double Open);
 
     public static void Check(Node3D parent, LaneView view, IReadOnlyCollection<DrawnHouse> shells, List<HouseholdModel> models)
     {
@@ -128,7 +128,10 @@ static class Headroom
             var row = group.MinBy(one => one.Least)!;
             var low = row.Least < row.Need;
             var known = EXPECTED.Contains(row.House);
-            GD.Print($"HEADROOM {(low ? known ? "EXPECTED" : "LOW" : "ok"),-8} {row.House,-44} {row.Least:0.00} m at {row.At.X:0.0}, {row.At.Y:0.0} under {row.Under}; {row.Share:0 %} of {group.Sum(one => one.Points)} spots have {row.Need} m");
+            GD.Print($"HEADROOM {(low ? known ? "EXPECTED" : "LOW" : "ok"),-8} {row.House,-44} {row.Least:0.00} m at {row.At.X:0.0}, {row.At.Y:0.0} under {row.Under}; {row.Share:0 %} of {group.Sum(one => one.Points)} spots have {row.Need} m; open to the sky {group.Max(one => one.Open):0 %}");
+            // (A roof that stops short leaves room enough: to the sky.)
+            var open = group.Max(one => one.Open);
+            if (open > 0.01) wrong.Add($"{row.House} is open to the sky over {open:0 %} of a floor");
             if (low && !known) wrong.Add(row.House);
             if (!low && known) wrong.Add($"{row.House} has room now: take it off the list");
         }
@@ -166,7 +169,7 @@ static class Headroom
         var near = lids.Where(lid => Top(lid) > floor + (lid.Roof ? -0.35f : 0.35f) &&
             Math.Max(lid.A.X, Math.Max(lid.B.X, lid.C.X)) >= x0 && Math.Min(lid.A.X, Math.Min(lid.B.X, lid.C.X)) <= x1 &&
             Math.Max(lid.A.Z, Math.Max(lid.B.Z, lid.C.Z)) >= z0 && Math.Min(lid.A.Z, Math.Min(lid.B.Z, lid.C.Z)) <= z1).ToList();
-        int points = 0, enough = 0;
+        int points = 0, enough = 0, open = 0;
         var least = float.PositiveInfinity;
         var where = Vector2.Zero;
         var under = "the sky";
@@ -180,11 +183,12 @@ static class Headroom
                 var over = "the sky";
                 foreach (var lid in near)
                     if (Height(lid, x, z) is { } y && y > floor + (lid.Roof ? -0.35f : 0.35f) && y - floor < room) (room, over) = (y - floor, lid.Name);
+                if (float.IsPositiveInfinity(room)) open++;
                 if (room >= need) enough++;
                 if (room < least) (least, where, under) = (room, new Vector2(x, z), over);
             }
         if (points == 0) throw new Exception($"{house}: nowhere to stand");
-        return new Row(house, least, where, under, (double)enough / points, points, need);
+        return new Row(house, least, where, under, (double)enough / points, points, need, (double)open / points);
     }
 
     static float Top(Lid lid) => Math.Max(lid.A.Y, Math.Max(lid.B.Y, lid.C.Y));
