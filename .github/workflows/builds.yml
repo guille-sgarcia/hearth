@@ -78,8 +78,7 @@ jobs:
           game/tools/sync-models.sh
           dotnet build game/Hearth.csproj --nologo -v quiet -clp:ErrorsOnly
           "$GODOT" --headless --path game --import > /dev/null 2>&1
-          cat > "$RUNNER_TEMP/probe.gd" <<'PROBE'
-          # every material the game may have drawn with for a moment, one at a time; the engine's --verbose log says between two names which shaders it translated
+          cat > "$RUNNER_TEMP/probe.gd" <<'PROBE'          # every material the game may have drawn with for a moment, one at a time; the engine's --verbose log says between two names which shaders it translated
           extends SceneTree
           var seen := {}
           func key(m: Material) -> String:
@@ -91,13 +90,26 @@ jobs:
           var at: Node3D
           func wait(n: int) -> void:
           	for i in n: await process_frame
+          var had := {}
+          func new_ones() -> Array:
+          	var out := []
+          	for kind in ["SceneForwardClusteredShaderRD", "ParticlesShaderRD"]:
+          		var top := "user://shader_cache/" + kind
+          		for d in DirAccess.get_directories_at(top):
+          			for e in DirAccess.get_directories_at(top + "/" + d):
+          				if not had.has(e): had[e] = true; out.append(kind.left(5) + " " + e.left(8))
+          	return out
           func show_it(node: Node, name: String) -> void:
-          	print("PROBE ", name)
+          	new_ones()
           	at.add_child(node)
           	await wait(2)
-          	RenderingServer.force_sync()
-          	OS.delay_msec(30)
-          	await wait(1)
+          	var got := []
+          	var till := Time.get_ticks_msec() + 2500
+          	while Time.get_ticks_msec() < till and got.is_empty():
+          		OS.delay_msec(20); await wait(1); got = new_ones()
+          	if not got.is_empty():
+          		OS.delay_msec(150); await wait(2); got += new_ones()
+          	print("PROBE ", name, " -> ", got)
           	node.queue_free()
           func mat(m: Material, name: String) -> void:
           	if m is ShaderMaterial: return
@@ -124,6 +136,14 @@ jobs:
           		for double in [false, true]:
           			var l := Label3D.new(); l.text = "17"; l.shaded = shaded; l.double_sided = double; l.outline_size = 0
           			await show_it(l, "Label3D shaded=%s double=%s" % [shaded, double])
+          	for way in ["rain", "splash", "snow", "snow calm", "snow free", "rain alone", "flames"]:
+          		var m := ParticleProcessMaterial.new()
+          		if way != "splash": m.emission_shape = 1 if way == "flames" else 3
+          		if way.begins_with("rain") or way.begins_with("snow"): m.collision_mode = 2
+          		if way == "snow free": m.collision_mode = 0
+          		if way == "rain": m.sub_emitter_mode = 3
+          		if way in ["snow", "snow free"]: m.turbulence_enabled = true
+          		await mat(m, "particles " + way)
           	var warm := []; files("res://warm", warm); warm.sort()
           	for f in warm: await mat(load(f), "gathered " + f)
           	var glb := []; files("res://models", glb); glb.sort()
@@ -139,7 +159,7 @@ jobs:
           	for f in warm:
           		var m = load(f)
           		if not m is BaseMaterial3D: continue
-          		for cull in [0, 2]: for filter in [3, 5]: for spec in [0, 2]: for see in ([m.transparency] if m.transparency else [0, 1]): for glow in [false, true]:
+          		for cull in [0, 2]: for filter in [3, 5]: for spec in [0]: for see in ([m.transparency] if m.transparency else [0, 1]): for glow in [false, true]:
           			var v: BaseMaterial3D = m.duplicate()
           			v.cull_mode = cull; v.texture_filter = filter; v.specular_mode = spec; v.transparency = see; v.emission_enabled = glow
           			await mat(v, "%s with cull=%s filter=%s specular=%s see-through=%s glow=%s" % [f, cull, filter, spec, see, glow])
