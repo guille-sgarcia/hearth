@@ -134,6 +134,8 @@ public class WorkplaceRoomTests
 
     /// <summary>What stands before a workplace is gone round: nobody comes to its door through the bench, the barrow or a post.</summary>
     [Theory]
+    [InlineData("bakery")]
+    [InlineData("clinic")]
     [InlineData("reading-room")]
     [InlineData("ellison-stall")]
     public void WhoeverComesToTheDoorGoesRoundWhatStandsBeforeIt(string id)
@@ -152,6 +154,40 @@ public class WorkplaceRoomTests
                 Assert.DoesNotContain(yard, tool => Math.Abs(player.X - tool.X) < tool.Sx / 2 + .1 && Math.Abs(player.Z - tool.Z) < tool.Sz / 2 + .1);
             }
             Assert.True(player.Z >= site.MinZ + .6, $"{id}: from {x}, {z} no further than {player.X:0.00}, {player.Z:0.00}");
+        }
+    }
+
+    /// <summary>The way from the street is as it was: the floor before the door and in it is clear, and from there one comes to each place of work and back out past the yard.</summary>
+    [Theory]
+    [InlineData("bakery")]
+    [InlineData("clinic")]
+    [InlineData("reading-room")]
+    [InlineData("ellison-stall")]
+    public void TheDoorAndEveryPlaceOfWorkAreReachedFromTheStreet(string id)
+    {
+        var site = Site(id);
+        var yard = site.Tools.Where(tool => tool.Z < site.MinZ).ToList();
+        for (var z = 1.0; z <= site.MinZ + .3; z += .1) Assert.False(Grid.BodyBlocked(site.DoorX, z, Grid.BODY_RADIUS), $"{id}: the way in at {z:0.0}");
+        foreach (var stand in WorkSpots.Stands(site))
+        {
+            var (world, player) = Living();
+            foreach (var (fromX, fromZ, x, z) in new[]
+            {
+                (site.DoorX, -.5, site.DoorX, 1.7), (site.DoorX, 1.7, stand.X, stand.Z),
+                (stand.X, stand.Z, site.DoorX - 9, 1.7), (stand.X, stand.Z, site.DoorX + 9, 1.7),
+            })
+            {
+                Actions.CancelAction(world, player);
+                (player.X, player.Z, player.Story, player.Action) = (fromX, fromZ, 0, null);
+                Assert.True(Actions.QueueWalk(world, player, x, z, 0).Ok, $"{id}: no way from {fromX}, {fromZ} to {x}, {z}");
+                double Left() => Math.Sqrt(Math.Pow(player.X - x, 2) + Math.Pow(player.Z - z, 2));
+                for (var i = 0; i < 400 && Left() > .3; i++)
+                {
+                    SimLoop.Simulate(world, .1);
+                    Assert.DoesNotContain(yard, tool => Math.Abs(player.X - tool.X) < tool.Sx / 2 + .1 && Math.Abs(player.Z - tool.Z) < tool.Sz / 2 + .1);
+                }
+                Assert.True(Left() <= .3, $"{id}: to {x}, {z} no further than {player.X:0.00}, {player.Z:0.00}");
+            }
         }
     }
 

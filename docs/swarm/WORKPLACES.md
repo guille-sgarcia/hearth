@@ -20,7 +20,7 @@ The first pair was chosen for use: the reading room is workplace, school and tra
   (`WorkSpots`). The second at work has a stand of their own. Both are clear of everything by .42 m.
 - **Ways.** From the door to both stations and to whatever a customer comes for, nothing nearer than .30 m to the line walked, and no pocket anybody can be put in and not walk out of.
   `WorkplaceRoomTests` walks out from every free spot of every site.
-- **Solid pieces** are the `WorkTool`s of the site, in `Workplaces.cs`, `src/sim/workplaces.ts` and the rows of `LayoutData.g.cs`, all three alike. What stands before a house (bench, barrow, post) is one too.
+- **Solid pieces** are the `WorkTool`s of the site, in `Workplaces.cs`, `src/sim/workplaces.ts` and the rows of `LayoutData.g.cs`, all three alike. What stands before a house (bench, barrow, tub, rail, post) is one too.
 - **Parts by name.** `w_s_*` is the street wall and goes down with it; `front_sign`, window boxes and shutters hang on it and go too; `roof_*` and `ceiling_*` go when one looks in, so whatever is tall
   and stands in the room has its upper part called `roof_`; `goods_*` is small and has no collision; `yard_*` and `path_*` stay.
 - **Names** are letters .3 m high on a board at the eave (`eave_board`), in the glowing material, so that they are read from the pavement by day and by night.

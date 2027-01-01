@@ -94,6 +94,9 @@ export const WORK_SITES: WorkSite[] = [
     { x: 63.8, z: 8.03, sx: 1.6, sz: 0.7 }, // sacks and mixer
     { x: 63.785, z: 3.545, sx: 1.58, sz: 0.52 }, // the window table
     { x: 59.4, z: 3.73, sx: 1.6, sz: 0.64 }, // a table for two
+    { x: 59.88, z: 2.63, sx: 0.5, sz: 0.5 }, // a tub of flowers by the door
+    { x: 63.32, z: 2.63, sx: 0.5, sz: 0.5 }, // the other
+    { x: 59.25, z: 2.4, sx: 0.72, sz: 0.72 }, // the board on the walk
   ]),
   room("ferry", "Ferry", "Take the wheel", "ferry", "ferry", 66.8, 70, 7.55, [
     { x: 70, z: 7.55, sx: 1.15, sz: 0.85 },
@@ -141,6 +144,8 @@ export const WORK_SITES: WorkSite[] = [
     { x: 122.32, z: 3.54, sx: 0.64, sz: 0.42 }, // the low table
     { x: 117.78, z: 3.71, sx: 0.72, sz: 0.66 }, // the plant
     { x: 117.42, z: 4.43, sx: 0.22, sz: 0.62 }, // the leaflets
+    { x: 121.82, z: 2.3, sx: 0.06, sz: 1.34 }, // the rail up to the step
+    { x: 118.225, z: 2.56, sx: 1.35, sz: 0.44 }, // the bench under the window
   ], true),
   room("reading-room", "Reading room", "Take the class", "reading-room", "reading-room", 125.6, 127.6, 6.5, [
     { x: 129.39, z: 6.15, sx: 0.28, sz: 0.44 }, // the lectern

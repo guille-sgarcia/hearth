@@ -271,8 +271,8 @@ public static class SaveFormat
         return world;
     }
 
-    /// <summary>How far before a workplace its bench, its barrow or the posts of its porch stand (m).</summary>
-    const double YARD = 1.45;
+    /// <summary>How far before a workplace its bench, its barrow, its rail or the posts of its porch reach, and somebody beside them (m).</summary>
+    const double YARD = 1.85;
 
     /// <summary>A workplace has been furnished since: whoever was saved where a piece now stands is on the clear floor beside it, and who was at work there is at their work.</summary>
     static void ClearOfFittings(World world)

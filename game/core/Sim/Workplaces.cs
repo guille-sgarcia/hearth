@@ -59,6 +59,9 @@ public static class Workplaces
             new WorkTool(63.8, 8.03, 1.6, 0.7), // sacks and mixer
             new WorkTool(63.785, 3.545, 1.58, 0.52), // the window table
             new WorkTool(59.4, 3.73, 1.6, 0.64), // a table for two
+            new WorkTool(59.88, 2.63, 0.5, 0.5), // a tub of flowers by the door
+            new WorkTool(63.32, 2.63, 0.5, 0.5), // the other
+            new WorkTool(59.25, 2.4, 0.72, 0.72), // the board on the walk
         }),
         Room("ferry", "Ferry", "Take the wheel", "ferry", "ferry", 66.8, 70, 7.55, new[] { new WorkTool(70, 7.55, 1.15, 0.85) }),
         Room("dye-works", "Dye works", "Stir the vats", "dye-works", "dye-works", 75.2, 76.4, 6.5, new[] { new WorkTool(76.4, 6.5, 0.95, 0.95), new WorkTool(80.4, 6.5, 0.95, 0.95) }),
@@ -95,6 +98,8 @@ public static class Workplaces
             new WorkTool(122.32, 3.54, 0.64, 0.42), // the low table
             new WorkTool(117.78, 3.71, 0.72, 0.66), // the plant
             new WorkTool(117.42, 4.43, 0.22, 0.62), // the leaflets
+            new WorkTool(121.82, 2.3, 0.06, 1.34), // the rail up to the step
+            new WorkTool(118.225, 2.56, 1.35, 0.44), // the bench under the window
         }, true),
         Room("reading-room", "Reading room", "Take the class", "reading-room", "reading-room", 125.6, 127.6, 6.5, new[] {
             new WorkTool(129.39, 6.15, 0.28, 0.44), // the lectern
