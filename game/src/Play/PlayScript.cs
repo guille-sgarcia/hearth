@@ -227,6 +227,7 @@ public partial class PlayScript : Node
             case "play": return await Play(Num(kind));
             case "cost": return await HudCost((int)Num(kind));
             case "build" or "lay" or "perform" or "strip" or "attend" or "alone" or "shift" or "slow" or "next" or "during" or "every": return await Film(step);
+            case "watch": return Watch(kind == "on");
             case "steady": return await Steady(Num(kind), rest.Split(' ')[0], rest.Split(' ')[1].Split(','));
             // smooth SECONDS MS: that long, and no frame longer than that (the worst is printed)
             case "smooth":
