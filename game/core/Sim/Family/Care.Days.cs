@@ -101,7 +101,7 @@ public static partial class Care
             var row = Arranged(world, home);
             if (played && Minder(world, home, day) is { } minder)
             {
-                if (row!.On != day) Open(row, day);
+                Begin(world, home, row!, day);
                 // (Promised for today is for today, whatever comes up. The night itself does not count: work found at midnight is known by morning.)
                 row.Booked = world.Clock.Minute >= DAWN ? true : null;
                 continue;
@@ -116,13 +116,20 @@ public static partial class Care
             if (Commute.WorkTrip(stays.Action) && Consent.Yields(stays, Consent.Breaks.Wish)) { Actions.CancelAction(world, stays); stays.Commute = null; stays.ThinkAt = Life.Now(world); }
             if (!played) continue;
             row = Settle(state, home, row ?? new Minding());
-            if (row.On != day) Open(row, day);
+            Begin(world, home, row, day);
             row.Stays = stays.Id;
             Actions.Notify(world, $"{Life.First(stays)} is at home with {Names(world, home)} today{(row.Days < PAID_DAYS ? ", on part pay" : "")}");
         }
     }
 
-    static void Open(Minding row, double day) => (row.On, row.Stays, row.Stayed, row.Minded, row.Booked) = (day, null, 0, 0, null);
+    /// <summary>The row is for this day from now on. What there was of the one before is settled first, whoever comes to it first: at midnight that is who stays at home the next day,
+    /// and the day before was wiped out unpaid, the half pay and the childminder's marks both.</summary>
+    static void Begin(World world, string home, Minding row, double day)
+    {
+        if (row.On == day) return;
+        if (row.On != null) SettleUp(world, home, row);
+        (row.On, row.Stays, row.Stayed, row.Minded, row.Booked) = (day, null, 0, 0, null);
+    }
 
     /// <summary>Each minute of it counts, for whoever is at home instead of at work and for the childminder: changing it back and forth is paid and costs by what was used.</summary>
     static void Keep(World world, FamilyState state, double day, double minutes)
@@ -130,13 +137,12 @@ public static partial class Care
         if (state.Minding is not { } all) return;
         foreach (var (home, row) in all)
         {
-            if (row.On is { } on && on != day) { SettleUp(world, home, row); Open(row, day); }
-            if (row.On == null) Open(row, day);
+            Begin(world, home, row, day);
             if (row.Paid == day || !(minutes > 0)) continue;
             if (Family.InfantsAt(world, home).Any((one) => one.Day == true && one.StaysWith == MINDER)) row.Minded += minutes;
             if (row.Stays != null && Find(world, row.Stays) is { } stays && stays.HouseholdId == home && stays.Life?.OffDay == day && Commute.Schedule(world, stays) is { } job && world.Clock.Minute >= job.Start && world.Clock.Minute < job.End
-                // (Sent to work by hand all the same, or there still: those hours are paid as work.)
-                && !Channels.RunningActivities(stays).Any((action) => action.Type == "shift")) row.Stayed += minutes;
+                // (For the time they are at home. Sent to work by hand all the same, or there still, those hours are paid as work; and out on the Green they are not with anybody.)
+                && Commute.AtHome(stays)) row.Stayed += minutes;
         }
     }
 
@@ -147,13 +153,14 @@ public static partial class Care
         row.Paid = row.On;
         if (row.Stayed > 0 && Find(world, row.Stays) is { } stays && Commute.Schedule(world, stays) is { } job)
         {
-            var pay = Math.Floor(LeavePay(world, stays, row) * Math.Min(1, row.Stayed / Math.Max(1, job.End - job.Start)) + 0.05);
+            // (To the nearest mark: cut down, a morning at home came to nothing after all, and had been called part pay.)
+            var pay = Math.Floor(LeavePay(world, stays, row) * Math.Min(1, row.Stayed / Math.Max(1, job.End - job.Start)) + 0.5);
             if (pay > 0)
             {
                 row.Days += 1;
                 Link.DepositWage(world, stays, pay);
                 Feedback.Money(world, stays.Id, pay, "Part pay, at home with a little one");
-                Actions.Notify(world, $"{pay.Written()} marks of part pay for {Life.First(stays)}'s day at home");
+                Actions.Notify(world, $"{pay.Written()} {(pay == 1 ? "mark" : "marks")} of part pay for {Life.First(stays)}'s day at home");
             }
         }
         if (row.Minded <= 0 || Raising(world, home).FirstOrDefault() is not { } parent) return;
@@ -294,7 +301,7 @@ public static partial class Care
     static void Hand(World world, string home, List<Infant> left, string minder, double day, double now)
     {
         var row = Arranged(world, home)!;
-        if (row.On != day) Open(row, day);
+        Begin(world, home, row, day);
         // (Once a day is enough to say so.)
         var told = left.All((one) => one.CaredAt >= day * 1440 && one.Carer == minder);
         foreach (var infant in left)

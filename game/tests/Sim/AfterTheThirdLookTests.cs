@@ -292,6 +292,45 @@ public class AfterTheThirdLookTests : IDisposable
         Assert.InRange(row.Stayed + worked, 0, job.End - job.Start + 5);
     }
 
+    /// <summary>A first morning that is half over is paid for as far as it goes.</summary>
+    [Fact]
+    public void AMorningAtHomeIsPaidForToTheNearestMark()
+    {
+        var w = Parents(alone: true);
+        Life.SetEmployment(w, Me(w).Id, (had, _) => (had! with { CareerId = "bakery", WorkplacePlaceId = "bakery" }, true));
+        w.Clock.TimeScale = Hearth.Core.Sim.Time.PACE_SCALE[3];
+        Assert.True(Director.Answer(w, AtTheCot(w).Id, "me").Ok);
+        var said = new List<string>();
+        while (w.Clock.Day < 2 || w.Clock.Minute < 30) { SimLoop.Simulate(w, 0.2); said.AddRange(Actions.TakeNotices(w)); }
+        Assert.Contains(said, (n) => n.Contains("of part pay for"));
+    }
+
+    /// <summary>The same arrangement day after day: each day at home is paid for, five of them, and the childminder is paid for each day they come.</summary>
+    [Theory]
+    [InlineData("me")]
+    [InlineData("paid")]
+    public void EachDayOfAnArrangementIsSettledWhenItIsOver(string what)
+    {
+        var w = Parents();
+        w.Clock.TimeScale = Hearth.Core.Sim.Time.PACE_SCALE[3];
+        var home = Me(w).HouseholdId;
+        Assert.True(Director.Answer(w, AtTheCot(w).Id, what).Ok);
+        var row = w.Life!.Family!.Minding![home];
+        var (said, fees, purse) = (new List<string>(), 0, 0.0);
+        double Marks() => w.Economy!.Households.Single((h) => h.Id == home).Marks;
+        while (w.Clock.Day < 8 || w.Clock.Minute < 30)
+        {
+            (purse, var day, var had) = (Marks(), w.Clock.Day, row.Minded);
+            SimLoop.Simulate(w, 0.3);
+            said.AddRange(Actions.TakeNotices(w).Where((n) => n.Contains("of part pay for")));
+            if (w.Clock.Day != day && had > 0) { fees++; Assert.Equal(day, row.Paid); }
+            S(w).Open.Clear();
+        }
+        _out.WriteLine($"{what}: {string.Join(" | ", said)}; the childminder came on {fees} days; days of half pay {row.Days}");
+        if (what == "me") Assert.Equal((5, 5.0), (said.Count, row.Days));
+        else Assert.True(fees >= 4, $"{fees} days");
+    }
+
     // ---- 7: what the card's own button does, by way of the command it posts
 
     /// <summary>The plain stop keeps what the player told a housemate for after: behind the button it would be at it again a few minutes later.</summary>
