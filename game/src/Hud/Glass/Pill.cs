@@ -149,7 +149,7 @@ public partial class Pill : KitButton
     // (A small button has air of its own round its icon.)
     float End => buttons.Any((b) => b.Visible) ? 4 : Ends;
 
-    public override Vector2 _GetMinimumSize() => new(Mathf.Ceil(row.GetCombinedMinimumSize().X + Ends + End), high);
+    public override Vector2 _GetMinimumSize() => new(Mathf.Ceil(Least(row).X + Ends + End), high);
 
     protected override void Settle()
     {

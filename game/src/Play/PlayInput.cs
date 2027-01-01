@@ -1,5 +1,8 @@
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Hearth.Core.Building;
+using Hearth.Core.Sim;
 using Hearth.Hud;
 using Hearth.Hud.Glass;
 using Hearth.Menu;
@@ -131,6 +134,22 @@ public partial class PlayInput : Node
             }
         }
         return person;
+    }
+
+    /// <summary>Who is in the picture, as targets of a ring, the nearest to the played person first.</summary>
+    public IReadOnlyList<string> Near()
+    {
+        if (_session.ControlledId is not { } me || _people.DrawnAt(me) is not { } from) return [];
+        var camera = _view.Camera;
+        var window = GetViewport().GetVisibleRect();
+        var seen = new List<(string Id, float Far)>();
+        foreach (var (id, body) in _people.People())
+        {
+            var chest = body.Position + new Vector3(0, 1, 0);
+            if (id == me || camera.IsPositionBehind(chest) || !window.HasPoint(camera.UnprojectPosition(chest))) continue;
+            seen.Add((SocialOffers.PERSON_TARGET + id, from.DistanceTo(body.Position)));
+        }
+        return seen.OrderBy((one) => one.Far).Select((one) => one.Id).ToList();
     }
 
     /// <summary>What is under a screen point: a person, else a piece with offers, else the floor.</summary>

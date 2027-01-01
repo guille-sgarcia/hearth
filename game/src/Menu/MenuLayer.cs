@@ -23,7 +23,8 @@ public sealed partial class MenuLayer : CanvasLayer
     Dimmer shade = null!;
     ColorRect askShade = null!;
     GlassSheet column = null!, sheet = null!, ask = null!;
-    VBoxContainer choices = null!, body = null!, askBody = null!, sheetFoot = null!, sheetHead = null!;
+    VBoxContainer choices = null!, body = null!, askBody = null!, sheetFoot = null!;
+    HeadingBar titleBar = null!, pauseBar = null!, sheetBar = null!, askBar = null!;
     Label status = null!;
     ScrollContainer scroll = null!, columnScroll = null!;
     bool title, busy;
@@ -57,22 +58,30 @@ public sealed partial class MenuLayer : CanvasLayer
         stage = new Control { Name = "Stage", MouseFilter = Control.MouseFilterEnum.Ignore };
         root.AddChild(stage);
 
-        column = new GlassSheet(28) { Name = "Choices" };
+        // (The same rim round the heading as a panel of the HUD has.)
+        column = new GlassSheet(14) { Name = "Choices" };
         stage.AddChild(column);
+        var lines = Kit.Column(6);
+        column.AddChild(lines);
+        lines.AddChild(titleBar = new HeadingBar("Hearth", "house-line", large: true));
+        lines.AddChild(pauseBar = new HeadingBar("Paused"));
+        titleBar.Close.Visible = pauseBar.Close.Visible = false;
         choices = Kit.Column(10);
-        columnScroll = Fields.Scroll(choices, 200);
-        column.AddChild(columnScroll);
+        columnScroll = Fields.Scroll(choices, 0, 8);
+        lines.AddChild(columnScroll);
 
-        sheet = new GlassSheet(28) { Name = "Page", Visible = false };
+        sheet = new GlassSheet(14) { Name = "Page", Visible = false };
         stage.AddChild(sheet);
         var inner = Kit.Column(12);
         sheet.AddChild(inner);
-        sheetHead = Kit.Column(0);
-        inner.AddChild(sheetHead);
+        sheetBar = new HeadingBar("");
+        sheetBar.Close.Tip = "Close (Esc)";
+        sheetBar.Close.Pressed += CloseSheet;
+        inner.AddChild(sheetBar);
         tabs = Kit.Row(8);
         inner.AddChild(tabs);
-        body = Kit.Column(12);
-        scroll = Fields.Scroll(body, 260);
+        body = Kit.Column(10);
+        scroll = Fields.Scroll(body, 0);
         scroll.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
         inner.AddChild(scroll);
         status = Kit.Words("", 18, 560, Kit.Soft, wrap: true, most: 760);
@@ -84,13 +93,17 @@ public sealed partial class MenuLayer : CanvasLayer
         root.AddChild(askShade);
         asks = new Control { Name = "Asks", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
         root.AddChild(asks);
-        ask = new GlassSheet(28) { Name = "Question" };
+        ask = new GlassSheet(14) { Name = "Question" };
         asks.AddChild(ask);
+        var asking = Kit.Column(12);
+        ask.AddChild(asking);
+        asking.AddChild(askBar = new HeadingBar(""));
+        askBar.Close.Visible = false;
         askBody = Kit.Column(12);
-        ask.AddChild(askBody);
+        asking.AddChild(askBody);
 
         PadActions();
-        foreach (var part in new Control[] { choices, askBody }) part.MinimumSizeChanged += Settle;
+        foreach (var part in new Control[] { choices, body, status, askBody }) part.MinimumSizeChanged += Settle;
         GetViewport().SizeChanged += Relayout;
         Prefs.Changed += OnPrefsChanged;
         Relayout();
@@ -160,6 +173,7 @@ public sealed partial class MenuLayer : CanvasLayer
         SnapHide(sheet);
         ShutAsk();
         HudParts.Clear(choices);
+        (titleBar.Visible, pauseBar.Visible) = (title, !title);
         fill();
         Relayout();
         root.Visible = true;
@@ -219,21 +233,7 @@ public sealed partial class MenuLayer : CanvasLayer
                 card.On = card.GetMeta("page").AsString() == page;
     }
 
-    void Head(string icon, string name)
-    {
-        HudParts.Clear(sheetHead);
-        var row = Kit.Row(12);
-        row.AddChild(Kit.Icon(icon, 26, Kit.Ink));
-        var heading = Kit.Words(name, 30, 760, Kit.Ink);
-        heading.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        row.AddChild(heading);
-        var close = new MiniButton("x", Kit.Ink) { Name = "Close", Tip = "Close (Esc)" };
-        close.Pressed += CloseSheet;
-        row.AddChild(close);
-        sheetHead.AddChild(row);
-        sheetHead.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6), MouseFilter = Control.MouseFilterEnum.Ignore });
-        sheetHead.AddChild(GlassSheet.Divider());
-    }
+    void Head(string name) => sheetBar.Title.Text = name;
 
     void CloseSheet()
     {
@@ -286,7 +286,7 @@ public sealed partial class MenuLayer : CanvasLayer
         if (!asks.Visible) before = GetViewport().GuiGetFocusOwner();
         HudParts.Clear(askBody);
         var askW = Mathf.Min(480, Mathf.Max(340, root.Size.X - Edge * 2)) - 56;
-        askBody.AddChild(Kit.Words(heading, 26, 760, Kit.Ink, wrap: true, most: askW));
+        askBar.Title.Text = heading;
         if (text.Length > 0) askBody.AddChild(Kit.Words(text, 19, 560, Kit.Ink, wrap: true, most: askW));
         typed = null;
         if (edit != null)
@@ -430,25 +430,31 @@ public sealed partial class MenuLayer : CanvasLayer
     {
         var tall = size.Y - Edge * 2;
         var wide = Mathf.Min(ColumnWidth * (float)Math.Sqrt(Prefs.Now.TextSize), size.X * 0.34f);
-        columnScroll.CustomMinimumSize = Vector2.Zero;
-        column.Size = new Vector2(wide, 0);
-        var innerH = choices.GetCombinedMinimumSize().Y + 12;
-        var scrollH = Mathf.Min(innerH, tall - 64);
-        columnScroll.CustomMinimumSize = new Vector2(wide - 56, scrollH);
-        column.Size = new Vector2(wide, Mathf.Min(tall, column.GetCombinedMinimumSize().Y));
+        Room(columnScroll, column, tall);
+        column.Size = new Vector2(wide, column.GetCombinedMinimumSize().Y);
         column.Position = new Vector2(Edge, (size.Y - column.Size.Y) / 2).Round();
 
         var x = Edge + wide + Gap;
         var baseSheetW = page == "new" ? 640f : SheetWidth;
         var w = Mathf.Min(baseSheetW * (float)Math.Sqrt(Prefs.Now.TextSize), size.X - x - Edge);
-        var sheetH = Mathf.Min(tall, 860);
-        sheet.Size = new Vector2(w, sheetH);
-        sheet.Position = new Vector2(x, (size.Y - sheet.Size.Y) / 2).Round();
+        var most = Mathf.Min(tall, 860);
+        Room(scroll, sheet, most);
+        sheet.Size = new Vector2(w, sheet.GetCombinedMinimumSize().Y);
+        // (Its top is the same for every page, so that the row of tabs does not move under the pointer.)
+        sheet.Position = new Vector2(x, (size.Y - most) / 2).Round();
 
         var askWide = Mathf.Min(500, size.X - Edge * 2);
         ask.Size = new Vector2(askWide, 0);
         ask.Size = new Vector2(askWide, ask.GetCombinedMinimumSize().Y);
         ask.Position = ((size - ask.Size) / 2).Round();
+    }
+
+    /// <summary>A sheet's list is as high as what is in it, and scrolls when that is more than there is room for.</summary>
+    static void Room(ScrollContainer list, Control on, float most)
+    {
+        list.CustomMinimumSize = Vector2.Zero;
+        var around = on.GetCombinedMinimumSize().Y;
+        list.CustomMinimumSize = new Vector2(0, KitRules.ScrollHigh(list.GetChild<Control>(0).GetCombinedMinimumSize().Y, around, most));
     }
 
     internal List<string> Fit() => !Active ? new() : HudFit.Check(asks.Visible ? asks : stage);

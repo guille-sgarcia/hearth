@@ -29,7 +29,7 @@ public static class Kit
     public static readonly Color Plus = Hex("#1b5a23"), LowInk = Hex("#96460a"), Bad = Hex("#a52a22");
     /// <summary>What lowers a mood; sadness.</summary>
     public static readonly Color Minus = Hex("#3465a4");
-    public static readonly Color Off = Hex("#dbe6ef"), OffInk = Hex("#5b7086");
+    public static readonly Color Off = Hex("#dbe6ef"), OffInk = Hex(KitRules.OFF_INK);
     /// <summary>A line across a panel; the paper of a row or a field on it.</summary>
     public static readonly Color Line = new(Hex("#17324d"), 0.18f), Paper = new(Hex("#ffffff"), 0.82f);
     /// <summary>The ring round what the keyboard is on.</summary>
@@ -254,7 +254,9 @@ public static class Kit
     {
         var t = Theme();
         var style = label.ThemeTypeVariation;
-        return t.GetFont("font", style).GetStringSize(label.Text, HorizontalAlignment.Left, -1, t.GetFontSize("font_size", style)).X;
+        // (Letters set apart are a font of the label's own.)
+        var font = label.HasThemeFontOverride("font") ? label.GetThemeFont("font") : t.GetFont("font", style);
+        return font.GetStringSize(label.Text, HorizontalAlignment.Left, -1, t.GetFontSize("font_size", style)).X;
     }
 
     // ---- Pictures
@@ -374,6 +376,15 @@ public static class Kit
         var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         row.AddThemeConstantOverride("separation", (int)gap);
         return row;
+    }
+
+    /// <summary>A row that goes on in the next line when it is full: pills to choose from.</summary>
+    public static HFlowContainer Flow(float gap)
+    {
+        var flow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        flow.AddThemeConstantOverride("h_separation", (int)gap);
+        flow.AddThemeConstantOverride("v_separation", (int)gap);
+        return flow;
     }
 
     public static VBoxContainer Column(float gap)

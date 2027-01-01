@@ -37,26 +37,13 @@ public sealed partial class MenuLayer
         }
     }
 
-    static List<(string, Func<Control>)> TitleBanner() => new()
-    {
-        ("title", () =>
-        {
-            var banner = Kit.Column(4);
-            var crest = Kit.Row(10);
-            crest.AddChild(Kit.Icon("house-line", 30, Kit.IconInk));
-            crest.AddChild(Kit.Words("Hearth", 42, 780, Kit.Ink));
-            banner.AddChild(crest);
-            banner.AddChild(Kit.Words("A life on Cinder Lane", 19, 560, Kit.Soft));
-            return banner;
-        }),
-        ("under the heading", GlassSheet.Divider),
-    };
+    // (The names stand on the green bar over the choices: titleBar, pauseBar.)
+    static List<(string, Func<Control>)> TitleBanner() => new() { ("title", () => Kit.Words("A life on Cinder Lane", 19, 560, Kit.Soft)) };
 
     static List<(string, Func<Control>)> PauseHeader(string line)
     {
-        var all = new List<(string, Func<Control>)> { ("paused", () => Kit.Words("Paused", 34, 760, Kit.Ink)) };
+        var all = new List<(string, Func<Control>)>();
         if (line.Length > 0) all.Add(($"line {line}", () => Kit.Words(line, 18, 560, Kit.Soft, wrap: true, most: 310)));
-        all.Add(("under the heading", GlassSheet.Divider));
         return all;
     }
 
@@ -139,7 +126,7 @@ public sealed partial class MenuLayer
 
     void NewPage()
     {
-        Head("house-line", "New game");
+        Head("New game");
         if (homes == null)
         {
             status.Text = "Looking up and down the lane…";
@@ -179,14 +166,9 @@ public sealed partial class MenuLayer
         body.AddChild(Kit.Words("Who will you play?", 21, 720, Kit.Ink));
         foreach (var home in homes!)
         {
-            var card = new PanelContainer { Name = $"Home-{home.Id}", MouseFilter = Control.MouseFilterEnum.Ignore };
-            var box = new StyleBoxFlat { BgColor = new Color(Colors.White, 0.90f), BorderColor = new Color(Kit.Ink, 0.14f), ContentMarginLeft = 16, ContentMarginRight = 16, ContentMarginTop = 12, ContentMarginBottom = 14, AntiAliasingSize = 0.7f };
-            box.SetBorderWidthAll(1);
-            box.SetCornerRadiusAll(16);
-            card.AddThemeStyleboxOverride("panel", box);
-
             var col = Kit.Column(10);
-            card.AddChild(col);
+            var card = GlassSheet.Card(col, 14, 12);
+            card.Name = $"Home-{home.Id}";
             var head = Kit.Row(10);
             var name = Kit.Words(home.Name, 24, 750, Kit.Ink);
             name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -204,7 +186,6 @@ public sealed partial class MenuLayer
             body.AddChild(card);
         }
 
-        sheetFoot.AddChild(GlassSheet.Divider());
         var foot = Kit.Row(10);
         var chosen = Kit.Words($"{person.Name}, {picked.Name}", 20, 680, Kit.Ink, most: 340);
         chosen.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;

@@ -25,6 +25,19 @@ wait 20
 expect reach
 pad B
 expect not open NeedsPanel
+# The ring by the pad and by the keyboard, the focus in it.
+pad RightShoulder
+wait 20
+expect focus ActionCard
+expect reach
+pad B
+expect not focus ActionCard
+key T
+wait 20
+expect focus ActionCard
+expect reach
+key Escape
+expect not focus ActionCard
 # Everything at once.
 given need mira energy 3
 given arrears 6
@@ -69,6 +82,14 @@ click hud Purse
 wait 20
 key Down
 expect reach
+key Escape
+# Family, by its key: the ring is on the first row.
+key Up
+key F
+wait 20
+expect focus Family
+shot keys-family.png
+key Escape
 key Escape
 key K
 wait 20

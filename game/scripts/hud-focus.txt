@@ -116,3 +116,16 @@ wait 30
 expect focus Portrait
 key Tab
 expect playing mira
+# The week: the keyboard goes into it, it covers nobody's tile, and it gives the focus back.
+hover empty
+key Up
+key N
+wait 20
+expect open Week
+expect focus Week
+expect clear Week Who
+expect clear Week PanelBar
+shot focus-2-week.png
+key Escape
+expect not open Week
+expect not focus Week

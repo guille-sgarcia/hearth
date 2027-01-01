@@ -36,12 +36,33 @@ public sealed class BuildKit
 
     public bool Has(string stem) => Scene(stem) != null;
 
+    /// <summary>Those being read beside the game (<see cref="Ask"/>).</summary>
+    readonly HashSet<string> _asked = new();
+
+    static string PathOf(string stem)
+    {
+        var path = Folder + stem + ".glb";
+        return ResourceLoader.Exists(path) ? path : PropFolder + stem + ".glb";
+    }
+
+    /// <summary>Has a kit file read on another thread. True once it can be made without a wait, or is not there at all.</summary>
+    public bool Ask(string stem)
+    {
+        if (_scenes.ContainsKey(stem)) return true;
+        var path = PathOf(stem);
+        if (_asked.Contains(stem)) return ResourceLoader.LoadThreadedGetStatus(path) != ResourceLoader.ThreadLoadStatus.InProgress;
+        if (!ResourceLoader.Exists(path) || ResourceLoader.LoadThreadedRequest(path, "PackedScene") != Error.Ok) return true;
+        _asked.Add(stem);
+        return false;
+    }
+
     PackedScene? Scene(string stem)
     {
         if (_scenes.TryGetValue(stem, out var found)) return found;
-        var path = Folder + stem + ".glb";
-        if (!ResourceLoader.Exists(path)) path = PropFolder + stem + ".glb";
-        var scene = ResourceLoader.Exists(path) ? ResourceLoader.Load<PackedScene>(path) : null;
+        var path = PathOf(stem);
+        // (One that is still being read is waited for: whoever needs it now cannot do without.)
+        var scene = _asked.Remove(stem) ? ResourceLoader.LoadThreadedGet(path) as PackedScene
+            : ResourceLoader.Exists(path) ? ResourceLoader.Load<PackedScene>(path) : null;
         _scenes[stem] = scene;
         return scene;
     }

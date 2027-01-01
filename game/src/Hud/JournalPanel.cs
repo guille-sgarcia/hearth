@@ -61,6 +61,7 @@ public sealed class JournalPanel : InfoPanel
         Root.OnHeading(newer);
         Root.Top.AddChild(navigation);
         names.AddChild(people);
+        Fields.Airy(names);
         Root.Body.Name = "Journal";
         Root.Body.AddChild(names);
         Root.Body.AddChild(empty);

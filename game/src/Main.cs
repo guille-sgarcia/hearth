@@ -458,6 +458,16 @@ public partial class Main : Node3D
         if (_census) GetTree().Quit();
     }
 
+    /// <summary>Everybody in the picture: residents, passers-by and small children on their feet.</summary>
+    IEnumerable<(string Id, Vector3 Face, Vector3 Feet)> Bodies()
+    {
+        foreach (var view in new[] { _people, _street?.Walking, _little.Walkers })
+        {
+            if (view == null) continue;
+            foreach (var (id, body) in view.People()) yield return (id, body.HeadWorld, body.GlobalPosition);
+        }
+    }
+
     /// <summary>The play HUD on the session: cards from clicks, the view's commands.</summary>
     void AddHud(PictureSettings picture)
     {
@@ -469,9 +479,11 @@ public partial class Main : Node3D
         _hud.Project = (p) => _camera.IsPositionBehind(p) ? null : _camera.UnprojectPosition(p);
         _hud.Anchor = (id) => _people.DrawnAt(id);
         _hud.FaceAt = _people.FaceAt;
+        _hud.Bodies = Bodies;
         _hud.PictureChanged += ApplyPicture;
         _hud.TopOf = _people.Beds!.TopOf;
         _hud.PersonAt = _input.PersonAt;
+        _hud.Near = _input.Near;
         _hud.HouseInView = HouseInView;
         _hud.ViewedFloor = () => _state.Player?.Y > 1.8f ? 1 : 0;
         _hud.UseReach = () => _session.Sim.SetControl(0, 0, interact: true);

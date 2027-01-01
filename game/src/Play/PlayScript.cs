@@ -1082,6 +1082,7 @@ public partial class PlayScript : Node
             case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : _hud.pops.Missing(arg);
             case "reach": return Unreached();
             case "focus": return GetViewport().GuiGetFocusOwner() is { } on ? Path(on).Contains(arg, StringComparison.OrdinalIgnoreCase) || TextOf(on).Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"it is on {Path(on)}" : "nothing has the focus";
+            case "ring": return _hud.card.Misplaced(arg);
             case "card": return state.Card != null && _hud.card.Root.Visible && state.Card.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the card is \"{state.Card?.Title ?? "shut"}\"";
             case "picture": return Hearth.Hud.Glass.Faces.Source?.Of(arg) != null ? null : "no picture of them yet";
             case "portrait": return Hearth.Hud.Glass.Faces.Source is not FaceStudio studio ? "no pictures here" : studio.FaultOf(arg);

@@ -7,6 +7,26 @@ namespace Hearth.Hud.Glass;
 /// <summary>The kit's rules that need no engine (tests: game/tests/Hud/KitRulesTests.cs).</summary>
 public static class KitRules
 {
+    /// <summary>The words on what is greyed out, and how much of its own colours a greyed card keeps: 4.5 to 1 on a panel at night too.</summary>
+    public const string OFF_INK = "#4a5e74";
+    public const float OFF_CARD = 0.9f;
+
+    /// <summary>The contrast of two colours ("#rrggbb"), 1 to 21, as WCAG reckons it.</summary>
+    public static double Contrast(string one, string other)
+    {
+        static double Light(string hex)
+        {
+            double Part(int at)
+            {
+                var c = Convert.ToInt32(hex.Substring(at, 2), 16) / 255.0;
+                return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+            }
+            return 0.2126 * Part(1) + 0.7152 * Part(3) + 0.0722 * Part(5);
+        }
+        var (a, b) = (Light(one), Light(other));
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    }
+
     /// <summary>The needs in the order they always stand in.</summary>
     static readonly string[] ORDER = { "hunger", "energy", "fun", "hygiene", "social", "comfort", "purpose" };
 
@@ -123,6 +143,173 @@ public static class KitRules
         }
         return folding;
     }
+
+    /// <summary>
+    /// Where somebody's body lies on the screen: four boxes from the face to the feet, so that one who leans with the view, sits or lies
+    /// is covered too. <paramref name="half"/> is half their head, with air.
+    /// </summary>
+    public static List<ChoiceRing.Box> Body(float faceX, float faceY, float feetX, float feetY, float half)
+    {
+        const int parts = 4;
+        var made = new List<ChoiceRing.Box>(parts);
+        float dx = (feetX - faceX) / parts, dy = (feetY - faceY) / parts;
+        for (var i = 0; i < parts; i++)
+            made.Add(new(Math.Min(faceX + dx * i, faceX + dx * (i + 1)) - half, Math.Min(faceY + dy * i, faceY + dy * (i + 1)) - half / 2, Math.Abs(dx) + half * 2, Math.Abs(dy) + half));
+        return made;
+    }
+
+    /// <summary>
+    /// Breaks words into as few lines as <paramref name="most"/> allows, all about as wide, so that no word is left over on the last; a number
+    /// stays with the word before it. <paramref name="wide"/> measures a text.
+    /// </summary>
+    public static List<string> Lines(string text, float most, Func<string, float> wide)
+    {
+        var words = new List<string>();
+        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            if (words.Count > 0 && char.IsDigit(word[0])) words[^1] += " " + word;
+            else words.Add(word);
+        if (words.Count == 0) return [];
+        // (Each is measured once.)
+        var widths = words.ConvertAll((w) => wide(w));
+        var gap = wide("x x") - wide("xx");
+        List<string> Within(float limit)
+        {
+            var lines = new List<string>();
+            var at = 0f;
+            for (var i = 0; i < words.Count; i++)
+            {
+                if (lines.Count > 0 && at + gap + widths[i] <= limit)
+                {
+                    lines[^1] += " " + words[i];
+                    at += gap + widths[i];
+                }
+                else
+                {
+                    lines.Add(words[i]);
+                    at = widths[i];
+                }
+            }
+            return lines;
+        }
+        float low = widths.Max(), high = Math.Max(most, low);
+        var best = Within(high);
+        // As narrow as it goes without one line more.
+        for (var i = 0; i < 7 && best.Count > 1; i++)
+        {
+            var limit = (low + high) / 2;
+            var tried = Within(limit);
+            if (tried.Count > best.Count) low = limit;
+            else (best, high) = (tried, limit);
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Whether a shelf picture is taken again, and how far off the camera then stands against now: back (over 1) when the piece touches the
+    /// edge, nearer (under 1) when it is lost in the middle; 0: it is good as it is. <paramref name="reach"/>: how far it goes from the middle, 1 being the edge.
+    /// </summary>
+    public static float Retake(bool cut, float reach, int tries) =>
+        cut && tries < 5 ? 1.32f : tries < 4 && reach is > 0.02f and < 0.7f ? reach / 0.8f : 0;
+
+    /// <summary>
+    /// How far a line over somebody moves so that it lies on no head: to the side first, still over them, then up over the heads in its
+    /// way. Where it was (<paramref name="now"/>) it stays while it can. Null: there is no such place, and it is not shown.
+    /// </summary>
+    /// <param name="free">Whether nothing else stands there.</param>
+    /// <param name="most">How far up it may go and still seem to be theirs.</param>
+    public static (float X, float Y)? OffHeads(ChoiceRing.Box line, (float X, float Y) now, IReadOnlyList<ChoiceRing.Box> heads, Func<ChoiceRing.Box, bool> free, float most = 150)
+    {
+        bool Good(float x, float y)
+        {
+            var at = line.Moved(x, y);
+            foreach (var head in heads) if (head.Meets(at)) return false;
+            return free(at);
+        }
+        if (Good(now.X, now.Y)) return now;
+        List<float> rises = [0];
+        foreach (var head in heads)
+        {
+            var up = head.Y - 6 - (line.Y + line.H);
+            if (up < 0 && up >= -most) rises.Add(up);
+        }
+        rises.Sort((a, b) => b.CompareTo(a));
+        foreach (var up in rises)
+            foreach (var share in Aside)
+                if (Good(line.W * share, up)) return (line.W * share, up);
+        return null;
+    }
+    static readonly float[] Aside = [0, .15f, -.15f, .3f, -.3f, .42f, -.42f];
+
+    /// <summary>
+    /// Where a card goes that nobody opened: the place nearest its own where it touches nothing of the first list; with none, nothing of the
+    /// second, and so on (each asks for less). Null: it has no place at all, and waits.
+    /// </summary>
+    public static (float X, float Y)? Seat(ChoiceRing.Box card, ChoiceRing.Box room, params IReadOnlyList<ChoiceRing.Box>[] keeps)
+    {
+        foreach (var held in keeps)
+        {
+            (float X, float Y)? best = null;
+            var least = float.MaxValue;
+            // Only its own place and those flush with an edge of something in the way are worth a look.
+            List<float> across = [card.X], down = [card.Y];
+            foreach (var k in held)
+            {
+                across.Add(k.X - card.W);
+                across.Add(k.X + k.W);
+                down.Add(k.Y - card.H);
+                down.Add(k.Y + k.H);
+            }
+            foreach (var x in across)
+                foreach (var y in down)
+                {
+                    var at = card with { X = x, Y = y };
+                    var far = (x - card.X) * (x - card.X) + (y - card.Y) * (y - card.Y);
+                    if (far >= least || !room.Holds(at)) continue;
+                    // (Side by side is not touching.)
+                    var inner = at.Grown(-0.5f);
+                    var free = true;
+                    foreach (var k in held) if (k.Meets(inner)) { free = false; break; }
+                    if (free) (best, least) = ((x, y), far);
+                }
+            if (best != null) return best;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Over whom or what the ring opens by a key: what is in reach, else the nearest person in view (<paramref name="near"/>, the nearest first).
+    /// Asked again while it is open, the next of them, and round again. Empty with none.
+    /// </summary>
+    public static string NextTarget(string reach, IReadOnlyList<string> near, string? open)
+    {
+        var all = near.Where((id) => id != reach).ToList();
+        if (reach.Length > 0) all.Insert(0, reach);
+        return all.Count == 0 ? "" : all[((open == null ? -1 : all.IndexOf(open)) + 1) % all.Count];
+    }
+
+    /// <summary>The cap on the label of what is in reach: the key, or on a pad the button that opens its ring.</summary>
+    public static string ReachCap(bool pad, string key) => pad ? "RB" : key;
+
+    /// <summary>
+    /// The size of letters with which a word fits: its own, or as much smaller as it needs, never under <paramref name="least"/>.
+    /// <paramref name="apart"/> of its width is the space between the letters, which stays.
+    /// </summary>
+    public static int Letters(int size, float wide, float apart, float room, int least = 18) =>
+        wide <= room ? size : Math.Clamp((int)(size * (room - apart) / (wide - apart)), Math.Min(least, size), size);
+
+    /// <summary>How full one step of a few is, 0..1, with this many done.</summary>
+    public static double Pip(double done, int step) => Math.Clamp(done - step, 0, 1);
+
+    /// <summary>The one line of a skill that matters now: what the next level brings; at the top, the last thing it brought.</summary>
+    public static string SkillLine(string now, string next)
+    {
+        if (next.Length > 0) return next;
+        var from = now.LastIndexOf(". ", StringComparison.Ordinal);
+        return from < 0 ? now : now[(from + 2)..];
+    }
+
+    /// <summary>How high the part of a panel that scrolls is: as what is in it, or the room that is left round the rest; that counts for 60 at least.</summary>
+    public static float ScrollHigh(float inside, float around, float most) => Math.Min(inside, Math.Max(60, most - around));
 
     static int Place(string id) => Array.IndexOf(ORDER, id) is >= 0 and var at ? at : ORDER.Length;
 

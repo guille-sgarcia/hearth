@@ -142,3 +142,9 @@ wait 90
 hover hud Mate_jonah
 wait 60
 shot more-14-seven.png
+# The rest of the household, not the whole lane.
+click hud MoreHousemates
+wait 20
+expect open PeopleMenu
+shot more-home.png
+key Escape

@@ -51,6 +51,8 @@ public sealed partial class DayClock : Control, Pane.IGround
 
     public IEnumerable<Control> Stops => paces.Cast<Control>().Append(clock);
     public bool Held => Kit.Shown(held);
+    /// <summary>The hour, which opens the week.</summary>
+    internal Control Hour => clock;
 
     void Lay()
     {

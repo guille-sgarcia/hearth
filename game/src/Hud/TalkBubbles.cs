@@ -135,7 +135,10 @@ public sealed class TalkBubbles
                 panel.Position = x >= 20 && x + size.X <= hud.FrameSize.X - 20
                     ? new Vector2(x, panel.Position.Y) : new Vector2(panel.Position.X, body.Position.Y - size.Y - 8);
             }
-            panel.Visible = !hud.CardOpen && panel.Position.Y >= 12 && !hud.Covered(panel.GetRect());
+            // (Off one of them it may have come onto the next one's head.)
+            var off = hud.CardOpen ? null : hud.OffHeads(panel.GetRect(), Vector2.Zero, []);
+            if (off is { } by) panel.Position += by;
+            panel.Visible = off != null && panel.Position.Y >= 12;
             var fade = Fade(talk.Age + since * pace);
             panel.SelfModulate = new Color(1, 1, 1, (float)fade);
         }

@@ -9,44 +9,39 @@ using Control = Godot.Control;
 namespace Hearth.Hud;
 
 /// <summary>
-/// Work and skills (core/Sim/Work), built from The Thread's kit (<see cref="GlassSheet"/>).
-/// <see cref="Root"/>: the post and what the next one asks for, other places taking people on, the nine
-/// skills and what they bring, what there is to sell and mend, and how the home lives.
+/// Work and skills (core/Sim/Work), in cards: the post and what the next one asks for, other places taking people on, the nine skills and
+/// what they bring, what there is to sell and mend, and how the home lives. A card says what matters now; pressed, it says the rest.
 /// <see cref="Ask"/>: the dilemma card when something comes up at work.
 /// </summary>
-public sealed partial class WorkPanel
+public sealed class WorkPanel : InfoPanel
 {
-    const float Width = 540, AskWidth = 460;
-    static readonly (string Id, string Label, string Icon)[] TABS =
-    {
-        ("work", "Work", "briefcase"),
-        ("skills", "Skills", "star"),
-        ("trade", "Trade", "hand-coins"),
-        ("home", "Living", "house-line"),
-    };
+    const float AskWidth = 460;
+    static readonly (string Id, string Label)[] TABS = { ("work", "Work"), ("skills", "Skills"), ("trade", "Trade"), ("home", "Living") };
 
-    readonly GameHud hud;
-    public GlassPanel Root { get; }
     public GlassPanel Ask { get; }
-    readonly VBoxContainer body, askBody;
+    readonly VBoxContainer skills = Kit.Column(8), rest = Kit.Column(10), askBody;
     readonly Segments tabs;
+    readonly Dictionary<string, SkillCard> cards = new();
+    /// <summary>The cards that are unfolded; they stay so when the page is made anew.</summary>
+    readonly HashSet<string> opened = new();
     string tab = "work", drawn = "", asked = "";
     Vector2 frameSize;
     float bottomLimit;
 
-    public WorkPanel(GameHud hud)
+    public WorkPanel(GameHud hud) : base(hud, "Work and skills", "Work")
     {
-        this.hud = hud;
-        Root = new GlassPanel("Work and skills", Width) { Name = "Work", Visible = false };
-        Root.Closed += () => Toggle(false);
-
-        tabs = new Segments(TABS.Select(t => t.Label).ToArray(), "Work", (label) =>
-        {
-            var found = TABS.FirstOrDefault(t => t.Label == label);
-            if (!string.IsNullOrEmpty(found.Id)) Open(found.Id);
-        }) { Name = "WorkTabs" };
+        tabs = new Segments(TABS.Select((t) => t.Label).ToArray(), "Work", (label) => Page(TABS.First((t) => t.Label == label).Id)) { Name = "WorkTabs" };
         Root.Top.AddChild(tabs);
-        body = Root.Body;
+        Root.Body.AddChild(rest);
+        Root.Body.AddChild(skills);
+        skills.Visible = false;
+        skills.AddChild(Kit.Words("Learnt by doing. A lesson helps, every other day.", 18, 560, Kit.Soft, wrap: true));
+        foreach (var id in Skills.IDS)
+        {
+            var card = new SkillCard(id, this);
+            cards[id] = card;
+            skills.AddChild(card.Card);
+        }
 
         // (It waits for one of its two answers and there is no "not now" at work: so no x that would not close it.)
         Ask = new GlassPanel("At work", AskWidth) { Name = "WorkAsk", Visible = false, Stays = true };
@@ -56,33 +51,31 @@ public sealed partial class WorkPanel
     /// <summary>The page it is on.</summary>
     public string Tab => tab;
     public bool IsOpen => Kit.Shown(Root);
+    protected override Control ButtonOnTray => tab == "skills" ? hud.SkillsButton : hud.WorkButton;
 
-    public void Open(string id)
+    void Page(string id)
     {
         tab = id;
-        var label = TABS.FirstOrDefault(t => t.Id == id).Label;
-        if (!string.IsNullOrEmpty(label)) tabs.Chosen = label;
-        drawn = "";
-        if (hud.State != null) Fill(hud.State);
+        tabs.Chosen = TABS.First((t) => t.Id == id).Label;
         Root.Rewind();
+        if (!Open) return;
+        if (hud.State is { } s) Fill(s);
+        Fit();
+        // (The row under it marks Work or Skills.)
+        Callable.From(hud.LayoutFixed).CallDeferred();
     }
 
-    public void Toggle(bool on, string? at = null)
+    /// <summary>Opens it at a page, or turns to that page when it is open.</summary>
+    public void Toggle(bool on, string? at)
     {
-        if (on)
-        {
-            hud.ClosePopups(Root);
-            Open(at ?? tab);
-            hud.LayoutFixed();
-        }
-        Kit.Show(Root, on);
-        if (on) Nav.Into(Root);
+        if (on && at != null && TABS.Any((t) => t.Id == at)) Page(at);
+        Toggle(on);
     }
 
-    public void Paint(HudState s)
+    public new void Paint(HudState s)
     {
         PaintAsk(s, s.Family?.Ask == null ? s.Work?.Ask : null);
-        if (IsOpen) Fill(s);
+        base.Paint(s);
     }
 
     void Send(string what, string target = "")
@@ -105,206 +98,256 @@ public sealed partial class WorkPanel
             var face = Kit.Column(2);
             face.AddChild(Kit.Words(answer.Label, 20, 700, Kit.Ink, wrap: true, most: AskWidth - 84));
             face.AddChild(Kit.Words(answer.Hint, 18, 540, Kit.Soft, wrap: true, most: AskWidth - 84));
-            var card = new GlassCard(face, () => Send("answer", pick), answer.Hint)
-            {
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            };
-            askBody.AddChild(card);
+            askBody.AddChild(new GlassCard(face, () => Send("answer", pick), answer.Hint) { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         }
         Kit.Show(Ask, true);
         Place(frameSize, bottomLimit);
     }
 
-    void Head(string text) => body.AddChild(Kit.Words(text, 21, 720, Kit.Ink));
-    void Say(string text, bool soft = true)
+    protected override void Fill(HudState s)
     {
-        if (text.Length > 0) body.AddChild(Kit.Words(text, soft ? 18 : 19, soft ? 540 : 580, soft ? Kit.Soft : Kit.Ink, wrap: true, most: InnerWidth));
-    }
-
-    float InnerWidth => Mathf.Min(Width, Mathf.Max(340, frameSize.X - 68)) - 68;
-
-    void Offer(string title, string note, string price, string why, System.Action press, bool chosen = false)
-    {
-        var w = InnerWidth;
-        var face = Kit.Column(3);
-        var head = Kit.Row(8);
-        var name = Kit.Words(title, 20, 680, Kit.Ink, wrap: true, most: w - 140);
-        name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        head.AddChild(name);
-        if (price.Length > 0)
-        {
-            var cost = Kit.Words(price, 18, 720, Kit.Plus, figures: true);
-            cost.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
-            head.AddChild(cost);
-        }
-        face.AddChild(head);
-        var sub = why.Length == 0 ? note : note.Length == 0 ? why : $"{note}. {why}";
-        if (sub.Length > 0) face.AddChild(Kit.Words(sub, 18, 540, Kit.Soft, wrap: true, most: w - 34));
-
-        var card = new GlassCard(face, press, why.Length > 0 ? why : title)
-        {
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            On = chosen,
-        };
-        card.Refuse(why.Length > 0 && !chosen ? why : null);
-        if (chosen) card.Refuse(why);
-        body.AddChild(card);
-    }
-
-    void Fill(HudState s)
-    {
-        var tabLabel = TABS.FirstOrDefault(t => t.Id == tab).Label;
-        if (!string.IsNullOrEmpty(tabLabel)) tabs.Chosen = tabLabel;
         var work = s.Work;
+        skills.Visible = work != null && tab == "skills";
+        rest.Visible = !skills.Visible;
+        if (skills.Visible) { FillSkills(work!); return; }
         var duty = s.Duties.FirstOrDefault((d) => d.WorkplaceId == s.OnDuty);
-        var next = work == null ? "none" : string.Join("|", tab, s.AgentId, s.OnShift, duty?.WorkplaceId, duty?.Attendance, duty?.RoutineDone, duty?.Running, duty?.Open, duty?.Choice, duty?.Demand, tab switch
+        var next = work == null ? "none" : string.Join("|", tab, s.AgentId, tab switch
         {
-            "work" => string.Join("|", work.Title, work.Place, work.Hours, work.Rung, work.Standing, work.Boss, work.Crew, work.Today, work.Way, string.Join(",", work.Needs), string.Join(",", work.Openings)),
-            "skills" => string.Join(",", work.Skills.Select((skill) => $"{skill.Id}{skill.Level}{Math.Floor(skill.Part * 20)}{skill.Why}")),
-            "trade" => string.Join(",", work.Goods) + string.Join(",", work.Repairs) + work.Stall,
+            "work" => string.Join("|", s.OnShift, duty?.WorkplaceId, duty?.Attendance, duty?.RoutineDone, duty?.Running, duty?.Open, duty?.Choice, duty?.Demand,
+                work.Title, work.Place, work.Hours, work.Rung, work.Standing, work.Boss, work.Crew, work.Today, work.Way, work.Raise, string.Join(",", work.Needs), string.Join(",", work.Openings)),
+            "trade" => string.Join(",", work.Goods) + string.Join(",", work.Repairs) + work.Stall + Handy(work),
             _ => work.Table + work.Heads + string.Join(",", work.Worn),
         });
         if (next == drawn) return;
         drawn = next;
         using var kept = Nav.Keep(Root);
-        HudParts.Clear(body);
-        if (work == null) Say("Work is for grown people, in a game with the day's costs.");
+        HudParts.Clear(rest);
+        if (work == null) Tell("Work is for grown people, in a game with the day's costs.");
         else if (tab == "work") FillWork(work, duty, s.OnShift);
-        else if (tab == "skills") FillSkills(work);
         else if (tab == "trade") FillTrade(work);
         else FillHome(work);
-        Callable.From(hud.LayoutFixed).CallDeferred();
+    }
+
+    // ---- Parts
+
+    void Head(string text) => rest.AddChild(Kit.Words(text, 21, 720));
+    void Tell(string text) => rest.AddChild(Kit.Words(text, 18, 560, Kit.Soft, wrap: true));
+
+    /// <summary>A small icon and a line.</summary>
+    static Control Line(string icon, string text, Color tone)
+    {
+        var row = Kit.Row(8);
+        row.AddChild(Kit.Icon(icon, 18, tone));
+        var words = Kit.Words(text, 18, 560, tone, wrap: true);
+        words.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(words);
+        return row;
+    }
+
+    /// <summary>A card that is read, with buttons of its own on it.</summary>
+    static Control Sheet(Control inside)
+    {
+        var sheet = new GlassSheet(14) { Glaze = Glaze.Card, MouseFilter = Control.MouseFilterEnum.Ignore };
+        sheet.AddChild(inside);
+        return sheet;
+    }
+
+    /// <summary>A card that is pressed to do what it says.</summary>
+    void Offer(string icon, string title, string note, string price, string why, string tip, System.Action press, bool chosen = false)
+    {
+        var heading = new Heading(Kit.Icon(icon, 26, Kit.IconInk));
+        heading.Set(title, why.Length == 0 ? note : note.Length == 0 ? why : $"{note}. {why}");
+        if (price.Length > 0)
+        {
+            var cost = Kit.Words(price, 18, 720, Kit.Plus, figures: true);
+            cost.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            heading.Row.AddChild(cost);
+        }
+        var card = new GlassCard(heading.Row, press, tip) { On = chosen };
+        card.Refuse(why.Length > 0 ? why : null);
+        rest.AddChild(card);
+    }
+
+    /// <summary>A card with an icon, a title and what matters now; pressed, it opens and says the rest.</summary>
+    sealed class Fold
+    {
+        public readonly GlassCard Card;
+        /// <summary>Always there, under the title; and only while it is open.</summary>
+        public readonly VBoxContainer Front = Kit.Column(6), More = Kit.Column(8);
+        readonly HBoxContainer top = Kit.Row(12);
+        readonly Label title = Kit.Words("", 21, 740, wrap: true), note;
+        readonly TextureRect caret = Kit.Icon("caret-down", 20, Kit.IconInk);
+        readonly HashSet<string> opened;
+        readonly string id;
+        Control? act;
+
+        /// <param name="whole">Its note takes the lines it needs; else it is one line, and the whole of it stands in the card.</param>
+        public Fold(string icon, string id, HashSet<string> opened, bool whole)
+        {
+            (this.id, this.opened) = (id, opened);
+            var row = Kit.Row(12);
+            var picture = Kit.Icon(icon, 26, Kit.IconInk);
+            picture.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+            row.AddChild(picture);
+            var column = Kit.Column(4);
+            column.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            top.AddChild(title);
+            top.AddChild(caret);
+            column.AddChild(top);
+            note = Kit.Words("", 18, 560, Kit.Soft, wrap: whole);
+            if (!whole) note.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            column.AddChild(note);
+            column.AddChild(Front);
+            column.AddChild(More);
+            row.AddChild(column);
+            Card = new GlassCard(row, () =>
+            {
+                if (!opened.Remove(id)) opened.Add(id);
+                Lay();
+            });
+            Lay();
+        }
+
+        /// <summary>Something before the arrow: how far along it is.</summary>
+        public void Side(Control part)
+        {
+            top.AddChild(part);
+            top.MoveChild(part, caret.GetIndex());
+        }
+
+        /// <summary>The button of its open part: down from the card goes to it, and up from it back.</summary>
+        public Control Act { set { More.AddChild(act = value); Lay(); } }
+
+        public void Set(string name, string now)
+        {
+            Say(title, name);
+            Say(note, now);
+            // (Cut on purpose: the card says all of it.)
+            note.TooltipText = now;
+        }
+
+        void Lay()
+        {
+            More.Visible = opened.Contains(id);
+            Front.Visible = Front.GetChildCount() > 0;
+            caret.Texture = HudIcons.Get(More.Visible ? "caret-up" : "caret-down");
+            if (act == null) return;
+            Card.FocusNeighborBottom = More.Visible ? Card.GetPathTo(act) : new NodePath();
+            act.FocusNeighborTop = act.GetPathTo(Card);
+        }
+
+        /// <summary>A line that is always there.</summary>
+        public void Add(Control line) { Front.AddChild(line); Front.Visible = true; }
+    }
+
+    // ---- Work
+
+    Control Board(DutyView duty, bool onShift)
+    {
+        var column = Kit.Column(10);
+        var heading = new Heading(Kit.Icon("storefront", 26, Kit.IconInk));
+        heading.Set(onShift ? $"On duty · {duty.Name}" : duty.Name, duty.RoutineDone ? "Routine done" : duty.Running ? "In progress" : duty.Open ? "Open" : "Closed");
+        column.AddChild(heading.Row);
+        if (duty.Demand.Length > 0) column.AddChild(Kit.Words(duty.Demand, 18, 560, wrap: true));
+        var place = duty.WorkplaceId;
+        var modes = Kit.Flow(6);
+        foreach (var (id, label, hint) in DutyPanel.Modes)
+        {
+            var pill = LifePanel.Button(label, "", () => hud.Post(new HudCommand.Duty(new DutyOrder("attend", place, Attendance: id))));
+            (pill.On, pill.Tip) = (duty.Attendance == id, hint);
+            modes.AddChild(pill);
+        }
+        column.AddChild(modes);
+        if (duty.Choices.Count > 0)
+        {
+            column.AddChild(GlassSheet.Divider());
+            var choices = Kit.Flow(6);
+            foreach (var choice in duty.Choices)
+            {
+                var pill = LifePanel.Button(choice.Label, "", () => hud.Post(new HudCommand.Duty(new DutyOrder("choose", place, ChoiceId: choice.Id))));
+                pill.On = duty.Choice == choice.Id;
+                choices.AddChild(pill);
+            }
+            column.AddChild(choices);
+        }
+        return Sheet(column);
     }
 
     void FillWork(HudWork work, DutyView? duty, bool onShift)
     {
-        if (duty != null)
-        {
-            var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-            var box = new StyleBoxFlat
-            {
-                BgColor = new Color(Colors.White, 0.90f), BorderColor = new Color(Kit.Ink, 0.14f),
-                ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 10, ContentMarginBottom = 12,
-                AntiAliasingSize = 0.7f,
-            };
-            box.SetBorderWidthAll(1);
-            box.SetCornerRadiusAll(16);
-            card.AddThemeStyleboxOverride("panel", box);
-            var col = Kit.Column(6);
-            var headRow = Kit.Row(8);
-            var place = Kit.Words(onShift ? $"On duty · {duty.Name}" : duty.Name, 20, 740, Kit.Ink);
-            place.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            headRow.AddChild(place);
-            headRow.AddChild(Kit.Words(duty.RoutineDone ? "Routine done" : duty.Running ? "In progress" : duty.Open ? "Open" : "Closed", 18, 660, duty.RoutineDone ? Kit.Plus : Kit.Soft));
-            col.AddChild(headRow);
-            if (duty.Demand.Length > 0) col.AddChild(Kit.Words(duty.Demand, 18, 560, Kit.Ink, wrap: true, most: Width - 96));
-
-            var modes = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-            modes.AddThemeConstantOverride("h_separation", 6);
-            modes.AddThemeConstantOverride("v_separation", 6);
-            foreach (var (mid, mlabel) in new[] { ("follow", "Follow"), ("assign", "Step in"), ("alone", "Alone"), ("watch", "Watch") })
-            {
-                var modeId = mid;
-                var wid = duty.WorkplaceId;
-                var btn = new Pill(mlabel, Kit.Clear, 18, 640) { High = 40, Pad = 12, On = duty.Attendance == modeId };
-                btn.Pressed += () => hud.Post(new HudCommand.Duty(new DutyOrder("attend", wid, Attendance: modeId)));
-                modes.AddChild(btn);
-            }
-            col.AddChild(modes);
-
-            if (duty.Choices.Count > 0)
-            {
-                var choices = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-                choices.AddThemeConstantOverride("h_separation", 6);
-                choices.AddThemeConstantOverride("v_separation", 6);
-                foreach (var ch in duty.Choices)
-                {
-                    var cid = ch.Id;
-                    var wid = duty.WorkplaceId;
-                    var btn = new Pill(ch.Label, Kit.Clear, 18, 640) { High = 40, Pad = 12, On = duty.Choice == cid };
-                    btn.Pressed += () => hud.Post(new HudCommand.Duty(new DutyOrder("choose", wid, ChoiceId: cid)));
-                    choices.AddChild(btn);
-                }
-                col.AddChild(choices);
-            }
-            card.AddChild(col);
-            body.AddChild(card);
-            body.AddChild(GlassSheet.Divider());
-        }
-
-        body.AddChild(Kit.Words(work.Title, 24, 750, Kit.Ink));
+        if (duty != null) rest.AddChild(Board(duty, onShift));
         if (work.Rungs > 0)
         {
-            Say($"At the {work.Place}, {work.Hours}");
-            Say($"Post {work.Rung + 1} of {work.Rungs} · Standing: {work.Standing.ToLowerInvariant()}{(work.Today.Length > 0 ? $" · {work.Today}" : "")}", soft: false);
-            Say($"{work.Boss}. {work.Crew}.");
+            var post = new Fold("briefcase", "post", opened, whole: true);
+            post.Set(work.Title, $"At the {work.Place}, {work.Hours}");
+            post.Side(new Pips(work.Rungs) { Share = work.Rung + 1 });
+            post.Add(Kit.Words($"Standing: {work.Standing.ToLowerInvariant()}{(work.Today.Length > 0 ? $" · {work.Today}" : "")}", 18, 560, wrap: true));
+            post.More.AddChild(Line("flag", $"Post {work.Rung + 1} of {work.Rungs}", Kit.Soft));
+            post.More.AddChild(Line("star", work.Boss, Kit.Soft));
+            post.More.AddChild(Line("users", work.Crew, Kit.Soft));
+            rest.AddChild(post.Card);
 
-            body.AddChild(GlassSheet.Divider());
-            Head("How to go about it");
-            var ways = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-            ways.AddThemeConstantOverride("h_separation", 8);
-            ways.AddThemeConstantOverride("v_separation", 8);
-            foreach (var way in Careers.WAYS)
-            {
-                var w = way;
-                var pill = new Pill(w.Label, Kit.Clear, 19, 640) { High = 44, On = w.Id == work.Way, Tip = w.Effect };
-                pill.Pressed += () => Send("way", w.Id);
-                ways.AddChild(pill);
-            }
-            body.AddChild(ways);
-            Say(Careers.WAYS.First((way) => way.Id == work.Way).Effect);
-
-            body.AddChild(GlassSheet.Divider());
             if (work.Raise.Length > 0)
             {
-                Head("The next post");
-                Say(work.Raise, soft: false);
+                var next = new Fold("arrow-up", "next", opened, whole: true);
+                next.Set("The next post", work.Raise);
+                next.Side(new Pips(work.Needs.Count) { Share = work.Needs.Count((need) => need.Done) });
+                next.Add(work.Needs.FirstOrDefault((need) => !need.Done) is { } first ? Line("minus", $"Still: {first.Label}", Kit.Soft) : Line("check-circle", "All they ask for is done", Kit.Plus));
                 foreach (var need in work.Needs)
-                {
-                    var line = Kit.Row(8);
-                    line.AddChild(Kit.Icon(need.Done ? "check-circle" : "minus", 18, need.Done ? Kit.Plus : Kit.Soft));
-                    line.AddChild(Kit.Words($"{(need.Done ? "Done" : "Still")}: {need.Label}", 18, need.Done ? 660 : 540, need.Done ? Kit.Plus : Kit.Soft, wrap: true, most: InnerWidth - 32));
-                    body.AddChild(line);
-                }
+                    next.More.AddChild(Line(need.Done ? "check-circle" : "minus", $"{(need.Done ? "Done" : "Still")}: {need.Label}", need.Done ? Kit.Plus : Kit.Soft));
+                rest.AddChild(next.Card);
             }
-            else Say("There is no higher post here.");
+            else Tell("There is no higher post here.");
 
-            var actions = Kit.Row(10);
+            var actions = Kit.Flow(8);
             if (work.Raise.Length > 0)
             {
-                var ready = work.Needs.All((need) => need.Done);
-                var ask = new Pill("Ask for it", ready ? Kit.Green : Kit.Clear, 19, 680)
+                var ask = new Pill("Ask for it", work.Needs.All((need) => need.Done) ? Kit.Green : Kit.Clear, 19, 680)
                 {
-                    High = 44,
                     Tip = "Ask the boss for the next post now. Asked too soon, it costs a little goodwill",
                 };
                 ask.Pressed += () => Send("raise");
                 actions.AddChild(ask);
             }
-            var off = new Pill("Ask for the day off", Kit.Clear, 19, 640)
-            {
-                High = 44,
-                Tip = "One day a week, if the boss has nothing against them",
-            };
+            var off = new Pill("Ask for the day off", Kit.Clear, 19, 640) { Tip = "One day a week, if the boss has nothing against them" };
             off.Pressed += () => Send("dayoff");
             actions.AddChild(off);
-            body.AddChild(actions);
+            rest.AddChild(actions);
+
+            Head("How to go about it");
+            var ways = Kit.Flow(8);
+            foreach (var way in Careers.WAYS)
+            {
+                var pill = new Pill(way.Label, Kit.Clear, 19, 640) { On = way.Id == work.Way, Tip = way.Effect };
+                pill.Pressed += () => Send("way", way.Id);
+                ways.AddChild(pill);
+            }
+            rest.AddChild(ways);
+            Tell(Careers.WAYS.First((way) => way.Id == work.Way).Effect);
+        }
+        else
+        {
+            var none = new Heading(Kit.Icon("briefcase", 26, Kit.IconInk));
+            none.Set(work.Title, "");
+            rest.AddChild(Sheet(none.Row));
         }
 
-        body.AddChild(GlassSheet.Divider());
         Head(work.Rungs > 0 ? "Other places taking people on" : "Places taking people on");
-        if (work.Openings.Count == 0) Say("Nobody this week.");
+        if (work.Openings.Count == 0) Tell("Nobody this week.");
         foreach (var open in work.Openings)
         {
-            var o = open;
-            var chance = o.Chance >= 0.99 ? "Sure to be taken on" : o.Chance >= 0.7 ? "Likely" : o.Chance >= 0.45 ? "An even chance" : "A long shot";
-            Offer($"{o.Title}, {o.Place}",
-                $"{Hearth.Core.Sim.Time.FormatClock(o.Start)} to {Hearth.Core.Sim.Time.FormatClock(o.End)}. Wants {Skills.Label(o.Skill).ToLowerInvariant()}. {chance}",
-                $"{o.Marks:0} an hour", o.Why, () => Send("apply", o.CareerId));
+            var chance = open.Chance >= 0.99 ? "Sure to be taken on" : open.Chance >= 0.7 ? "Likely" : open.Chance >= 0.45 ? "An even chance" : "A long shot";
+            var wants = $"Wants {Skills.Label(open.Skill).ToLowerInvariant()}";
+            Offer(IconOf(open.Skill), $"{open.Title}, {open.Place}",
+                $"{Hearth.Core.Sim.Time.FormatClock(open.Start)} to {Hearth.Core.Sim.Time.FormatClock(open.End)} · {wants.ToLowerInvariant()} · {chance.ToLowerInvariant()}",
+                $"{open.Marks:0} an hour", open.Why, $"{wants}. {chance}", () => Send("apply", open.CareerId));
         }
     }
 
-    static string Picture(string skill) => skill switch
+    // ---- Skills
+
+    static string IconOf(string skill) => skill switch
     {
         "cooking" => "cooking-pot", "charisma" => "chats", "writing" => "pencil-simple", "logic" => "magnifying-glass", "handiness" => "wrench",
         "gardening" => "plant", "music" => "music-notes", "painting" => "palette", "fitness" => "barbell", _ => "star",
@@ -312,130 +355,113 @@ public sealed partial class WorkPanel
 
     void FillSkills(HudWork work)
     {
-        Say("Learnt by doing. A lesson helps, every other day.");
-        var textW = InnerWidth - 156;
-        foreach (var skill in work.Skills)
+        for (var i = 0; i < work.Skills.Count; i++)
         {
-            var sk = skill;
-            var row = Kit.Row(10);
-            var words = Kit.Column(4);
-            words.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-
-            var name = Kit.Row(8);
-            name.AddChild(Kit.Icon(Picture(sk.Id), 20, Kit.Ink));
-            name.AddChild(Kit.Words($"{sk.Label} · {sk.Level}", 20, 700, Kit.Ink, figures: true));
-            words.AddChild(name);
-
-            words.AddChild(new SkillBar((float)sk.Part));
-            var line = sk.Now.Length > 0 && sk.Next.Length > 0 ? $"{sk.Now}. {sk.Next}" : sk.Now + sk.Next;
-            if (line.Length > 0) words.AddChild(Kit.Words(line, 18, 540, Kit.Soft, wrap: true, most: textW));
-            row.AddChild(words);
-
-            var lesson = new Pill($"Lesson · {sk.Marks:0}", Kit.Clear, 18, 660, figures: true)
-            {
-                High = 44,
-                Pad = 14,
-                Tip = sk.Why.Length > 0 ? sk.Why : $"An hour with somebody who knows, for {sk.Marks:0} marks",
-                SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-            };
-            lesson.Pressed += () => Send("lesson", sk.Id);
-            lesson.Refuse(sk.Why.Length > 0 ? sk.Why : null);
-            row.AddChild(lesson);
-            body.AddChild(row);
+            if (!cards.TryGetValue(work.Skills[i].Id, out var card)) continue;
+            card.Set(work.Skills[i]);
+            // (The line over them is the first.)
+            if (card.Card.GetIndex() != i + 1) skills.MoveChild(card.Card, i + 1);
         }
     }
+
+    /// <summary>One skill. It is kept, so the keyboard stays on it when the order changes.</summary>
+    sealed class SkillCard
+    {
+        readonly Fold fold;
+        readonly Pips level = new(5);
+        readonly VBoxContainer lines = Kit.Column(6);
+        readonly Pill lesson;
+        HudSkill? last;
+        public GlassCard Card => fold.Card;
+
+        public SkillCard(string id, WorkPanel panel)
+        {
+            fold = new Fold(IconOf(id), id, panel.opened, whole: false);
+            fold.Side(level);
+            fold.More.AddChild(lines);
+            lesson = LifePanel.Button("Lesson", "book-open-text", () => panel.Send("lesson", id));
+            lesson.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+            fold.Act = lesson;
+            Card.Name = $"Skill_{id}";
+        }
+
+        public void Set(HudSkill skill)
+        {
+            // (A twentieth of a level is the least that shows.)
+            skill = skill with { Part = Math.Floor(skill.Part * 20) / 20 };
+            if (skill == last) return;
+            last = skill;
+            fold.Set($"{skill.Label} · {skill.Level}", KitRules.SkillLine(skill.Now, skill.Next));
+            level.Share = skill.Level + skill.Part;
+            Card.Tip = string.Join("\n", new[] { $"Level {skill.Level} of 5", skill.Now, skill.Next }.Where((line) => line.Length > 0));
+            HudParts.Clear(lines);
+            if (skill.Now.Length > 0) foreach (var line in skill.Now.Split(". ")) lines.AddChild(Line("check-circle", line, Kit.Plus));
+            if (skill.Next.Length > 0) lines.AddChild(Line("arrow-up", skill.Next, Kit.Soft));
+            lines.AddChild(Line("book-open-text", skill.Why.Length > 0 ? skill.Why : $"An hour with somebody who knows, for {skill.Marks:0} marks", Kit.Soft));
+            lesson.Text = $"Lesson · {skill.Marks:0}";
+            lesson.Tip = $"An hour with somebody who knows, for {skill.Marks:0} marks";
+            lesson.Refuse(skill.Why.Length > 0 ? skill.Why : null);
+        }
+    }
+
+    // ---- Trade and the home
+
+    static bool Handy(HudWork work) => work.Skills.First((skill) => skill.Id == "handiness").Level >= 1;
 
     void FillTrade(HudWork work)
     {
         Head("To sell");
-        if (work.Stall) Say("At the market now: buyers come by themselves, at the full price.", soft: false);
-        if (work.Goods.Count == 0) Say("Nothing yet. Paint or write at the desk, pick herbs from a plant, carve or put up preserves at the counter.");
-        else Say("Sell now to a dealer, or stand at the Saturday market on the green for the full price.");
-        foreach (var good in work.Goods)
-        {
-            var g = good;
-            Offer(g.Label, g.Note, $"Sell · {g.Marks:0}", "", () => Send("sell", g.Id));
-        }
+        if (work.Stall) rest.AddChild(Line("storefront", "At the market now: buyers come by themselves, at the full price.", Kit.Ink));
+        Tell(work.Goods.Count == 0 ? "Nothing yet. Paint or write at the desk, pick herbs from a plant, carve or put up preserves at the counter."
+            : "Sell now to a dealer, or stand at the Saturday market on the green for the full price.");
+        foreach (var good in work.Goods) Offer("hand-coins", good.Label, good.Note, $"Sell · {good.Marks:0}", "", $"Sell it now for {good.Marks:0}", () => Send("sell", good.Id));
 
-        body.AddChild(GlassSheet.Divider());
         Head("Neighbours asking");
-        if (work.Repairs.Count == 0) Say("Nothing of theirs is broken today.");
+        if (work.Repairs.Count == 0) Tell("Nothing of theirs is broken today.");
         foreach (var job in work.Repairs)
         {
-            var j = job;
-            var why = j.Taken ? "Go over and mend it" : work.Skills.First((skill) => skill.Id == "handiness").Level < 1 ? "Handiness level 1 is wanted" : "";
-            Offer(j.Label, j.Note, j.Taken ? "" : "Take it", why, () => Send("repair", j.Id));
+            var why = job.Taken ? "Go over and mend it" : Handy(work) ? "" : "Handiness level 1 is wanted";
+            Offer("wrench", job.Label, job.Note, job.Taken ? "" : "Take it", why, job.Label, () => Send("repair", job.Id));
         }
     }
 
     void FillHome(HudWork work)
     {
         Head("How the home lives");
-        foreach (var (id, label, note, each) in new[]
+        foreach (var (id, icon, label, note, each) in new[]
         {
-            ("plain", "Plain", "Food and no more. On a full purse, they feel it", 0.0),
-            ("well", "Well", "Better food and small comforts: a lift all day", Upkeep.WELL),
-            ("fine", "Finely", "The best of everything: a real lift all day", Upkeep.FINE),
+            ("plain", "fork-knife", "Plain", "Food and no more. On a full purse, they feel it", 0.0),
+            ("well", "cooking-pot", "Well", "Better food and small comforts: a lift all day", Upkeep.WELL),
+            ("fine", "wine", "Finely", "The best of everything: a real lift all day", Upkeep.FINE),
         })
         {
-            var tableId = id;
-            var isNow = id == work.Table;
-            Offer(label, note, each == 0 ? "No more" : $"{each * work.Heads:0} a day", isNow ? "This is how it is now" : "", () => Send("table", tableId), chosen: isNow);
+            var now = id == work.Table;
+            Offer(icon, label, note, each == 0 ? "No more" : $"{each * work.Heads:0} a day", now ? "This is how it is now" : "", label, () => Send("table", id), chosen: now);
         }
 
-        body.AddChild(GlassSheet.Divider());
         Head("Wear");
-        Say(work.Worn.Count == 0 ? "Nothing at home is near breaking." : $"Getting worn: {string.Join(", ", work.Worn).ToLowerInvariant()}.", soft: false);
-        Say("What breaks can be mended by hand at the piece, or for marks from the purse.");
+        var wear = new Heading(Kit.Icon("wrench", 26, Kit.IconInk));
+        wear.Set(work.Worn.Count == 0 ? "Nothing at home is near breaking." : $"Getting worn: {string.Join(", ", work.Worn).ToLowerInvariant()}.",
+            "What breaks can be mended by hand at the piece, or for marks from the purse.");
+        rest.AddChild(Sheet(wear.Row));
     }
+
+    // ---- Places
 
     public void ClickedAt(Vector2 at)
     {
-        if (IsOpen && !Root.GetGlobalRect().HasPoint(at) && at.Y < bottomLimit && (!Ask.Visible || !Ask.GetGlobalRect().HasPoint(at)))
-            Toggle(false);
+        if (Open && !Root.GetGlobalRect().HasPoint(at) && at.Y < bottomLimit && (!Ask.Visible || !Ask.GetGlobalRect().HasPoint(at))) Toggle(false);
     }
 
     public void Place(Vector2 frame, float bottom)
     {
         (frameSize, bottomLimit) = (frame, bottom);
         if (frame.X <= 0) return;
-        Root.Fit(new Vector2(frame.X - 22, bottom), Mathf.Max(260, hud.PanelRoom));
+        Fit();
 
-        var askW = Mathf.Min(AskWidth, frame.X - 68);
-        Ask.Fit(new Vector2((frame.X + askW) / 2, Mathf.Min(frame.Y - 40, 560)), 440);
-        var askShown = Kit.Shown(Ask);
-        var workShown = Kit.Shown(Root);
-        if (askShown && workShown)
-        {
-            if (Root.Size.X + Ask.Size.X + 96 <= frame.X)
-            {
-                Root.Visible = true;
-                var askX = Mathf.Min((frame.X - Ask.Size.X) / 2, Root.Position.X - 24 - Ask.Size.X);
-                Ask.Position = new Vector2(Mathf.Max(34, askX), 84).Round();
-            }
-            else
-            {
-                Root.Visible = false;
-                Ask.Position = new Vector2((frame.X - Ask.Size.X) / 2, 84).Round();
-            }
-        }
-        else
-        {
-            if (workShown && !Root.Visible) Root.Visible = true;
-            Ask.Position = new Vector2((frame.X - Ask.Size.X) / 2, 84).Round();
-        }
-    }
-
-    /// <summary>How far a skill has come.</summary>
-    sealed partial class SkillBar : MarginContainer
-    {
-        public SkillBar(float part)
-        {
-            CustomMinimumSize = new Vector2(120, 12);
-            SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            MouseFilter = MouseFilterEnum.Ignore;
-            AddChild(new Bar(12) { Share = part }.Plain());
-        }
-        public SkillBar() : this(0) { }
+        // (Only how high it is: where it stands hangs on all that is open, GameHud.SeatQuestion.)
+        var at = Ask.Position;
+        Ask.Fit(at, 440);
+        Ask.Position = at;
     }
 }

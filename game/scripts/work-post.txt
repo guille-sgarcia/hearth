@@ -9,6 +9,11 @@ given at mira 52.5,4.4
 given hour 10
 click hud Duty/Follow
 expect doing mira shift
+click hud Duty/Next workplace
+expect open Duty
+click hud Duty/Previous workplace
+click hud Duty/Close
+expect not open Duty
 see person mira
 wait 90
 shot work-5-post.png

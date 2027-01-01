@@ -22,6 +22,19 @@ public static class Nav
         }
     }
 
+    static bool pad;
+    /// <summary>The last press was the pad's: what names a key names its button then.</summary>
+    public static bool Pad
+    {
+        get => pad;
+        private set
+        {
+            if (pad == value) return;
+            pad = value;
+            Changed?.Invoke();
+        }
+    }
+
     public static event Action? Changed;
 
     /// <summary>
@@ -84,6 +97,8 @@ public static class Nav
             // (Tab out of a field: from here on they go by keys, and the ring shows where.)
             if (field && e is InputEventKey { Pressed: true, Keycode: Key.Tab }) On = true;
         }
+        if (e is InputEventJoypadButton { Pressed: true } or InputEventJoypadMotion { AxisValue: > 0.5f or < -0.5f }) Pad = true;
+        else if (e is InputEventKey { Pressed: true } or InputEventMouseButton { Pressed: true }) Pad = false;
         switch (e)
         {
             // (Tab goes on from where the keyboard is; at rest it is the player's key for the next person.)

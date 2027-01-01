@@ -373,10 +373,10 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     // Saving. One save after another (SaveDesk), each game in slots of its own.
 
-    public async void QuickSave() => Say(await SaveTo(SaveSlots.QUICK, "", Picture?.Invoke()) is { } wrong ? $"Could not save: {wrong}" : "Saved");
+    public async void QuickSave() => Say(await SaveTo(SaveSlots.QUICK, "", Picture is { } take ? await take() : null) is { } wrong ? $"Could not save: {wrong}" : "Saved");
 
     /// <summary>The picture a quick save is shown with, taken now (a small PNG).</summary>
-    public Func<byte[]?>? Picture { get; set; }
+    public Func<Task<byte[]?>>? Picture { get; set; }
 
     /// <summary>The saves on their way to the disk.</summary>
     public SaveDesk Saves { get; }

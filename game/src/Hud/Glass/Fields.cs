@@ -99,16 +99,26 @@ public static class Fields
     /// A place that scrolls down when what is in it is longer. It follows the focus, leaves the bar its room, and the bar is always
     /// there when there is more.
     /// </summary>
-    public static ScrollContainer Scroll(Control inside, float high)
+    /// <param name="round">Room round what is in it, for the ring and the shadows of buttons that reach its edges.</param>
+    public static ScrollContainer Scroll(Control inside, float high, int round = 0)
     {
         var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(0, high), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true, ScrollDeadzone = 6 };
         var room = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        room.AddThemeConstantOverride("margin_right", 6);
+        foreach (var side in new[] { "margin_left", "margin_top", "margin_bottom" }) room.AddThemeConstantOverride(side, round);
+        room.AddThemeConstantOverride("margin_right", Math.Max(6, round));
         room.AddChild(inside);
         inside.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         scroll.AddChild(room);
+        Airy(scroll);
         return scroll;
     }
+
+    /// <summary>
+    /// What scrolls is cut a ring's width outside its place, not at its very edge: the ring of the keyboard round the first row is whole.
+    /// (The engine tells its own edge at each drawing, just before this.)
+    /// </summary>
+    public static void Airy(ScrollContainer scroll) =>
+        scroll.Draw += () => RenderingServer.CanvasItemSetCustomRect(scroll.GetCanvasItem(), true, new Rect2(Vector2.Zero, scroll.Size).Grow(KitButton.Out));
 }
 
 /// <summary>A line to type in, 46 high, with an x once there is something in it.</summary>
@@ -124,7 +134,7 @@ public sealed partial class TextField : LineEdit
         CaretBlink = true;
         clear = new MiniButton("x", Kit.Ink) { Tip = "Clear", Visible = false, FocusMode = FocusModeEnum.None };
         AddChild(clear);
-        clear.Pressed += () => { Text = ""; Told(""); GrabFocus(); };
+        clear.Pressed += () => { Wipe(); GrabFocus(); };
         if (changed != null) Changed += changed;
         TextChanged += Told;
         Resized += () => clear.Position = new Vector2(Size.X - 45, 0);
@@ -137,6 +147,9 @@ public sealed partial class TextField : LineEdit
 
     /// <summary>It has an x once there is something in it; not so a number, which is typed over.</summary>
     public bool Clears { get; init; } = true;
+
+    /// <summary>Empties it, and says so as the x does.</summary>
+    public void Wipe() { Text = ""; Told(""); }
 
     void Told(string text)
     {
@@ -268,7 +281,7 @@ public sealed partial class GlassCard : KitButton
 
     public override Vector2 _GetMinimumSize()
     {
-        var min = box.GetCombinedMinimumSize();
+        var min = Least(box);
         return new Vector2(min.X, Mathf.Max(46, min.Y));
     }
 
@@ -281,9 +294,11 @@ public sealed partial class GlassCard : KitButton
 
     protected override void Restyle()
     {
-        box.Modulate = new Color(1, 1, 1, Disabled ? 0.62f : 1f);
+        // (Greyed out by its glass more than by its words: they give the reason, and are read.)
+        box.Modulate = new Color(1, 1, 1, Disabled && !On ? KitRules.OFF_CARD : 1f);
     }
 
     static readonly Glaze Chosen = Glaze.Chosen with { Radius = 18 }, Shut = Glaze.Off with { Radius = 18 };
-    protected override Glaze? Look() => Disabled ? Shut : On ? Chosen : Glaze.Card;
+    // (What is so already cannot be pressed, and is green all the same.)
+    protected override Glaze? Look() => On ? Chosen : Disabled ? Shut : Glaze.Card;
 }

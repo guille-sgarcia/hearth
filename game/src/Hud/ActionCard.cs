@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
 using Hearth.Hud.Glass;
+using Hearth.Hud.Rest;
 using Control = Godot.Control;
 
 namespace Hearth.Hud;
@@ -25,8 +26,15 @@ public sealed class ActionCard
     Vector3 anchor;
     ulong lost;
     bool about;
-    Vector2 origin, player, last, frame;
+    Vector2 origin, last, frame;
+    Vector2? player;
     readonly List<Rect2> keeps = new();
+    readonly List<ChoiceRing.Box> bodies = new();
+    /// <summary>From here on <see cref="keeps"/> are faces.</summary>
+    int faces;
+    ChoiceRing.Seat? seat;
+    int seatKey;
+    ulong moved;
     double letters;
     readonly GlassPanel paper = new("") { Name = "AboutPanel", Visible = false };
 
@@ -49,12 +57,15 @@ public sealed class ActionCard
     public void Close()
     {
         if (Root.Visible) hud.PersonShade(null);
+        Drop();
         page = 0;
         ring = drawn = "";
         Root.Visible = about = false;
         shown = null;
         Target = null;
         key = "";
+        seat = null;
+        moved = 0;
         if (hud.Session != null) hud.Session.CardTarget = null;
     }
 
@@ -86,6 +97,18 @@ public sealed class ActionCard
         Draw();
     }
 
+    /// <summary>What is wrong with where the choices stand, for scripts: no ring, or a face under it. Null when nothing is.</summary>
+    /// <param name="form">"round": a ring; "clear": a ring or a list.</param>
+    internal string? Misplaced(string form)
+    {
+        if (!Root.Visible || coming != null || Root.GetChildren().OfType<Control>().FirstOrDefault((c) => c != paper) is not { } layer) return "no choices are open";
+        if (form == "round" && layer.HasNode("RingList")) return "it is a list";
+        foreach (var part in layer.GetChildren().OfType<Control>())
+            foreach (var face in keeps.Skip(faces))
+                if (part.Visible && part.GetRect().Intersects(face)) return $"{part.Name} lies on a face";
+        return null;
+    }
+
     static void Clear(Control part, Node? but = null)
     {
         foreach (Node c in part.GetChildren())
@@ -97,8 +120,8 @@ public sealed class ActionCard
 
     string person = "";
     Vector2? Head(string id) => hud.HeadOf(id) * (hud.OldScale / hud.AppliedScale);
-    Vector2? Spot(HudCard c) => (c.Kind == "person" ? Head(person) : null) ??
-        hud.Project?.Invoke((c.Kind == "object" ? hud.TopOf?.Invoke(c.Target) : null) ?? new Vector3((float)c.X, (float)c.Y, (float)c.Z)) / hud.AppliedScale;
+    Vector3 World(HudCard c) => (c.Kind == "object" ? hud.TopOf?.Invoke(c.Target) : null) ?? new Vector3((float)c.X, (float)c.Y, (float)c.Z);
+    Vector2? Spot(HudCard c) => (c.Kind == "person" ? Head(person) : null) ?? hud.Project?.Invoke(World(c)) / hud.AppliedScale;
 
     public void Paint(HudState s)
     {
@@ -112,7 +135,8 @@ public sealed class ActionCard
         shown = c;
         person = c.Kind == "person" ? c.Target[SocialOffers.PERSON_TARGET.Length..] : "";
         var next = $"{c.Title}|{c.Note}|{string.Join("/", c.Items.Concat(c.Topics))}|{string.Join("/", c.Memories)}|{c.Kin}|{c.Stage}|{c.Feeling}|{string.Join("/", c.Traits)}|{string.Join("/", c.Standing)}|{c.Autonomy}|{c.Doing}|{c.LatestDecision?.At}|{c.LatestDecision?.Kind}|{c.LatestDecision?.Note}";
-        if (!fresh && next == key) return;
+        // (One that is being made is finished first: what changed meanwhile comes with the next look at the world.)
+        if (!fresh && (next == key || coming != null)) return;
         key = next;
         offers = new RingOffers(c);
         if (ring.Length > 0 && !offers.Has(ring)) (ring, page) = ("", 0);
@@ -125,43 +149,119 @@ public sealed class ActionCard
         frame = hud.FrameSize;
         letters = Menu.Prefs.Now.TextSize;
         origin = Spot(shown!) ?? frame / 2;
-        player = Head(hud.State!.AgentId) ?? origin;
+        player = Head(hud.State!.AgentId);
     }
 
-    /// <summary>The face of somebody, with air round it.</summary>
-    Rect2 Protect(string id, Vector2 fallback)
+    static ChoiceRing.Box Of(Rect2 r) => new(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y);
+    static Rect2 Round(Vector2 middle, float half) => new(middle - Vector2.One * half, Vector2.One * half * 2);
+    // (Three ways, so that a head seen from above is not a dot.)
+    static readonly Vector3[] Ways = [Vector3.Up * .3f, Vector3.Right * .22f, Vector3.Back * .22f];
+
+    /// <summary>Half a head as it is drawn there, with a little air. <paramref name="at"/> is its place in pixels.</summary>
+    float Half(Vector3 face, Vector2 at)
     {
-        if (hud.FaceAt?.Invoke(id) is not { } face || hud.Project?.Invoke(face) is not { } p ||
-            hud.Project?.Invoke(face + Vector3.Up * .32f) is not { } top)
-            return new Rect2(fallback.X - 60, fallback.Y - 30, 120, 130);
-        var radius = Mathf.Max(44, p.DistanceTo(top) / hud.AppliedScale + 12);
-        return new Rect2(p / hud.AppliedScale - Vector2.One * radius, Vector2.One * radius * 2);
+        var half = 0f;
+        foreach (var way in Ways) if (hud.Project?.Invoke(face + way) is { } p) half = Mathf.Max(half, at.DistanceTo(p));
+        return Mathf.Max(14, half / hud.AppliedScale);
+    }
+
+    /// <summary>The face of somebody, with air round it; null when they are not in the picture.</summary>
+    Rect2? Protect(string id, Vector2? fallback, float least)
+    {
+        if (hud.FaceAt?.Invoke(id) is not { } face) return fallback is { } f ? new Rect2(f.X - 60, f.Y - 30, 120, 130) : null;
+        return hud.Project?.Invoke(face) is { } p ? Round(p / hud.AppliedScale, Mathf.Max(least, Half(face, p))) : null;
+    }
+
+    /// <summary>Everybody else in the picture: nobody's face is covered who is about as near as what was clicked; bodies, and faces far behind, only where nothing is free.</summary>
+    void See(HudCard c)
+    {
+        if (hud.Project is not { } project || hud.Bodies is not { } all) return;
+        var spot = (person.Length > 0 ? hud.FaceAt?.Invoke(person) : null) ?? World(c);
+        var near = project(spot) is { } there ? Half(spot, there) * .6f : 0;
+        var window = new Rect2(Vector2.Zero, frame);
+        foreach (var (id, face, feet) in all())
+        {
+            if (project(face) is not { } p) continue;
+            var half = Half(face, p);
+            var head = p / hud.AppliedScale;
+            var foot = (project(feet) ?? p) / hud.AppliedScale;
+            if (!window.Intersects(new Rect2(head, Vector2.Zero).Expand(foot).Grow(half))) continue;
+            bodies.AddRange(KitRules.Body(head.X, head.Y, foot.X, foot.Y, half));
+            if (id == person || id == hud.State!.AgentId) continue;
+            if (half >= near) keeps.Add(Round(head, half));
+            else bodies.Add(Of(Round(head, half)));
+        }
+    }
+
+    /// <summary>A ring on its way: its parts are made a few a frame, unseen, and take the place of the last ones together.</summary>
+    sealed class Coming(HudCard card, List<RingEntry> entries)
+    {
+        public readonly HudCard Card = card;
+        public readonly List<RingEntry> Entries = entries;
+        public readonly List<Pill> Pills = new();
+        public readonly Control Layer = new() { Name = "Ring", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+        public Control? Crown;
+        public bool Crowned = card.Kind == "ground";
+    }
+    Coming? coming;
+
+    void Drop()
+    {
+        if (coming is not { } gone) return;
+        coming = null;
+        Root.RemoveChild(gone.Layer);
+        gone.Layer.QueueFree();
     }
 
     void Draw()
     {
-        if (shown is not { } c || hud.State is not { } s) return;
+        if (shown is not { } c || hud.State == null) return;
+        Drop();
+        coming = new Coming(c, offers.Ring(ring, page));
+        Root.AddChild(coming.Layer);
+    }
+
+    /// <summary>Makes its next parts for three milliseconds of this frame; with all of them there it goes up.</summary>
+    void Grow(Coming to)
+    {
+        var from = Godot.Time.GetTicksUsec();
+        while (to.Pills.Count < to.Entries.Count || !to.Crowned)
+        {
+            if (to.Pills.Count < to.Entries.Count)
+            {
+                var pill = Make(to.Card, to.Entries[to.Pills.Count], to.Pills.Count == 0);
+                to.Pills.Add(pill);
+                to.Layer.AddChild(pill);
+            }
+            else
+            {
+                to.Crowned = true;
+                to.Layer.AddChild(to.Crown = Crown(to.Card));
+            }
+            if (Godot.Time.GetTicksUsec() - from > 3000) return;
+        }
+        coming = null;
+        Up(to);
+    }
+
+    void Up(Coming to)
+    {
+        if (hud.State is not { } s) return;
+        var (c, entries, pills, crown, layer) = (to.Card, to.Entries, to.Pills, to.Crown, to.Layer);
         var held = Nav.Keep(Root);
-        Clear(Root, paper);
-        Root.Visible = true;
+        foreach (Node old in Root.GetChildren())
+        {
+            if (old == layer) continue;
+            Root.RemoveChild(old);
+            if (old != paper) old.QueueFree();
+        }
+        Root.Visible = layer.Visible = true;
         last = Vector2.Inf;
         keeps.Clear();
+        bodies.Clear();
         var scale = hud.OldScale / hud.AppliedScale;
         foreach (var k in hud.Standing()) keeps.Add(new Rect2(k.Position * scale, k.Size * scale).Grow(8));
         if (hud.queue.Visible) keeps.Add(hud.queue.GetRect().Grow(8));
-        var mine = Protect(s.AgentId, player);
-        var middle = origin;
-        var clear = c.Kind == "ground" ? 6f : 44f;
-        if (person.Length > 0)
-        {
-            var theirs = Protect(person, origin);
-            keeps.Add(theirs);
-            middle = theirs.GetCenter();
-            clear = theirs.Size.X / 2;
-            keeps.Add(mine);
-        }
-        else if (!new Rect2(origin - Vector2.One * 40, Vector2.One * 80).Intersects(mine)) keeps.Add(mine);
-
         if (about)
         {
             Root.AddChild(paper);
@@ -171,31 +271,51 @@ public sealed class ActionCard
             paper.Body.AddChild(About(c));
             var corner = hud.PanelCorner;
             paper.Fit(corner, corner.Y - 24);
-            // (First, as the two faces stand last: Seat.)
-            keeps.Insert(0, paper.GetRect().Grow(10));
+            keeps.Add(paper.GetRect().Grow(10));
         }
+        // What the ring's place hangs on but for the people, who never stand quite still.
+        var still = new HashCode();
+        foreach (var k in keeps) still.Add(k);
+        faces = keeps.Count;
+        var mine = Protect(s.AgentId, player, 0);
+        var middle = origin;
+        var clear = c.Kind == "ground" ? 6f : 44f;
+        if (person.Length > 0 && Protect(person, origin, 44) is { } theirs)
+        {
+            keeps.Add(theirs);
+            middle = theirs.GetCenter();
+            clear = theirs.Size.X / 2;
+        }
+        if (mine is { } own) keeps.Add(own);
+        See(c);
 
-        var entries = offers.Ring(ring, page);
-        var pills = entries.Select((e, i) => Make(c, e, i == 0)).ToList();
-        var crown = c.Kind == "ground" ? null : Crown(c);
         var room = new Rect2(16, 16, frame.X - 32, frame.Y - 32);
-        foreach (var part in pills) Root.AddChild(part);
-        if (crown != null) Root.AddChild(crown);
         var over = crown?.GetCombinedMinimumSize() ?? Vector2.Zero;
         var sizes = new List<(float, float)>();
         foreach (var p in pills) sizes.Add((p.GetCombinedMinimumSize().X, p.GetCombinedMinimumSize().Y));
-        var placed = Seat(sizes, middle, clear, entries[^1].Item == null || entries[^1].Item?.Id == RingOffers.LEAVE, keeps, person.Length > 0, room, over);
-        // (Again as it was, after something small changed: nothing comes in anew.)
+        // (Again as it was, after something small changed: nothing comes in anew, and the ring stays where it is.)
         var turned = $"{c.Target}|{ring}|{page}";
         var fresh = drawn != turned;
         drawn = turned;
-        if (placed is { } at)
+        foreach (var size in sizes) still.Add(size);
+        still.Add(over);
+        still.Add(frame);
+        still.Add(turned);
+        var now = still.ToHashCode();
+        if (fresh || seat == null || now != seatKey)
+        {
+            (float, float)? other = person.Length > 0 && mine is { } face ? (face.GetCenter().X, face.GetCenter().Y) : null;
+            seat = ChoiceRing.Best(sizes, middle.X, middle.Y, clear, entries[^1].Item == null || entries[^1].Item?.Id == RingOffers.LEAVE,
+                [.. keeps.Select(Of)], bodies, Of(room), (over.X, over.Y), other, c.Kind == "object" ? 80 : 0, person.Length > 0);
+            seatKey = now;
+        }
+        if (seat is { } at)
         {
             if (c.Kind == "object")
             {
                 var disc = new RoundButton(HudIcons.Action(entries.FirstOrDefault((e) => e.Item != null)?.Item?.Id ?? "", c.Title), 80, ring.Length > 0 || page > 0 ? "Back" : "Close",
                     () => { if (!Back()) Close(); }) { Name = "Middle", FocusMode = Control.FocusModeEnum.None };
-                Root.AddChild(disc);
+                layer.AddChild(disc);
                 (disc.Position, disc.Size) = (new Vector2(at.X - 40, at.Y - 40).Round(), new Vector2(80, 80));
                 if (fresh) Kit.Show(Hidden(disc), true, Vector2.Zero, .1f);
             }
@@ -207,7 +327,7 @@ public sealed class ActionCard
             }
             if (crown != null) (crown.Position, crown.Size) = (new Vector2(at.Crown.X, at.Crown.Y).Round(), over);
         }
-        else List(pills, crown);
+        else List(pills, crown, layer, middle);
         Place();
         if (held.Had && !fresh) held.Dispose();
         // (Only a ring that has just come takes the keyboard: with the focus gone on to a notice, a change in the ring does not call it back.)
@@ -229,10 +349,18 @@ public sealed class ActionCard
         {
             case 0:
                 // (What only a drawn ring runs is compiled beside the game.)
-                Warm.Compile(typeof(ActionCard), typeof(RingOffers), typeof(ChoiceRing), typeof(KitRules), typeof(Dimmer), typeof(Nav));
+                Warm.Compile(typeof(ActionCard), typeof(RingOffers), typeof(ChoiceRing), typeof(KitRules), typeof(Dimmer), typeof(Nav), typeof(Kit),
+                    typeof(Pill), typeof(RoundButton), typeof(HeadRound), typeof(Likeness), typeof(GlassPanel), typeof(GlassCard), typeof(Snap),
+                    // (And what opens for the first time later: the panels, the menu behind Escape, the building tools.)
+                    typeof(InfoPanel), typeof(HouseholdMenus), typeof(NeedsPanel), typeof(LifePanel), typeof(GoalsPanel), typeof(JournalPanel), typeof(FamilyPanel),
+                    typeof(Hearth.Menu.MenuLayer), typeof(Hearth.Menu.GameMenus), typeof(Hearth.Build.BuildHud), typeof(Hearth.Build.BuildMode), typeof(Hearth.Build.Thumbs));
                 new RingOffers(c).Ring("", 0);
                 break;
-            case 1: Seat([(120, 56), (120, 56), (120, 56)], new(400, 400), 60, true, [new(300, 200, 260, 160), new(340, 340, 120, 120), new(500, 340, 120, 120)], true, new(16, 16, 1400, 900), new(200, 80)); break;
+            case 1:
+                List<ChoiceRing.Box> faces = [new(300, 200, 260, 160), new(340, 340, 120, 120), new(500, 340, 120, 120)], body = KitRules.Body(560, 400, 560, 700, 50);
+                ChoiceRing.Best([(120, 56), (120, 56), (120, 56)], 400, 400, 60, true, faces, body, new(16, 16, 1400, 900), (200, 80), (560, 400), 0, true);
+                ChoiceRing.Beside(300, 500, 400, 400, faces, body, new(16, 16, 1400, 900));
+                break;
             case 2: made = Make(c, new RingEntry(items[0].Label, items[0]), true); break;
             case 3: made = Make(c, new RingEntry(items[3].Label, items[3]), false); break;
             case 4: made = Crown(c); break;
@@ -246,38 +374,22 @@ public sealed class ActionCard
         return true;
     }
 
-    /// <summary>Where the ring goes. With two people the last of <paramref name="keeps"/> are their faces, the played one's at the end.</summary>
-    static (List<ChoiceRing.Box> Pills, float X, float Y, ChoiceRing.Box Crown)? Seat(List<(float, float)> sizes, Vector2 middle, float clear, bool last, List<Rect2> keeps, bool two, Rect2 room, Vector2 over)
-    {
-        static ChoiceRing.Box Of(Rect2 r) => new(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y);
-        static ChoiceRing.Box Body(Rect2 face) => new(face.Position.X, face.Position.Y, face.Size.X, face.Size.Y * 3.1f);
-        var boxes = new List<ChoiceRing.Box>();
-        foreach (var keep in keeps) boxes.Add(Of(keep));
-        if (!two) return ChoiceRing.Place(sizes, middle.X, middle.Y, clear, last, boxes, Of(room), (over.X, over.Y));
-        var mine = keeps[^1].GetCenter();
-        // Off both people if there is room near by: their bodies as well as their faces, and nothing under the middle.
-        List<ChoiceRing.Box> people = [.. boxes, Body(keeps[^2]), Body(keeps[^1])];
-        return ChoiceRing.Place(sizes, middle.X, middle.Y, clear, false, people, Of(room), (over.X, over.Y), (mine.X, mine.Y), noneUnder: true, furthest: 200)
-            // (Further off than this it hangs over nobody: then the same choices stand in a list beside them.)
-            ?? ChoiceRing.Place(sizes, middle.X, middle.Y, clear, last, boxes, Of(room), (over.X, over.Y), (mine.X, mine.Y), furthest: 264);
-    }
-
     static Control Hidden(Control part) { part.Visible = false; return part; }
 
     /// <summary>Where there is no room for a ring: the same pills under each other.</summary>
-    void List(List<Pill> pills, Control? crown)
+    void List(List<Pill> pills, Control? crown, Control layer, Vector2 middle)
     {
         var sheet = new GlassSheet(18) { Name = "RingList" };
         var rows = Kit.Column(8);
         if (crown != null)
         {
             // (On the list's own glass it is written dark, and stays over the choices when they scroll.)
-            Root.RemoveChild(crown);
+            layer.RemoveChild(crown);
             crown.QueueFree();
         }
         foreach (var p in pills)
         {
-            Root.RemoveChild(p);
+            layer.RemoveChild(p);
             rows.AddChild(p);
         }
         var column = Kit.Column(10);
@@ -286,11 +398,10 @@ public sealed class ActionCard
         var most = Mathf.Max(120, Mathf.Min(high, frame.Y - 200 - column.GetCombinedMinimumSize().Y));
         column.AddChild(high > most ? Fields.Scroll(rows, most) : rows);
         sheet.AddChild(column);
-        Root.AddChild(sheet);
+        layer.AddChild(sheet);
         sheet.Size = sheet.GetCombinedMinimumSize();
-        var right = origin.X < frame.X / 2;
-        var at = new Rect2(new Vector2(right ? origin.X + 90 : origin.X - 90 - sheet.Size.X, origin.Y - sheet.Size.Y / 2), sheet.Size);
-        sheet.Position = CardPlace.Nearest(at, keeps, new Rect2(16, 16, frame.X - 32, frame.Y - 32)).Round();
+        var at = ChoiceRing.Beside(sheet.Size.X, sheet.Size.Y, middle.X, middle.Y, [.. keeps.Select(Of)], bodies, Of(new Rect2(16, 16, frame.X - 32, frame.Y - 32)));
+        sheet.Position = new Vector2(at.X, at.Y).Round();
     }
 
     /// <summary>The name over the ring; under it what they are and are at, what can be stopped, and what is known of them.</summary>
@@ -392,14 +503,8 @@ public sealed class ActionCard
 
     internal static List<string> Broken(string text, float most)
     {
-        var lines = new List<string>();
         var probe = Kit.Words("", 18, 560);
-        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            probe.Text = lines.Count > 0 ? $"{lines[^1]} {word}" : word;
-            if (lines.Count > 0 && Kit.WidthOf(probe) <= most) lines[^1] = probe.Text;
-            else lines.Add(word);
-        }
+        var lines = KitRules.Lines(text, most, (part) => { probe.Text = part; return Kit.WidthOf(probe); });
         probe.Free();
         return lines;
     }
@@ -443,6 +548,7 @@ public sealed class ActionCard
     /// <summary>Every frame: it closes when they have walked off or are out of sight; the ground darkens softly round two people.</summary>
     public void Place()
     {
+        if (coming is { } to) { Grow(to); return; }
         if (!Root.Visible || shown == null) return;
         if (frame != hud.FrameSize || letters != Menu.Prefs.Now.TextSize) { Freeze(); Draw(); return; }
         if (person.Length > 0 && (anchor.DistanceSquaredTo(new((float)shown.X, (float)shown.Y, (float)shown.Z)) > 36 || anchor.Y != (float)shown.Y)) { Close(); return; }
@@ -454,12 +560,24 @@ public sealed class ActionCard
             return;
         }
         lost = 0;
-        if (p.DistanceSquaredTo(last) < 1) return;
+        if (p.DistanceSquaredTo(last) < 1)
+        {
+            // The view has come to rest somewhere else: the ring goes after it, once, and not from under the pointer.
+            if (moved == 0 || Godot.Time.GetTicksMsec() - moved < 250) return;
+            if (Root.GetViewport().GuiGetHoveredControl() is { } on && Root.IsAncestorOf(on)) return;
+            moved = 0;
+            if (p.DistanceTo(origin) < 40) return;
+            origin = p;
+            seat = null;
+            Draw();
+            return;
+        }
+        if (last.IsFinite()) moved = Godot.Time.GetTicksMsec();
         last = p;
         if (person.Length > 0)
         {
             var radius = frame * .38f;
-            var centre = (p + (Head(hud.State!.AgentId) ?? player)) / 2;
+            var centre = (p + (Head(hud.State!.AgentId) ?? player ?? p)) / 2;
             hud.PersonShade(new Rect2(centre - radius, radius * 2));
         }
     }

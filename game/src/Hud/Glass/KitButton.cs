@@ -99,6 +99,16 @@ public abstract partial class KitButton : TextureButton
         if (what is (int)NotificationResized or (int)NotificationReady && Face != null) Settle();
     }
 
+    /// <summary>
+    /// The least size of what is on the face. (The face is asked as well: the engine passes a change upwards only through parts whose size
+    /// is known, and with the face left out the part kept the width of its last words.)
+    /// </summary>
+    protected Vector2 Least(Control inside)
+    {
+        Face.GetCombinedMinimumSize();
+        return inside.GetCombinedMinimumSize();
+    }
+
     /// <summary>The face takes the size of the part.</summary>
     protected virtual void Settle()
     {
@@ -108,10 +118,13 @@ public abstract partial class KitButton : TextureButton
         Dress();
     }
 
+    /// <summary>How far the ring stands out round its part.</summary>
+    public const int Out = 6;
+
     /// <summary>The ring of the keyboard, round a rectangle.</summary>
     public static void Ring(CanvasItem on, Rect2 at, float radius)
     {
-        on.DrawStyleBox(Line(Kit.White, 6, radius + 6), at.Grow(6));
+        on.DrawStyleBox(Line(Kit.White, Out, radius + Out), at.Grow(Out));
         on.DrawStyleBox(Line(Kit.Focus, 3, radius + 5), at.Grow(5));
     }
 

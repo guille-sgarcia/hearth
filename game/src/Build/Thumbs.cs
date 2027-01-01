@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using Hearth.Core.Building;
+using KitRules = Hearth.Hud.Glass.KitRules;
+using Snap = Hearth.Hud.Glass.Snap;
 
 namespace Hearth.Build;
 
@@ -19,28 +23,31 @@ public partial class Thumbs : Node
 
     static readonly Dictionary<string, Texture2D?> Cache = new();
     static readonly Dictionary<string, Color?> DominantCache = new();
-    static string? _diskDir;
+    static string _user = "";
+
+    /// <summary>Where this build of the game keeps them; those of other builds go. (First asked for beside the game.)</summary>
+    static readonly Lazy<string> DiskDir = new(() =>
+    {
+        // Doors, windows and stairs are drawn by code: another build may draw them differently.
+        var all = System.IO.Path.Combine(_user, "thumbs");
+        var mine = System.IO.Path.Combine(all, typeof(Thumbs).Module.ModuleVersionId.ToString("N")[..12]);
+        try
+        {
+            var before = System.IO.Path.Combine(_user, "thumb-cache-v2");
+            if (System.IO.Directory.Exists(before)) System.IO.Directory.Delete(before, true);
+            if (System.IO.Directory.Exists(all))
+                foreach (var old in System.IO.Directory.GetDirectories(all))
+                    if (old != mine) System.IO.Directory.Delete(old, true);
+        }
+        catch (System.IO.IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return mine;
+    });
 
     static string DiskPath(Card card)
     {
-        if (_diskDir == null)
-        {
-            // Doors, windows and stairs are drawn by code: another build may draw them differently.
-            var all = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "thumbs");
-            _diskDir = System.IO.Path.Combine(all, typeof(Thumbs).Module.ModuleVersionId.ToString("N")[..12]);
-            try
-            {
-                var before = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "thumb-cache-v2");
-                if (System.IO.Directory.Exists(before)) System.IO.Directory.Delete(before, true);
-                if (System.IO.Directory.Exists(all))
-                    foreach (var old in System.IO.Directory.GetDirectories(all))
-                        if (old != _diskDir) System.IO.Directory.Delete(old, true);
-            }
-            catch (System.IO.IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
         var model = card.Kind == null ? 0 : BuildKit.SizeOf(HouseholdView.StemOf(card.Kind, card.Catalog));
-        return System.IO.Path.Combine(_diskDir, $"{card.Id.Replace('/', '_')}-{model:x}.png");
+        return System.IO.Path.Combine(DiskDir.Value, $"{card.Id.Replace('/', '_')}-{model:x}.png");
     }
 
     readonly Queue<(Card Card, Action<Texture2D?> Done)> _queue = new();
@@ -53,10 +60,17 @@ public partial class Thumbs : Node
     int _renderRetries;
     int _wait;
 
+    /// <summary>Those looked for on disk, in the order they were asked for.</summary>
+    readonly Queue<(Card Card, Action<Texture2D?> Done, Task<(Image? Picture, Color? Main)> File)> _sought = new();
+    /// <summary>A picture that was taken, looked at beside the game; <c>Again</c>: how much further off it is taken anew, 0 when it is good.</summary>
+    readonly record struct Print(Image? Picture, float Again);
+    Task<Print>? _print;
+
     public Func<bool>? YieldWhen { get; set; }
 
     public override void _Ready()
     {
+        _user = ProjectSettings.GlobalizePath("user://");
         _port = new SubViewport
         {
             Name = "ThumbPort",
@@ -97,27 +111,17 @@ public partial class Thumbs : Node
             done(kept);
             return;
         }
-        if (Cards.Chip(card.Id) is { } chip)
-        {
-            var texture = ImageTexture.CreateFromImage(chip);
-            Cache[card.Id] = texture;
-            DominantCache[card.Id] = SampleDominant(chip);
-            done(texture);
-            return;
-        }
-        var disk = DiskPath(card);
-        if (System.IO.File.Exists(disk))
-        {
-            var img = new Image();
-            if (img.LoadPngFromBuffer(System.IO.File.ReadAllBytes(disk)) == Error.Ok && !img.IsEmpty() && AuditImage(img, card.Id) == null)
-            {
-                var tex = ImageTexture.CreateFromImage(img);
-                Cache[card.Id] = tex;
-                done(tex);
-                return;
-            }
-        }
-        _queue.Enqueue((card, done));
+        _sought.Enqueue((card, done, Beside.Run(Task.Run(() => OnDisk(card)))));
+    }
+
+    /// <summary>Beside the game: a flat chip drawn by code, or the picture that was kept; nothing when it is to be drawn.</summary>
+    static (Image? Picture, Color? Main) OnDisk(Card card)
+    {
+        if (Cards.Chip(card.Id) is { } chip) return (chip, SampleDominant(chip));
+        var path = DiskPath(card);
+        if (!System.IO.File.Exists(path)) return default;
+        var image = new Image();
+        return image.LoadPngFromBuffer(System.IO.File.ReadAllBytes(path)) == Error.Ok && !image.IsEmpty() && AuditImage(image, card.Id) == null ? (image, null) : default;
     }
 
     /// <summary>Returns the real primary colour of a piece (preferring upholstery/fabric material colour over frame/wood).</summary>
@@ -257,82 +261,127 @@ public partial class Thumbs : Node
     public static Image? CachedImage(string cardId) =>
         Cache.TryGetValue(cardId, out var tex) ? tex?.GetImage() : null;
 
-    public void ClearRequests() => _queue.Clear();
+    public void ClearRequests()
+    {
+        _queue.Clear();
+        _sought.Clear();
+    }
 
-    public bool Busy => _rendering != null || _queue.Count > 0;
+    public bool Busy => _rendering != null || _queue.Count > 0 || _sought.Count > 0;
 
     public override void _Process(double delta)
     {
         if (GetParent() is CanvasLayer { Visible: false }) return;
         if (YieldWhen?.Invoke() == true) return;
-        if (_rendering is { } now)
+        Hang();
+        if (_rendering is { } now) Take(now); else Begin();
+    }
+
+    /// <summary>Puts up what was found on disk, for two milliseconds of a frame; what was not there is drawn.</summary>
+    void Hang()
+    {
+        var from = Godot.Time.GetTicksUsec();
+        while (_sought.TryPeek(out var next) && next.File.IsCompleted && Godot.Time.GetTicksUsec() - from < 2000)
         {
-            if (--_wait > 0) return;
-            var image = _port.GetTexture().GetImage();
-            // Auto-pull back if any part of the mesh still touches the edge (e.g. non-uniform glTF bounds).
-            if (image != null && !image.IsEmpty() && AuditImage(image, now.Card.Id) is { } fault && !fault.StartsWith("empty") && _renderRetries < 5)
-            {
-                _renderRetries++;
-                _renderDist *= 1.32f;
-                AimCamera(_renderCentre, _renderDir, _renderDist);
-                _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
-                _wait = 2;
-                return;
-            }
-            // And in, when it is lost in the middle of its card: its bounds say more than what is seen of it.
-            if (image != null && !image.IsEmpty() && _renderRetries < 4 && Reach(image) is > 0.02f and < 0.70f and var reach)
-            {
-                _renderRetries++;
-                _renderDist *= reach / 0.80f;
-                AimCamera(_renderCentre, _renderDir, _renderDist);
-                _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
-                _wait = 2;
-                return;
-            }
-            Texture2D texture = image != null && !image.IsEmpty()
-                ? ImageTexture.CreateFromImage(image)
-                : new PlaceholderTexture2D { Size = new Vector2(Width, Height) };
-            Cache[now.Card.Id] = texture;
-            if (image != null && !image.IsEmpty())
-            {
-                try
-                {
-                    var path = DiskPath(now.Card);
-                    System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-                    image.SavePng(path);
-                }
-                catch { }
-            }
-            _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
-            Clear();
-            _rendering = null;
-            now.Done(texture);
+            _sought.Dequeue();
+            var (picture, main) = next.File.IsCompletedSuccessfully ? next.File.Result : default;
+            if (picture == null) { _queue.Enqueue((next.Card, next.Done)); continue; }
+            if (main != null) DominantCache[next.Card.Id] = main;
+            next.Done(Cache[next.Card.Id] = ImageTexture.CreateFromImage(picture));
+        }
+    }
+
+    /// <summary>The next piece goes on the stage once its model is there: at most one a frame, and the next few are read meanwhile.</summary>
+    void Begin()
+    {
+        if (_queue.Count == 0) return;
+        var kit = BuildKit.Shared;
+        foreach (var soon in _queue.Take(3))
+            foreach (var stem in Stems(soon.Card)) kit.Ask(stem);
+        var next = _queue.Peek();
+        var kept = Cache.TryGetValue(next.Card.Id, out var had);
+        if (!kept && !Stems(next.Card).All(kit.Ask)) return;
+        _queue.Dequeue();
+        if (kept) { next.Done(had); return; }
+        var subject = Subject(next.Card);
+        if (subject == null)
+        {
+            Cache[next.Card.Id] = null;
+            next.Done(null);
             return;
         }
-        while (_queue.Count > 0)
+        _stage.AddChild(subject);
+        Frame(subject);
+        _renderRetries = 0;
+        _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+        _rendering = next;
+        _wait = 2;
+    }
+
+    /// <summary>The picture is read back, looked at beside the game, and taken again where it must be.</summary>
+    void Take((Card Card, Action<Texture2D?> Done) now)
+    {
+        if (_print == null)
         {
-            var next = _queue.Dequeue();
-            if (Cache.TryGetValue(next.Card.Id, out var kept))
-            {
-                next.Done(kept);
-                continue;
-            }
-            var subject = Subject(next.Card);
-            if (subject == null)
-            {
-                Cache[next.Card.Id] = null;
-                next.Done(null);
-                continue;
-            }
-            _stage.AddChild(subject);
-            Frame(subject);
-            _renderRetries = 0;
+            if (--_wait > 0) return;
+            _print = Develop(Snap.Of(_port), now.Card, _renderRetries);
+            return;
+        }
+        if (!_print.IsCompleted) return;
+        var (image, again) = _print.IsCompletedSuccessfully ? _print.Result : default;
+        _print = null;
+        if (again > 0)
+        {
+            _renderRetries++;
+            _renderDist *= again;
+            AimCamera(_renderCentre, _renderDir, _renderDist);
             _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
-            _rendering = next;
             _wait = 2;
             return;
         }
+        Texture2D texture = image != null ? ImageTexture.CreateFromImage(image) : new PlaceholderTexture2D { Size = new Vector2(Width, Height) };
+        Cache[now.Card.Id] = texture;
+        _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
+        Clear();
+        _rendering = null;
+        now.Done(texture);
     }
+
+    static async Task<Print> Develop(Task<Snap.Raw?> read, Card card, int tries)
+    {
+        if (await read is not { } raw) return default;
+        return await Beside.Run(Task.Run(() =>
+        {
+            var image = raw.ToImage();
+            var fault = AuditImage(image, card.Id);
+            // (Back if the mesh touches the edge, as with uneven glTF bounds; nearer if its bounds say more than what is seen of it.)
+            var again = KitRules.Retake(fault != null && !fault.StartsWith("empty"), Reach(image), tries);
+            if (again == 0 && fault == null)
+                try
+                {
+                    var path = DiskPath(card);
+                    System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+                    image.SavePng(path);
+                }
+                catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException) { }
+            return new Print(image, again);
+        }));
+    }
+
+    /// <summary>The kit files a card's picture is made of (<see cref="Subject"/>), to be read ahead; one left out is only read later.</summary>
+    static string[] Stems(Card card) => card.Kind != null ? [HouseholdView.StemOf(card.Kind, card.Catalog)] : card.Id switch
+    {
+        "wall" or "room" or "copy" => ["wall"],
+        "address" => ["wall", "door"],
+        "roof" or "roof-shingle" or "roof-gable" or "roof-flat" or "roof-shingle-dark" or "roof-slate" => ["roof"],
+        "roof-tile" or "roof-grout" => ["roof", "floor-tile"],
+        "roof-shed" => ["roof-shed"],
+        "roof-hip" => ["hip", "roof"],
+        "stairs" => ["stair"],
+        "picket" => ["picket-fence"],
+        "foundation" or "path" or "rail" or "wood-fence" or "hedge" or "plant" => [card.Id],
+        _ => [],
+    };
 
     void Clear()
     {

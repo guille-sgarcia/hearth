@@ -61,6 +61,39 @@ public sealed partial class Bar : Control
     public override void _Notification(int what) { if (what == NotificationResized && track != null) Lay(shown); }
 }
 
+/// <summary>Steps of a few, the next one filled as far as it has come: the level of a skill, a post on its ladder.</summary>
+public sealed partial class Pips : Control
+{
+    const float One = 16, High = 12, Gap = 4;
+    static readonly StyleBoxFlat Empty = Fields.Rounded(new Color(Kit.Ink, 0.22f), 4), Full = Fields.Rounded(Color.FromHtml("#3f74bb"), 4);
+    readonly int of;
+    double share;
+
+    public Pips(int of)
+    {
+        this.of = of;
+        CustomMinimumSize = new Vector2(of * (One + Gap) - Gap, High);
+        SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        MouseFilter = MouseFilterEnum.Ignore;
+    }
+
+    public Pips() : this(5) { }
+
+    /// <summary>How many are done: 2.5 is two, and half of the third.</summary>
+    public double Share { get => share; set { if (share == value) return; share = value; QueueRedraw(); } }
+
+    public override void _Draw()
+    {
+        for (var i = 0; i < of; i++)
+        {
+            var at = new Rect2(i * (One + Gap), (Size.Y - High) / 2, One, High);
+            DrawStyleBox(Empty, at);
+            var part = (float)KitRules.Pip(share, i);
+            if (part > 0) DrawStyleBox(Full, at with { Size = new Vector2(Mathf.Max(4, One * part), High) });
+        }
+    }
+}
+
 /// <summary>
 /// One need: its icon, its name and its bar; when it is low the bar is orange, the name stands beside a warning and the number shows.
 /// Low is under 25, and it is well again only from 30 (<see cref="KitRules.IsLow"/>). Pressed, it asks for the best thing for that need.

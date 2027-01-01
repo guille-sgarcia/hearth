@@ -31,3 +31,15 @@ first click person jonah
 expect card Jonah
 key Escape
 expect not text Paused
+wait 20
+# The pause menu, and the shelf of beds. (Once with user://thumbs deleted, once with it there.)
+first key Escape
+expect text Paused
+key Escape
+expect not text Paused
+click hud Build
+expect build on
+wait 60
+first click hud Beds
+click hud Cancel
+expect build off

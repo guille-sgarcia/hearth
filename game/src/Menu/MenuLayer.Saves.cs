@@ -33,8 +33,20 @@ public sealed partial class MenuLayer
     void Look()
     {
         var mine = ++looks;
+        var work = ahead ?? Read();
+        ahead = null;
+        shelf = work.Wait(4) ? work.Result : null;
+        if (shelf == null) Arrive(work, mine);
+    }
+
+    System.Threading.Tasks.Task<Shelf>? ahead;
+    /// <summary>The pause menu is about to open: the saves are read while the street is drawn once more without the HUD.</summary>
+    public void Ahead() => ahead = Read();
+
+    System.Threading.Tasks.Task<Shelf> Read()
+    {
         var slots = host.Slots;
-        var work = System.Threading.Tasks.Task.Run(() =>
+        return Beside.Run(System.Threading.Tasks.Task.Run(() =>
         {
             var pictures = new Dictionary<string, Image>();
             try
@@ -45,9 +57,7 @@ public sealed partial class MenuLayer
                 return new Shelf(all, trouble, pictures);
             }
             catch (Exception error) { return new Shelf(new(), $"Your saved games cannot be listed just now. They have not been touched ({error.Message})", pictures); }
-        });
-        shelf = work.Wait(16) ? work.Result : null;
-        if (shelf == null) Arrive(work, mine);
+        }));
     }
 
     async void Arrive(System.Threading.Tasks.Task<Shelf> work, int mine)
@@ -84,7 +94,7 @@ public sealed partial class MenuLayer
 
     void LoadPage()
     {
-        Head("folder-open", "Load game");
+        Head("Load game");
         Look();
         var rows = Kit.Column(10);
         body.AddChild(rows);
@@ -130,9 +140,10 @@ public sealed partial class MenuLayer
 
     void SavePage()
     {
-        Head("floppy-disk", "Save game");
+        Head("Save game");
         Look();
-        body.AddChild(Kit.Words("A new save", 21, 720, Kit.Ink));
+        var anew = Kit.Column(8);
+        anew.AddChild(Kit.Words("A new save", 21, 720, Kit.Ink));
         var fresh = Kit.Row(10);
         var name = Line(host.Day is { } day ? $"{(day.Household.Length > 0 ? day.Household : day.Person)}, day {day.Day:0}" : "");
         fresh.AddChild(name);
@@ -141,7 +152,8 @@ public sealed partial class MenuLayer
         var saveBtn = new Pill("Save", Kit.Green, 19, 720) { Name = "Save", Icon = "floppy-disk", High = 46, Pad = 18, Tip = "Save the day under this name" };
         saveBtn.Pressed += Keep;
         fresh.AddChild(saveBtn);
-        body.AddChild(fresh);
+        anew.AddChild(fresh);
+        body.AddChild(GlassSheet.Card(anew, 14, 12));
 
         var rows = Kit.Column(12);
         body.AddChild(rows);
@@ -156,7 +168,6 @@ public sealed partial class MenuLayer
         if (shelf.Trouble != null) rows.AddChild(Warning($"{shelf.Trouble}.", 560));
         var saves = shelf.Slots.Where((slot) => slot.Kind == SaveKind.Named).ToList();
         if (saves.Count == 0) return;
-        rows.AddChild(GlassSheet.Divider());
         rows.AddChild(Kit.Words("Or over an older one", 21, 720, Kit.Ink));
         foreach (var slot in saves)
         {
@@ -188,14 +199,9 @@ public sealed partial class MenuLayer
     /// <summary>A saved game: its picture, its name, whose day it is and when it was kept.</summary>
     Control SlotRow(SaveSlot slot, out Container buttons)
     {
-        var card = new PanelContainer { Name = $"Slot-{slot.Id}", MouseFilter = Control.MouseFilterEnum.Ignore };
-        var box = new StyleBoxFlat { BgColor = new Color(Colors.White, 0.90f), BorderColor = new Color(Kit.Ink, 0.14f), ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 12, ContentMarginBottom = 12, AntiAliasingSize = 0.7f };
-        box.SetBorderWidthAll(1);
-        box.SetCornerRadiusAll(16);
-        card.AddThemeStyleboxOverride("panel", box);
-
         var row = Kit.Row(14);
-        card.AddChild(row);
+        var card = GlassSheet.Card(row, 14, 12);
+        card.Name = $"Slot-{slot.Id}";
 
         var thumbFrame = new PanelContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
         var frameBox = new StyleBoxFlat { BgColor = Color.FromHtml("#e9f2fa"), BorderColor = new Color(Kit.Ink, 0.14f), ContentMarginLeft = 3, ContentMarginRight = 3, ContentMarginTop = 3, ContentMarginBottom = 3, AntiAliasingSize = 0.7f };
