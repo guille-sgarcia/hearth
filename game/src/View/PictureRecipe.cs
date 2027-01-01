@@ -31,6 +31,11 @@ public sealed record PictureRecipe
     public int Cascades { get; init; } = 3;
     /// <summary>Trace four rays per probe instead of sixteen. Keep the same temporal accumulation.</summary>
     public bool FourRays { get; init; }
+    /// <summary>
+    /// Over how many frames the bounced light is averaged: 5, 10, 15, 20, 25 or 30. That many pass before it has caught up with a
+    /// jump of the clock. (Changing it starts the light again from darkness.)
+    /// </summary>
+    public int BounceFrames { get; init; } = 30;
     /// <summary>The bounced light worked out for one pixel in four.</summary>
     public bool HalfBounce { get; init; } = true;
     /// <summary>The share of the sky's ambient light the shade takes. (Less where nothing darkens the rooms.)</summary>
@@ -122,6 +127,7 @@ public sealed record PictureRecipe
         RenderingServer.EnvironmentSetSdfgiRayCount(FourRays
             ? RenderingServer.EnvironmentSdfgiRayCount.Count4
             : RenderingServer.EnvironmentSdfgiRayCount.Count16);
+        RenderingServer.EnvironmentSetSdfgiFramesToConverge((RenderingServer.EnvironmentSdfgiFramesToConverge)Math.Clamp(BounceFrames / 5 - 1, 0, 5));
         env.SsilEnabled = Ssil;
         env.SsrEnabled = Ssr;
         env.SsaoEnabled = Ssao;

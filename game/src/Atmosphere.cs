@@ -49,6 +49,7 @@ public partial class Atmosphere : Node3D
     public void Settle()
     {
         _grey = -1;
+        Jumped();
         _sky?.Settle();
     }
 
@@ -148,9 +149,25 @@ public partial class Atmosphere : Node3D
     (WeatherKind Weather, float Overcast, float Snow) _shown;
     float _shownHour = -1;
 
+    /// <summary>Frames drawn since the light last had to begin anew: a day put in, or the clock at another hour.</summary>
+    public int SinceJump { get; private set; } = int.MaxValue;
+    /// <summary>The lit mist is a mix of this frame's and those before, which after a jump is the old hour's light: for so many frames it is this one's alone.</summary>
+    const int MistAnew = 8;
+    /// <summary>How far the clock goes between two frames before it is a jump: a quarter of an hour. (The fastest pace is a minute or so.)</summary>
+    const float Jump = 0.25f;
+
+    void Jumped()
+    {
+        SinceJump = 0;
+        if (_env != null) _env.VolumetricFogTemporalReprojectionEnabled = false;
+    }
+
     public override void _Process(double delta)
     {
         var dt = (float)delta;
+        if (SinceJump < int.MaxValue && ++SinceJump == MistAnew) _env.VolumetricFogTemporalReprojectionEnabled = true;
+        var gone = Mathf.Abs(Hour - _shownHour);
+        if (_shownHour >= 0 && Mathf.Min(gone, 24 - gone) > Jump) Jumped();
         _sky.Drift(WindNow, dt);
         _since += dt;
         var asked = (Weather, Overcast, SnowLying);
