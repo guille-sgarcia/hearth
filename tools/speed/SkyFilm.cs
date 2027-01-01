@@ -12,6 +12,7 @@ namespace Hearth;
 // WHAT: hour=H (the clock jumps) · weather=KIND · pace=0..3 · save · load · dolly=FROM,TO,SECONDS · end
 // Two balls before the lens are lit by no lamp and no sun, only by what the sky (and the bounce) lends: a matt one and a shiny one.
 // · look=X,Z,YAW,PITCH,DISTANCE[,HEIGHT]
+// SPEED_FILM_SHINE=0.05: how rough the shiny ball is (a window pane is .05).
 // SPEED_FILM_SCALE=0.6: the picture is drawn on this share of the lines throughout (Auto is off).
 // SPEED_FILM_QUIET=1: no pictures, only what each frame cost the card. SPEED_FILM_CROP=X,Y,W,H: this part of the pictures, at full size.
 // SPEED_FILM_TO: the folder. SPEED_FILM_KEEP: a picture every so many frames (and each of the forty after something was done).
@@ -72,7 +73,7 @@ public partial class Main
         if (film.Balls && film.Matt == null)
         {
             film.Matt = Ball(0, 1);
-            film.Shiny = Ball(1, .35f);
+            film.Shiny = Ball(1, float.TryParse(System.Environment.GetEnvironmentVariable("SPEED_FILM_SHINE"), System.Globalization.CultureInfo.InvariantCulture, out var rough) ? rough : .35f);
         }
         if (film.Matt != null)
         {
