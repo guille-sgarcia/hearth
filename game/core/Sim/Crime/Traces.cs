@@ -18,6 +18,12 @@ static class Traces
 
     static double Dice(World world, Plan plan, string what) => Life.Hash(world, plan.Id, what);
 
+    /// <summary>
+    /// Of several who know the same thing, who is the one to tell of it. The one who did it is somewhat sooner it than another: much of what the others have
+    /// to tell is about them, and that they cannot tell themselves. Only so does it come out about even, and telling or not telling says nothing.
+    /// </summary>
+    static double Turn(World world, Plan plan, string who, string what) => Dice(world, plan, what + who) * (who == plan.Who ? 0.35 : 1);
+
     static Clue Clue(string kind, string shows, double strength, string points, string maker, string source, string text, string place, double x, double z, double story, string spot) =>
         new() { Kind = kind, Shows = shows, Strength = strength, Points = points, Maker = maker, Source = source, Text = text, Place = place, X = x, Z = z, Story = story, Spot = spot };
 
@@ -346,10 +352,10 @@ static class Traces
     static void Around(World world, Plan plan, Case item)
     {
         var told = 0;
-        foreach (var of in plan.Seen.Where((row) => row.Of != null).GroupBy((row) => row.Of!).OrderBy((of) => Dice(world, plan, "about" + of.Key)))
+        foreach (var of in plan.Seen.Where((row) => row.Of != null).GroupBy((row) => row.Of!).OrderBy((of) => Dice(world, plan, "about" + of.Key) * (of.Any((row) => row.Who == plan.Who) ? 0.5 : 1)))
         {
             if (told >= 2) return;
-            var seen = of.OrderBy((row) => Life.Hash(world, plan.Id + row.Of, "when", row.At)).First();
+            var seen = of.OrderBy((row) => Life.Hash(world, plan.Id + row.Of, "when", row.At) * (row.Who == plan.Who ? 0.5 : 1)).First();
             if (AlsoSeen(world, item, of.Key, seen.Who, seen.Place, seen.X, seen.Z, seen.At)) told++;
         }
     }
@@ -478,7 +484,7 @@ static class Traces
             if (enemy.Id != who.Id && feud != "") (item.Rows ??= new()).Add(enemy.Id);
             if (enemy.Id != who.Id && feud == "" && (Brooding.GrudgeOf(world, enemy.Id, target.Id)?.Heat ?? 0) < Brooding.SHOWS) continue;
             var told = 0;
-            foreach (var other in world.Agents)
+            foreach (var other in world.Agents.OrderBy((other) => Turn(world, plan, other.Id, "row")).ToList())
             {
                 if (told >= 2 || other.Id == enemy.Id || other.Id == target.Id || !Grown.Is(other)) continue;
                 var memory = other.Memory.FindLast((row) => row.Heard == null && row.Id != null && row.Participants is { Count: >= 3 } people && (row.Slant ?? 0) < 0
@@ -494,7 +500,7 @@ static class Traces
             }
             // Or they have said themselves what they think of them, to somebody who will remember it.
             if (told < 2)
-                foreach (var other in world.Agents)
+                foreach (var other in world.Agents.OrderBy((other) => Turn(world, plan, other.Id, "word")).ToList())
                 {
                     if (other.Id == enemy.Id || other.Id == target.Id || !Grown.Is(other) || state.Clues.Exists((row) => row.CaseId == item.Id && row.Holder == other.Id && row.Points == enemy.Id && row.Shows == "motive")) continue;
                     if (other.Memory.FindLast((row) => row.Heard == enemy.Id && row.About == target.Id && row.Id != null && (row.Slant ?? 0) < -0.1) is not { } heard) continue;
@@ -514,7 +520,7 @@ static class Traces
             }
             // What is between two open enemies the whole lane has been told.
             if (told > 0 || feud != "enemies") continue;
-            var knows = world.Agents.Where((other) => other.Id != enemy.Id && other.Id != target.Id && Grown.Is(other)).OrderByDescending((other) => Family.Fondness(world, other, target.Id)).ThenBy((other) => other.Id, StringComparer.Ordinal).FirstOrDefault();
+            var knows = world.Agents.Where((other) => other.Id != enemy.Id && other.Id != target.Id && Grown.Is(other)).OrderBy((other) => Turn(world, plan, other.Id, "everybody")).FirstOrDefault();
             if (knows == null) continue;
             var known = Clue("quarrel", "motive", 0.5, enemy.Id, enemy.Id, "bond", $"{Life.First(enemy)} and {Life.First(target)} could not stand each other. Everybody knows that", "", 0, 0, 0, "");
             (known.CaseId, known.Holder) = (item.Id, knows.Id);
