@@ -62,7 +62,7 @@ public partial class Gallery : CanvasLayer
     /// <summary>The start cover as a picture, for the engine to show before there is a game (<c>application/boot_splash</c>).</summary>
     async void Boot(string path)
     {
-        var cover = new Menu.StartCover(() => false);
+        var cover = new Menu.StartCover();
         AddChild(cover);
         for (var i = 0; i < 20; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         GetViewport().GetTexture().GetImage().SavePng(path);

@@ -117,6 +117,16 @@ public sealed partial class AsideColumn : VBoxContainer
         countdown.Text = $"{left} min left";
     }
 
+    /// <summary>Another day was put in: the one before asks nothing any more, and what waits in this one is news.</summary>
+    internal void Forget()
+    {
+        (pending, answered, stamp) = (null, null, "");
+        told.Clear();
+        Clear(asked);
+        asked.Visible = false;
+        countdown = null;
+    }
+
     /// <summary>Somebody waits for an answer, and not for ever: this must be in sight.</summary>
     internal bool Asks => pending != null && !answered.HasValue;
     bool Reminds => reminder != null || work != null;

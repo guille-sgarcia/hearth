@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Hearth.Anim;
 using Hearth.MotionTool;
 using Hearth.People;
 using Xunit;
@@ -50,7 +51,112 @@ public class PairHeightTests
             Assert.True(run.Inside(a, b).GetValueOrDefault("body").Deep < 24, $"{one}/{two}: {run.Measure()}");
     }
 
-    /// <summary>A hug is not a deep squat: it was 70 degrees at the knee.</summary>
+    /// <summary>
+    /// No hand and no foot is somewhere else in the next frame: not as a touch begins, not as it ends, and not when it is asked to end or is dropped, whenever
+    /// that is. (At the end of a hug one hand went 240 mm in a frame, a hug broken off 600, a cuddle over a metre.) A palm that is
+    /// clapped or shoves is on its way at six metres a second; nothing else is.
+    /// </summary>
+    [Theory]
+    [InlineData("hug")] [InlineData("long hug")] [InlineData("kiss")] [InlineData("comfort")] [InlineData("hold hands")] [InlineData("dance")] [InlineData("cuddle")] [InlineData("high five")] [InlineData("pick up")] [InlineData("shove")]
+    public void NoHandAndNoFootLeaps(string kind)
+    {
+        BodiesInMotionTests.Person("jeans"); var act = PairActs.For(kind)!; bool sharp = act.Lead.Hands.Concat(act.Other.Hands).Any(h => h.Sharp);
+        float most = sharp ? 0.140f : 0.110f, jolt = sharp ? 0.120f : 0.100f, whole = act.In + MathF.Min(act.Seconds, 2.2f) + act.Out; var bad = new List<string>();
+        (string, string)[] pairs = kind == "pick up" ? [("soren", "pia"), ("tall", "boy")] : [("soren", "mira"), ("short", "tall"), ("tallw", "shortm")];
+        for (int i = 0; i < pairs.Length; i++)
+        {
+            var (one, two) = pairs[i];
+            void Try(Pairs.Ending how, float at) { var q = Pairs.Quickest(kind, one, two, how, at); if (q.Far > most || q.Jolt > jolt) bad.Add($"{kind} {one}/{two} {how} {at:0.0} s: {q.Far * 1000:0} mm in a frame ({q.What}), {q.Jolt * 1000:0} mm off the way it went ({q.Where})"); }
+            Try(Pairs.Ending.Own, 0);
+            // (Each pair at moments of its own: together every fifteenth of a second.)
+            for (float at = 0.07f * (i + 1); at < whole; at += 0.2f) { Try(Pairs.Ending.Asked, at); Try(Pairs.Ending.Dropped, at); }
+        }
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
+
+    /// <summary>
+    /// A touch is the same on a slow computer: at sixty, thirty, twenty and fifteen frames a second, at uneven ones, and for those far off, who are posed only
+    /// thirty times a second, each hand is where it is at two hundred and forty. (What eases a touch that breaks off took ordinary movement for a break there: at
+    /// thirty a hand was 700 mm from where it belonged, and a high five missed.)
+    /// </summary>
+    [Theory]
+    [InlineData("hug")] [InlineData("long hug")] [InlineData("kiss")] [InlineData("comfort")] [InlineData("hold hands")] [InlineData("dance")] [InlineData("cuddle")] [InlineData("high five")] [InlineData("pick up")] [InlineData("shove")]
+    public void ATouchIsTheSameAtAnyFrameRate(string kind)
+    {
+        BodiesInMotionTests.Person("jeans"); var act = PairActs.For(kind)!; float whole = act.In + MathF.Min(act.Seconds, 3) + act.Out; var bad = new List<string>();
+        foreach (var (one, two) in kind == "pick up" ? new[] { ("soren", "pia") } : new[] { ("soren", "mira"), ("short", "tall") })
+            foreach (var (rate, name) in Pairs.Rates.Select(r => (r.Long, r.Name)))
+                foreach (var (how, at) in new[] { (Pairs.Ending.Own, 0f), (Pairs.Ending.Asked, 0.5f * whole), (Pairs.Ending.Dropped, 0.5f * whole) })
+                {
+                    // (Called off somewhere in a fifth of a second that nobody saw, it is called off later than at the other rates.)
+                    if (name == "a long one" && how != Pairs.Ending.Own) continue;
+                    // (A hug's hand comes to lie where the arm just reaches, which is not to the centimetre the same twice.)
+                    float longest = name == "far off" ? 0.03f : Enumerable.Range(0, 11).Max(rate), most = 0.06f + 1.3f * longest + (kind == "hug" ? 0.045f : 0);
+                    if (kind == "high five" && how == Pairs.Ending.Own && longest < 0.1f) most = 0.03f + 0.6f * longest;
+                    var apart = Pairs.Apart(kind, one, two, rate, how, at, name == "far off" ? 0.03f : 0);
+                    if (apart.Hands > most) bad.Add($"{kind} {one}/{two} {how} at {name}: {apart.Hands * 1000:0} mm off, at most {most * 1000:0} ({apart.What})");
+                }
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
+
+    /// <summary>
+    /// A foot in the air when the place it was going to changes (let go of in the middle of a step) comes down by a way a foot can go: it was 60 to 75 mm further
+    /// on in a 240th of a second, where its own step is some twenty.
+    /// </summary>
+    [Theory]
+    [InlineData("hug")] [InlineData("kiss")] [InlineData("dance")]
+    public void AFootInTheAirDoesNotLeap(string kind)
+    {
+        BodiesInMotionTests.Person("jeans"); var bad = new List<string>();
+        foreach (var (one, two) in new[] { ("soren", "mira"), ("short", "tall") }) foreach (var how in new[] { Pairs.Ending.Asked, Pairs.Ending.Dropped })
+            for (float at = 0.22f; at < 1.9f; at += 0.04f) { var q = Pairs.Quickest(kind, one, two, how, at, 1 / 240f, feet: true); if (q.Far > 0.048f) bad.Add($"{kind} {one}/{two} {how} {at:0.00} s: {q.Far * 1000:0} mm ({q.What})"); }
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
+
+    /// <summary>Let go of with an order to sit in the same frame, nobody's legs swing out from under them: down on their heels for a child, a foot went 480 mm in a frame.</summary>
+    [Theory]
+    [InlineData("pick up")] [InlineData("hug")] [InlineData("kiss")] [InlineData("dance")]
+    public void ToldToSitInTheMiddleOfATouchNoFootLeaps(string kind)
+    {
+        BodiesInMotionTests.Person("jeans"); var bad = new List<string>();
+        foreach (var (one, two) in kind == "pick up" ? new[] { ("soren", "pia"), ("tall", "boy") } : new[] { ("soren", "mira"), ("short", "tall") })
+            for (float at = 0.1f; at < 2.6f; at += 0.1f) { var q = Pairs.Quickest(kind, one, two, Pairs.Ending.Sat, at); if (q.Far > 0.11f) bad.Add($"{kind} {one}/{two} {at:0.0} s: {q.Far * 1000:0} mm in a frame ({q.What})"); }
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
+
+    /// <summary>Called off before it lands, a shove throws nobody back.</summary>
+    [Fact]
+    public void AShoveCalledOffThrowsNobodyBack()
+    {
+        foreach (float at in new[] { 0.2f, 0.4f, 0.5f }) { var q = Pairs.Quickest("shove", "soren", "mira", Pairs.Ending.Asked, at, 1 / 240f); Assert.True(q.Far < 0.045f, $"{at}: {q.Far * 1000:0} mm in a 240th of a second ({q.What})"); }
+    }
+
+    /// <summary>
+    /// A save loaded, a journey or another lot in the middle of a touch: whoever sits there sits there at once, their arms by them, and does not sink into the
+    /// seat with one arm still round somebody who is gone.
+    /// </summary>
+    [Theory]
+    [InlineData("hug")] [InlineData("long hug")] [InlineData("kiss")] [InlineData("dance")]
+    public void PutElsewhereInTheMiddleOfATouchTheyAreThereAtOnce(string kind)
+    {
+        foreach (var seat in new[] { PoseKind.Sit, PoseKind.Idle, PoseKind.Sleep }) foreach (float moment in new[] { 0.6f, 1.6f })
+        {
+            BodiesInMotionTests.Person("jeans"); var run = new Pairs(kind, "soren", "mira", true); while (run.Time < moment) run.Step();
+            var p = run.Lead; run.Touch.Release(); p.SeatHeight = 0.44f; p.SetPose(seat, 0); p.Put();
+            var first = new List<Godot.Vector3>(); float most = 0; int worst = 0;
+            for (int f = 0; f < 90; f++)
+            {
+                p.MoveTo(3, 4, 1); p.Step(1 / 60f); var g = p.Posing.Frames();
+                for (int b = 0; b < g.Length; b++) { var at = p.Skeleton * g[b].Origin; if (f == 0) first.Add(at); else if ((at - first[b]).Length() is var off && off > most) (most, worst) = (off, b); }
+            }
+            Assert.True(most < 0.03f, $"{kind} at {moment} s, then {seat}: {Bone.Names[worst]} goes {most * 1000:0} mm from where it first is");
+        }
+    }
+
+    /// <summary>
+    /// A hug is not a deep squat: the taller one bows to the other, and the knees only give (they were at 44 degrees, and once at 70). A little more where the
+    /// difference is just short of what puts a cheek on the front: there a chin was in a shoulder else.
+    /// </summary>
     [Theory]
     [InlineData("hug")] [InlineData("long hug")]
     public void AVeryTallOneStandsInAHug(string kind)
@@ -58,13 +164,34 @@ public class PairHeightTests
         foreach (var (one, two) in new[] { ("tall", "short"), ("short", "tall"), ("short", "tallw"), ("tallw", "shortm") })
         {
             var run = At(kind, one, two, 2.4f);
-            Assert.True(MathF.Max(Pairs.Knee(run.A.Puppet), Pairs.Knee(run.B.Puppet)) < 46, $"{one}/{two}: {run.Measure()}");
+            Assert.True(MathF.Max(Pairs.Knee(run.A.Puppet), Pairs.Knee(run.B.Puppet)) < (two == "tallw" ? 42 : 30), $"{one}/{two}: {run.Measure()}");
             Assert.True((run.A.Puppet.Root.Origin - run.B.Puppet.Root.Origin).Length() < 0.36f, $"{one}/{two}: {run.Measure()}");
-            foreach (var (a, b) in new[] { (run.A, run.B), (run.B, run.A) }) foreach (var (piece, found) in run.Inside(a, b)) if (piece is "body" or "hair" or "trousers" or "jeans") Assert.True(found.Deep < 22, $"{one}/{two}: {run.Measure()}");
-            // (A skirt sways all through it, against the other's leg and off it: at one moment it is 4 mm in and at the next 30, so it is taken over five.)
-            float swayed = 0; foreach (float t in new[] { 2.2f, 2.3f, 2.4f, 2.5f, 2.6f }) { var then = At(kind, one, two, t); swayed += MathF.Max(then.Inside(then.A, then.B).GetValueOrDefault("skirt").Deep, then.Inside(then.B, then.A).GetValueOrDefault("skirt").Deep) / 5; }
-            Assert.True(swayed < 22, $"{one}/{two}: a skirt is {swayed:0} mm in the other: {run.Measure()}");
+            foreach (var (a, b) in new[] { (run.A, run.B), (run.B, run.A) }) foreach (var (piece, found) in run.Inside(a, b)) if (piece is "body" or "hair" or "skirt" or "trousers" or "jeans") Assert.True(found.Deep < 22, $"{one}/{two}: {run.Measure()}");
         }
+    }
+
+    /// <summary>
+    /// A skirt goes round the legs of who its wearer stands against, all through a hug and as they part: nothing told it that anyone was there, and it was
+    /// up to 56 mm in them. And it is not pushed into its own wearer for that.
+    /// </summary>
+    [Theory]
+    [InlineData("hug", "short", "tallw")] [InlineData("hug", "tallw", "shortm")] [InlineData("hug", "short", "tall")] [InlineData("long hug", "mira", "soren")] [InlineData("long hug", "short", "tallw")] [InlineData("dance", "short", "tallw")]
+    public void ASkirtGoesRoundTheOthersLegs(string kind, string one, string two)
+    {
+        BodiesInMotionTests.Person("jeans"); var run = new Pairs(kind, one, two); float most = 0, own = 0, at = 0, end = run.Act.In + MathF.Min(run.Act.Seconds, 2.2f); bool asked = false;
+        for (int f = 0; run.Time < end + run.Act.Out + 0.6f; f++)
+        {
+            if (!asked && run.Time > end) { asked = true; run.Touch.End(); }
+            if (run.Touch.Done) run.Touch.Release();
+            run.Step(); if (f % 3 != 0) continue;
+            run.Skin();
+            foreach (var (a, b) in new[] { (run.A, run.B), (run.B, run.A) })
+            {
+                if (run.Inside(a, b).GetValueOrDefault("skirt").Deep is var d && d > most) (most, at) = (d, run.Time);
+                foreach (var swing in a.Swings) if (swing is SkirtCloth skirt) own = MathF.Max(own, skirt.Solver.DeepestInside() * 1000);
+            }
+        }
+        Assert.True(most < 22, $"{kind} {one}/{two}: the skirt is {most:0} mm in the other at {at:0.00} s"); Assert.True(own < 3, $"{kind} {one}/{two}: {own:0.0} mm in its own wearer");
     }
 
     /// <summary>A child is lifted, held and set down with no leg, skirt or head in who has them, nor theirs in the child: 103 mm of it was.</summary>

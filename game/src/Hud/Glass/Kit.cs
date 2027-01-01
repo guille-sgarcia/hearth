@@ -302,6 +302,13 @@ public static class Kit
     /// <summary>The group of what stands over a block and may be read at the same time: hints go beside it.</summary>
     internal const string KeepOff = "hint_keep_off";
 
+    /// <summary>Away at once, while nobody sees it: the next <see cref="Show"/> begins from there.</summary>
+    public static void Gone(Control part)
+    {
+        Show(part, false);
+        part.Visible = false;
+    }
+
     /// <summary>
     /// Brings a part in (160 ms: it fades and comes <paramref name="from"/> its place) or takes it out (120 ms, then hidden). Its
     /// position is never touched, so it can be laid out meanwhile. <paramref name="delay"/> is for one of a row (24 ms apart).

@@ -136,7 +136,7 @@ public sealed partial class MenuLayer
 
     void Open(SaveSlot slot)
     {
-        void Go() => Do("Opening the day…", () => host.Load(slot), failed: Refresh);
+        void Go() => Do("Opening the day…", () => host.Load(slot), failed: Refresh, day: true);
         if (title) Go();
         else Ask("Leave this day?", $"Whatever happened since you last saved is lost when {slot.Label} opens.", ("Open it", Go), ("Stay", null));
     }

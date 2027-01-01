@@ -127,6 +127,8 @@ public partial class Main : Node3D
                 case "--build": _buildOps = value; break;
                 case "--faces" when value != "sculpt": faces = value.Split(','); break;
                 case "--script": _script = value; break;
+                // (The script does not wait for the lane to be there: a player in a hurry.)
+                case "--at-once": _atOnce = true; break;
                 case "--pick": _pick = value; break;
                 case "--views":
                     foreach (var one in value.Split(';', System.StringSplitOptions.RemoveEmptyEntries))
@@ -295,7 +297,7 @@ public partial class Main : Node3D
         };
         _input.Followed += () => LookAt((Vector3?)null);
         // The pictures in the HUD's hoops.
-        _faces = new FaceStudio(Sitter, () => _people.BuildQueue > 0 && !_menus.OnTitle) { Name = "Faces", First = () => _session.ControlledId };
+        _faces = new FaceStudio(Sitter, () => _people.BuildQueue > 0 && !_menus.OnTitle && !_opening) { Name = "Faces", First = () => _session.ControlledId };
         AddChild(_faces);
         Hearth.Hud.Glass.Faces.Source = _faces;
         AddHud(picture);
@@ -314,7 +316,7 @@ public partial class Main : Node3D
         var playWalls = _state.Walls;
         _menus = new GameMenus(new GameMenus.Hooks
         {
-            Session = _session, Hud = _hud, Build = _build, Input = _input, Camera = _camera, Look = LookAt, Picture = ApplyPicture, Shown = Shown, Seed = seed, OfSave = ofSave,
+            Session = _session, Hud = _hud, Build = _build, Input = _input, Camera = _camera, Look = LookAt, Picture = ApplyPicture, Shown = Shown, Share = () => _opening ? Ready.Share : null, Seed = seed, OfSave = ofSave,
             AutosaveSeconds = autosave ?? (_script != null || _shot != null || bench != null ? 0 : null),
             LeftTitle = () => _state.Walls = playWalls,
         });
@@ -335,7 +337,7 @@ public partial class Main : Node3D
         ApplyPicture(picture);
         bool Loading() => !_view.Batches.Done || _view.Materials.Flora is { Done: false } || PeopleView.Pending > 0 || _people.BuildQueue > 0;
         _hud.Loading = Loading;
-        _hud.Unseen = () => _opening || IsInstanceValid(_cover) && !_cover.Lifting;
+        _hud.Unseen = () => IsInstanceValid(_cover) && !_cover.Lifting;
         // (A still and the bench want the same picture every time.)
         if (_shot == null && bench == null) AddChild(new FrameKeeper { Loading = Loading });
         if (PeopleView.Timings) AddChild(new LongFrames());
@@ -359,7 +361,15 @@ public partial class Main : Node3D
         if (_shot != null || _script != null) _session.Sim.Pace = 0;
         _session.Start();
         // (Nobody is there yet, and no face in the hoop: a cover over it until they are.)
-        if (!title && _shot == null && bench == null && !_hudOff) AddChild(_cover = new StartCover(Opened));
+        if (!title && _shot == null && bench == null && !_hudOff)
+        {
+            Ready.Begin();
+            // (The day stands still under it: nothing happens that nobody sees.)
+            _session.Sim.Pace = 0;
+            AddChild(_cover = new StartCover(Ready));
+            _menus.Covered = () => IsInstanceValid(_cover) && !_cover.Lifting;
+            _cover.Lifted += () => { if (_script == null) _session.Sim.Pace = 1; };
+        }
         if (opened != null) _menus.Tell(opened);
         Faults.Listen(OnFault);
         if (memEvery > 0 || _census) CallDeferred(nameof(PrintCensus));
@@ -419,45 +429,43 @@ public partial class Main : Node3D
     FaceStudio.Sitter? Sitter(string id) => _session.Agent(id) is { } agent ? new(agent.Appearance, agent.DrawnStage, agent.Emotion) : null;
 
     StartCover? _cover;
+    bool _atOnce;
 
-    /// <summary>The played person is in the lane (out of sight at work too: nobody waits for them to come home) and their picture is made.</summary>
-    bool Met()
+    /// <summary>When a day just put in may be seen: all of its conditions.</summary>
+    internal Readiness Ready => _ready ??= new Readiness(new Readiness.Hooks
     {
-        if (_session.ControlledId is not { } id) return false;
+        Met = Met,
+        // (Those who pass by are cut in the same workshop.)
+        People = () => (_people.Built, _people.Agents, _people.BuildQueue == 0 && PeopleView.Pending == 0),
+        Lane = () => _view.Batches.Done && _view.Materials.Flora is not { Done: false },
+        Hud = () => _hudOff || _hud.Ahead && _hud.PaintedFor == _session.ControlledId,
+    });
+    Readiness? _ready;
+
+    (bool There, bool Face) Met()
+    {
+        if (_session.ControlledId is not { } id) return (false, false);
         bool face = _faces.Settled(id), there = _people.Has(id);
         if (face && !_metFace) GD.Print($"Start: the face at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");
         if (there && !_metThere) GD.Print($"Start: the person at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");
         (_metFace, _metThere) = (face, there);
-        return face && there;
+        return (there, face);
     }
-    bool _metFace, _metThere;
+    /// <summary>Something rang while nobody could see what: it rings when they can.</summary>
+    bool _alert;
+    bool _metFace, _metThere, _opening;
 
-    /// <summary>
-    /// They are there and the neighbours too, the HUD has been drawn and its panels are ready, and a few frames in a row were short: the
-    /// first long ones are over before anybody sees them. (Not waited for longer than <see cref="Rests"/>: on a slow machine frames are long while the neighbours come in.)
-    /// </summary>
-    internal bool Opened()
-    {
-        if (!Met()) { _met = 0; return false; }
-        var now = Godot.Time.GetTicksMsec();
-        if (_met == 0) (_met, _short) = (now, 0);
-        _short = now - _openedAt < 50 ? _short + 1 : 0;
-        _openedAt = now;
-        return _hud.Prepared && _people.BuildQueue == 0 && _people.Built >= _people.Agents && _short >= 4 || now - _met > Rests;
-    }
-    const ulong Rests = 4000;
-    ulong _met, _openedAt;
-    int _short;
-    bool _opening;
-
+    /// <summary>A day was put in from a menu, which stays over it until this is done.</summary>
     async System.Threading.Tasks.Task Shown()
     {
         _faces.Forget();
-        (_opening, _met) = (true, 0);
-        var until = Godot.Time.GetTicksMsec() + (ulong)(StartCover.Most * 1000);
-        // (The new day's snapshot comes with the next frame or two.)
-        for (var i = 0; i < 3 || !Opened() && Godot.Time.GetTicksMsec() < until; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        _opening = false;
+        await _session.CaptureDay();
+        _hud.Another();
+        _alert = false;
+        Ready.Begin();
+        _opening = true;
+        try { while (!Ready.Done()) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        finally { _opening = false; }
     }
 
     void ApplyPicture(PictureSettings settings)
@@ -510,7 +518,7 @@ public partial class Main : Node3D
         _hud.ViewedFloor = () => _state.Player?.Y > 1.8f ? 1 : 0;
         _hud.UseReach = () => _session.Sim.SetControl(0, 0, interact: true);
         _hud.pops.Sounded += (sound) => _sound.Pop(sound);
-        _hud.aside.Alerted += () => _sound.Pop("alert");
+        _hud.aside.Alerted += () => _alert = true;
         // main.ts: a click on a piece, a person or the floor opens its card; on nothing, closes it.
         _session.Click += (click) =>
         {
@@ -637,6 +645,13 @@ public partial class Main : Node3D
         foreach (var lamp in Lamps)
             if (lamp.IsVisibleInTree()) lamp.Update(_state);
         View.LampView.Share(Lamps);
+        // (The HUD gets ready while the title is up, and what is left of it while the day is opened.)
+        if (_opening || _menus.OnTitle) _hud.GetReady(_opening);
+        if (_alert && !_hud.Muted && _hud.Unseen?.Invoke() != true)
+        {
+            _alert = false;
+            _sound.Pop("alert");
+        }
         if (_menus.OnTitle)
         {
             _menus.TickTitle((float)delta, _state);
@@ -663,7 +678,7 @@ public partial class Main : Node3D
         }
 
         // --script: a scripted player takes over once everyone is drawn (PlayScript).
-        if (_script is { } script && !IsInstanceValid(_cover) && _people.BuildQueue == 0 && _people.Built >= _people.Agents)
+        if (_script is { } script && !IsInstanceValid(_cover) && (_atOnce || _people.BuildQueue == 0 && _people.Built >= _people.Agents))
         {
             _script = null;
             _session.Sim.Pace = 1;

@@ -77,6 +77,7 @@ public partial class GameHud : CanvasLayer
         set
         {
             asleep = value;
+            if (!value) Ghost(false);
             SetProcess(!value);
             SetProcessInput(!value);
             SetProcessUnhandledInput(!value);
@@ -776,16 +777,7 @@ public partial class GameHud : CanvasLayer
             Painted++;
             state = next;
             Paint(next);
-            if (next.Family is { } home && !ReferenceEquals(warmedKin, home.Kin))
-            {
-                warmedKin = home.Kin;
-                warmHome = !family.Open && prepared == prepare.Length;
-            }
-            if (!ReferenceEquals(warmedBook, next.Journal))
-            {
-                warmedBook = next.Journal;
-                warmBook = !pages.Open && prepared == prepare.Length;
-            }
+            Changed(next);
         }
         // Something grew, a pop-up opened or went, or the evening's card came: the rest makes room.
         var shape = Shape();
@@ -813,16 +805,7 @@ public partial class GameHud : CanvasLayer
         reach.Place();
         person.Tick(delta);
         duty.Follow();
-        // (What first runs when something is opened is compiled beside the game from the first moment, the menu behind Escape before the rest:
-        // whoever presses a key while its code is being compiled waits for it.)
-        if (!compiled && next != null)
-        {
-            compiled = true;
-            Warm.Compile(typeof(Hearth.Menu.MenuLayer), typeof(Hearth.Menu.GameMenus), typeof(ActionCard), typeof(RingOffers), typeof(ChoiceRing), typeof(KitRules), typeof(Dimmer), typeof(Nav), typeof(Kit),
-                typeof(Pill), typeof(RoundButton), typeof(HeadRound), typeof(Likeness), typeof(GlassPanel), typeof(GlassCard), typeof(Snap),
-                typeof(InfoPanel), typeof(HouseholdMenus), typeof(NeedsPanel), typeof(LifePanel), typeof(GoalsPanel), typeof(JournalPanel), typeof(FamilyPanel),
-                typeof(Hearth.Build.BuildHud), typeof(Hearth.Build.BuildMode), typeof(Hearth.Build.Thumbs));
-        }
+        if (next != null) Compile();
         if (!warming || next == null || AnyPopup) return;
         // While nobody sees it, as much as goes into a short while. In play one thing now and then, once the lane is in and on a quiet frame:
         // a panel takes the frame it is made ready in for itself.
@@ -848,6 +831,111 @@ public partial class GameHud : CanvasLayer
 
     /// <summary>Something lies over all of the HUD and the lane (the cover of a start, the menu while a day is opened).</summary>
     public Func<bool>? Unseen { get; set; }
+    /// <summary>Family or the Journal holds something else now: filled again before it is opened.</summary>
+    void Changed(HudState next)
+    {
+        if (next.Family is { } home && !ReferenceEquals(warmedKin, home.Kin))
+        {
+            warmedKin = home.Kin;
+            warmHome = !family.Open && prepared == prepare.Length;
+        }
+        if (!ReferenceEquals(warmedBook, next.Journal))
+        {
+            warmedBook = next.Journal;
+            warmBook = !pages.Open && prepared == prepare.Length;
+        }
+    }
+
+    /// <summary>
+    /// What first runs when something is opened is compiled beside the game from the first moment, the menu behind Escape before the rest:
+    /// whoever presses a key while its code is being compiled waits for it.
+    /// </summary>
+    void Compile()
+    {
+        if (compiled) return;
+        compiled = true;
+        Warm.Compile(typeof(Hearth.Menu.MenuLayer), typeof(Hearth.Menu.GameMenus), typeof(ActionCard), typeof(RingOffers), typeof(ChoiceRing), typeof(KitRules), typeof(Dimmer), typeof(Nav), typeof(Kit),
+            typeof(Pill), typeof(RoundButton), typeof(HeadRound), typeof(Likeness), typeof(GlassPanel), typeof(GlassCard), typeof(Snap),
+            typeof(InfoPanel), typeof(HouseholdMenus), typeof(NeedsPanel), typeof(LifePanel), typeof(GoalsPanel), typeof(JournalPanel), typeof(FamilyPanel),
+            typeof(Hearth.Build.BuildHud), typeof(Hearth.Build.BuildMode), typeof(Hearth.Build.Thumbs));
+    }
+
+    // ---- Getting ready behind a menu, where its own steps rest
+
+    /// <summary>The next part to paint; frames it has stood there unseen; who it is being painted for.</summary>
+    int ahead, unseen, paused;
+    string? paintingFor;
+
+    /// <summary>Another day was put in, behind a menu, and the state is of that one: nothing of the day before is left standing, and it is painted anew.</summary>
+    public void Another()
+    {
+        (ahead, unseen, paintingFor) = (0, 0, null);
+        notices.Clear();
+        foreach (var child in toasts.GetChildren()) { toasts.RemoveChild(child); child.QueueFree(); }
+        pages.Forget();
+        family.Forget();
+        aside.Forget();
+    }
+
+    /// <summary>
+    /// A frame of it, while a menu lies over the game and this rests. At the title one small thing now and then: the player reads and chooses
+    /// meanwhile. While a day is opened (<paramref name="hurry"/>) as much as goes into a short while, and then it stands there unseen for two
+    /// frames, so that what is only made when it is drawn is made too.
+    /// </summary>
+    public void GetReady(bool hurry)
+    {
+        if (!asleep || session?.State is not { } next) return;
+        Compile();
+        if (!hurry && ++paused % 4 != 0) return;
+        // (The first state of another day may still be of whoever was played in the one before.)
+        if (paintingFor != next.AgentId) (ahead, unseen, paintingFor) = (0, 0, next.AgentId);
+        state = next;
+        var from = Godot.Time.GetTicksUsec();
+        if (painters.Length == 0) NameParts();
+        do
+        {
+            if (ahead < painters.Length) PaintAhead(next);
+            else if (!Prepared) Ready(next);
+            else
+            {
+                if (hurry) { Ghost(true); unseen++; }
+                return;
+            }
+        }
+        while (hurry && Godot.Time.GetTicksUsec() - from < 25000);
+    }
+
+    void PaintAhead(HudState next)
+    {
+        var (name, paint) = painters[ahead++];
+        var from = Godot.Time.GetTicksUsec();
+        // (The evening's card and a question come up by themselves: when somebody is there to see them.)
+        if (name is not ("pages.CheckRecap" or "family.CheckQuestion")) paint(next);
+        Hearth.View.LongFrames.Did($"{name} ahead", from);
+        if (ahead < painters.Length) return;
+        Painted++;
+        Changed(next);
+        LayoutFixed();
+        laidFor = Shape();
+    }
+
+    /// <summary>Drawn, and not to be seen or pressed.</summary>
+    void Ghost(bool on)
+    {
+        if (frame == null || on == ghost) return;
+        ghost = on;
+        frame.Modulate = on ? Colors.Transparent : Colors.White;
+        frame.MouseBehaviorRecursive = on ? Control.MouseBehaviorRecursiveEnum.Disabled : Control.MouseBehaviorRecursiveEnum.Inherited;
+        frame.FocusBehaviorRecursive = on ? Control.FocusBehaviorRecursiveEnum.Disabled : Control.FocusBehaviorRecursiveEnum.Inherited;
+        if (on) Visible = true;
+    }
+    bool ghost;
+
+    /// <summary>All that is made ready for a day is ready: behind a menu for this very day.</summary>
+    public bool Ahead => Prepared && (!asleep || paintingFor != null && ahead == painters.Length && unseen >= 2);
+    /// <summary>Who the last state painted is of.</summary>
+    public string? PaintedFor => state?.AgentId;
+
     /// <summary>It has been drawn once, and every panel has been filled once.</summary>
     public bool Prepared => Painted > 0 && prepared == prepare.Length && !warmHome && !warmBook;
     int rested;
@@ -867,37 +955,7 @@ public partial class GameHud : CanvasLayer
     void Paint(HudState s)
     {
         if (s.TimeScale > 0) paceMemory = s.TimeScale;
-        if (painters.Length == 0)
-            painters =
-            [
-                ("who.Paint", (s) => who.Paint(s)),
-                ("needs.Paint", (s) => needs.Paint(s)),
-                ("guide.Paint", (s) => guide.Paint(s)),
-                ("clock.Paint", (s) => clock.Paint(s, Muted)),
-                ("bar.Paint", (s) => bar.Paint(s)),
-                ("LitSubpages", (s) => LitSubpages()),
-                ("top.Paint", (s) => top.Paint(s)),
-                ("queue.Paint", (s) => queue.Paint(s)),
-                ("Week.Paint", (s) => Week.Paint(s)),
-                ("reach.Paint", (s) => reach.Paint(s)),
-                ("duty.Paint", (s) => duty.Paint(s)),
-                ("life.Paint", (s) => life.Paint(s)),
-                ("menus.Paint", (s) => menus.Paint(s)),
-                ("homes.Paint", (s) => homes.Paint(s)),
-                ("wardrobe.Paint", (s) => wardrobe.Paint(s)),
-                ("pages.CheckRecap", (s) => pages.CheckRecap(s.Journal)),
-                ("pages.Paint", (s) => pages.Paint(s)),
-                ("card.Paint", (s) => card.Paint(s)),
-                ("talk.Paint", (s) => talk.Paint(s)),
-                ("goals.Paint", (s) => goals.Paint(s)),
-                ("purse.Paint", (s) => purse.Paint(s)),
-                ("aside.Paint", (s) => aside.Paint(s)),
-                ("family.CheckQuestion", (s) => family.CheckQuestion(s.Family?.Ask)),
-                ("family.Paint", (s) => family.Paint(s)),
-                ("justice.Paint", (s) => justice.Paint(s)),
-                ("work.Paint", (s) => work.Paint(s)),
-                ("person.Paint", (s) => person.Paint()),
-            ];
+        if (painters.Length == 0) NameParts();
         if (Cost == null)
         {
             foreach (var (name, paint) in painters)
@@ -916,6 +974,39 @@ public partial class GameHud : CanvasLayer
             if (took > Slowest.Took) Slowest = (name, took, System.GC.CollectionCount(0) != cleared);
         }
     }
+
+    /// <summary>What a painting is made of, in its order.</summary>
+    void NameParts() =>
+        painters =
+        [
+            ("who.Paint", (s) => who.Paint(s)),
+            ("needs.Paint", (s) => needs.Paint(s)),
+            ("guide.Paint", (s) => guide.Paint(s)),
+            ("clock.Paint", (s) => clock.Paint(s, Muted)),
+            ("bar.Paint", (s) => bar.Paint(s)),
+            ("LitSubpages", (s) => LitSubpages()),
+            ("top.Paint", (s) => top.Paint(s)),
+            ("queue.Paint", (s) => queue.Paint(s)),
+            ("Week.Paint", (s) => Week.Paint(s)),
+            ("reach.Paint", (s) => reach.Paint(s)),
+            ("duty.Paint", (s) => duty.Paint(s)),
+            ("life.Paint", (s) => life.Paint(s)),
+            ("menus.Paint", (s) => menus.Paint(s)),
+            ("homes.Paint", (s) => homes.Paint(s)),
+            ("wardrobe.Paint", (s) => wardrobe.Paint(s)),
+            ("pages.CheckRecap", (s) => pages.CheckRecap(s.Journal)),
+            ("pages.Paint", (s) => pages.Paint(s)),
+            ("card.Paint", (s) => card.Paint(s)),
+            ("talk.Paint", (s) => talk.Paint(s)),
+            ("goals.Paint", (s) => goals.Paint(s)),
+            ("purse.Paint", (s) => purse.Paint(s)),
+            ("aside.Paint", (s) => aside.Paint(s)),
+            ("family.CheckQuestion", (s) => family.CheckQuestion(s.Family?.Ask)),
+            ("family.Paint", (s) => family.Paint(s)),
+            ("justice.Paint", (s) => justice.Paint(s)),
+            ("work.Paint", (s) => work.Paint(s)),
+            ("person.Paint", (s) => person.Paint()),
+        ];
 
     // ---- Keys: Escape closes pop-ups; Space and 1–3 set the pace (main.ts).
 

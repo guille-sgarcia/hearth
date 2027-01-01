@@ -32,6 +32,8 @@ public sealed partial class GameMenus : Node, IMenuHost
         public required Action<PictureSettings> Picture { get; init; }
         /// <summary>Done when the played person of a day just put in stands there and has their picture: the menu stays over it until then.</summary>
         public Func<Task>? Shown { get; init; }
+        /// <summary>How far that is, 0 to 1; null while no day is being opened.</summary>
+        public Func<float?>? Share { get; init; }
         /// <summary>The lane a new game begins on.</summary>
         public double Seed { get; init; } = 7;
         /// <summary>Real seconds between autosaves instead of the player's setting (a check's); 0: never. Null: the setting.</summary>
@@ -59,6 +61,7 @@ public sealed partial class GameMenus : Node, IMenuHost
     string _initialHomeId = "ash";
     string? _stagedHomeId, _stagedLeadId;
     double pace = 1;
+    ulong chosen;
     /// <summary>The picture for a save, on its way or there.</summary>
     Task<byte[]?> picture = Task.FromResult<byte[]?>(null);
     bool opening, onTitle, leaving, closing, played;
@@ -312,7 +315,23 @@ public sealed partial class GameMenus : Node, IMenuHost
     {
         if (on.Shown == null) return;
         Session.Sim.Pace = 0;
+        // (Seen as it will be played: what the graphics card meets first in that view it meets before the menu goes.)
+        LeaveTitle();
         await on.Shown();
+    }
+
+    /// <summary>The view is the played person's again, not the title's.</summary>
+    void LeaveTitle()
+    {
+        if (onTitle)
+        {
+            (on.Camera.Yaw, on.Camera.Pitch, on.Camera.TargetDistance) = view;
+            on.LeftTitle?.Invoke();
+        }
+        onTitle = false;
+        on.Camera.Cinematic = false;
+        on.Look(null);
+        HudParts.Later(on.Camera, on.Camera.Snap);
     }
 
     /// <summary>A day was put in: leave the menu and play it.</summary>
@@ -323,19 +342,12 @@ public sealed partial class GameMenus : Node, IMenuHost
         // (What was said over people belongs to the day that was left.)
         on.Hud.pops.Wipe();
         Rest(false);
-        if (onTitle)
-        {
-            (on.Camera.Yaw, on.Camera.Pitch, on.Camera.TargetDistance) = view;
-            on.LeftTitle?.Invoke();
-        }
-        onTitle = false;
+        LeaveTitle();
         played = true;
-        on.Camera.Cinematic = false;
-        on.Look(null);
-        HudParts.Later(on.Camera, on.Camera.Snap);
         Session.Sim.Pace = 1;
         Session.CaptureHud();
         clock.Restart();
+        GD.Print($"Start: {(Godot.Time.GetTicksMsec() - chosen) / 1000.0:0.0} s from the choice to the day, at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");
         SayRest();
     }
 
@@ -370,6 +382,7 @@ public sealed partial class GameMenus : Node, IMenuHost
     {
         // (What it has to say, an older save opened for a damaged one, waits for the HUD to be there.)
         var said = new List<string>();
+        chosen = Godot.Time.GetTicksMsec();
         if (await Session.OpenSlot(slot, said.Add) is { } wrong) return wrong;
         await Settle();
         Enter();
@@ -388,6 +401,7 @@ public sealed partial class GameMenus : Node, IMenuHost
 
     public async Task<string?> Begin(string householdId, string agentId, bool makeOver)
     {
+        chosen = Godot.Time.GetTicksMsec();
         var chance = Random.Shared.NextDouble();
         var world = await Task.Run(() => NewGames.Begin(on.Seed, householdId, agentId, chance));
         GD.Print("Opened: a new game");
@@ -401,6 +415,9 @@ public sealed partial class GameMenus : Node, IMenuHost
         return null;
     }
 
+    /// <summary>The cover of a start lies over everything, a question too.</summary>
+    public Func<bool>? Covered { get; set; }
+    public float? Opening => on.Share?.Invoke();
     public string? News { get; private set; }
     /// <summary>Waits for the HUD to be back.</summary>
     readonly List<string> unsaid = new();
@@ -453,7 +470,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         try
         {
             // (In the middle of opening a day: as soon as that is done. A save that takes long is no reason to wait to ask.)
-            closing = opening || menu.Busy && !Session.Saves.Busy;
+            closing = opening || Covered?.Invoke() == true || menu.Busy && !Session.Saves.Busy;
             if (closing) return;
             if (!menu.Active) Hold();
             menu.Leave(true, always: true);
@@ -530,7 +547,7 @@ public sealed partial class GameMenus : Node, IMenuHost
             if (!leaving && !opening) LeaveTold();
             return;
         }
-        if (closing && !opening && !menu.Busy) CloseAsked();
+        if (closing && !opening && !menu.Busy && Covered?.Invoke() != true) CloseAsked();
         if (!clock.Tick(delta, !menu.Active && !opening && !Elsewhere && Session.Sim.Pace > 0 && Session.Snapshot.TimeScale > 0 && Session.Sim.Failure == null, Every)) return;
         Autosave();
     }

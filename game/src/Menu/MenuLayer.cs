@@ -26,6 +26,10 @@ public sealed partial class MenuLayer : CanvasLayer
     VBoxContainer choices = null!, body = null!, askBody = null!, sheetFoot = null!;
     HeadingBar titleBar = null!, pauseBar = null!, sheetBar = null!, askBar = null!;
     Label status = null!;
+    /// <summary>A day is being opened, and how far it is. It lies over the foot of the menu, so that nothing in the menu moves for it.</summary>
+    GlassSheet opening = null!;
+    Label openingWords = null!;
+    Bar openingBar = null!;
     ScrollContainer scroll = null!, columnScroll = null!;
     bool title, busy;
     string page = "";
@@ -101,6 +105,13 @@ public sealed partial class MenuLayer : CanvasLayer
         askBar.Close.Visible = false;
         askBody = Kit.Column(12);
         asking.AddChild(askBody);
+
+        opening = new GlassSheet(18) { Name = "Opening", Visible = false };
+        root.AddChild(opening);
+        var coming = Kit.Column(12);
+        opening.AddChild(coming);
+        coming.AddChild(openingWords = Kit.Words("", 20, 640, Kit.Ink));
+        coming.AddChild(openingBar = new Bar { CustomMinimumSize = new Vector2(340, 17) });
 
         PadActions();
         foreach (var part in new Control[] { choices, body, status, askBody }) part.MinimumSizeChanged += Settle;
@@ -261,20 +272,35 @@ public sealed partial class MenuLayer : CanvasLayer
     }
 
     /// <summary>Run something that takes a moment; the menu waits, and says what went wrong.</summary>
-    async void Do(string doing, Func<System.Threading.Tasks.Task<string?>> work, Action? done = null, Action? failed = null)
+    async void Do(string doing, Func<System.Threading.Tasks.Task<string?>> work, Action? done = null, Action? failed = null, bool day = false)
     {
         if (busy) return;
         busy = true;
-        Say(doing);
+        if (day) Coming(doing);
+        else Say(doing);
         string? wrong;
         try { wrong = await work(); }
         catch (Exception error) { wrong = error.Message; }
         busy = false;
         if (!IsInstanceValid(this) || !IsInsideTree()) return;
+        opening.Visible = false;
         if (wrong != null) failed?.Invoke();
         if (wrong == null) { Say(""); done?.Invoke(); }
         else if (page.Length > 0) Say(wrong);
         else Ask("That did not work", wrong, ("Close", null));
+    }
+
+    void Coming(string words)
+    {
+        openingWords.Text = words;
+        openingBar.Share = 0;
+        opening.Visible = true;
+        Relayout();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (opening.Visible && host.Opening is { } share) openingBar.Share = share;
     }
 
     // ---- Confirmation modal over everything
@@ -449,6 +475,9 @@ public sealed partial class MenuLayer : CanvasLayer
         ask.Size = new Vector2(askWide, 0);
         ask.Size = new Vector2(askWide, ask.GetCombinedMinimumSize().Y);
         ask.Position = ((size - ask.Size) / 2).Round();
+
+        opening.Size = opening.GetCombinedMinimumSize();
+        opening.Position = new Vector2((size.X - opening.Size.X) / 2, size.Y - Edge - opening.Size.Y).Round();
     }
 
     /// <summary>A sheet's list is as high as what is in it, and scrolls when that is more than there is room for.</summary>
