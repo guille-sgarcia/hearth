@@ -1,0 +1,14 @@
+# pictures.sh SCENE: the pictures of one scene, into $SHOTS. Run in game/, with GODOT set.
+s="$SHOTS/$1"
+shot() { echo "hud:off;wait:30;shot:$s-$1.png;hud:on"; }
+ops="wait:40;marks:1;walls:up"
+case $1 in
+  path) ops="$ops;tool:plant;wait:5;click:5,24;wait:10;tool:path;wait:5;click:2,20;wait:5;click:9,20;wait:20;tool:move;focus:5,20;view:0.4,0.55,9;$(shot level);hill:rise,6,21,3.2,1.1;wait:60;$(shot hill);view:0.9,0.25,7;$(shot hill-low)";;
+  things) ops="$ops;hill:rise,14,23,3.2,1.1;wait:20;lay:rug,14.8,22.4,30;lay:garden-bench,12.6,24.6,20;lay:grill,15.9,24.4,-15;wait:60;focus:14,23;view:0.5,0.5,8;$(shot rug);view:-0.9,0.22,7;$(shot low);view:2.4,0.35,7;$(shot bench);tool:terrain;cat:yard;wait:30;shot:$s-shelf.png";;
+  step) ops="$ops;plot;wait:40;marks:1;tool:room;wait:5;drag:38.5,-23.5>45.5,-18.5;wait:20;tool:door;wait:5;click:42,-18.5,1;wait:20;tool:move;focus:42,-17;view:0.5,0.45,9;$(shot level);hill:rise,42,-15.2,3.2,1.1;wait:60;$(shot rise);view:1.2,0.2,7;$(shot rise-low);hill:dip,42,-15.2,3.2,-1.8;wait:60;$(shot dip)";;
+  bushes) ops="$ops;focus:13,4;view:3.0,0.35,10;$(shot level);hill:dip,13,3.6,3.2,-0.7;wait:60;$(shot dip);view:2.5,0.2,7;$(shot dip-low)";;
+  ten) ops="$ops;focus:10,27;view:0.2,0.9,42;tool:terrain;wait:20;click:0,27;wait:20;click:5,32;wait:20;click:10,27;wait:20;click:15,32;wait:20;click:20,27;wait:60;$(shot five);undo;undo;wait:60;$(shot undone)";;
+esac
+code=0
+timeout 1500 xvfb-run -a "$GODOT" --path . --audio-driver Dummy --resolution 1280x720 -- --shot="$s.png" --weather=clear --sync-builds --picture=medium --hour=11 --pace=0 --hud=off --build="$ops;print;wait:5" > "$s.log" 2>&1 || code=$?
+echo "$1: exit $code"; grep -aE "refused|toasts|xception|ERROR|Vulkan" "$s.log" | cut -c1-240 | sort | uniq -c | head -20
