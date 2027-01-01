@@ -30,7 +30,7 @@ jobs:
           dotnet build game/Hearth.csproj
           cd game
           for version in before after; do
-            if [ $version = before ]; then cp -r ../before/. ..; else git -C .. checkout -q -- public src game/src; touch src/View/LaneMaterials.cs src/Build/HouseholdView.cs; fi
+            if [ $version = before ]; then mv ../before $RUNNER_TEMP/before; cp -r $RUNNER_TEMP/before/. ..; else git -C .. checkout -q -- public src game/src; touch src/View/LaneMaterials.cs src/Build/HouseholdView.cs; fi
             bash tools/sync-models.sh
             mkdir -p ../out/$version-bin
             "$GODOT" --headless --import > ../import.log 2>&1 || { tail -80 ../import.log; exit 1; }
