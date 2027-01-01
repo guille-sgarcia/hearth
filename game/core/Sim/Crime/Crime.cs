@@ -97,6 +97,7 @@ public static class Crime
         state.Signs.Clear();
         state.Bodies.Clear();
         state.Locks = new();
+        (state.SeenBy, state.LastSeen) = (null, new());
         (state.Looked, state.Calm, state.Brooded) = (0, 0, 0);
         foreach (var bond in world.Life!.Bonds) (bond.Sworn, bond.SwornOver, bond.EnemiesSince) = (null, null, null);
         foreach (var agent in world.Agents)
@@ -163,7 +164,6 @@ public static class Crime
         }
         state.Grudges.RemoveAll((row) => row.Who == id || row.Target == id);
         state.Signs.RemoveAll((sign) => sign.Target == id);
-        foreach (var body in state.Bodies) body.Known.RemoveAll((row) => row.Who == id);
         foreach (var plan in state.Plans)
         {
             if (plan.State == "over" || plan.Who != id && (plan.Target != id || plan.State is "moment" or "away")) continue;
@@ -430,6 +430,7 @@ public static class Crime
         var now = Life.Now(world);
         Trail.Minute(world, state, now);
         if (state.Plans.Count > 0) Plots.Minute(world, state, now);
+        Believed.Look(world, state, now);
         if (state.Bodies.Count > 0) Aftermath.Minute(world, state, now);
         if (state.Custody.Count > 0) Jail.Minute(world, state, now);
         if (state.Cases.Count > 0)

@@ -89,13 +89,7 @@ public sealed class HouseholdMenus
             head.AddChild(Text("MenuHeading", member.Name));
             if (member.Occasion != null) head.AddChild(Text("FaintLabel", "· " + HudCapture.OccasionLabel(member.Occasion)));
             section.AddChild(head);
-            // (Nobody can dress somebody who is not there.)
-            if (member.Missing != null)
-            {
-                section.AddChild(Text("FaintLabel", member.Missing));
-                peopleList.AddChild(section);
-                continue;
-            }
+            if (member.Missing != null) section.AddChild(Text("FaintLabel", member.Missing));
             var look = Button("MenuPill", "Change look", () =>
             {
                 TogglePeople(false);

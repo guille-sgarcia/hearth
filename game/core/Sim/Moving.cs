@@ -34,7 +34,9 @@ public static partial class HomeHousing
         return house + (sell ? Math.Floor(pieces.Sum(p => p.Paid ?? 0) * 0.75) : 0);
     }
 
-    public static List<HomeOffer> Homes(World world, string householdId, bool buy = false, bool sell = false)
+    public static List<HomeOffer> Homes(World world, string householdId, bool buy = false, bool sell = false) => Believed.In(world, () => HomesNow(world, householdId, buy, sell));
+
+    static List<HomeOffer> HomesNow(World world, string householdId, bool buy, bool sell)
     {
         var home = Households.HouseholdById(world, householdId);
         var purse = world.Economy.Households.FirstOrDefault(h => h.Id == householdId);

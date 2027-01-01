@@ -139,6 +139,9 @@ public static class CrimeSave
         }
         state.Signs = (state.Signs ?? new()).Where((sign) => sign != null && !off && !string.IsNullOrEmpty(sign.Id) && Grownup(sign.Target) && !string.IsNullOrEmpty(sign.Text) && double.IsFinite(sign.At) && state.Plans.Exists((plan) => plan.Id == sign.PlanId)).DistinctBy((sign) => sign.Id).ToList();
         foreach (var sign in state.Signs) (sign.Kind, sign.About, sign.By) = (sign.Kind ?? "", known.Contains(sign.About ?? "") ? sign.About : null, known.Contains(sign.By ?? "") ? sign.By : null);
+        var seen = new Js.OrderedMap<double>();
+        foreach (var (who, at) in state.LastSeen ?? new()) if (!off && Known(who) && double.IsFinite(at)) seen[who] = at;
+        state.LastSeen = seen;
         state.Bodies = (state.Bodies ?? new()).Where((body) => body != null && !off && known.Contains(body.Who ?? "") && !here.Contains(body.Who!) && !string.IsNullOrEmpty(body.Name) && new[] { body.At, body.X, body.Z, body.Story }.All(double.IsFinite)).DistinctBy((body) => body.Who).ToList();
         foreach (var body in state.Bodies) (body.Heir, body.Marks) = body.Marks is > 0 and < 1e9 && here.Contains(body.Heir ?? "") ? (body.Heir, body.Marks) : (null, null);
         foreach (var body in state.Bodies)
@@ -146,10 +149,18 @@ public static class CrimeSave
             (body.CaseId, body.HouseholdId, body.Place, body.Years) = (body.CaseId ?? "", body.HouseholdId ?? "", body.Place ?? "", Finite(body.Years, 0));
             body.Close = (body.Close ?? new()).Where((row) => row != null && known.Contains(row.Who ?? "") && double.IsFinite(row.How)).ToList();
             foreach (var row in body.Close) row.Relation ??= "";
-            body.Known = (body.Known ?? new()).Where((row) => row != null && here.Contains(row.Who ?? "")).DistinctBy((row) => row.Who).ToList();
-            body.Seat = body.Seat is >= 0 and < 100 ? Math.Floor(body.Seat.Value) : null;
-            body.Wool = Look.Wools.Of(body.Wool)?.Name;
-            foreach (var row in body.Known) (row.Word, row.Title, row.Stage, row.Mine, row.Theirs) = (row.Word ?? "", row.Title ?? "", row.Stage ?? "", Math.Clamp(Finite(row.Mine, 0), 0, 100), Math.Clamp(Finite(row.Theirs, 0), 0, 100));
+            if (body.Left is { } left)
+            {
+                if (left.Who?.Id != body.Who) { body.Left = null; continue; }
+                (left.At, left.Seat) = (Finite(left.At, 0), Finite(left.Seat, 0));
+                left.Relationships = (left.Relationships ?? new()).Where((row) => row?.A != null && row.B != null).ToList();
+                left.Feelings = (left.Feelings ?? new()).Where((row) => row?.From != null && row.To != null).ToList();
+                left.Kin = (left.Kin ?? new()).Where((row) => row?.A != null && row.B != null).ToList();
+                left.Bonds = (left.Bonds ?? new()).Where((row) => row?.A != null && row.B != null).ToList();
+                left.Promises = (left.Promises ?? new()).Where((row) => row?.From != null && row.To != null).ToList();
+                left.Wants = (left.Wants ?? new()).Where((row) => row?.Of != null && !string.IsNullOrEmpty(row.Want?.Id)).ToList();
+                left.Events = (left.Events ?? new()).Where((row) => row?.Id != null).ToList();
+            }
         }
         state.Trail = (state.Trail ?? new()).Where((stay) => stay != null && known.Contains(stay.Who ?? "") && !string.IsNullOrEmpty(stay.Place) && double.IsFinite(stay.From) && double.IsFinite(stay.Until)).ToList();
         var locks = new Js.OrderedMap<double>();
