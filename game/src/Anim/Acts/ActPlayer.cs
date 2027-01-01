@@ -179,22 +179,45 @@ public sealed class ActPlayer
         for (int i = share.Length - 1; i >= 0; i--) { _ends[i] = float.PositiveInfinity; if (share[i] > 0) break; }
     }
 
-    /// <summary>The seconds each step gets of <paramref name="seconds"/> (0 or less: not known, about two and a half a step); 0 for one left out.</summary>
+    /// <summary>
+    /// The least time a step is worth drawing in: a loop its shortest; one gone through once (a door opened, a receiver lifted) what it takes
+    /// drawn at its quickest, or the fridge stood open by itself.
+    /// </summary>
+    static float Least(ActMove move)
+    {
+        var clip = ActClips.For(move.Clip);
+        return clip.Stays ? clip.Seconds / Quickest : ShortestStep;
+    }
+    const float Quickest = 1.8f;
+
+    /// <summary>
+    /// The seconds each step gets of <paramref name="seconds"/> (0 or less: not known, about two and a half a step); 0 for one left out.
+    /// One with too little takes what it needs from those that have more; only where there is not enough for all is one left out.
+    /// </summary>
     public static float[] Shares(Act act, float seconds)
     {
         var moves = act.Moves; var share = new float[moves.Length];
         if (seconds <= 0) seconds = moves.Length * 2.5f;
         for (int i = 0; i < share.Length; i++) share[i] = (float)moves[i].Weight;
+        // Which are kept: the slightest go first, until what is left fits.
         while (true)
         {
-            float sum = 0; int kept = 0, least = -1;
-            for (int i = 0; i < share.Length; i++) if (share[i] > 0) { sum += share[i]; kept++; if (least < 0 || share[i] < share[least]) least = i; }
-            if (kept == 1 || share[least] / sum * seconds >= ShortestStep)
-            {
-                for (int i = 0; i < share.Length; i++) share[i] *= seconds / sum;
-                return share;
-            }
+            float need = 0; int kept = 0, least = -1;
+            for (int i = 0; i < share.Length; i++) if (share[i] > 0) { need += Least(moves[i]); kept++; if (least < 0 || share[i] < share[least]) least = i; }
+            if (kept <= 1 || need <= seconds) break;
             share[least] = 0;
+        }
+        // And shared out by weight, those that would have less than they need given just that.
+        var given = new float[share.Length];
+        while (true)
+        {
+            float sum = 0, free = seconds; bool more = false;
+            for (int i = 0; i < share.Length; i++) { free -= given[i]; if (share[i] > 0 && given[i] == 0) sum += share[i]; }
+            for (int i = 0; i < share.Length; i++)
+                if (share[i] > 0 && given[i] == 0 && share[i] / sum * free is var part && part < Least(moves[i]) - 1e-4f && sum > share[i]) { given[i] = Least(moves[i]); more = true; break; }
+            if (more) continue;
+            for (int i = 0; i < share.Length; i++) if (share[i] > 0 && given[i] == 0) given[i] = share[i] / sum * free;
+            return given;
         }
     }
 
@@ -211,7 +234,7 @@ public sealed class ActPlayer
         var old = _hold;
         _hold = shots.Hold(clip, 1, fade, act.Loose, (float)_rng.NextDouble() * (act.Loose ? 1 : 0));
         // (A step gone through once is drawn over the time it has.)
-        if (clip.Stays && act.InOrder && !float.IsInfinity(_ends[next])) _hold.Rate = Math.Clamp(clip.Seconds / MathF.Max(0.1f, _ends[next] - _in), 0.6f, 1.8f);
+        if (clip.Stays && act.InOrder && !float.IsInfinity(_ends[next])) _hold.Rate = Math.Clamp(clip.Seconds / MathF.Max(0.1f, _ends[next] - _in), 0.6f, Quickest);
         old?.Release(fade * 2.5f);
         With = act.Moves[next].With;
         // (A racked bar stays in its rack until they lie under it.)

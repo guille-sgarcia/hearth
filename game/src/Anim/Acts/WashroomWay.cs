@@ -138,7 +138,8 @@ public static class ToiletWay
             return m with { Stands = true, Z = Stand + (use - Stand) * u, Yaw = MathF.PI * (1 - Smooth(u * 1.6f)) };
         }
         float whole = at + left, up = Up * Math.Clamp(whole / 3.4f, 0.2f, 1), w = 1 - left / up;
-        m.Lowered = w < 0.13f;
+        // (Drawn up as they rise: what lies round the ankles goes with the seat.)
+        m.Lowered = w <= 0;
         if (w <= 0) return m;
         m.Stands = w > 0.03f;
         m.Z = Seat + (Stand - Seat) * Smooth(w / 0.28f);

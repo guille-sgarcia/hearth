@@ -29,6 +29,8 @@ public partial class PeopleView
         public float Unworn;
         /// <summary>Under way in the shower: this frame's moment, and the hold's whole length in sim minutes.</summary>
         public ShowerWay.Moment? Shower;
+        /// <summary>The shower they are at (made out once for each visit).</summary>
+        public (string Of, Vector2 Middle, Vector2 Way, ShowerWay.Approach From)? Stall;
         public double Whole;
         public string Stage0 = "", Gestured = "";
         /// <summary>How long they stood before the shower for the towel to be there: the way in is drawn that much later (seconds).</summary>
@@ -102,7 +104,7 @@ public partial class PeopleView
         {
             // (Their own from the waist up: only what is on the legs is down, and that is drawn round the ankles.)
             l = look.Clone();
-            (l.BottomStyle, l.Bottom, l.Belt) = ("shorts", "#e9e6df", "none");
+            (l.BottomStyle, l.Bottom, l.Belt) = ("shorts", "#46648c", "none");
         }
         else if (costume == Costume.Towel) (l.TopStyle, l.Top, l.TopAccent, l.BottomStyle, l.Bottom) = (Outfit.TOWEL, cloth, border, "shorts", border);
         else (l.TopStyle, l.Top, l.TopAccent, l.BottomStyle, l.Bottom) = ("tank", "#28566b", "#28566b", "shorts", "#1f4455");
@@ -185,6 +187,8 @@ public partial class PeopleView
         if (rig.Wet > 0) Dry(rig);
         if (rig.Person == null) return;
         rig.Person.Puppet.Within = null;
+        // (A turn on the spot is finished whatever becomes of what it was for: one left half way had them walk backwards from then on.)
+        if (rig.Whirl < 1 && rig.Visit == null && !_stopped) rig.Whirl = MathF.Min(1, rig.Whirl + (float)_dt / 0.58f);
         ObjectSnapshot piece = default;
         bool near = agent.ObjectId is { } id && _objects.TryGetValue(id, out piece) && piece.Fixture == "shower";
         bool at = near && agent.Action == "use" && agent.Clip == "bathe" && !Posted.ContainsKey(agent.Id);
@@ -195,14 +199,14 @@ public partial class PeopleView
             // (Called away at once, with no way out of it walked: not in what is worn behind the glass.)
             if (rig.Stage0 != "" && rig.Wears == Costume.Swim) Change(rig, Costume.Towel);
             rig.Stage0 = rig.Gestured = "";
-            if (rig.Training != null || rig.Bath != null || rig.Toilet != null) { }
+            if (rig.Visit != null || rig.Bath != null || rig.Toilet != null || rig.Training != null && rig.Wears == Costume.Sport) { }
             else if (rig.Wears == Costume.Lowered) Change(rig, Costume.Own);
             else if (rig.Wears != Costume.Own) Redress(rig, agent);
             else if ((rig.Unworn += (float)_dt) > 25 && rig.CostumesOf != "") { DropCostumes(rig); rig.CostumesOf = ""; }
             return;
         }
-        var way = new Vector2((float)(piece.UseX - piece.X), (float)(piece.UseZ - piece.Z)).Normalized();
-        var middle = new Vector2((float)piece.X, (float)piece.Z);
+        if (rig.Stage0 == "" || rig.Stall is not { } stall || stall.Of != piece.Id) rig.Stall = stall = StallAt(piece);
+        var (_, middle, way, from) = stall;
         rig.Tray = (middle, way);
         rig.ComeOut = rig.Dried = 0; rig.Whirl = 1;
         var stage = agent.Stage ?? "hold";
@@ -215,12 +219,12 @@ public partial class PeopleView
         // (Nobody turns round in their clothes: they stand before it until the towel is cut, and all that comes after is that much later.)
         if (stage != "exit" && rig.Wears == Costume.Own && rig.Costumes[(int)Costume.Towel] == null && rig.Asked[(int)Costume.Towel] && left > 4) rig.Late = MathF.Min(MostLate, rig.Late + (float)_dt);
         if (rig.Late > 0 && stage != "exit") (stage, held) = ShowerWay.Later(stage, held, rig.Late);
-        var m = ShowerWay.At(stage, held, left, rig.Person.Anim.Acts.Move);
+        var m = ShowerWay.At(from, stage, held, left, rig.Person.Anim.Acts.Move);
         if (stage == "exit" && (rig.LeftAt > 0.02f || rig.LeftFrom.Y > 0.2f))
         {
             // (Called away before they were in it, or half way: straight back from there, and nothing opened that was not.)
             float whole = (float)ObjectActions.EXIT_SECONDS["bathe"], u = Mixer<int>.Smooth((held - rig.LeftAt) / MathF.Max(0.05f, whole - rig.LeftAt));
-            (m.X, m.Z) = (rig.LeftFrom.X * (1 - u), rig.LeftFrom.Y + (0.95f - rig.LeftFrom.Y) * u);
+            (m.X, m.Z) = (rig.LeftFrom.X + (from.X - rig.LeftFrom.X) * u, rig.LeftFrom.Y + (from.Z - rig.LeftFrom.Y) * u);
         }
         if (stage == "exit") m.Wears = rig.Wears == Costume.Own ? Costume.Own : Costume.Towel;
         rig.Off = stage == "hold" ? ShowerWay.Shift(rig.Off, m, rig.Person.Anim.Acts.Move, (float)_dt) : default;
@@ -228,6 +232,10 @@ public partial class PeopleView
         rig.Local = new Vector2(m.X, m.Z);
         // (Behind the glass in what there is: the swimwear, else the towel, else the clothes they came in.)
         if (!Change(rig, m.Wears) && m.Wears == Costume.Swim) Change(rig, Costume.Towel);
+        var fitting = Beds is { } drawn ? (_fittings ??= new Fittings(drawn.Drawn, this)).Had<ShowerFitting>(piece.Id) ?? NewShower(piece.Id, new Vector3(middle.X, rig.Floor, middle.Y), MathF.Atan2(way.X, way.Y)) : null;
+        if (fitting != null) fitting.User = rig.Id;
+        // (Nothing runs out over the floor: the water waits until whoever is in the door's way is out of it, and the door shut.)
+        if (m.Water && fitting is { Ajar: true }) m.Water = m.Washing = false;
         if (m.Water) rig.Wet = 1;
         if (m.Gesture != rig.Gestured)
         {
@@ -237,9 +245,24 @@ public partial class PeopleView
         rig.Shower = m;
         var (inside, shut) = ShowerWay.Cabin(stage, m);
         if (inside) rig.Person.Puppet.Within = new Cabin(middle, way, ShowerWay.Reach, shut);
-        if (Beds is not { } drawn) return;
-        _fittings ??= new Fittings(drawn.Drawn, this);
-        (_fittings.Had<ShowerFitting>(piece.Id) ?? NewShower(piece.Id, new Vector3(middle.X, rig.Floor, middle.Y), MathF.Atan2(way.X, way.Y)))?.Want(m.Door, m.Water);
+        fitting?.Want(m.Door, m.Water);
+    }
+
+    /// <summary>
+    /// A shower as it is drawn: the middle of its tray, the way out of it, and where people come to it from. Taken from its door where it has
+    /// one: the tray need not be in the middle of the piece, nor the use point straight before it.
+    /// </summary>
+    (string Of, Vector2 Middle, Vector2 Way, ShowerWay.Approach From) StallAt(in ObjectSnapshot piece)
+    {
+        Vector2 middle = new((float)piece.X, (float)piece.Z), use = new((float)piece.UseX, (float)piece.UseZ), way = (use - middle).Normalized();
+        if (Beds?.Drawn(piece.Id)?.FindChild("ShowerDoor", true, false) is not Node3D door || door.GetParent() is not Node3D on) return (piece.Id, middle, way, ShowerWay.Approach.Plain);
+        var basis = on.GlobalBasis.Orthonormalized();
+        way = new Vector2(basis.Z.X, basis.Z.Z).Normalized();
+        var right = new Vector2(way.Y, -way.X);
+        var hinge = on.GlobalTransform * door.Position;
+        middle = new Vector2(hinge.X, hinge.Z) - right * ShowerWay.HingeX - way * ShowerWay.HingeZ;
+        var off = use - middle;
+        return (piece.Id, middle, way, new ShowerWay.Approach(off.Dot(right), off.Dot(way), on.HasNode("ShowerDoor2")));
     }
 
     /// <summary>The longest anyone stands before a shower for want of a towel.</summary>
@@ -268,9 +291,11 @@ public partial class PeopleView
             if (stood && rig.Dried > 0 && rig.ComeOut > rig.Dried + ActClips.For("rub hair dry").Seconds * 0.8f) { rig.Whirl = 0; person.Anim.Gesture(ActClips.For("whirl")); }
             return;
         }
-        rig.Whirl = MathF.Min(1, rig.Whirl + (float)_dt / 0.58f);
         if (now || rig.Whirl > 0.45f) Change(rig, Costume.Own);
     }
+
+    /// <summary>How far somebody is still turned by a turn on the spot (0: not at all), for a check.</summary>
+    public float Askew(string id) => _rigs.TryGetValue(id, out var rig) && rig.Whirl < 1 ? MathF.Min(rig.Whirl, 1 - rig.Whirl) + 0.05f : 0;
 
     /// <summary>The hair dries over a minute or so.</summary>
     void Dry(Rig rig)
@@ -289,6 +314,22 @@ public partial class PeopleView
         place = new Placement { X = at.X, Z = at.Y, Yaw = MathF.Atan2(tray.Way.X, tray.Way.Y) + m.Yaw, Kind = PoseKind.Idle, Talking = false };
     }
 
+    /// <summary>Somebody else is in there and wants the door shut: whoever stands in its way steps out of it (metres; nothing: nobody asks).</summary>
+    Vector2 DoorRoom(Rig rig, Vector2 at)
+    {
+        if (_fittings == null) return Vector2.Zero;
+        foreach (var (fitting, _) in _fittings.All)
+        {
+            if (fitting is not ShowerFitting { Shuts: true } shower || shower.User == rig.Id || MathF.Abs(shower.Position.Y - rig.Floor) > 1) continue;
+            var local = shower.Transform.AffineInverse() * new Vector3(at.X, shower.Position.Y, at.Y);
+            var (x, z) = ShowerWay.Clear(local.X, local.Z, shower.Folds);
+            if (x == local.X && z == local.Z) continue;
+            var to = shower.Transform * new Vector3(x, 0, z);
+            return new Vector2(to.X, to.Z) - at;
+        }
+        return Vector2.Zero;
+    }
+
     /// <summary>The doors wait for whoever stands in their way.</summary>
     void Answer(float dt)
     {
@@ -302,8 +343,7 @@ public partial class PeopleView
             {
                 if (rig.Person is not { Visible: true } person) continue;
                 var at = frame * person.Position;
-                var off = new Vector2(at.X - ShowerWay.HingeX, at.Z - ShowerWay.HingeZ);
-                if (at.Z > ShowerWay.HingeZ - 0.12f && MathF.Abs(at.Y) < 1 && off.Length() < ShowerWay.DoorWide + 0.14f) { shower.Blocked = true; break; }
+                if (MathF.Abs(at.Y) < 1 && ShowerWay.InTheWay(at.X, at.Z, shower.Folds)) { shower.Blocked = true; break; }
             }
         }
         _fittings.Step(dt);

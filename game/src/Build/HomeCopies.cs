@@ -56,7 +56,7 @@ public static class HomeCopies
         or "decor/table-lamp" or "decor/floor-lamp"
         or "living/table-lamp" or "living/floor-lamp" or "living/side-table" or "living/loveseat"
         or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table"
-        or "town-cab" or "town-patrol" or "table" or "dining/dining-chair" or "television" or "living/television"
+        or "town-cab" or "town-patrol" or "bathroom/shower-stall" or "table" or "dining/dining-chair" or "television" or "living/television"
         // (Held while something is done with them: <see cref="AddHeld"/>.)
         or "acts/apple" or "acts/barbell" or "acts/camera" or "acts/chessman" or "acts/dough" or "acts/dumbbell" or "acts/griddle" or "acts/handcuffs" or "acts/lap-towel" or "acts/laundry" or "acts/lowered-trousers" or "acts/notepad" or "acts/paddle" or "acts/pot" or "acts/sample-card" or "acts/sprigs" or "acts/swab";
 
@@ -138,7 +138,7 @@ public static class HomeCopies
     /// Pieces known by something small or thin that goes when close corners are made one: a bright arm, the hanging ends of a
     /// cloth, the hearts of flowers, the mortar between bricks. Their copy keeps every corner and is thinned by its size on the screen alone.
     /// </summary>
-    static readonly HashSet<string> Whole = new() { "town-cab", "town-patrol", "home/record-player", "home/table-good", "home/vase-flowers", "home/brick-grill" };
+    static readonly HashSet<string> Whole = new() { "town-cab", "town-patrol", "home/record-player", "home/table-good", "home/vase-flowers", "home/brick-grill", "acts/handcuffs" };
 
     /// <summary>Clear glass at least this dense is kept as a pane far off. A thinner one shows what is behind it.</summary>
     public const float Smoked = .35f;
@@ -323,7 +323,8 @@ public static class HomeCopies
 
         bool wash = stem == "washer";
         float centre = wash ? .441f : .44f;
-        float radius = wash ? .167f : .164f;
+        // (The dryer's stays inside its dark seal, which shows round it.)
+        float radius = wash ? .167f : .15f;
         var glass = wash ? "#233745" : "#687c86";
         Point(0,centre,.345f,glass);
         for (int i = 0; i < 20; i++)

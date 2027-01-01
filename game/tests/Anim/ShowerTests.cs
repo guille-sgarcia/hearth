@@ -58,6 +58,76 @@ public class ShowerTests
         foreach (var m in all.Where(m => MathF.Abs(m.Z - ShowerWay.HingeZ) < 0.03f)) Assert.InRange(m.X, -0.22f, 0.22f);
     }
 
+    /// <summary>The ways to the stall of the furnished homes: straight before it, and a step to either side where a basin stands there (Maple House, Willow House).</summary>
+    public static IEnumerable<object[]> Stalls() => from x in new[] { 0f, 0.3f, -0.3f } from hold in new[] { 1.8f, 6f, 10.7f } select new object[] { x, hold };
+
+    [Theory]
+    [MemberData(nameof(Stalls))]
+    public void TheWayIntoAStallIsWalkedFromWhereTheyStandAndClearOfItsLeavesAndOfABasin(float x, float hold)
+    {
+        const float dt = 1 / 120f;
+        var from = new ShowerWay.Approach(x, 1.12f, true);
+        int a = (int)(Enter / dt), b = (int)(hold / dt), c = (int)(Exit / dt);
+        var all = Enumerable.Range(0, a).Select(i => ShowerWay.At(from, "enter", i * dt, hold))
+            .Concat(Enumerable.Range(0, b).Select(i => ShowerWay.At(from, "hold", i * dt, hold - i * dt, "wash hair")))
+            .Concat(Enumerable.Range(0, c + 1).Select(i => ShowerWay.At(from, "exit", i * dt, 0))).ToArray();
+        foreach (var end in new[] { all[0], all[^1] }) { Assert.Equal(x, end.X, 2); Assert.Equal(1.12f, end.Z, 2); }
+        // The leaves stacked at the left post, and the basin to the other side of whoever has to come round it.
+        var stack = (X: ShowerWay.HingeX + ShowerWay.Leaves * ShowerWay.LeafWide * MathF.Cos(ShowerWay.Folded), Z: ShowerWay.HingeZ + ShowerWay.LeafWide);
+        for (int i = 0; i < all.Length; i++)
+        {
+            var m = all[i];
+            if (i > 0 && hold > 2) Assert.True(MathF.Sqrt(MathF.Pow(m.X - all[i - 1].X, 2) + MathF.Pow(m.Z - all[i - 1].Z, 2)) * 120 < 2.6f, $"jumped at {i / 120f:0.00} s");
+            if (m.Z > ShowerWay.HingeZ - 0.02f && m.Z < stack.Z) Assert.True(m.X - stack.X > 0.13f, $"in the leaves at {m.X:0.00}, {m.Z:0.00}");
+            if (x > 0 && m.Z is > 0.74f and < 1.24f) Assert.True(m.X > 0.08f, $"in the basin at {m.X:0.00}, {m.Z:0.00}");
+            if (x < 0 && m.Z is > 0.84f and < 1.35f) Assert.True(m.X < 0.06f, $"in the basin at {m.X:0.00}, {m.Z:0.00}");
+            if (m.Wears == Costume.Swim) Assert.True(MathF.Abs(m.X) < 0.2f && MathF.Abs(m.Z) < 0.2f);
+        }
+    }
+
+    [Fact]
+    public void WhoeverIsInTheDoorsWayIsSentOutOfItByTheShortestWay()
+    {
+        foreach (var folds in new[] { false, true })
+            for (float x = -0.6f; x < 0.7f; x += 0.1f)
+                for (float z = 0.45f; z < 1.5f; z += 0.1f)
+                {
+                    var to = ShowerWay.Clear(x, z, folds);
+                    Assert.False(ShowerWay.InTheWay(to.X, to.Z, folds), $"{x:0.0}, {z:0.0}");
+                    Assert.True(MathF.Sqrt(MathF.Pow(to.X - x, 2) + MathF.Pow(to.Z - z, 2)) < 1.05f);
+                }
+    }
+
+    [Fact]
+    public void AFoldedDoorIsFourLeavesOnOneTrackHangingTogether()
+    {
+        foreach (var open in new[] { 0, 0.3f, 1 })
+            for (int i = 0; i + 1 < ShowerWay.Leaves; i++)
+            {
+                var (turn, x, z) = ShowerWay.Leaf(i, open); var next = ShowerWay.Leaf(i + 1, open);
+                // (The right edge of one is the left edge of the next: about Y, x goes to -sin in z.)
+                Assert.Equal(x + ShowerWay.LeafWide * MathF.Cos(turn), next.X, 3);
+                Assert.Equal(z - ShowerWay.LeafWide * MathF.Sin(turn), next.Z, 3);
+                Assert.True(z >= 0);
+            }
+    }
+
+    [Fact]
+    public void NoStepOfAJobIsLostAtTheUsualPace()
+    {
+        var lost = new List<string>();
+        foreach (var (fixture, offer) in ObjectActions.EveryOffer)
+                foreach (var roll in new[] { 0.1, 0.9 })
+                {
+                    var act = Acts.ForUse(offer.Clip, fixture, offer.Label, roll);
+                    if (!act.InOrder) continue;
+                    // (A minute and a half of theirs to a second of ours.)
+                    var share = ActPlayer.Shares(act, (float)(offer.Hold / 1.5));
+                    for (int i = 0; i < share.Length; i++) if (act.Moves[i].Weight > 0 && share[i] <= 0) lost.Add($"{act.Id}: {act.Moves[i].Clip} of {offer.Hold} min");
+                }
+        Assert.True(lost.Count == 0, string.Join("\n", lost));
+    }
+
     [Fact]
     public void AShowerIsWashedInOrderAndWhatThereIsNoTimeForIsLeftOut()
     {

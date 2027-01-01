@@ -74,11 +74,13 @@ gestures. An umbrella, or a baby in arms, keeps its hands whatever the act wants
 - A move led from outside (`ActPlayer.Led`) is played at the point it is given; `Puppet.Carried` keeps the legs from walking under it.
 - `Act.InOrder` plays the moves once each, in turn, in the time there is, and leaves the slightest out when it is short.
 - A clip's `Has` and `Lets` say from where to where the thing is in the hand.
-- Node names a piece needs: `ShowerDoor`; `Lid` (a grill); `Door` or `DoorLow` (hinge at the node's own origin) and `Load`; `Crank`, `PedalL`,
+- Node names a piece needs: `ShowerDoor` (a folding door's further leaves `ShowerDoor2`, `ShowerDoor3`, ... hang each on the one before); `Lid` (a grill); `Door` or `DoorLow` (hinge at the node's own origin) and `Load`; `Crank`, `PedalL`,
   `PedalR`, `Belt`, `Bar`, `Bag`. A piece without them is used just the same and nothing on it moves.
 - A belt's picture runs back under the feet whichever way its V goes (`MachineFitting.Backward`).
 - While a part is moved the piece's far copy is held back (`HomeCopies.Moved`): an open door is never shown shut.
 - A tap is found in the drawn mesh (`WorkFitting.Spout`), so a new sink needs nothing.
+- A shower's way in is read from its drawn door (`PeopleView.StallAt`, `ShowerWay.Approach`). The water waits until the door is shut, and whoever
+  stands in a door's way steps aside first.
 - Nobody is ever drawn undressed: swimwear behind the shower's glass and in the bath, light shorts under the lap towel.
 
 ## Looking at them
@@ -88,6 +90,9 @@ gestures. An umbrella, or a baby in arms, keeps its hands whatever the act wants
     godot --path . res://scenes/Studio.tscn -- --shot=out.png "--motion=act cook;act read" --cols=8
 
 `act ID` is an act as it plays, `do CLIP` one of its loops alone, `shot CLIP` a gesture; `list` names them all.
+
+In the running game, the script step `every WHO [from=N to=N]` has one person do everything their home offers, and fails where the hips sink
+below a seat or somebody walks or stands turned away from where they go.
 
 `do CLIP+GESTURE` films a gesture over a loop (`do fork and plate+fork bite`). `tips` prints where the working ends of the spoon,
 knife, pen, fork, brush and cup go. In the Studio `--emotions=act-focus,act-laugh` shows the faces of the acts.

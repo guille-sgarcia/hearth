@@ -201,12 +201,22 @@ void fragment() {
     readonly ShaderMaterial _waterIs, _splashIs, _steamIs, _mistIs;
     readonly MeshInstance3D _waterAt, _splashAt, _steamAt;
     readonly Node3D? _door;
+    /// <summary>The further leaves of a door that folds, and where its hinge is.</summary>
+    readonly Node3D[] _leaves = [];
+    readonly Vector3 _hinge;
     readonly List<(MeshInstance3D Mesh, int Surface, Material? Was)> _panes = new();
     float _swing, _going, _wet, _fog, _doorWant;
     bool _waterWant, _misted, _band;
     float _idle;
     /// <summary>Someone is in the door's way: it waits.</summary>
     public bool Blocked;
+    /// <summary>Who is at it.</summary>
+    public string User = "";
+    public bool Folds => _leaves.Length > 0;
+    /// <summary>The door stands open yet, for somebody in its way.</summary>
+    public bool Ajar => _door != null && _swing > 0.12f;
+    /// <summary>Whoever is at it wants the door shut, and it is not.</summary>
+    public bool Shuts => _idle < 0.1f && _doorWant == 0 && Ajar;
 
     static ShaderMaterial Of(ref Shader? shader, string code) => new() { Shader = shader ??= new Shader { Code = code } };
 
@@ -224,7 +234,13 @@ void fragment() {
         _door = piece.FindChild("ShowerDoor", true, false) as Node3D;
         Panes(piece);
         _mistIs.SetShaderParameter("veil", _band ? 0f : 1f);
-        _swing = _door is null ? 0 : Math.Clamp(-_door.Rotation.Y / (MathF.PI / 2), 0, 1);
+        if (_door?.GetParent() is { } on && on.GetNodeOrNull<Node3D>("ShowerDoor2") != null)
+        {
+            _leaves = new Node3D[ShowerWay.Leaves - 1];
+            for (var i = 0; i < _leaves.Length; i++) _leaves[i] = on.GetNode<Node3D>($"ShowerDoor{i + 2}");
+            _hinge = _door.Position;
+        }
+        _swing = _door is null ? 0 : Math.Clamp(-_door.Rotation.Y / (Folds ? ShowerWay.Folded : MathF.PI / 2), 0, 1);
     }
 
     static MeshInstance3D Part(string name, Mesh mesh, Material material) => new() { Name = name, Mesh = mesh, MaterialOverride = material, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled };
@@ -292,6 +308,7 @@ void fragment() {
     public override void CarryOn(Fitting old)
     {
         if (old is ShowerFitting was) (_swing, _going, _wet, _fog, _doorWant, _waterWant, _idle, Blocked) = (was._swing, was._going, was._wet, was._fog, was._doorWant, was._waterWant, was._idle, was.Blocked);
+        if (old is ShowerFitting had) User = had.User;
     }
     public override string State => $"door {_swing:0.00}, water {_wet:0.00}, mist {_fog:0.00}";
 
@@ -313,7 +330,7 @@ void fragment() {
             var spring = new Hearth.Anim.Spring(_swing) { Velocity = _going };
             _swing = Math.Clamp(spring.Step(want, 0.11f, dt), 0, 1);
             _going = spring.Velocity;
-            _door.Rotation = new Vector3(0, -_swing * MathF.PI / 2, 0);
+            Open(_swing);
             Moved(_swing > 0.004f);
         }
         _wet = Mathf.MoveToward(_wet, _waterWant ? 1 : 0, dt / (_waterWant ? 0.3f : 0.18f));
@@ -323,6 +340,19 @@ void fragment() {
         Mist(_fog > 0.004f);
         if (_misted) _mistIs.SetShaderParameter(Amount, _fog);
         return _idle > 0.5f && _wet <= 0 && _fog <= 0 && _swing < 0.004f;
+    }
+
+    void Open(float share)
+    {
+        if (!Folds) { _door!.Rotation = new Vector3(0, -share * MathF.PI / 2, 0); return; }
+        for (var i = 0; i <= _leaves.Length; i++)
+        {
+            var (turn, x, z) = ShowerWay.Leaf(i, share);
+            var leaf = i == 0 ? _door! : _leaves[i - 1];
+            if (!IsInstanceValid(leaf)) continue;
+            leaf.Rotation = new Vector3(0, turn, 0);
+            if (i > 0) leaf.Position = _hinge + new Vector3(x, 0, z);
+        }
     }
 
     /// <summary>The mist is on the glass at once from now on (someone is behind it already).</summary>
@@ -345,6 +375,6 @@ void fragment() {
     {
         Mist(false);
         Moved(false);
-        if (_door != null && IsInstanceValid(_door)) _door.Rotation = Vector3.Zero;
+        if (_door != null && IsInstanceValid(_door)) Open(0);
     }
 }

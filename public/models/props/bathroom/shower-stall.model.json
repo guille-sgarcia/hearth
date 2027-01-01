@@ -1,0 +1,15 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/stall.py",
+  "contacts": {
+    "floor": [0, 0, 0],
+    "stand": [0, 0.073, -0.09],
+    "grip": [0.013, 1.01, 0.376],
+    "mixer": [0, 0.92, -0.442],
+    "spray": [0, 2.01, -0.24]
+  },
+  "far": "HomeCopies",
+  "stem": "bathroom/shower-stall",
+  "front": "+Z",
+  "moving_parts": ["ShowerDoor", "ShowerDoor2", "ShowerDoor3", "ShowerDoor4"]
+}

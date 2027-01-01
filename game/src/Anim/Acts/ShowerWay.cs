@@ -23,6 +23,46 @@ public static class ShowerWay
     /// <summary>Where the door is opened from: past its swing.</summary>
     public const float AsideX = 0.46f, AsideZ = 1.02f;
 
+    /// <summary>A door that folds (the stall of the furnished homes): its leaves on a track, each this wide, and how far each turns when it is open (radians).</summary>
+    public const int Leaves = 4;
+    public const float LeafWide = 0.212f, Folded = 1.47f;
+
+    /// <summary>How people come to a shower: where they stand for it (its use point, in its own frame), and whether its door folds, so that nobody steps out of its way.</summary>
+    public readonly record struct Approach(float X, float Z, bool Folds)
+    {
+        /// <summary>Straight before it, past a door that swings.</summary>
+        public static readonly Approach Plain = new(0, 0.95f, false);
+        /// <summary>Where the door is opened from.</summary>
+        public (float X, float Z) Aside => Folds ? (X * 0.6f, 0.82f) : (AsideX, AsideZ);
+        /// <summary>What the way in bends toward, between there and the middle of the tray.</summary>
+        public (float X, float Z) Bend => Folds ? (0, 0.60f) : (0.1f, 0.72f);
+    }
+
+    /// <summary>Leaf <paramref name="i"/> of a folding door a share <paramref name="open"/> open: how far it turns (radians, about Y), and where its left edge is from the hinge.</summary>
+    public static (float Turn, float X, float Z) Leaf(int i, float open)
+    {
+        float turn = Folded * open;
+        return (i % 2 == 0 ? -turn : turn, i * LeafWide * MathF.Cos(turn), i % 2 == 0 ? 0 : LeafWide * MathF.Sin(turn));
+    }
+
+    /// <summary>Whether somebody there (the middle of them) stands in the way of the door as it shuts.</summary>
+    public static bool InTheWay(float x, float z, bool folds)
+    {
+        if (z < HingeZ - 0.12f) return false;
+        if (folds) return z < HingeZ + LeafWide + 0.14f && MathF.Abs(x) < 0.60f;
+        float dx = x - HingeX, dz = z - HingeZ;
+        return MathF.Sqrt(dx * dx + dz * dz) < DoorWide + 0.14f;
+    }
+
+    /// <summary>The nearest place out of the door's way for somebody who stands in it.</summary>
+    public static (float X, float Z) Clear(float x, float z, bool folds)
+    {
+        if (!InTheWay(x, z, folds)) return (x, z);
+        if (folds) return (x, HingeZ + LeafWide + 0.15f);
+        float dx = x - HingeX, dz = MathF.Max(0.05f, z - HingeZ), by = (DoorWide + 0.15f) / MathF.Sqrt(dx * dx + dz * dz);
+        return (HingeX + dx * by, HingeZ + dz * by);
+    }
+
     public struct Moment
     {
         public float X, Z, Yaw;
@@ -54,14 +94,17 @@ public static class ShowerWay
     /// The moment at <paramref name="stage"/>: <paramref name="at"/> seconds into it, <paramref name="left"/> to go of the hold.
     /// <paramref name="move"/>: the step of the washing under way, which says the way they face.
     /// </summary>
-    public static Moment At(string? stage, float at, float left, string move = "")
+    public static Moment At(string? stage, float at, float left, string move = "") => At(Approach.Plain, stage, at, left, move);
+
+    public static Moment At(in Approach from, string? stage, float at, float left, string move = "")
     {
+        var (asideX, asideZ) = from.Aside;
         var m = new Moment { Yaw = MathF.PI, Gesture = "", Wears = Costume.Towel };
         if (stage == "enter")
         {
             float whole = (float)ObjectActions.ENTER_SECONDS["bathe"], u = at / whole;
             float aside = Smooth((u - 0.05f) / 0.6f);
-            (m.X, m.Z) = (AsideX * aside, 0.95f + (AsideZ - 0.95f) * aside);
+            (m.X, m.Z) = (from.X + (asideX - from.X) * aside, from.Z + (asideZ - from.Z) * aside);
             // Once round on the spot, and the clothes are a towel.
             m.Yaw = MathF.PI + MathF.Tau * Smooth(u / 0.55f);
             m.Wears = u < 0.26f ? Costume.Own : Costume.Towel;
@@ -71,8 +114,12 @@ public static class ShowerWay
         }
         if (stage == "exit")
         {
-            float whole = (float)ObjectActions.EXIT_SECONDS["bathe"], u = Smooth(at / whole / 0.9f);
-            (m.X, m.Z, m.Yaw, m.Door) = (0.14f * MathF.Sin(MathF.PI * u), 0.95f * u, 0, 1);
+            float whole = (float)ObjectActions.EXIT_SECONDS["bathe"], on = Math.Clamp(at / whole / 0.9f, 0, 1), u = Smooth(on);
+            // (Further to go, round whatever stands there: at a steadier pace.)
+            if (from.Folds) u = (on + u) / 2;
+            // (Straight out between the leaves, and then to the side, where there is a basin before it.)
+            m.X = from.Folds ? from.X * Smooth((u - 0.25f) / 0.5f) : from.X * u + 0.14f * MathF.Sin(MathF.PI * u);
+            (m.Z, m.Yaw, m.Door) = (from.Z * u, 0, 1);
             return m;
         }
         float k = Pace(at + left);
@@ -88,7 +135,8 @@ public static class ShowerWay
         float w = at / (In * k);
         // Round the open door and over the rim.
         float p = Smooth(w / 0.72f), q = 1 - p;
-        (m.X, m.Z) = (q * q * AsideX + 2 * q * p * 0.1f, q * q * AsideZ + 2 * q * p * 0.72f);
+        var (bendX, bendZ) = from.Bend;
+        (m.X, m.Z) = (q * q * asideX + 2 * q * p * bendX, q * q * asideZ + 2 * q * p * bendZ);
         m.Door = w < 0.62f ? 1 : 0;
         m.Wears = w < 0.95f ? Costume.Towel : Costume.Swim;
         m.Gesture = w is > 0.55f and < 0.8f ? "draw door to" : "";

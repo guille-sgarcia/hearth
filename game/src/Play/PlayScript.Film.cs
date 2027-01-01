@@ -15,7 +15,7 @@ namespace Hearth.Play;
 /// lay SHELF_ID x,z[,degrees]                      in build mode: stand a piece there, unpaid
 /// perform NAME WHO OBJECT OFFER [n= ms= yaw= pitch= dist= from= up= wide=]
 ///                                                 WHO, stood by the piece (or from=METRES off it), takes that offer; filmed from the first step on
-/// next WHO                                        in the next perform WHO comes after them: stood waiting a little way off, with the same offer on their list
+/// next WHO,WHO...                                 in the next perform they come after them: stood waiting a little way off, with the same offer on their list
 /// during N given ...                             that, at the Nth picture of the next film (new clothes in the middle of it)
 /// alone WHO,WHO...                                everybody else out on the lane, for good
 /// strip NAME WHO [same]                           whatever WHO is at, filmed
@@ -52,6 +52,7 @@ public partial class PlayScript
                 return await _session.Sim.Ask<string?>((world) => { Send(world); return null; });
             case "next": _after = w[1]; return null;
             case "during": _during = ((int)Num(w[1]), string.Join(' ', words[3..])); return null;
+            case "every": return await Every(w[1], (int)Of("from", 0), (int)Of("to", 999));
             case "slow": _slow = Num(w[1]); _slowAt = 0; return null;
             case "attend": return await _session.Sim.Ask<string?>((world) => Attend(world, w[1], w[2].Split(',')));
             case "shift": return await _session.Sim.Ask<string?>((world) => AtWork(world, w[1]));
@@ -115,11 +116,17 @@ public partial class PlayScript
                     _after = null;
                     wrong = await _session.Sim.Ask<string?>((world) =>
                     {
-                        if (Named(world, later) is not { } second || (world.Objects.FirstOrDefault((o) => o.Id == w[3]) ?? world.Objects.LastOrDefault((o) => o.Id.StartsWith(w[3], StringComparison.Ordinal))) is not { } piece) return "nobody to come after them";
-                        Clear(world, second);
-                        (second.X, second.Z, second.Story) = (piece.UseX + 1.1 * Math.Sin(way) + 0.7 * Math.Cos(way), piece.UseZ + 1.1 * Math.Cos(way) - 0.7 * Math.Sin(way), piece.Story ?? 0);
-                        second.Yaw = way + Math.PI;
-                        second.Queue = new List<QueuedUse> { ObjectActions.ToQueued(piece, ObjectActions.OffersFor(piece).First((o) => o.Id == w[4])) };
+                        if ((world.Objects.FirstOrDefault((o) => o.Id == w[3]) ?? world.Objects.LastOrDefault((o) => o.Id.StartsWith(w[3], StringComparison.Ordinal))) is not { } piece) return "nothing to come to after them";
+                        var side = 0.7;
+                        foreach (var name in later.Split(','))
+                        {
+                            if (Named(world, name) is not { } second) return "nobody to come after them";
+                            Clear(world, second);
+                            (second.X, second.Z, second.Story) = (piece.UseX + 1.1 * Math.Sin(way) + side * Math.Cos(way), piece.UseZ + 1.1 * Math.Cos(way) - side * Math.Sin(way), piece.Story ?? 0);
+                            second.Yaw = way + Math.PI;
+                            second.Queue = new List<QueuedUse> { ObjectActions.ToQueued(piece, ObjectActions.OffersFor(piece).First((o) => o.Id == w[4])) };
+                            side = -side;
+                        }
                         return null;
                     });
                 }

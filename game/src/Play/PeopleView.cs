@@ -682,13 +682,17 @@ public partial class PeopleView : Node3D
         // Whoever is stood too near two at a touch makes room for them, and comes back after.
         var give = Vector2.Zero;
         if (touch == null && place.Kind is PoseKind.Idle or PoseKind.Talk && agent.Action != "use")
+        {
             foreach (var pair in _touches) if (give == Vector2.Zero) give = pair.Room(new Vector2(x, z));
+            if (give == Vector2.Zero) give = DoorRoom(rig, new Vector2(x, z));
+        }
         rig.Give = rig.Give.Lerp(give, 1 - MathF.Exp(-(float)_dt / 0.35f));
         if (touch != null || rig.Give.LengthSquared() < 1e-6f) rig.Give = Vector2.Zero;
         (x, z) = (x + rig.Give.X, z + rig.Give.Y);
         CoverUp(rig, person, made, place.OnBed);
         rig.Floor = floor;
-        person.SeatHeight = place.Seat;
+        // (Kept while they get up: the sitting body fades out over a moment yet, and with no seat under it it was on the floor.)
+        if (place.Kind == PoseKind.Sit || place.Seat > 0) person.SeatHeight = place.Seat;
         if (place.Kind == PoseKind.Sit && !place.OnBed) person.Puppet.Posing.LegsUp = 0;
         if (place.OnBed && Beds?.Of(agent.ObjectId ?? "") is { } under)
         {
