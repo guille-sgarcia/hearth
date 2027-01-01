@@ -50,6 +50,11 @@ public sealed partial class DrawnHouse
             shell.Step(1);
             return shell;
         }
+        // Near enough to see in, whoever the camera stood with: between near and far a house stays as it was, open or closed,
+        // and the one drawn anew for the comparison has been neither.
+        var stood = _view.Camera.GlobalPosition;
+        var centre = Geom.LocalToCity(initial.CityAnchor, new Vec2(7, 12));
+        _view.Camera.GlobalPosition = new Vector3((float)centre.X, 4, (float)centre.Z);
         var current = Full(initial);
         void Check(string action, HouseholdModel model)
         {
@@ -176,6 +181,7 @@ public sealed partial class DrawnHouse
         Check("undo table move", supported);
         Check("sell table", floor);
         current.House.Free();
+        _view.Camera.GlobalPosition = stood;
         GD.Print("PASS furniture suite");
     }
 
