@@ -11,6 +11,8 @@ namespace Hearth;
 // SPEED_FILM="SECONDS:WHAT;...": once everybody is drawn, do these things at these moments of a film and write down every frame.
 // WHAT: hour=H (the clock jumps) · weather=KIND · pace=0..3 · save · load · dolly=FROM,TO,SECONDS · end
 // Two balls before the lens are lit by no lamp and no sun, only by what the sky (and the bounce) lends: a matt one and a shiny one.
+// · look=X,Z,YAW,PITCH,DISTANCE
+// SPEED_FILM_QUIET=1: no pictures, only what each frame cost the card. SPEED_FILM_CROP=X,Y,W,H: this part of the pictures, at full size.
 // SPEED_FILM_TO: the folder. SPEED_FILM_KEEP: a picture every so many frames (and each of the forty after something was done).
 public partial class Main
 {
@@ -21,7 +23,8 @@ public partial class Main
         public readonly List<(string Name, Image Picture)> Kept = new();
         public double Clock = -3, DollyAt = -1, From, To, For;
         public int Frame, Since = 1000, Every = 15;
-        public bool Balls = true;
+        public bool Balls = true, Quiet = System.Environment.GetEnvironmentVariable("SPEED_FILM_QUIET") == "1";
+        public int[]? Crop = System.Environment.GetEnvironmentVariable("SPEED_FILM_CROP") is { Length: > 0 } crop ? crop.Split(',').Select(int.Parse).ToArray() : null;
         public string To_ = "";
         public MeshInstance3D? Matt, Shiny;
         public string Was = "";
@@ -49,6 +52,8 @@ public partial class Main
             }
         }
         if (_film is not { } film || _people.BuildQueue > 0 || _people.Built < _people.Agents || !_view.Batches.Done) return;
+        var view = GetViewport().GetViewportRid();
+        if (film.Frame == 0) RenderingServer.ViewportSetMeasureRenderTime(view, true);
         if (film.Balls && film.Matt == null)
         {
             film.Matt = Ball(0, 1);
@@ -67,15 +72,15 @@ public partial class Main
         film.Frame++;
         if (film.Clock < 0) return;
         var now = Godot.Time.GetTicksUsec();
-        using var picture = GetViewport().GetTexture().GetImage();
+        using var picture = film.Quiet ? null : GetViewport().GetTexture().GetImage();
         // (The picture is the frame before's, and so is what is written beside it.)
-        if (film.Was.Length > 0) film.Rows.Add($"{film.Frame},{film.Clock:F4},{(now - film.Last) / 1000.0:F2},{film.Was},{Measure(picture)}");
+        if (film.Was.Length > 0) film.Rows.Add($"{film.Frame},{film.Clock:F4},{(now - film.Last) / 1000.0:F2},{RenderingServer.ViewportGetMeasuredRenderTimeGpu(view):F3},{film.Was}{(picture == null ? "" : "," + Measure(picture))}");
         film.Last = now;
         film.Since++;
-        if (film.Since <= 40 || film.Frame % film.Every == 0)
+        if (picture != null && (film.Since <= 40 || film.Frame % film.Every == 0))
         {
-            var small = (Image)picture.Duplicate();
-            if (film.Balls) small.Resize(480, 270, Image.Interpolation.Bilinear);
+            var small = film.Crop is [var cx, var cy, var cw, var ch] ? picture.GetRegion(new Rect2I(cx, cy, cw, ch)) : (Image)picture.Duplicate();
+            if (film.Crop == null) small.Resize(480, 270, Image.Interpolation.Bilinear);
             film.Kept.Add(($"{film.Frame:00000}", small));
         }
         film.Was = string.Create(CultureInfo.InvariantCulture, $"{_air.Hour:F4},{_air.Weather},{_camera.TargetDistance:F3}");
@@ -98,6 +103,14 @@ public partial class Main
             }
             else if (what.StartsWith("weather=") && WeatherLook.TryParse(arg, out var kind)) _weather = kind;
             else if (what.StartsWith("pace=")) { var pace = int.Parse(arg); _session.SetPaceIndex(pace); GD.Print($"Film: pace {_session.PaceMemory}"); }
+            else if (what.StartsWith("look="))
+            {
+                var n = arg.Split(',').Select((s) => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+                _lookAt = new Vector3(n[0], 1.2f, n[1]);
+                _follow = false;
+                (_camera.Yaw, _camera.Pitch, _camera.TargetDistance) = (n[2], n[3], n[4]);
+                _camera.Snap();
+            }
             else if (what == "save") _session.QuickSave();
             else if (what == "load") _session.QuickLoad();
             else if (what.StartsWith("dolly="))
@@ -108,7 +121,7 @@ public partial class Main
             else if (what == "end")
             {
                 System.IO.Directory.CreateDirectory(film.To_);
-                System.IO.File.WriteAllLines(System.IO.Path.Combine(film.To_, "frames.csv"), film.Rows.Prepend("frame,clock,ms,hour,weather,distance,matt_r,matt_g,matt_b,shiny_r,shiny_g,shiny_b,dome_r,dome_g,dome_b," + string.Join(',', Enumerable.Range(0, 144).Select((i) => $"t{i}"))));
+                System.IO.File.WriteAllLines(System.IO.Path.Combine(film.To_, "frames.csv"), film.Rows.Prepend("frame,clock,ms,gpu,hour,weather,distance,matt_r,matt_g,matt_b,shiny_r,shiny_g,shiny_b,dome_r,dome_g,dome_b," + string.Join(',', Enumerable.Range(0, 144).Select((i) => $"t{i}"))));
                 foreach (var (name, kept) in film.Kept) kept.SavePng(System.IO.Path.Combine(film.To_, $"{name}.png"));
                 GD.Print($"Film: written, {film.Rows.Count} frames");
                 _film = null;
