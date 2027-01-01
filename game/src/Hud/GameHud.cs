@@ -20,7 +20,7 @@ namespace Hearth.Hud;
 /// (<see cref="GuideLine"/>). What opens from those is shown one at a time (<see cref="ClosePopups"/>).
 ///
 /// <para>Add it anywhere in the tree and <see cref="Attach"/> a session. It draws on its own canvas layer, a unit of it
-/// being a pixel at 1080 high (<see cref="Glass.Kit.ScaleFor"/>). The panels still to be replaced stand in <c>old</c>, in the
+/// being a pixel at 1080 high (<see cref="Glass.Kit.ScaleFor"/>). Some reckoning is still done in the
 /// units they were made for (<see cref="OldScale"/>).</para>
 /// </summary>
 public partial class GameHud : CanvasLayer
@@ -40,6 +40,8 @@ public partial class GameHud : CanvasLayer
     /// <summary>Where a person is drawn now (their feet), for talk bubbles that follow the figure between captures; null: the captured spot.</summary>
     public Func<string, Vector3?>? Anchor { get; set; }
     public Func<string, Vector3?>? FaceAt { get; set; }
+    /// <summary>Everybody drawn now: the middle of their face and their feet. Asked when a ring opens, not on every frame.</summary>
+    public Func<IEnumerable<(string Id, Vector3 Face, Vector3 Feet)>>? Bodies { get; set; }
 
     /// <summary>Picture settings changed in the panel (already saved to user://picture.json): apply them.</summary>
     public event Action<Hearth.View.PictureSettings>? PictureChanged;
@@ -64,6 +66,23 @@ public partial class GameHud : CanvasLayer
 
     /// <summary>What happens now is not for the player (the title screen, a menu): no lines, no pop-ups.</summary>
     internal bool Muted;
+    bool asleep;
+    /// <summary>
+    /// Its own steps and keys rest. It is hidden then, so nothing reaches its parts either. (Not by its process mode: that is told to every one
+    /// of its two thousand parts, hidden ones too, and took 12 ms of the frame a menu opens in.)
+    /// </summary>
+    internal bool Asleep
+    {
+        get => asleep;
+        set
+        {
+            asleep = value;
+            SetProcess(!value);
+            SetProcessInput(!value);
+            SetProcessUnhandledInput(!value);
+            SetProcessUnhandledKeyInput(!value);
+        }
+    }
 
     // The workplace board and the queue stand in these, and are put away while a pop-up lies over it.
     readonly Control queuePlace = new() { Name = "QueuePlace", MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -79,7 +98,7 @@ public partial class GameHud : CanvasLayer
     internal bool Warmed => warm.Done;
 
     // ---- Parts
-    Control frame = null!, old = null!;
+    Control frame = null!;
     Dimmer shade = null!;
     WhoBlock who = null!;
     /// <summary>The played person's round: where the keyboard goes when what it was on is gone, since a press there does no harm.</summary>
@@ -128,6 +147,8 @@ public partial class GameHud : CanvasLayer
 
     /// <summary>Who is under a screen point (<c>PlayInput.PersonAt</c>), for the name under the pointer.</summary>
     public Func<Vector2, string?>? PersonAt { get; set; }
+    /// <summary>Who is in the picture, the nearest first (<c>PlayInput.Near</c>), for a ring opened without the mouse.</summary>
+    public Func<IReadOnlyList<string>>? Near { get; set; }
     /// <summary>The house the camera looks into; null on the street.</summary>
     public Func<HouseSeen?>? HouseInView { get; set; }
 
@@ -157,17 +178,15 @@ public partial class GameHud : CanvasLayer
         warm.Covered = () => Muted;
         warmth.AddChild(warm);
         AddChild(warmth);
-        frame.AddChild(shade = new Dimmer());
+        frame.AddChild(shade = new Dimmer { Rests = true });
         reach = new ReachLabel(this);
         frame.AddChild(reach);
         frame.AddChild(person = new PersonLabel(this));
 
-        old = new Control { Name = "Old", TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Prefs.Theme() };
         talk = new TalkBubbles(this);
         pops = new PopLines(this);
         frame.AddChild(talk.Root);
         frame.AddChild(pops.Root);
-        frame.AddChild(old);
 
         toasts = Kit.Column(8);
         toasts.Name = "Toasts";
@@ -190,10 +209,7 @@ public partial class GameHud : CanvasLayer
         queuePlace.AddChild(queue);
         foreach (var part in new Control[] { bar, top, queue, guide }) part.Resized += () => { if (IsNodeReady()) LayoutFixed(); };
 
-        // Over the corner blocks: what opens (old panels still to be replaced stay in OldPanels).
-        var over = new Control { Name = "OldPanels", TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Prefs.Theme() };
-        panels = over;
-        frame.AddChild(over);
+        // Over the corner blocks: what opens.
         duty = new DutyPanel(this);
         frame.AddChild(dutyPlace);
         dutyPlace.AddChild(duty.Root);
@@ -207,10 +223,9 @@ public partial class GameHud : CanvasLayer
         goals = new GoalsPanel(this);
         frame.AddChild(goals.Root);
         pages = new JournalPanel(this);
-        over.AddChild(pages.Recap);
+        frame.AddChild(pages.Recap);
         frame.AddChild(pages.Root);
         family = new FamilyPanel(this);
-        over.AddChild(family.Ask);
         frame.AddChild(family.Root);
         justice = new JusticePanel(this);
         frame.AddChild(justice.Root);
@@ -225,15 +240,18 @@ public partial class GameHud : CanvasLayer
         picture = new PicturePanel(this);
         frame.AddChild(picture.Root);
         work = new WorkPanel(this);
-        frame.AddChild(work.Ask);
         frame.AddChild(work.Root);
         needs = new NeedsPanel(this);
         frame.AddChild(needs.Root);
-        prepare = [life, needs, goals, menus, pages, family];
         frame.AddChild(top.MoreList);
         frame.AddChild(queue.Waits);
         Week = new WeekSheet(this);
-        frame.AddChild(Week);
+        frame.AddChild(Week.Root);
+        // (Questions over all that opens: the day goes on, and one that is not seen is lost. Where they stand: SeatQuestions.)
+        frame.AddChild(work.Ask);
+        frame.AddChild(family.Ask);
+        frame.MoveChild(aside, -1);
+        prepare = [life, needs, goals, menus, pages, family, Week, work];
 
         popups.Track(duty.Root);
         popups.Register(life.Root, life.Toggle);
@@ -250,7 +268,7 @@ public partial class GameHud : CanvasLayer
         popups.Register(card.Root, (open) => { if (!open) card.Close(); });
         popups.Register(top.MoreList, top.Toggle);
         popups.Register(queue.Waits, queue.Toggle);
-        popups.Register(Week, Week.Toggle);
+        popups.Register(Week.Root, Week.Toggle);
         popups.Register(needs.Root, needs.Toggle);
         Kit.Block(bar, "right");
         duty.Root.AddToGroup(Kit.KeepOff);
@@ -263,9 +281,6 @@ public partial class GameHud : CanvasLayer
         Nav.Changed += Ordered;
         Relayout();
     }
-
-    /// <summary>What the player opens, one at a time, and in the old panels' measure.</summary>
-    Control panels = null!;
 
     /// <summary>The camera goes to the played person, near enough to see them, and stays with them.</summary>
     void GoTo()
@@ -292,13 +307,53 @@ public partial class GameHud : CanvasLayer
         return p / OldScale;
     }
 
+    readonly Dictionary<string, Rect2> heads = new();
+    ulong headed = ulong.MaxValue;
+    /// <summary>Where everybody's head is drawn, hair and all, in units. Worked out once a frame, and only when something asks.</summary>
+    internal IReadOnlyDictionary<string, Rect2> Heads()
+    {
+        var frames = Engine.GetProcessFrames();
+        if (frames == headed) return heads;
+        headed = frames;
+        heads.Clear();
+        if (state is not { } s) return heads;
+        foreach (var id in s.People.Keys)
+        {
+            if (FaceAt?.Invoke(id) is not { } face || Project?.Invoke(face) / AppliedScale is not { } middle ||
+                Project?.Invoke(face + Vector3.Up * 0.27f) / AppliedScale is not { } crown) continue;
+            var half = Vector2.One * middle.DistanceTo(crown);
+            heads[id] = new Rect2(middle - half, half * 2);
+        }
+        return heads;
+    }
+
+    internal static ChoiceRing.Box BoxOf(Rect2 r) => new(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y);
+
+    /// <summary>How far a line over somebody moves to lie on no head, on none of these and under nothing of the HUD; null: nowhere.</summary>
+    internal Vector2? OffHeads(Rect2 line, Vector2 now, IReadOnlyList<Rect2> others)
+    {
+        List<ChoiceRing.Box> keeps = [.. Heads().Values.Select(BoxOf), .. others.Select(BoxOf)];
+        var screen = new Rect2(Vector2.Zero, FrameSize);
+        bool Free(ChoiceRing.Box at)
+        {
+            var r = new Rect2(at.X, at.Y, at.W, at.H);
+            return screen.Encloses(r) && !Covered(r) && !aside.Covers(r);
+        }
+        return KitRules.OffHeads(BoxOf(line), (now.X, now.Y), keeps, Free) is { } by ? new Vector2(by.X, by.Y) : null;
+    }
+
     /// <summary>A stand-in for <see cref="Anchor"/> without drawn figures (the preview).</summary>
     internal Func<string, Vector3?>? Spots { get; set; }
 
     /// <summary>What does not fit just now (<see cref="HudFit"/>).</summary>
     internal System.Collections.Generic.List<string> Fit() => HudFit.Check(frame);
 
-    internal void ClosePopups(Control? except = null) => popups.CloseAll(except);
+    internal void ClosePopups(Control? except = null)
+    {
+        // (A ring that is still on its way is not seen yet, and goes too.)
+        if (card is { Target: not null } && except != card.Root && !CardOpen) card.Close();
+        popups.CloseAll(except);
+    }
 
     internal void Post(HudCommand command) => session?.Post(command);
 
@@ -317,11 +372,6 @@ public partial class GameHud : CanvasLayer
         Pane.Follow();
         warmth.Scale = Scale;
         warm.Again(AppliedScale);
-        foreach (var layer in new[] { old, panels })
-        {
-            layer.Scale = Vector2.One * (OldScale / AppliedScale);
-            layer.Size = size / OldScale;
-        }
         LayoutFixed();
     }
 
@@ -336,7 +386,6 @@ public partial class GameHud : CanvasLayer
     void Preferred()
     {
         Kit.Theme();
-        old.Theme = panels.Theme = Prefs.Theme();
         Tips();
         if (State != null) aside.Paint(State);
         Relayout();
@@ -360,7 +409,7 @@ public partial class GameHud : CanvasLayer
             foreach (var child in parent.GetChildren().OfType<Control>())
                 foreach (var stop in Stops(child)) yield return stop;
         }
-        Nav.Order([.. popups.Open().SelectMany(Stops), .. Stops(aside), .. Stops(queue), .. guide.Stops, .. who.Stops, .. clock.Stops, .. bar.Stops, .. top.Stops, .. Stops(aside.World)]);
+        Nav.Order([.. popups.Open().SelectMany(Stops), .. Stops(work.Ask), .. Stops(family.Ask), .. Stops(aside), .. Stops(pages.Recap), .. Stops(queue), .. guide.Stops, .. who.Stops, .. clock.Stops, .. bar.Stops, .. top.Stops, .. Stops(aside.World)]);
     }
 
     /// <summary>Where the lower right corner of a panel goes: over the row that opens it.</summary>
@@ -385,13 +434,13 @@ public partial class GameHud : CanvasLayer
         guide.Position = new Vector2(Edge, Foot);
         top.MoreList.Size = top.MoreList.GetCombinedMinimumSize();
         top.MoreList.Position = new Vector2(size.X - Edge - top.MoreList.Size.X, top.Position.Y + top.Size.Y + 14).Round();
-        Week.Place(size, clock.Position.Y - 14 - (clock.Held ? 54 : 0));
         var leftBottom = (queue.Visible ? queue.Position.Y : who.Position.Y) - 14;
         var corner = PanelCorner;
         purse.Place(size, leftBottom);
         queue.Waits.Fit(new Vector2(Edge + queue.Waits.Size.X, leftBottom), leftBottom - 24);
         foreach (var place in new Action<Vector2, float>[] { homes.Place, wardrobe.Place, picture.Place, work.Place }) place(size, corner.Y);
         needs.Fit();
+        Week.Fit();
         life.Fit();
         menus.Fit();
         goals.Fit();
@@ -400,18 +449,17 @@ public partial class GameHud : CanvasLayer
         toasts.Size = new Vector2(wide, 0);
         toasts.Position = new Vector2((size.X - wide) / 2, 24);
 
-        // The old panels, in their own units.
+        // (For what is still reckoned in the old panels' units.)
         var by = AppliedScale / OldScale;
-        var room = panels.Size;
         LeftShelf = (size.Y - leftBottom) * by;
         RightShelf = (size.Y - bar.Position.Y) * by;
-        duty.Layout(size, size.Y - leftBottom - 12);
-        pages.Layout(room, RightShelf);
-        family.Layout(room);
+        duty.Place(new Vector2(Edge, leftBottom), leftBottom - Foot);
+        pages.Layout();
+        family.Layout();
 
         // The notices stand under the house bar, or beside a panel that reaches up to them.
         var from = new Vector2(size.X - Edge, top.Position.Y + top.Size.Y + 14);
-        var bottom = corner.Y - pages.RecapTaken * OldScale / AppliedScale;
+        var bottom = corner.Y - pages.RecapTaken;
         aside.Place(from, bottom);
         if (popups.Open().Any((open) => open != card.Root && open.GetGlobalRect().Position.X > size.X / 2)) aside.Place(from, bottom, beside: true);
         foreach (var open in popups.Open())
@@ -421,7 +469,89 @@ public partial class GameHud : CanvasLayer
             aside.Place(from, bottom, beside: true);
         }
         StepAside();
+        SeatQuestions();
         Ordered();
+    }
+
+    /// <summary>The cards on show that wait for an answer.</summary>
+    IEnumerable<Control> Questions()
+    {
+        if (aside.Asks && aside.IsVisibleInTree()) yield return aside;
+        if (Kit.Shown(work.Ask)) yield return work.Ask;
+        if (Kit.Shown(family.Ask)) yield return family.Ask;
+    }
+
+    int told;
+    readonly List<(Control Card, Vector2 Size, Vector2 At)> seated = new();
+    Vector2 seatedFrame;
+    /// <summary>
+    /// The questions that come by themselves and do not wait for ever. At work, and the partner's: in the middle at the top, or as near to that as
+    /// it lies on no open panel, nothing else that stands there and nobody's face. A housemate's stays in its corner (<see cref="aside"/>) unless
+    /// something is open there. Each is always in sight, and none lies on another: what else stands there gives way, the guide first. Once
+    /// placed they stay while nothing comes in their way.
+    /// </summary>
+    void SeatQuestions()
+    {
+        const float air = 14;
+        var asks = aside.Asks;
+        if (!Questions().Any()) { seated.Clear(); told = 0; return; }
+        var by = OldScale / AppliedScale;
+        List<ChoiceRing.Box> Air(IEnumerable<Rect2> those) => those.Select((r) => BoxOf(r.Grow(air))).ToList();
+        // (The ring goes round them, not they round the ring.)
+        var open = Air(popups.Open().Where((p) => p != card.Root).Select((p) => p.GetGlobalRect()));
+        var stands = Air(Standing(work.Ask, family.Ask, guide, aside).Select((r) => new Rect2(r.Position * by, r.Size * by)));
+        if (queuePlace.Visible && queue.Visible) stands.Add(BoxOf(queue.GetGlobalRect().Grow(air)));
+        // (Its corner is free as long as no panel reaches into it.)
+        var corner = BoxOf(new Rect2(aside.Position, aside.Size));
+        var moves = asks && open.Exists((k) => k.Meets(corner.Grown(-1.5f)));
+        if (!moves && aside.Visible) stands.Add(corner.Grown(air));
+        List<(Control Card, ChoiceRing.Box Own)> cards = [];
+        if (moves) cards.Add((aside, corner));
+        foreach (var ask in Questions())
+        {
+            if (ask == aside) continue;
+            var size = ask.GetGlobalRect().Size;
+            cards.Add((ask, new((frame.Size.X - size.X) / 2, 84, size.X, size.Y)));
+        }
+        bool Stays((Control Card, ChoiceRing.Box Own) c, int i) => seated[i].Card == c.Card && seated[i].Size == new Vector2(c.Own.W, c.Own.H) &&
+            new ChoiceRing.Box(seated[i].At.X, seated[i].At.Y, c.Own.W, c.Own.H).Grown(-1.5f) is var now && !stands.Exists((k) => k.Meets(now));
+        if (seatedFrame != frame.Size || seated.Count != cards.Count || cards.Where((c, i) => !Stays(c, i)).Any())
+        {
+            var room = new ChoiceRing.Box(Edge, Foot, frame.Size.X - 2 * Edge, frame.Size.Y - 2 * Foot);
+            List<ChoiceRing.Box> lead = guide.IsVisibleInTree() ? Air([guide.GetGlobalRect()]) : [];
+            List<ChoiceRing.Box> mine = [], faces = [];
+            foreach (var (id, head) in Heads())
+            {
+                var box = BoxOf(head.Grow(6));
+                if (room.Meets(box)) (id == state?.AgentId ? mine : faces).Add(box);
+            }
+            List<ChoiceRing.Box> fixedOnes = moves || !asks ? open : [.. open, corner.Grown(air)];
+            var boxes = cards.ConvertAll((c) => c.Own);
+            var at = KitRules.Seats(boxes, room, [.. stands, .. lead, .. mine, .. faces], [.. stands, .. mine, .. faces],
+                [.. stands, .. lead, .. mine], [.. stands, .. mine], [.. stands, .. lead], stands, fixedOnes)
+                // (Larger than all the room beside what the player opened: over that.)
+                ?? KitRules.Seats(boxes, room, (IReadOnlyList<ChoiceRing.Box>[])[[]]) ?? boxes.ConvertAll((b) => (Mathf.Max(room.X, b.X), Mathf.Max(room.Y, b.Y)));
+            seated.Clear();
+            seatedFrame = frame.Size;
+            for (var i = 0; i < cards.Count; i++) seated.Add((cards[i].Card, new Vector2(boxes[i].W, boxes[i].H), new Vector2(at[i].Item1, at[i].Item2).Round()));
+        }
+        foreach (var (card, size, at) in seated)
+        {
+            if (card.GlobalPosition != at) card.GlobalPosition = at;
+            var there = new Rect2(at, size);
+            if (guidePlace.Visible && there.Intersects(guide.GetGlobalRect())) guidePlace.Visible = false;
+            if (queuePlace.Visible && there.Intersects(queue.GetGlobalRect())) queuePlace.Visible = false;
+            if (dutyPlace.Visible && there.Intersects(duty.Root.GetGlobalRect())) dutyPlace.Visible = false;
+            // (The short lines at the top, three at most, go under it.)
+            if (there.Intersects(new Rect2(toasts.Position, new Vector2(toasts.Size.X, 190)))) toasts.Position = new Vector2(toasts.Position.X, there.End.Y + 10);
+        }
+        // (A ring that is open goes out of the way of one that has just come.)
+        var places = new HashCode();
+        foreach (var question in Questions()) places.Add(question.GetGlobalRect());
+        var now = places.ToHashCode();
+        if (now == told) return;
+        told = now;
+        if (CardOpen) Callable.From(card.Again).CallDeferred();
     }
 
     /// <summary>
@@ -451,7 +581,10 @@ public partial class GameHud : CanvasLayer
         var open = popups.Open().Where((p) => p != card.Root).Select((p) => p.GetGlobalRect()).ToList();
         dutyPlace.Visible = !open.Any((r) => r.Intersects(duty.Root.GetGlobalRect()));
         QueueAside();
-        aside.Visible = aside.Position.X > Edge && !open.Any((r) => r.Intersects(aside.GetGlobalRect()));
+        // (With a question on it, it goes elsewhere instead: SeatQuestions.)
+        aside.Visible = aside.Asks || aside.Position.X > Edge && !open.Any((r) => r.Intersects(aside.GetGlobalRect()));
+        // (The board of the workplace too: in a low window it needs the whole side.)
+        if (duty.Expanded) open.Add(duty.Root.GetGlobalRect());
         guidePlace.Visible = !open.Any((r) => r.Intersects(guide.GetGlobalRect()));
         bar.Lit();
         LitSubpages();
@@ -473,15 +606,17 @@ public partial class GameHud : CanvasLayer
     }
 
     /// <summary>What stands on the frame now, in the old panels' units, for a part that must keep clear of it.</summary>
-    internal IEnumerable<Rect2> Standing()
+    /// <param name="but">Left out.</param>
+    internal IEnumerable<Rect2> Standing(params Control[] but)
     {
         var by = AppliedScale / OldScale;
         foreach (var part in new Control[] { who, clock, bar, top, guide, aside })
-            if (part.IsVisibleInTree() && part.Size.X > 1) yield return new Rect2(part.GetGlobalRect().Position * by, part.GetGlobalRect().Size * by);
+            if (!but.Contains(part) && part.IsVisibleInTree() && part.Size.X > 1) yield return new Rect2(part.GetGlobalRect().Position * by, part.GetGlobalRect().Size * by);
         if (duty.Sign.IsVisibleInTree()) yield return new Rect2(duty.Sign.Position * by, duty.Sign.Size * by);
         if (duty.Root.IsVisibleInTree()) yield return new Rect2(duty.Root.Position * by, duty.Root.Size * by);
-        if (family.Ask.Visible) yield return new Rect2(family.Ask.Position, family.Ask.Size);
-        if (work.Ask.Visible) yield return new Rect2(work.Ask.GetGlobalRect().Position * by, work.Ask.GetGlobalRect().Size * by);
+        if (family.Ask.Visible && !but.Contains(family.Ask)) yield return new Rect2(family.Ask.GetGlobalRect().Position * by, family.Ask.GetGlobalRect().Size * by);
+        if (pages.Recap.Visible) yield return new Rect2(pages.Recap.GetGlobalRect().Position * by, pages.Recap.GetGlobalRect().Size * by);
+        if (work.Ask.Visible && !but.Contains(work.Ask)) yield return new Rect2(work.Ask.GetGlobalRect().Position * by, work.Ask.GetGlobalRect().Size * by);
         foreach (var p in popups.Open()) if (p != card.Root) yield return new Rect2(p.GetGlobalRect().Position * by, p.GetGlobalRect().Size * by);
     }
 
@@ -506,9 +641,12 @@ public partial class GameHud : CanvasLayer
     /// <summary>Opens More (a preview's <c>--open=more</c>).</summary>
     internal void OpenMore() => top.Toggle(true);
 
+    internal Control WeekButton => clock.Hour;
     internal Control HomesButton => top.Homes;
     internal Control PeopleButton => bar.People;
     internal Control GoalsButton => bar.Goals;
+    internal Control WorkButton => bar.Work;
+    internal Control SkillsButton => bar.Skills;
     internal Control MoodButton => bar.Mood;
     internal Control NeedsButton => bar.Needs;
     internal Control JournalButton => bar.Journal;
@@ -541,6 +679,23 @@ public partial class GameHud : CanvasLayer
     public void OpenCard(string target, Vector3? ground = null, int story = 0) => card.Open(target, ground, story);
 
     public void CloseCard() => card.Close();
+
+    /// <summary>The ring by a key or the pad: over what is in reach, else the nearest person in view; once more, over the next of them.</summary>
+    void Choices()
+    {
+        // (A door or the workplace has one thing to do and no ring: the pad's button does what the label says.)
+        if (Nav.Pad && card.Target == null && state?.Reach is { Kind: not ("object" or "person"), Verb.Length: > 0 } && UseReach != null) { UseReach(); return; }
+        var reach = state?.Reach switch
+        {
+            { Kind: "object" } thing => thing.Id,
+            { Kind: "person" } other => Hearth.Core.Sim.SocialOffers.PERSON_TARGET + other.Id,
+            _ => "",
+        };
+        var next = KitRules.NextTarget(reach, Near?.Invoke() ?? [], card.Target);
+        if (next.Length == 0) { Toast("Nobody is in view, and nothing is at hand"); return; }
+        Nav.On = true;
+        if (next != card.Target) OpenCard(next);
+    }
 
     /// <summary>What the played person's own tile and the orange pill say already.</summary>
     bool Known(string line) => State is { } s && s.Name.Split(' ')[0] is { Length: > 0 } me && (line == $"{me} is starving" || line == $"{me} is exhausted");
@@ -754,10 +909,24 @@ public partial class GameHud : CanvasLayer
             return;
         }
         if (aside.AnswerKey(e)) { GetViewport().SetInputAsHandled(); return; }
+        // (From wherever the focus is: A would press that.)
+        if (e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.RightShoulder } && state != null && !Muted && frame.Visible && !Nav.Typing(GetViewport()))
+        {
+            Choices();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.DpadUp or JoyButton.DpadDown or JoyButton.DpadLeft or JoyButton.DpadRight }
             && !Muted && !popups.AnyOpen() && GetViewport().GuiGetFocusOwner() == null)
         {
             Nav.Into(bar.Needs);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        // (A ring on its way is called off.)
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } or InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B } && card.Target != null && !CardOpen && !popups.AnyOpen())
+        {
+            card.Close();
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -783,6 +952,8 @@ public partial class GameHud : CanvasLayer
         if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click)
         {
             var at = click.Position / AppliedScale;
+            // (An answer to a question beside what is open does not shut that.)
+            foreach (var question in Questions()) if (question.GetGlobalRect().HasPoint(at)) return;
             menus.ClickedAt(at);
             homes.ClickedAt(at);
             wardrobe.ClickedAt(at);
@@ -839,6 +1010,9 @@ public partial class GameHud : CanvasLayer
                 break;
             case "work":
                 work.Toggle(!work.IsOpen);
+                break;
+            case "ring":
+                Choices();
                 break;
             case "pause":
                 SetPace((state?.TimeScale ?? 0) <= 0 ? paceMemory : 0);

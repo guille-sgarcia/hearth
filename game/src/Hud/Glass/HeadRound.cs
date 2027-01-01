@@ -218,6 +218,23 @@ public sealed partial class HeadRound : KitButton
         }
     }
 
+    TextureRect? sign;
+
+    /// <summary>An icon in the round instead of a face, for someone there is no portrait of: a baby. Empty: the face again.</summary>
+    public HeadRound Sign(string icon)
+    {
+        if (sign == null)
+        {
+            if (icon.Length == 0) return this;
+            Face.AddChild(sign = Kit.Icon(icon, Mathf.Round(size * 0.58f), Kit.IconInk));
+            Settle();
+        }
+        sign.Visible = icon.Length > 0;
+        face.Visible = !sign.Visible;
+        if (sign.Visible) sign.Texture = HudIcons.Get(icon);
+        return this;
+    }
+
     BadgeOf? badge;
 
     /// <summary>A small mark at its lower right. Warned: orange, and an orange ring round the whole, for a low need. Empty for none.</summary>
@@ -294,6 +311,11 @@ public sealed partial class HeadRound : KitButton
         (disc.Position, disc.Size) = (new Vector2(ring, ring), Size - new Vector2(ring, ring) * 2);
         (face.Position, face.Size) = (disc.Position, disc.Size);
         disc.Glaze = new Glaze(ground.Top, ground.Foot, Radius: 999, Shadow: 0, Rim: 0, Reach: 0);
+        if (sign != null)
+        {
+            sign.Size = sign.CustomMinimumSize;
+            sign.Position = ((Size - sign.Size) / 2).Round();
+        }
         if (badge == null) return;
         badge.Size = Vector2.One * Mathf.Round(Mathf.Max(22, size * 0.34f));
         badge.Position = (Size - badge.Size + new Vector2(3, 3)).Round();

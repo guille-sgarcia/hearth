@@ -31,6 +31,8 @@ public sealed class HouseholdMenus : InfoPanel
     readonly Pill changeLook;
     readonly Pill focus = new("Look at them", Kit.Green) { Name = "LookAt", Icon = "eye" };
     string query = "", filter = "Everyone", selected = "";
+    /// <summary>The tab asked for from outside, and the player's own, which comes back the next time.</summary>
+    string? wanted, before;
     HudBond? shown;
     HudMember? dressed;
     string player = "";
@@ -38,7 +40,7 @@ public sealed class HouseholdMenus : InfoPanel
     public HouseholdMenus(GameHud hud) : base(hud, "People", "PeopleMenu")
     {
         search = new TextField("Search people", text => { query = text.Trim(); Filter(); }) { Name = "SearchPeople" };
-        tabs = new Segments(["Home", "Friends", "Everyone"], filter, tab => { filter = tab; Filter(); });
+        tabs = new Segments(["Home", "Friends", "Everyone"], filter, tab => { filter = tab; before = null; Filter(); });
         Root.Top.AddChild(search);
         Root.Top.AddChild(tabs);
         Root.Body.AddChild(list);
@@ -108,7 +110,32 @@ public sealed class HouseholdMenus : InfoPanel
 
     protected override Control ButtonOnTray => hud.PeopleButton;
     protected override Control First => list;
-    protected override void Reset() => Page("");
+    protected override void Reset()
+    {
+        if (wanted != null)
+        {
+            before ??= filter;
+            tabs.Chosen = filter = wanted;
+            if (query.Length > 0) search.Wipe();
+        }
+        else if (before != null)
+        {
+            tabs.Chosen = filter = before;
+            before = null;
+        }
+        wanted = null;
+        Page("");
+    }
+
+    /// <summary>The household's own page (the "+4" at the housemates), whatever was looked at before.</summary>
+    internal void ShowHome()
+    {
+        wanted = "Home";
+        if (!Open) { Toggle(true); return; }
+        Reset();
+        Filter();
+        Nav.Into(list, tabs);
+    }
 
     void Dress(bool open)
     {

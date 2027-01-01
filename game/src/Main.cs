@@ -458,6 +458,16 @@ public partial class Main : Node3D
         if (_census) GetTree().Quit();
     }
 
+    /// <summary>Everybody in the picture: residents, passers-by and small children on their feet.</summary>
+    IEnumerable<(string Id, Vector3 Face, Vector3 Feet)> Bodies()
+    {
+        foreach (var view in new[] { _people, _street?.Walking, _little.Walkers })
+        {
+            if (view == null) continue;
+            foreach (var (id, body) in view.People()) yield return (id, body.HeadWorld, body.GlobalPosition);
+        }
+    }
+
     /// <summary>The play HUD on the session: cards from clicks, the view's commands.</summary>
     void AddHud(PictureSettings picture)
     {
@@ -469,9 +479,11 @@ public partial class Main : Node3D
         _hud.Project = (p) => _camera.IsPositionBehind(p) ? null : _camera.UnprojectPosition(p);
         _hud.Anchor = (id) => _people.DrawnAt(id);
         _hud.FaceAt = _people.FaceAt;
+        _hud.Bodies = Bodies;
         _hud.PictureChanged += ApplyPicture;
         _hud.TopOf = _people.Beds!.TopOf;
         _hud.PersonAt = _input.PersonAt;
+        _hud.Near = _input.Near;
         _hud.HouseInView = HouseInView;
         _hud.ViewedFloor = () => _state.Player?.Y > 1.8f ? 1 : 0;
         _hud.UseReach = () => _session.Sim.SetControl(0, 0, interact: true);
@@ -595,12 +607,14 @@ public partial class Main : Node3D
     {
         var eye = _camera.GlobalPosition;
         _session.Refresh(delta, eye.X, eye.Z);
+        Hearth.View.ShaderKeep.Play(delta);
         ReadSim();
         _bench?.Direct(_state);
         foreach (var tv in Televisions)
             if (tv.IsVisibleInTree()) tv.Update(_session.Snapshot, _state.Hour, delta);
         foreach (var lamp in Lamps)
             if (lamp.IsVisibleInTree()) lamp.Update(_state);
+        View.LampView.Share(Lamps);
         if (_menus.OnTitle)
         {
             _menus.TickTitle((float)delta, _state);
@@ -859,16 +873,24 @@ public partial class Main : Node3D
         // (The day is written first, however long that takes; only then may a hung end be cut short.)
         _session?.FinishSaving();
         LogOff.Unheed();
-        GD.Print("Closed: nothing is left to save");
+        if (WayOut.LastSave is { IsCompleted: true } told && (told.Exception?.Message ?? told.Result) is { } wrong)
+        {
+            GD.PushError($"Told to end, and the day was not saved: {wrong}");
+            GD.Print("Closed: the day could not be saved");
+            WayOut.Quit(GetTree(), WayOut.NOT_SAVED);
+        }
+        else GD.Print("Closed: nothing is left to save");
+        Faults.Closed();
         WayOut.Begin();
         WayOut.Hide();
         _session?.Dispose();
         WayOut.Settle(() => PeopleView.Idle);
         PeopleView.DropWaiting();
         WayOut.HandBack();
-        WayOut.KeepShaders();
         Faults.End();
         Strain.End();
+        // (Last: whoever starts the game again meanwhile finds the day saved and no mark of a game that is still there.)
+        if (WayOut.Full <= 0) Hearth.View.ShaderKeep.Close();
         WayOut.Still();
     }
 

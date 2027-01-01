@@ -19,7 +19,7 @@ public sealed partial class AsideColumn : VBoxContainer
     readonly List<(HudHelp Help, Pill Label)> needs = new();
     readonly List<Rect2> keeps = new();
     public Control World { get; } = new() { Name = "Trouble", MouseFilter = MouseFilterEnum.Ignore };
-    public bool Covers(Rect2 box) => World.Visible && needs.Any(n => n.Label.GetRect().Intersects(box));
+    public bool Covers(Rect2 box) => World.Visible && needs.Any(n => n.Label.Visible && n.Label.GetRect().Intersects(box));
     readonly List<TextureRect> arrows = new();
     string stamp = "", passed = "";
     public event System.Action? Alerted;
@@ -117,7 +117,8 @@ public sealed partial class AsideColumn : VBoxContainer
         countdown.Text = $"{left} min left";
     }
 
-    bool Asks => pending != null && !answered.HasValue;
+    /// <summary>Somebody waits for an answer, and not for ever: this must be in sight.</summary>
+    internal bool Asks => pending != null && !answered.HasValue;
     bool Reminds => reminder != null || work != null;
 
     /// <summary>Work and a meeting on one card: by themselves with a picture, as short lines when a question stands over them or there are two.</summary>

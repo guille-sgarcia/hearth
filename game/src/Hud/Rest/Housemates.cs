@@ -39,7 +39,7 @@ public sealed partial class Housemates : Control
         AddChild(phone);
         phone.Size = new Vector2(58, 58);
         phone.Pressed += () => { if (hud.State is { Phone: { } line } s) hud.Post(new HudCommand.Use(s.AgentId, line.ObjectId, line.Offer)); };
-        more.Pressed += () => hud.menus.TogglePeople(true);
+        more.Pressed += () => hud.menus.ShowHome();
     }
 
     public Housemates() : this(null!) { }

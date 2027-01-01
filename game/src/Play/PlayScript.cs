@@ -573,6 +573,18 @@ public partial class PlayScript : Node
             await Move(again + new Vector2(1 - 2 * (tries % 2), 0));
             over = GetViewport().GuiGetHoveredControl();
         }
+        // (A ring whose next parts are on their way changes places with them in a moment.)
+        for (var tries = 0; tries < 30 && kind == "hud" && _hud.card.Changing; tries++) await Frames(1);
+        // (Nor is anything pressed that is still sliding into its place.)
+        if (kind == "hud")
+            for (var (tries, was) = (0, where().At); tries < 30; tries++)
+            {
+                await Frames(1);
+                var now = where().At;
+                if (now == was) break;
+                was = now;
+                if (now is { } to) await Move(to);
+            }
         if (kind == "hud")
         {
             var target = Find(rest);
@@ -593,6 +605,7 @@ public partial class PlayScript : Node
             GD.Print($"Script: {rest} was painted again under the pointer");
             return await Click(kind, rest, press, twice, repeats + 1);
         }
+        if (button != null && !took && IsInstanceValid(button)) GD.Print($"Script: {rest} did not take the press; over it is {(GetViewport().GuiGetHoveredControl() is { } there ? Path(there) : "nothing")}");
         if (!twice) return null;
         Push(MouseButton.Left, twice: true);
         await Frames(2);
@@ -1091,6 +1104,7 @@ public partial class PlayScript : Node
             case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : _hud.pops.Missing(arg);
             case "reach": return Unreached();
             case "focus": return GetViewport().GuiGetFocusOwner() is { } on ? Path(on).Contains(arg, StringComparison.OrdinalIgnoreCase) || TextOf(on).Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"it is on {Path(on)}" : "nothing has the focus";
+            case "ring": return _hud.card.Misplaced(arg);
             case "card": return state.Card != null && _hud.card.Root.Visible && state.Card.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the card is \"{state.Card?.Title ?? "shut"}\"";
             case "picture": return Hearth.Hud.Glass.Faces.Source?.Of(arg) != null ? null : "no picture of them yet";
             case "portrait": return Hearth.Hud.Glass.Faces.Source is not FaceStudio studio ? "no pictures here" : studio.FaultOf(arg);

@@ -25,7 +25,7 @@ public partial class PlayBuild : Node
     readonly LaneView _view;
     readonly Camera3D _camera;
     readonly Func<IEnumerable<Node>> _quiet;
-    readonly List<(Node Node, ProcessModeEnum Mode, bool Visible)> _quieted = new();
+    readonly List<System.Action> _quieted = new();
     World? _world;
     double _pace = 1;
     bool _opening;
@@ -96,6 +96,7 @@ public partial class PlayBuild : Node
         CheckRow buy = null!, sell = null!;
         VBoxContainer rows = null!;
         int request;
+        double pace;
 
         public HomesModal(PlaySession session, Action<string?> openLot, System.Action closed)
         {
@@ -132,6 +133,9 @@ public partial class PlayBuild : Node
 
             // (The game behind it gets no key while it is up: neither the camera, nor the next person, nor Build.)
             Nav.Alone = this;
+            // (And the day is held: it lies over the questions that do not wait.)
+            pace = session.Sim.Pace;
+            session.Sim.Pace = 0;
             GetViewport().SizeChanged += Relayout;
             Relayout();
             Kit.Show(sheet, true);
@@ -147,6 +151,8 @@ public partial class PlayBuild : Node
 
         public void Dismiss()
         {
+            // (Here, not when it has left the tree: building, opened from it, notes the pace to go back to.)
+            if (session.Sim.Pace == 0) session.Sim.Pace = pace;
             closed();
             QueueFree();
         }
@@ -228,17 +234,6 @@ public partial class PlayBuild : Node
 
             void Listing(string name, IEnumerable<(string Text, Color Colour)> lines, string? reason, params (string Label, Color Ground, System.Action Press)[] actions)
             {
-                var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-                var box = new StyleBoxFlat
-                {
-                    BgColor = new Color(Colors.White, 0.90f), BorderColor = new Color(Kit.Ink, 0.14f),
-                    ContentMarginLeft = 16, ContentMarginRight = 16, ContentMarginTop = 12, ContentMarginBottom = 12,
-                    AntiAliasingSize = 0.7f,
-                };
-                box.SetBorderWidthAll(1);
-                box.SetCornerRadiusAll(16);
-                card.AddThemeStyleboxOverride("panel", box);
-
                 var row = Kit.Row(12);
                 row.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                 var info = Kit.Column(3);
@@ -262,8 +257,7 @@ public partial class PlayBuild : Node
                 if (reason != null)
                     actCol.AddChild(Kit.Words(reason, 18, 640, Kit.LowInk, wrap: true, most: 220));
                 row.AddChild(actCol);
-                card.AddChild(row);
-                rows.AddChild(card);
+                rows.AddChild(GlassSheet.Card(row, 16, 12));
             }
 
             if (green)
@@ -283,13 +277,7 @@ public partial class PlayBuild : Node
             {
                 using var asks = Nav.Keep(sheet);
                 HudParts.Clear(rows);
-                var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-                var box = new StyleBoxFlat { BgColor = new Color(Colors.White, 0.94f), BorderColor = new Color(Kit.Ink, 0.16f), ContentMarginLeft = 18, ContentMarginRight = 18, ContentMarginTop = 16, ContentMarginBottom = 16, AntiAliasingSize = 0.7f };
-                box.SetBorderWidthAll(1);
-                box.SetCornerRadiusAll(16);
-                card.AddThemeStyleboxOverride("panel", box);
                 var col = Kit.Column(10);
-                card.AddChild(col);
                 col.AddChild(Kit.Words($"Sell {name}?", 22, 740, Kit.Ink));
                 col.AddChild(Kit.Words($"You will receive +{sellFor:0} marks and give up this plot and anything built on it.", 18, 560, Kit.Soft, wrap: true, most: 540));
                 var btns = Kit.Row(10);
@@ -300,7 +288,7 @@ public partial class PlayBuild : Node
                 btns.AddChild(yes);
                 btns.AddChild(no);
                 col.AddChild(btns);
-                rows.AddChild(card);
+                rows.AddChild(GlassSheet.Card(col, 18, 16));
                 Callable.From(Relayout).CallDeferred();
             }
 
@@ -470,21 +458,10 @@ public partial class PlayBuild : Node
         if (on)
         {
             _quieted.Clear();
-            foreach (var node in _quiet())
-            {
-                var visible = node is CanvasLayer layer ? layer.Visible : true;
-                _quieted.Add((node, node.ProcessMode, visible));
-                node.ProcessMode = ProcessModeEnum.Disabled;
-                if (node is CanvasLayer canvas) canvas.Visible = false;
-            }
+            foreach (var node in _quiet()) _quieted.Add(Hearth.Hud.AtRest.Put(node));
             return;
         }
-        foreach (var (node, mode, visible) in _quieted)
-        {
-            if (!GodotObject.IsInstanceValid(node)) continue;
-            node.ProcessMode = mode;
-            if (node is CanvasLayer canvas) canvas.Visible = visible;
-        }
+        foreach (var back in _quieted) back();
         _quieted.Clear();
     }
 }

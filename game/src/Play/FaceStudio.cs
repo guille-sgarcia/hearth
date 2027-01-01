@@ -259,8 +259,11 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     /// <summary>What was found on disk is up at once; what was not is asked for.</summary>
     void Found()
     {
+        var from = Godot.Time.GetTicksUsec();
         foreach (var (key, (job, file)) in _seeking.Where((s) => s.Value.File.IsCompleted).ToList())
         {
+            // (A list of people finds all of theirs at once: for two milliseconds of a frame, and the rest in the next.)
+            if (Godot.Time.GetTicksUsec() - from > 2000) return;
             _seeking.Remove(key);
             if (file.Result is { } had)
             {
@@ -483,12 +486,15 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         Made++;
         _anew.Remove(key);
         var folder = ProjectSettings.GlobalizePath(Own);
-        using (var copy = (Image)bust.Duplicate())
+        var copy = (Image)bust.Duplicate();
+        Beside.Run(Task.Run(() =>
         {
-            copy.ClearMipmaps();
-            var data = copy.SaveWebpToBuffer(true, 0.93f);
-            Task.Run(() => ToDisk(folder, key, data));
-        }
+            using (copy)
+            {
+                copy.ClearMipmaps();
+                ToDisk(folder, key, copy.SaveWebpToBuffer(true, 0.93f));
+            }
+        }));
         Keep(job, mood, bust, head);
         Next();
     }

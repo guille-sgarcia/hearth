@@ -1523,6 +1523,14 @@ public partial class BuildHud : CanvasLayer
             Face.AddChild(_priceLabel);
 
             Pressed += () => _onPress?.Invoke();
+            // (Its model is read beside the game while the pointer or the keyboard is on it: a press then does not wait for it.)
+            MouseEntered += ReadAhead;
+            FocusEntered += ReadAhead;
+        }
+
+        void ReadAhead()
+        {
+            if (_card.Kind is { } kind) BuildKit.Shared.Ask(HouseholdView.StemOf(kind, _card.Catalog));
         }
 
         public void SetCardSize(float w, float h)

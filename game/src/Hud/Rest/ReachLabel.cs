@@ -29,11 +29,30 @@ public sealed partial class ReachLabel : Control
         AddChild(label);
         label.Add(key, first: true);
         label.Pressed += () => hud.UseReach?.Invoke();
+        // (It stands in no container: nothing else makes it narrower again.)
+        label.MinimumSizeChanged += () =>
+        {
+            label.Size = label.GetCombinedMinimumSize();
+            (at, layout, previous) = (new Vector2(float.NaN, 0), -1, null);
+        };
         // (Tab goes through what is on the screen to stay; this comes and goes as they walk, and has its key.)
         label.FocusMode = FocusModeEnum.None;
     }
 
     public ReachLabel() : this(null!) { }
+
+    public override void _EnterTree() => Nav.Changed += Renamed;
+    public override void _ExitTree() => Nav.Changed -= Renamed;
+
+    /// <summary>From the keys to the pad or back: the other name on its cap.</summary>
+    void Renamed()
+    {
+        if (reach == null || key.Key == KitRules.ReachCap(Nav.Pad, Menu.Prefs.Keys.KeyOf("use"))) return;
+        var now = reach;
+        reach = null;
+        if (hud.State is { Reach: { } there } s && there == now) Paint(s);
+        else reach = now;
+    }
 
     public void Paint(HudState s)
     {
@@ -43,14 +62,16 @@ public sealed partial class ReachLabel : Control
         var fresh = reach == null || s.Reach == null || s.Reach.Id != reach.Id;
         reach = s.Reach;
         if (reach == null) { Visible = false; return; }
-        key.Key = Menu.Prefs.Keys.KeyOf("use");
+        key.Key = KitRules.ReachCap(Nav.Pad, Menu.Prefs.Keys.KeyOf("use"));
         key.Visible = reach.Verb.Length > 0;
+        label.Tip = $"All there is to do here ({(Nav.Pad ? "RB" : Menu.Prefs.Keys.KeyOf("ring"))})";
         label.Text = reach.Verb;
         label.Note = reach.Name;
         label.MouseFilter = reach.Verb.Length > 0 && hud.UseReach != null ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
         label.Size = label.GetCombinedMinimumSize();
-        if (!fresh) return;
+        // (Of another width it hangs from another place, also on the same thing.)
         at = new Vector2(float.NaN, 0);
+        if (!fresh) return;
         label.Modulate = new Color(1, 1, 1, 0);
         label.CreateTween().TweenProperty(label, "modulate:a", 1f, 0.12);
     }
@@ -59,12 +80,7 @@ public sealed partial class ReachLabel : Control
     bool OverFace(Rect2 box)
     {
         foreach (var id in new[] { hud.State?.AgentId, reach!.Kind == "person" ? reach.Id : null })
-        {
-            if (id == null || hud.FaceAt?.Invoke(id) is not { } face) continue;
-            if (hud.Project?.Invoke(face) / hud.AppliedScale is not { } middle || hud.Project?.Invoke(face + Vector3.Up * 0.17f) / hud.AppliedScale is not { } crown) continue;
-            var half = middle.DistanceTo(crown);
-            if (box.Intersects(new Rect2(middle - new Vector2(half, half), new Vector2(half, half) * 2))) return true;
-        }
+            if (id != null && hud.Heads().TryGetValue(id, out var head) && box.Intersects(head)) return true;
         return false;
     }
 

@@ -101,6 +101,15 @@ public class SettingsTests
     }
 
     [Fact]
+    public void AnActionThatCameLaterGivesWayToThePlayersOwnKey()
+    {
+        var binds = KeyBinds.From(new Dictionary<string, string> { ["journal"] = "T" });
+        Assert.Equal("T", binds.KeyOf("journal"));
+        Assert.NotEqual("T", binds.KeyOf("ring"));
+        Assert.Equal(KeyBinds.ACTIONS.Count, KeyBinds.ACTIONS.Select((a) => binds.KeyOf(a.Id)).Distinct().Count());
+    }
+
+    [Fact]
     public void AnAutosaveComesAfterSoMuchPlay()
     {
         var clock = new AutosaveClock();

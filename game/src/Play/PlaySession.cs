@@ -373,10 +373,14 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     // Saving. One save after another (SaveDesk), each game in slots of its own.
 
-    public async void QuickSave() => Say(await SaveTo(SaveSlots.QUICK, "", Picture?.Invoke()) is { } wrong ? $"Could not save: {wrong}" : "Saved");
+    public async void QuickSave() => Say(await (_quick = QuickSaved()) is { } wrong ? $"Could not save: {wrong}" : "Saved");
+
+    /// <summary>The quick save asked for last: it is not with the desk until its picture is there.</summary>
+    Task<string?> _quick = Task.FromResult<string?>(null);
+    async Task<string?> QuickSaved() => await SaveTo(SaveSlots.QUICK, "", Picture is { } take ? await take() : null);
 
     /// <summary>The picture a quick save is shown with, taken now (a small PNG).</summary>
-    public Func<byte[]?>? Picture { get; set; }
+    public Func<Task<byte[]?>>? Picture { get; set; }
 
     /// <summary>The saves on their way to the disk.</summary>
     public SaveDesk Saves { get; }
@@ -399,7 +403,8 @@ public sealed class PlaySession : IHudSession, IDisposable
     /// <summary>What is being written is on the disk; false when that takes too long to stand and wait for.</summary>
     async Task<bool> Written()
     {
-        var writing = Saves.Idle;
+        async Task All() { await _quick; await Saves.Idle; }
+        var writing = All();
         return await Task.WhenAny(writing, Task.Delay(15000)) == writing;
     }
 

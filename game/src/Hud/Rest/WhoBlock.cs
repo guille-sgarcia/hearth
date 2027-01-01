@@ -106,7 +106,9 @@ public sealed partial class WhoBlock : Control, Pane.IGround
     {
         readonly GlassPart ground = new();
         readonly Likeness bust = new(Cut.Bust);
-        readonly Label word = Kit.Words("", 23, 760, spacing: 2);
+        /// <summary>The space between the letters of the word.</summary>
+        const int Apart = 2;
+        readonly Label word = Kit.Words("", 23, 760, spacing: Apart);
         string emotion = "";
 
         public Portrait()
@@ -114,12 +116,6 @@ public sealed partial class WhoBlock : Control, Pane.IGround
             Face.AddChild(ground);
             word.HorizontalAlignment = HorizontalAlignment.Center;
             word.RotationDegrees = -90;
-            Kit.Lit(word, true);
-            // (Its dark edge goes with the ground: green, blue, red.)
-            word.AddThemeColorOverride("font_outline_color", new Color(Kit.Ink, 0.16f));
-            word.AddThemeConstantOverride("outline_size", 2);
-            word.AddThemeColorOverride("font_shadow_color", new Color(Kit.Ink, 0.2f));
-            word.AddThemeConstantOverride("shadow_outline_size", 8);
             Face.AddChild(word);
             Face.AddChild(bust);
         }
@@ -157,6 +153,15 @@ public sealed partial class WhoBlock : Control, Pane.IGround
         protected override void Restyle()
         {
             var (top, foot) = Kit.Feeling(emotion);
+            // (On the green of a good mood the line that all white words on green have; on the other colours a thin one of no colour.)
+            Kit.Lit(word, true);
+            if (!Kit.Good(emotion))
+            {
+                word.AddThemeColorOverride("font_outline_color", new Color(Kit.Ink, 0.16f));
+                word.AddThemeConstantOverride("outline_size", 2);
+                word.AddThemeColorOverride("font_shadow_color", new Color(Kit.Ink, 0.2f));
+                word.AddThemeConstantOverride("shadow_outline_size", 8);
+            }
             ground.Glaze = new Glaze(top, foot, Radius: 20, Shadow: On ? 0.6f : 0, Rim: On ? 1 : 0.7f, Reach: 6);
         }
 
@@ -167,11 +172,12 @@ public sealed partial class WhoBlock : Control, Pane.IGround
             var at = Pressed_;
             (ground.Position, ground.Size) = (at.Position, at.Size);
             // (A long word gets smaller letters, never fewer.)
-            word.RemoveThemeFontSizeOverride("font_size");
-            var wide = Kit.WidthOf(word);
-            if (wide > 140) word.AddThemeFontSizeOverride("font_size", Mathf.Max(16, (int)(Kit.SizeOf(22) * 140 / wide)));
-            word.Size = new Vector2(144, 32);
-            word.Position = new Vector2(5, at.End.Y - 4);
+            // (Ten clear at both ends, where the ground's corners are round. The size is always given: the label then knows its height at once.)
+            const float clear = 10, middle = 21;
+            var room = at.Size.Y - 2 * clear;
+            word.AddThemeFontSizeOverride("font_size", KitRules.Letters(Kit.SizeOf(23), Kit.WidthOf(word), Apart * word.Text.Length, room));
+            word.Size = new Vector2(room, 32);
+            word.Position = new Vector2(middle - word.Size.Y / 2, at.End.Y - clear);
             (bust.Position, bust.Size) = (new Vector2(20, Size.Y - 232), new Vector2(200, 232));
         }
     }

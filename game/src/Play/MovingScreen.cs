@@ -10,6 +10,8 @@ public partial class MovingScreen : CanvasLayer
     ulong _started;
     Label _stage = null!;
     Bar _progress = null!;
+    Dimmer _shade = null!;
+    CenterContainer _center = null!;
 
     public MovingScreen(PlaySession session) => _session = session;
 
@@ -17,14 +19,14 @@ public partial class MovingScreen : CanvasLayer
     {
         Layer = 110;
         Visible = false;
-        var shade = new ColorRect { Color = new Color(Kit.Ink, .42f), Theme = Kit.Theme() };
-        AddChild(shade);
-        shade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        var center = new CenterContainer();
-        shade.AddChild(center);
-        center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _shade = new Dimmer { Theme = Kit.Theme() };
+        _shade.Dim(.42f);
+        AddChild(_shade);
+        _center = new CenterContainer();
+        AddChild(_center);
+        _center.Theme = Kit.Theme();
         var panel = new GlassSheet(26);
-        center.AddChild(panel);
+        _center.AddChild(panel);
         var column = Kit.Column(12);
         column.CustomMinimumSize = new Vector2(420, 0);
         panel.AddChild(column);
@@ -60,6 +62,12 @@ public partial class MovingScreen : CanvasLayer
         }
         if (Time.GetTicksMsec() - _started < 300) return;
         Visible = true;
+        // (As large as the rest of the interface in this window.)
+        var window = GetViewport().GetVisibleRect().Size;
+        var scale = Kit.ScaleFor(window);
+        Scale = Vector2.One * scale;
+        _shade.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
+        (_shade.Size, _center.Size) = (window / scale, window / scale);
         _stage.Text = move.Total == 0 ? move.Stage : $"{move.Stage}  ·  {move.Done} of {move.Total}";
         _progress.Visible = move.Total > 0;
         if (move.Total > 0) _progress.Share = move.Done / (float)move.Total;
