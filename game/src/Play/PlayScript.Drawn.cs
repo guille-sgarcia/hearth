@@ -51,14 +51,14 @@ public partial class PlayScript
         float may = DrawnOff + Quickest * MathF.Max((float)Math.Max(dt, seen.Took), 1 / 60f);
         seen.Took = dt;
         seen.Frames++;
-        Into(GetTree().Root);
+        Into(_people); Into(GetViewport().GetCamera3D());
 
         void Into(Node node)
         {
             if (node is AudioStreamPlayer3D) return;
             if (node is Node3D thing)
             {
-                if (thing.Visible && dt > 0 && (thing is Camera3D || thing.GetParent()?.Name.ToString() is "People" || thing.GetPath().ToString().Contains("Ride") || thing.GetPath().ToString().Contains("Car")))
+                if (thing.Visible && dt > 0 && (thing is Camera3D || thing.GetParent() is PeopleView))
                 {
                     var key = thing.GetPath().ToString();
                     var h = Rough.GetValueOrDefault(key);
@@ -68,7 +68,7 @@ public partial class PlayScript
                     (h.D, h.G, h.Vd, h.Vg) = (d, g, vd, vg); h.N++;
                     Rough[key] = h;
                 }
-                if (!thing.Visible) return;
+                if (!thing.Visible || thing.GetParent() is PeopleView || thing.Name == "CinderLane") return;
                 Transform3D drawn = thing.GetGlobalTransformInterpolated(), at = thing.GlobalTransform;
                 float off = drawn.Origin.DistanceTo(at.Origin);
                 if (off > may)
