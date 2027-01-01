@@ -29,10 +29,9 @@ namespace Hearth.Build
         public int ProbeSetup()
         {
             var big = Model.CloneModel(_session.Model);
-            var card = Cards.Find("lamp")!;
             double cx = big.Walls.Average((w) => (w.A.X + w.B.X) / 2), cz = big.Walls.Average((w) => (w.A.Z + w.B.Z) / 2);
             for (var i = 0; i < 80; i++)
-                big.Furniture.Add(new FurniturePiece { Id = $"bench-lamp-{i}", Kind = card.Kind!, Catalog = card.Catalog, Position = new Vec2(cx - 1.6 + i % 10 * 0.35, cz - 1.4 + i / 10 * 0.35), Rotation = 0, Footprint = new Footprint(0.3, 0.3), Story = 0, Paid = 0 });
+                big.Furniture.Add(new FurniturePiece { Id = $"bench-lamp-{i}", Kind = "prop", Catalog = "decor/floor-lamp", Position = new Vec2(cx - 1.6 + i % 10 * 0.35, cz - 1.4 + i / 10 * 0.35), Rotation = 0, Footprint = new Footprint(0.3, 0.3), Story = 0, Paid = 0 });
             _session.Replace(big);
             Household.Sync(big);
             return big.Roofs.Count;
