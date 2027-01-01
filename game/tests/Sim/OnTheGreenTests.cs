@@ -140,6 +140,45 @@ public class OnTheGreenTests : IDisposable
         Assert.True(walked > 100, $"only {walked} routes");
     }
 
+    /// <summary>Everybody finds a place round a fire or among the lanterns and can walk to it, on every side, past those who stand there already.</summary>
+    [Theory]
+    [InlineData("bonfire", false)]
+    [InlineData("bonfire", true)]
+    [InlineData("lanterns", false)]
+    [InlineData("lanterns", true)]
+    public void EverySideOfTheFireCanBeReachedPastACrowd(string kind, bool covered)
+    {
+        var world = Worlds.CreateLane(3);
+        var at = covered ? Happenings.PAVILION : Happenings.BONFIRE;
+        var item = new TownEvent { Id = "test", Kind = kind, Venue = "cinder-green", X = at.X, Z = at.Z, Radius = covered ? 3.6 : kind == "bonfire" ? 3.2 : 3.4, Covered = covered, State = "on", Day = world.Clock.Day, Start = 0, End = 1439 };
+        world.Town!.Events.Add(item);
+        BuildLife.PublishHousehold(world);
+        var gate = Happenings.MARKET;
+        var there = new List<Agent>();
+        bool Reached(Agent who, double x, double z) => Grid.FindPath(gate.X, gate.Z, x, z, 0, there.Select((other) => new Avoid(other.X, other.Z, Bodies.BodyClearance(who.Appearance, other.Appearance) + 0.05)).ToList(), lived: true) is { Count: > 0 };
+        // (Nearly the whole lane: they come one after another, and each stays.)
+        foreach (var agent in world.Agents.Take(world.Agents.Count - 1))
+        {
+            var spot = Happenings.SpotFor(world, item, agent);
+            Assert.False(OnTheGreen.Takes(item, spot.X, spot.Z), $"{agent.Name}'s place is in the {kind}");
+            Assert.True(Reached(agent, spot.X, spot.Z), $"{agent.Name} cannot get to {spot.X - at.X:0.0},{spot.Z - at.Z:0.0} past {there.Count} others");
+            (agent.X, agent.Z, agent.Story) = (spot.X, spot.Z, 0);
+            there.Add(agent);
+        }
+        var late = world.Agents[^1];
+        var sides = new HashSet<int>();
+        for (var i = 0; i < 24; i++)
+            foreach (var r in new[] { 1.7, 2.2, item.Radius })
+            {
+                var (x, z) = (at.X + r * Math.Sin(i * Math.PI / 12), at.Z + r * Math.Cos(i * Math.PI / 12));
+                if (OnTheGreen.Takes(item, x, z) || Grid.BodyBlocked(x, z, 0.32) || there.Any((other) => JsMath.Hypot(other.X - x, other.Z - z) < 0.75)) continue;
+                Assert.True(Reached(late, x, z), $"no way to {x - at.X:0.0},{z - at.Z:0.0} past the others");
+                sides.Add(i / 3);
+            }
+        // (Under the pavilion the counter and its people take one side.)
+        Assert.True(sides.Count >= (covered ? 6 : 8), $"free places on only {sides.Count} of 8 sides");
+    }
+
     /// <summary>Whoever plants stands at a bed, turned to it, and can get there from outside.</summary>
     [Theory]
     [InlineData(false)]
