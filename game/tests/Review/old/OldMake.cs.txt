@@ -1,0 +1,26 @@
+using System;
+using System.IO;
+using System.Linq;
+using Hearth.Core.Sim;
+using Xunit;
+
+namespace Hearth.Core.Tests;
+
+/// <summary>A save of this version, put beside the tests of a newer one. Copied into an older version by the workflow.</summary>
+public class OldMake
+{
+    [Fact]
+    public void Make()
+    {
+        if (Environment.GetEnvironmentVariable("REVIEW_OLD") is not { Length: > 0 } folder) return;
+        foreach (var seed in new[] { 41, 42, 43 })
+        {
+            var world = Worlds.CreateLane(seed);
+            Life.Ensure(world);
+            world.Clock.TimeScale = 9;
+            for (var n = 0; n < 60000 && world.Clock.Day < 6 + seed - 41; n++) SimLoop.Simulate(world, 1);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, $"{Environment.GetEnvironmentVariable("REVIEW_NAME")}-{seed}.json"), SaveFormat.SaveWorld(world, "2026-12-31T00:00:00.000Z"));
+        }
+    }
+}

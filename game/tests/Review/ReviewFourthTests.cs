@@ -281,4 +281,40 @@ public class ReviewFourthTests : IDisposable
                 }
         }
     }
+
+    /// <summary>Saves of older versions read here, and gone on with for four days. <c>REVIEW_OLD=folder</c> of saves.</summary>
+    [Fact]
+    public void AnOldSave()
+    {
+        if (Environment.GetEnvironmentVariable("REVIEW_OLD") is not { Length: > 0 } folder) return;
+        var bad = new List<string>();
+        foreach (var file in System.IO.Directory.GetFiles(folder, "*.json").Order(StringComparer.Ordinal))
+        {
+            BuildLife.ResetPublished();
+            var name = System.IO.Path.GetFileNameWithoutExtension(file);
+            try
+            {
+                var world = SaveFormat.LoadWorld(System.IO.File.ReadAllText(file));
+                var state = world.Life?.Crime;
+                var dark = Crime.DarkOf(world);
+                HudCapture.Invalidate(world);
+                var hud = HudCapture.Capture(world, Me(world).Id)!;
+                var bodies = state?.Bodies.Select((body) => $"{body.Name} left {body.Left != null}").ToList() ?? new();
+                Kit.Out($"OLD {name} day {world.Clock.Day:0} dark {dark} people {world.Agents.Count} bodies {string.Join(",", bodies)} cases {string.Join(",", state?.Cases.Select((one) => one.State) ?? Array.Empty<string>())} members {string.Join(",", hud.Members.Select((row) => $"{row.Name} {row.Missing}"))}");
+                var again = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world, "x"));
+                var parts = ReviewSaves.Parts(SaveFormat.SaveWorld(world, "x"), SaveFormat.SaveWorld(again, "x"));
+                if (parts.Count > 0) bad.Add($"{name} twice: {string.Join("; ", parts.Keys.Take(5))}");
+                world.Clock.TimeScale = Time.PACE_SCALE[3];
+                var end = Life.Now(world) + 4 * 1440;
+                while (Life.Now(world) < end) SimLoop.Simulate(world, 1);
+                HudCapture.Invalidate(world);
+                HudCapture.Capture(world, Me(world).Id);
+                Kit.Out($"OLD {name} four days on: people {world.Agents.Count} bodies {world.Life?.Crime?.Bodies.Count} cases {string.Join(",", world.Life?.Crime?.Cases.Select((one) => one.State) ?? Array.Empty<string>())} money {(world.Economy != null)} dark {Crime.DarkOf(world)}");
+                if (world.Life?.Crime?.Bodies.Count > 0) bad.Add($"{name}: still unfound after four days");
+            }
+            catch (Exception wrong) { bad.Add($"{name}: {wrong.GetType().Name} {wrong.Message}"); }
+        }
+        foreach (var line in bad) Kit.Out($"OLD WRONG {line}");
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
 }

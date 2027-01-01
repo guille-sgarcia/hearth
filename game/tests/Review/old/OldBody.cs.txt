@@ -1,0 +1,40 @@
+using System;
+using System.IO;
+using System.Linq;
+using Hearth.Core.Sim;
+using Hearth.Core.Tests.Sim;
+using Xunit;
+
+namespace Hearth.Core.Tests;
+
+/// <summary>The same for b8c33f74, in the middle of things: somebody of the played house lies unfound; and a case half worked.</summary>
+public class OldBody
+{
+    [Fact]
+    public void Make()
+    {
+        if (Environment.GetEnvironmentVariable("REVIEW_OLD") is not { Length: > 0 } folder) return;
+        Directory.CreateDirectory(folder);
+        foreach (var mate in new[] { true, false })
+        {
+            var world = CrimeSample.NewGame(44);
+            Crime.SetDark(world, "everyone");
+            world.Clock.TimeScale = Time.PACE_SCALE[3];
+            while (world.Clock.Day < 6 || world.Clock.Minute < 1235) SimLoop.Simulate(world, 1);
+            var me = world.Agents.First((agent) => agent.Role == "player");
+            var victim = world.Agents.Where((agent) => agent != me && Grown.Is(agent) && !Plots.OnlyCarer(world, agent)).OrderBy((agent) => (agent.HouseholdId == me.HouseholdId) == mate ? 0 : 1).First();
+            if (mate && victim.HouseholdId != me.HouseholdId) Life.Relocate(world, victim, me.HouseholdId);
+            var item = Crime.Happened(world, "killing", victim.HomeChunkId, victim.X, victim.Z, victim.Story ?? 0, victim.Id, world.Agents.First((agent) => agent != me && agent != victim && Grown.Is(agent)).Id);
+            Aftermath.Killed(world, Crime.StateOf(world), item, victim, Life.Now(world));
+            File.WriteAllText(Path.Combine(folder, $"body-{(mate ? "mate" : "other")}.json"), SaveFormat.SaveWorld(world, "2026-12-31T00:00:00.000Z"));
+        }
+        if (NaturalCases.Natural(981001, 1).FirstOrDefault() is { } real)
+        {
+            var world = SaveFormat.LoadWorld(real.Save);
+            world.Clock.TimeScale = Time.PACE_SCALE[3];
+            var end = Life.Now(world) + 1.5 * 1440;
+            while (Life.Now(world) < end) SimLoop.Simulate(world, 1);
+            File.WriteAllText(Path.Combine(folder, "case.json"), SaveFormat.SaveWorld(world, "2026-12-31T00:00:00.000Z"));
+        }
+    }
+}

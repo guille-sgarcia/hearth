@@ -204,4 +204,66 @@ public class ReviewScenes : IDisposable
         }
         Kit.Out($"SCENE waits {string.Join("; ", waits)}");
     }
+
+    /// <summary>The fourth round: to be played by clicks. A detective on the morning after a real killing; and a housemate who will be killed this evening.</summary>
+    [Fact]
+    public void FoldersToPlay()
+    {
+        if (Environment.GetEnvironmentVariable("REVIEW_SCENES") is not { Length: > 0 } folder) return;
+        for (var seed = 981001; seed < 981040; seed++)
+        {
+            BuildLife.ResetPublished();
+            if (NaturalCases.Natural(seed, 1).FirstOrDefault() is not { Kind: "killing", Best: >= 85 } real) continue;
+            var world = SaveFormat.LoadWorld(real.Save);
+            var item = Crime.CaseOf(world, real.CaseId)!;
+            if (world.Agents.Where((agent) => Grown.Is(agent) && agent.Id != real.Doer && agent.Id != real.Victim && Crime.MayLead(world, item.Id, agent.Id) == null).OrderBy((agent) => agent.Id == "mira" ? 0 : 1).FirstOrDefault() is not { } officer) continue;
+            Kit.Detective(world, officer);
+            world.Life!.Crime!.Calm = double.MaxValue;
+            world.Clock.TimeScale = Time.PACE_SCALE[3];
+            Go(world, 5 * 1440, () => Town.WorkDay(Careers.Police, world.Clock.Day) && world.Clock.Minute is > 440 and < 470);
+            Keep(world, folder, "officer");
+            Actions.AttendWork(world, officer, Station.Id, "follow");
+            Go(world, 120, () => officer.Action is { Type: "shift", WorkplaceId: Station.Id, Waypoints: null });
+            Keep(world, folder, "officer-in");
+            Kit.Out($"SCENE officer seed {seed} {officer.Id}: {real.Doer} did it to {real.Victim}, {real.Way}, {real.Place}, best {real.Best}, state {item.State} lead {item.Lead}");
+            foreach (var line in PoliceDay.View(world)!.Choices) Kit.Out($"SCENE officer {line.Id} | {line.Label} | {line.Detail}");
+            break;
+        }
+        for (var seed = 997301; seed < 997340; seed++)
+        {
+            BuildLife.ResetPublished();
+            var world = CrimeSample.NewGame(seed);
+            Crime.SetDark(world, "everyone");
+            world.Clock.TimeScale = Time.PACE_SCALE[3];
+            Go(world, 9 * 1440, () => world.Clock.Day >= 5 && world.Clock.Minute is > 600 and < 620);
+            var me = world.Agents.First((agent) => agent.Role == "player");
+            if (world.Agents.Find((agent) => agent != me && Grown.Is(agent) && agent.HouseholdId == me.HouseholdId && !Plots.OnlyCarer(world, agent)) is not { } mate) continue;
+            var doer = world.Agents.First((agent) => agent != me && agent != mate && Grown.Is(agent) && agent.HouseholdId != me.HouseholdId);
+            doer.Life!.Traits = new() { "hot-headed", "grudge-holder" };
+            CrimeMotiveTests.Feud(world, doer.Id, mate.Id, 20);
+            var state = Crime.StateOf(world);
+            state.Calm = 0;
+            state.Grudges.Add(new Grudge { Who = doer.Id, Target = mate.Id, Kind = "feud", Text = "a long feud", Heat = 95, Since = 0, Eased = Life.Now(world) });
+            if (Plots.Begin(world, doer, mate).Plan is not { } plan) continue;
+            var kept = new System.Collections.Generic.Queue<(double At, string Text)>();
+            var (end, next) = (Life.Now(world) + 9 * 1440, 0.0);
+            while (Life.Now(world) < end && state.Bodies.Count == 0 && plan.State != "over")
+            {
+                plan.Doubt = 0; (plan.Next, _) = (Math.Min(plan.Next, Life.Now(world)), 0);
+                foreach (var hot in state.Grudges) if (hot.Who == doer.Id) hot.Heat = 95;
+                if (Life.Now(world) >= next) { next = Life.Now(world) + 15; world.Clock.TimeScale = Time.PACE_SCALE[1]; kept.Enqueue((Life.Now(world), SaveFormat.SaveWorld(world, "2026-12-31T00:00:00.000Z"))); world.Clock.TimeScale = Time.PACE_SCALE[3]; if (kept.Count > 4) kept.Dequeue(); }
+                SimLoop.Simulate(world, 0.2);
+            }
+            if (state.Bodies.Count == 0) continue;
+            var body = state.Bodies[0];
+            Directory.CreateDirectory(Path.Combine(folder, "mate-eve"));
+            File.WriteAllText(Path.Combine(folder, "mate-eve", "save.json"), kept.Peek().Text);
+            Keep(world, folder, "mate-dead");
+            Kit.Out($"SCENE mate-eve seed {seed}: {doer.Id} kills {mate.Id} {plan.Way} at {Time.FormatClock(body.At % 1440)}, {body.Place} {body.X:0.0},{body.Z:0.0},{body.Story}; the save is {body.At - kept.Peek().At:0} min before; player {me.Id} at {me.X:0.0},{me.Z:0.0}");
+            var (was, item) = (Life.Now(world), Crime.CaseOf(world, body.CaseId)!);
+            Go(world, 900, () => item.Found != null);
+            Kit.Out($"SCENE mate-eve found after {item.Found - item.At:0} by {item.FoundBy}");
+            break;
+        }
+    }
 }

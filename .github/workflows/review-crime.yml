@@ -92,3 +92,29 @@ jobs:
           cat part-*.txt > tests.txt
       - uses: actions/upload-artifact@v4
         with: {name: tests, path: tests.txt}
+  old:
+    if: contains(github.event.head_commit.message, '[old]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          export REVIEW_OLD=$PWD/../old
+          mkdir -p $REVIEW_OLD; cp game/tests/Review/old/*.txt /tmp/
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o /tmp/new
+          for v in main:932869db next:47e10992 first:e4c9b680 last:b8c33f74479843afab1e52e5b83054574911a1a2; do
+            git checkout -q -f ${v#*:}; git clean -fdxq game/core game/tests
+            cp /tmp/OldMake.cs.txt game/tests/OldMake.cs
+            [ ${v%%:*} = last ] && cp /tmp/OldBody.cs.txt game/tests/OldBody.cs
+            dotnet build game/tests -c Release -p:WarningLevel=0 -o /tmp/${v%%:*} 2>&1 | tail -3
+            REVIEW_NAME=${v%%:*} dotnet test /tmp/${v%%:*}/Hearth.Core.Tests.dll --filter "FullyQualifiedName~OldMake|FullyQualifiedName~OldBody" 2>&1 | tail -4
+          done
+          ls -la $REVIEW_OLD
+          dotnet test /tmp/new/Hearth.Core.Tests.dll --filter FullyQualifiedName~AnOldSave --logger "console;verbosity=detailed" > old.txt 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        with: {name: old, path: old.txt}
+      - uses: actions/upload-artifact@v4
+        with: {name: old-saves, path: ../old/*.json}
