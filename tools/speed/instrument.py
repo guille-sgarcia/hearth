@@ -433,3 +433,11 @@ if s.count(anchor) == 1:
     p.write_text(s.replace(anchor, '''            if (float.TryParse(System.Environment.GetEnvironmentVariable("SPEED_ALIGN"), System.Globalization.CultureInfo.InvariantCulture, out var align) && global::Hearth.View.Wind.Time < align) return;
             Print($"the tour begins at {(global::Hearth.View.Wind.Time).ToString("F4")} s of wind");
 ''' + anchor))
+
+# SPEED_CLOSER=0.75: every stop from three quarters of its distance.
+p = Path('src/Play/Bench.cs')
+s = p.read_text()
+import re
+found = re.findall(r'_game\.Camera\.TargetDistance = ([^;]+);', s)
+if len(found) == 1:
+    p.write_text(s.replace('_game.Camera.TargetDistance = ' + found[0] + ';', '_game.Camera.TargetDistance = (' + found[0] + ') * (float.TryParse(System.Environment.GetEnvironmentVariable("SPEED_CLOSER"), System.Globalization.CultureInfo.InvariantCulture, out var closer) ? closer : 1f);'))
