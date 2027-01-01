@@ -47,6 +47,24 @@ public static class BodyMesh
         public required Vector3[] Normals;
     }
 
+    /// <summary>
+    /// Lips do not part right up to the corners: what lies about a corner goes with it as the jaw drops. (Parted to the very end, a man's straight mouth was
+    /// open there by a square slit, and one saw into the throat through it: a black dot at either end.)
+    /// </summary>
+    static void CloseCorners(HumanAsset asset, float[] P, float[] d)
+    {
+        foreach (var c in asset.Landmarks["mouthCorners"])
+        {
+            var at = new Vector3(P[c * 3], P[c * 3 + 1], P[c * 3 + 2]); var goes = new Vector3(d[c * 3], d[c * 3 + 1], d[c * 3 + 2]);
+            for (int v = 0; v < P.Length / 3; v++)
+            {
+                float far = (new Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]) - at).Length(); if (far > 0.021f) continue;
+                float t = Math.Clamp((far - 0.003f) / 0.018f, 0, 1), w = 1 - t * t * (3 - 2 * t);
+                for (int k = 0; k < 3; k++) d[v * 3 + k] = Mathf.Lerp(d[v * 3 + k], goes[k], w);
+            }
+        }
+    }
+
     /// <summary>The blend shapes' arrays, each on its own core (pure: safe on any thread).</summary>
     public static Prepared Prepare(ShapedPerson person)
     {
@@ -71,6 +89,7 @@ public static class BodyMesh
                 bool blink = move == HumanMove.Blink;
                 d = blink ? Sculpt.Blink(person) : move is HumanMove.Smile or HumanMove.Grin ? Sculpt.Smile(person, move == HumanMove.Grin) : HumanMorph.MoveDeltas(move, asset, m.Weights);
                 if (!blink) for (int k = 0; k < d.Length; k++) d[k] *= person.Gain[k / 3];
+                if (move == HumanMove.Jaw) CloseCorners(asset, P, d);
                 deltas[i] = d;
                 var moved = new float[P.Length];
                 for (int k = 0; k < moved.Length; k++) moved[k] = P[k] + d[k];

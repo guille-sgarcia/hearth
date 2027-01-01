@@ -15,6 +15,8 @@ public struct Around
     public Vector3 Wind;
     /// <summary>The seat or the bed the body is on, if any (world).</summary>
     public Ledge Seat;
+    /// <summary>Who stands against this body, at a touch or just let go of (null: nobody).</summary>
+    public Puppet? Other;
     /// <summary>How much of the motion is worth working out: 1 near, falling to 0 where the skinned pose alone is drawn.</summary>
     public float Near;
 }
@@ -262,6 +264,23 @@ public sealed class BodyShell
             s.Add(leg, top.C, top.R, leg, mid.C, mid.R);
         }
         return s;
+    }
+
+    /// <summary>How many capsules <see cref="Legs"/> is.</summary>
+    public const int LegBars = 6;
+    /// <summary>Somebody else's legs as they are posed, in the world, for this one's skirt: the thighs as they were measured for keeping the arms out of them, and the shins.</summary>
+    public static void Legs(Puppet who, Span<Capsule> into)
+    {
+        var g = who.Posing.Frames(); var at = who.Skeleton; var m = who.Plan.Marks; float s = m.Scale;
+        var shell = who.Posing.Room?.Shell; int thighs = shell is null ? 0 : shell._parts.FindIndex(p => p.BoneA == Bone.LegL);
+        for (int k = 0; k < 4; k++)
+        {
+            int leg = k < 2 ? Bone.LegL : Bone.LegR;
+            if (shell is not null && thighs >= 0) { var p = shell._parts[thighs + k]; into[k] = new Capsule(Num(at * (g[p.BoneA] * p.A)), Num(at * (g[p.BoneB] * p.B)), (p.Ra + 0.004f) * s, (p.Rb + 0.004f) * s); }
+            else { var hip = at * g[leg].Origin; into[k] = new Capsule(Num(hip), Num(at * g[k < 2 ? Bone.ShinL : Bone.ShinR].Origin), m.ThighRadius * s, m.ThighRadius * 0.7f * s); }
+        }
+        for (int k = 0; k < 2; k++)
+            into[4 + k] = new Capsule(Num(at * g[k == 0 ? Bone.ShinL : Bone.ShinR].Origin), Num(at * g[k == 0 ? Bone.FootL : Bone.FootR].Origin), (m.ThighRadius * 0.72f + 0.006f) * s, (m.ThighRadius * 0.5f + 0.006f) * s);
     }
 
     /// <summary>The capsules on the posed body, in the world.</summary>

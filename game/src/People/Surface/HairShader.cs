@@ -66,7 +66,10 @@ void fragment() {
 	// (Held above nothing: at a lock's edge a sample beside the triangle reads past its corners, and the root of less than nothing is a black dot.)
 	vec3 shade = vec3(max(COLOR.r * 2.0, 0.0));
 	vec3 hair = hair_color * (0.9 + 0.2 * s.b) * mix(vec3(1.0), vec3(1.06, 1.0, 0.92), s.g);
-	hair = mix(hair, vec3(0.36, 0.355, 0.345), smoothstep(-0.45, 0.4, grey * 1.1 - s.b * 0.7 - s.g * 0.3) * smoothstep(0.0, 0.35, grey));
+	// (Fair hair pales as it greys, no darker for it and still a little warm: in one steel grey, strand by strand between the yellow ones, it was striped.)
+	float fair = min(dot(hair_color, vec3(0.333)), 0.37);
+	vec3 greyed = mix(vec3(0.36, 0.355, 0.345), mix(vec3(fair) * vec3(1.06, 1.0, 0.90), hair_color, 0.22), smoothstep(0.12, 0.34, fair));
+	hair = mix(hair, greyed, smoothstep(-0.45, 0.4, grey * 1.1 - s.b * 0.7 - s.g * 0.3) * smoothstep(0.0, 0.35, grey));
 	// Shade between the strands and the tufts; pale hair, which light goes through, keeps less of it.
 	float pale = smoothstep(0.05, 0.4, dot(hair, vec3(0.33)));
 	float gap = mix(0.60, 0.85, pale) + mix(0.45, 0.17, pale) * s.r;

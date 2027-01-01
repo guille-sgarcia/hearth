@@ -90,10 +90,40 @@ public sealed partial class Posing
     }
 
     /// <summary>
+    /// Part of the way from one turn of a joint to another there are two ways round, and the shorter one changes sides where the two are half a circle
+    /// apart: an arm on its way to somebody's back was on the other side of its owner in the next frame. An arm goes on by the way it began, as long as that is no detour.
+    /// </summary>
+    public sealed class WayRound
+    {
+        readonly Quaternion[] _by = new Quaternion[3]; readonly bool[] _on = new bool[3], _chosen = new bool[3];
+        readonly float[] _w = new float[3]; bool _took;
+        /// <summary>A hand that is there in a few frames (a clap, a push): it has no beginning to choose in, and takes the shorter way until it is a third there.</summary>
+        public bool Quick;
+        public void Forget() { Array.Clear(_on); _took = false; }
+        /// <summary>A joint has changed sides since this was last asked.</summary>
+        internal bool Took() { bool t = _took; _took = false; return t; }
+        internal Quaternion Toward(int joint, Quaternion from, Quaternion to, float w)
+        {
+            var by = (from.Inverse() * to).Normalized();
+            if (_on[joint] ? by.Dot(_by[joint]) < 0 : by.W < 0) by = -by;
+            // (Within a hair of half a circle, and going over it: the way it is about to be the shorter one, taken while the hand has hardly left. Once.)
+            // (Nor on the way back.)
+            if (!_on[joint]) _chosen[joint] = false; else if (w >= 0.15f || w < _w[joint]) _chosen[joint] = true;
+            else if (!Quick && !_chosen[joint]) { if (by.W is > 0 and < 0.1f && by.W < _by[joint].W) { by = -by; _chosen[joint] = true; } }
+            // (But not the whole way round: a good deal past half a circle it is the other way after all, and the change is eased: Unbroken.)
+            if (by.W < (Quick ? -0.17f * Math.Clamp((w - 0.3f) / 0.3f, 0, 1) : -0.17f)) by = -by;
+            _took |= _on[joint] && by.Dot(_by[joint]) < 0;
+            _by[joint] = by; _w[joint] = w; _on[joint] = true;
+            var axis = new Vector3(by.X, by.Y, by.Z); float s = axis.Length();
+            return s < 1e-6f ? from : (from * new Quaternion(axis / s, 2 * MathF.Atan2(s, by.W) * w)).Normalized();
+        }
+    }
+
+    /// <summary>
     /// Bring a wrist to a point of the skeleton's space, <paramref name="w"/> of the way from where the pose has the arm. The
     /// fingers and the palm point in that space too; the elbow hangs by the chest's own (drawn for the left).
     /// </summary>
-    public void ReachTo(int side, Vector3 wrist, Vector3 fingers, Vector3 palm, Num elbow, float w, Fist hold)
+    public void ReachTo(int side, Vector3 wrist, Vector3 fingers, Vector3 palm, Num elbow, float w, Fist hold, WayRound? round = null)
     {
         int arm = side > 0 ? Bone.ArmL : Bone.ArmR;
         Quaternion a = R[arm].Q, f = R[arm + 1].Q, h = R[arm + 2].Q;
@@ -106,17 +136,19 @@ public sealed partial class Posing
         if (far > full - ease) at = _j[arm] + from / far * (full - ease * MathF.Exp(-(far - full + ease) / ease));
         PlaceArm(side, new Vector3(at.X * side, at.Y, at.Z), new Vector3(elbow.X, elbow.Y, elbow.Z), Own(fingers), Own(palm));
         w = MathF.Min(1, w);
-        R[arm].Q = a.Slerp(R[arm].Q, w); R[arm + 1].Q = f.Slerp(R[arm + 1].Q, w); R[arm + 2].Q = h.Slerp(R[arm + 2].Q, w);
+        if (round is null) { R[arm].Q = a.Slerp(R[arm].Q, w); R[arm + 1].Q = f.Slerp(R[arm + 1].Q, w); R[arm + 2].Q = h.Slerp(R[arm + 2].Q, w); }
+        else { R[arm].Q = round.Toward(0, a, R[arm].Q, w); R[arm + 1].Q = round.Toward(1, f, R[arm + 1].Q, w); R[arm + 2].Q = round.Toward(2, h, R[arm + 2].Q, w); }
         if (w <= 0.5f) return;
         var shape = hold switch { Fist.Open => HandShape.Open, Fist.Flat => HandShape.Flat, Fist.Grip => HandShape.Grip, _ => HandShape.Relaxed };
         if (side > 0) ShapeL = shape; else ShapeR = shape;
     }
 
-    readonly Vector3[] _stood = new Vector3[2];
-    readonly Quaternion[] _soles = new Quaternion[2];
+    static readonly PoseDelta _none = new();
+    internal readonly Vector3[] _stood = new Vector3[2];
+    internal readonly Quaternion[] _soles = new Quaternion[2];
 
     /// <summary>Remember where the feet are, before the body above is moved.</summary>
-    void KeepFeet()
+    internal void KeepFeet()
     {
         var g = Frames();
         for (int i = 0; i < 2; i++)
@@ -127,8 +159,9 @@ public sealed partial class Posing
     }
 
     /// <summary>Put them back there, each moved by its step (x, y, z) and its toes pointed by the layer's own turn of that foot.</summary>
-    void FeetBack(PoseDelta layer)
+    internal void FeetBack(PoseDelta? layer = null)
     {
+        layer ??= _none;
         for (int i = 0; i < 2; i++)
         {
             int foot = i == 0 ? Bone.FootL : Bone.FootR;
