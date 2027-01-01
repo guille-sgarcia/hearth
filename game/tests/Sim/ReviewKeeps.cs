@@ -33,6 +33,16 @@ public class ReviewKeeps
             var w = NewGames.Begin(new NewGame(NewGames.FRESH, seed) { Own = Parents() }, 0.37);
             w.Clock.TimeScale = Hearth.Core.Sim.Time.PACE_SCALE[3];
             var home = w.Agents.Single((a) => a.Role == "player").HouseholdId;
+            if (answer == "kin")
+            {
+                // (Somebody who likes them, has no work, and is too old to be given any.)
+                var friend = w.Agents.First((a) => a.HouseholdId != home && Grown.Is(a) && !Family.InfantsAt(w, a.HouseholdId).Any());
+                Life.SetEmployment(w, friend.Id, (had, _) => (null, had != null));
+                friend.AgeYears = 68;
+                var me = w.Agents.Single((a) => a.Role == "player");
+                SocialModel.Nudge(w, friend.Id, me.Id, ("friendship", 70), ("familiarity", 70), ("closeness", 50));
+                Hearth.Core.Sim.Relationships.ShiftAffinity(w, friend.Id, me.Id, 70);
+            }
             var people = w.Agents.Where((a) => a.HouseholdId == home).Select((a) => a.Id).ToList();
             var (asked, said, alone, saves, taken, parts) = (0, "", new double[8], 0, 0, 0);
             double Marks() => w.Economy.Households.Single((h) => h.Id == home).Marks;
