@@ -32,12 +32,6 @@ static class Headroom
     /// </summary>
     static readonly HashSet<string> EXPECTED = new() { "ash-house, story 1" };
 
-    /// <summary>
-    /// Open to the sky, and known to be: a story built over one part of a house takes the roof off all the others
-    /// (Stories.CoverClosedRooms keeps only the top story's). The same rules as above.
-    /// </summary>
-    static readonly HashSet<string> ROOFLESS = new() { "built with a wing, two stories, story 0" };
-
     /// <summary>What hangs higher than this over a floor shuts it in, and how much of a floor may be under such things: the tops of walls.</summary>
     const float HIGH = 1.9f;
     const double COVER = 0.15;
@@ -137,13 +131,11 @@ static class Headroom
             GD.Print($"HEADROOM {(low ? known ? "EXPECTED" : "LOW" : "ok"),-8} {row.House,-44} {row.Least:0.00} m at {row.At.X:0.0}, {row.At.Y:0.0} under {row.Under}; {row.Share:0 %} of {group.Sum(one => one.Points)} spots have {row.Need} m; open to the sky {group.Max(one => one.Open):0 %}");
             // (A roof that stops short leaves room enough: to the sky.)
             var open = group.Max(one => one.Open);
-            var roofless = ROOFLESS.Contains(row.House);
-            if (open > 0.01 && !roofless) wrong.Add($"{row.House} is open to the sky over {open:0 %} of a floor");
-            if (open <= 0.01 && roofless) wrong.Add($"{row.House} has a roof now: take it off the list");
+            if (open > 0.01) wrong.Add($"{row.House} is open to the sky over {open:0 %} of a floor");
             if (low && !known) wrong.Add(row.House);
             if (!low && known) wrong.Add($"{row.House} has room now: take it off the list");
         }
-        foreach (var missing in EXPECTED.Union(ROOFLESS).Except(rows.Select(row => row.House))) wrong.Add($"{missing} was not measured");
+        foreach (var missing in EXPECTED.Except(rows.Select(row => row.House))) wrong.Add($"{missing} was not measured");
         if (wrong.Count > 0) throw new Exception("Headroom: " + string.Join("; ", wrong));
         GD.Print("PASS headroom suite");
     }
@@ -249,6 +241,9 @@ static class Headroom
         }
         yield return ("built with a wing", bent);
         yield return ("built with a wing, two stories", Raise(bent, 46, -23));
+        // A small story at one end of a large house, and in its corner: the rest keeps a roof.
+        yield return ("built with a story at one end", Stories.CoverClosedRooms(Must(Validate.TryAddRoom(wide, "end", new(40, -26), new(46, -16), 2.4, 1))));
+        yield return ("built with a story in a corner", Stories.CoverClosedRooms(Must(Validate.TryAddRoom(wide, "corner", new(40, -26), new(46, -21), 2.4, 1))));
         yield return ("built three stories", Raise(Raise(wide, 46, -21), 46, -18.5));
         // A roof laid by hand over the ground floor, and a story built over it afterwards.
         var laid = new RoofSpan { Id = "laid", A = new(40, -21), B = new(52, -21), Depth = 10, Rise = 1.2, Eave = 2.4, Story = 0, Covering = "shingle", Form = "gable" };

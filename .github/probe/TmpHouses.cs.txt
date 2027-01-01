@@ -20,13 +20,18 @@ public class TmpHouses {
   }
   // The outer walls the stair tool leaves out (those that run on past the stair's own room), as a player would add them.
   static HouseholdModel Upper(HouseholdModel m) {
-    foreach (var wall in m.Walls.Where(w => w.Story == 0 && w.Exterior != null).ToList())
+    foreach (var wall in m.Walls.Where(w => w.Story == 0 && w.Exterior != null && !w.Id.StartsWith("wing")).ToList())
       if (!m.Walls.Any(w => w.Id == wall.Id + "@1")) m = Must(V.TryAddWall(m, wall with { Id = wall.Id + "@1", Story = 1 }));
     return Stories.CoverClosedRooms(m);
   }
   static bool Try(string id, string how, Func<HouseholdModel, HouseholdModel> more) {
     try { Keep(id, more); Console.WriteLine($"OUT {id} kept, {how}"); return true; }
     catch (Exception e) { Console.WriteLine($"OUT {id} {how}: {e.Message.Replace((char)10, ' ')} {e.StackTrace!.Split((char)10).FirstOrDefault(l => l.Contains("TmpHouses"))?.Trim()}"); return false; }
+  }
+  static HouseholdModel Stair(HouseholdModel m) {
+    foreach (var mat in new[] { "mat", "dining", "chair" }) if (m.Furniture.Any(f => f.Id == mat)) m = Must(V.TryRemoveFurniture(m, mat));
+    var rise = Stories.FlightRise(0, 1, Stories.GroundWallTop(m));
+    return Stories.RaiseForStair(Must(V.TryAddStair(m, new StairRun { Id = "up", Position = new(39.4, -17), Rotation = Math.PI / 2, Width = 1, Run = 3.2, Rise = rise, Steps = Stories.FlightSteps(rise), Form = "straight", Direction = "up", Story = 0 })));
   }
   [Fact] public void Go() {
     var spots = from turn in new[] { Math.PI / 2, 0, -Math.PI / 2, Math.PI } from x in new[] { 39.4, 40.2, 41, 42, 43, 44.2 } from z in new[] { -18.1, -17, -16, -19, -15.4 } select (x, z, turn);
@@ -54,6 +59,10 @@ public class TmpHouses {
       all &= Try("deep-" + form, "9.4 m deep", m => Form(Deep(m), form, "tile"));
       all &= Try("wing-" + form, "three walls", m => Form(Wing(m), form, "slate"));
     }
+    // As the old rules left them: a stair in the cottage, the same beside a wing, and that wing with a roof the player laid.
+    all &= Try("old-stair", "old rule", Stair);
+    all &= Try("old-wing", "old rule", m => Upper(Stair(Wing(m))));
+    all &= Try("old-laid", "old rule", m => Must(V.TryAddRoof(Upper(Stair(Wing(m))), new RoofSpan { Id = "mine", A = new(45.5, -18.5), B = new(49.5, -18.5), Depth = 5, Rise = 1.2, Eave = 2.4, Story = 0, Covering = "tile", Color = "tile", Form = "gable", Paid = 3 })));
     Assert.True(two && all);
   }
 }
