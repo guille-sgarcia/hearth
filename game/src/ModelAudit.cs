@@ -395,7 +395,7 @@ public partial class ModelAudit : Node
                 delta += expected - actual;
                 found++;
             }
-            GD.Print($"Near far {stem}/{material.ResourceName} found {found}/{positions.Length} far {far.Mesh.SurfaceGetArrayIndexLen(0) / 3} difference {(delta / Math.Max(1, found)).Abs().Length():0.0000}");
+            GD.Print($"Near far {stem}/{material.ResourceName} found {found}/{positions.Length} far {((ArrayMesh)far.Mesh).SurfaceGetArrayIndexLen(0) / 3} difference {(delta / Math.Max(1, found)).Abs().Length():0.0000}");
             if (found < positions.Length * .95f || (delta / Math.Max(1,found)).Abs().Length() > .14f)
                 errors.Add($"{stem}/{material.ResourceName}: matched {found}/{positions.Length}, mean RGB difference {delta / Math.Max(1, found)}");
         }
