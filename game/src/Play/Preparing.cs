@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Godot;
-using Hearth.Hud.Cloth;
+using Hearth.Menu;
 
 namespace Hearth.Play;
 
@@ -16,24 +16,21 @@ namespace Hearth.Play;
 /// <para>That is a Mac's way (<see cref="Ahead"/>). On Windows and Linux it was the longer one: 80 s and more until play ran smoothly on a GTX 1050 Ti, where 59 had done.
 /// There the street is built at once behind the same page, the shaders are made for its own surfaces beside that, and the page goes when the picture runs smoothly.</para>
 /// </summary>
-public sealed partial class Preparing : CanvasLayer
+public sealed partial class Preparing : Node
 {
     const string FOLDER = "res://warm", MARK = "user://prepared.txt";
-    ColorRect _bar = null!, _track = null!, _glint = null!;
-    Words _words = null!;
-    double _shown, _clock, _base, _span;
+    readonly LoadingPage _page = null!;
+    double _base, _span;
     /// <summary>How much of the bar is the shaders; the rest is the street and its first pictures.</summary>
     const double Shaders = 0.7;
-    /// <summary>The page is up, and what the street is drawn with is still in the making: whatever is drawn now is waited for behind all of that.</summary>
+    /// <summary>What the street is drawn with is still in the making: whatever is drawn now is waited for behind all of that.</summary>
     public static bool Making { get; private set; }
     static Preparing? _now;
-    ulong _beaten, _drawn, _still;
     /// <summary>The street is being put together, between two pictures.</summary>
     bool _building;
     /// <summary><see cref="Step"/> moves the bar.</summary>
     bool _steps;
     SubViewport? _aside;
-    string _stillAt = "", _where = "";
     /// <summary>Held until the street stands: the engine lets go of what it made when nothing uses the shader any more.</summary>
     readonly List<Resource> _kept = new();
     int _done, _all = 1;
@@ -48,46 +45,24 @@ public sealed partial class Preparing : CanvasLayer
     /// Whether there is anything to make first: there is a screen, and this build has not been here before. (Not on a processor playing the card:
     /// there each picture costs more than the shaders do, and those that are seen are fewer than all.)
     /// </summary>
-    public static bool Needed => DisplayServer.GetName() != "headless" && RenderingServer.GetVideoAdapterType() != RenderingDevice.DeviceType.Cpu && (!Ahead || DirAccess.DirExistsAbsolute(FOLDER))
+    public static bool Needed { get; } = Screen && RenderingServer.GetVideoAdapterType() != RenderingDevice.DeviceType.Cpu && (!Ahead || DirAccess.DirExistsAbsolute(FOLDER))
         && !(FileAccess.FileExists(MARK) && FileAccess.GetFileAsString(MARK) == Here);
 
-    public override void _Ready()
+    /// <summary>Somebody can see the page.</summary>
+    public static bool Screen => DisplayServer.GetName() != "headless";
+
+    public Preparing() { }
+
+    /// <summary>The page goes up, and says at a first start that this one is long. (A build that follows another has to make them again.)</summary>
+    public Preparing(Node under)
     {
         _now = this;
-        Making = true;
-        Layer = 120;
+        Making = Needed;
         ProcessMode = ProcessModeEnum.Always;
-        var ground = new ColorRect { Color = Kit.Plum };
-        ground.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        AddChild(ground);
-        var middle = new CenterContainer();
-        middle.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        AddChild(middle);
-        var column = new VBoxContainer { CustomMinimumSize = new Vector2(560, 0) };
-        column.AddThemeConstantOverride("separation", 18);
-        middle.AddChild(column);
-        Label Line(string text, int size, int weight, Color colour)
-        {
-            var line = new Label { Text = text, HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart };
-            line.AddThemeFontOverride("font", Kit.Letters(weight));
-            line.AddThemeFontSizeOverride("font_size", size);
-            line.AddThemeColorOverride("font_color", colour);
-            column.AddChild(line);
-            return line;
-        }
-        Line("Hearth", 58, 750, Kit.Cream);
-        column.AddChild(_words = new Words());
-        _words.Say($"Preparing the graphics for this {(OS.GetName() == "macOS" ? "Mac" : "computer")}.\nThis happens once after an update.");
-        _track = new ColorRect { Color = new Color(Kit.Ink, 0.9f), CustomMinimumSize = new Vector2(560, 14), ClipContents = true };
-        column.AddChild(_track);
-        _track.AddChild(_bar = new ColorRect { Color = Kit.Butter, Size = new Vector2(560, 14), Position = new Vector2(-560, 0) });
-        _track.AddChild(_glint = new ColorRect { Color = new Color(1, 1, 1, 0.35f), Size = new Vector2(46, 14), Position = new Vector2(-60, 0) });
-        foreach (var part in FindChildren("*", "CanvasItem", true, false)) ((CanvasItem)part).VisibilityLayer = PAGE;
+        _page = LoadingPage.Up(under, "Opening the game", !Needed ? "" : FileAccess.FileExists(MARK) ? "This start can take a minute. The next ones are quick." : "The first start can take a minute. The next ones are quick.");
+        _page.Far = Far;
+        under.AddChild(this);
     }
-
-    /// <summary>The page's own layer: while it is up nothing behind it is drawn. (The menus behind it have shaders of their own, which would be waited for behind all of the street's.)</summary>
-    const uint PAGE = 1u << 19;
-    void Alone(bool alone) => GetViewport().CanvasCullMask = alone ? PAGE : uint.MaxValue;
 
     public override void _Process(double delta)
     {
@@ -95,63 +70,23 @@ public sealed partial class Preparing : CanvasLayer
         if (_building) Broken();
         // (Nobody has played yet: there is no day to save.)
         if (WayOut.Told) StillOpening.Leave();
-        Move(delta);
-    }
-
-    /// <summary>Nothing pressed here is for the game behind the page.</summary>
-    public override void _Input(InputEvent happened)
-    {
-        if (Visible) GetViewport().SetInputAsHandled();
     }
 
     /// <summary>Never a page that promises a street which is not coming.</summary>
     void Broken()
     {
         Built();
-        _track.Visible = false;
-        _words.Say("Something went wrong while Cinder Lane was being built, and Hearth has to close.\nPlease start it again.");
+        _page.Say("Something went wrong, and Hearth has to close. Please start it again.");
         GD.PushError("Preparing: the street was not finished");
         GetTree().CreateTimer(8).Timeout += () => GetTree().Quit(1);
     }
 
-    void Move(double delta)
+    double Far()
     {
-        _clock += delta;
-        var now = Time.GetTicksMsec();
-        if (_drawn != 0 && now - _drawn > _still) (_still, _stillAt) = (now - _drawn, $"at {_shown:P0}{_where}");
-        _drawn = now;
-        // (It runs a little ahead inside the piece being made, never past it.)
-        var to = _base + _span * Math.Min(1, (_done + 0.6) / _all);
         // (Half of it is what is built, half the shaders the engine says it has finished.)
-        if (_wanted > 0) to = _base + _span * (Math.Min(1.0, (double)_done / _all) + Math.Min(1.0, (double)(Finished - _before) / _wanted)) / 2;
-        _shown = Math.Max(_shown, Mathf.Lerp(_shown, to, 1 - Math.Exp(-delta * 1.8)));
-        // (Only pushed along: the card is told of that at once. A new size or scale is drawn when the engine gets to the end of its picture, and while the street
-        // is put together it does not: the bar stood still then, and the log had it moving.)
-        var end = (float)(_track.Size.X * _shown);
-        _bar.Position = new Vector2(end - _bar.Size.X, 0);
-        _glint.Position = new Vector2(end < 100 ? -60 : (float)(_clock % 1.6 / 1.6) * (end - _glint.Size.X), 0);
-    }
-
-    /// <summary>What the page says. New words are given to the card at once, for the same reason.</summary>
-    sealed partial class Words : Control
-    {
-        const int SIZE = 21;
-        string _text = "";
-        public Words() => CustomMinimumSize = new Vector2(560, 62);
-        public void Say(string text)
-        {
-            if (_text == text) return;
-            _text = text;
-            QueueRedraw();
-            if (!IsInsideTree()) return;
-            RenderingServer.CanvasItemClear(GetCanvasItem());
-            _Draw();
-        }
-        public override void _Draw()
-        {
-            var font = Kit.Letters(560);
-            font.DrawMultilineString(GetCanvasItem(), new Vector2(0, font.GetAscent(SIZE)), _text, HorizontalAlignment.Center, 560, SIZE, modulate: Kit.Kicker);
-        }
+        if (_wanted > 0) return _base + _span * (Math.Min(1.0, (double)_done / _all) + Math.Min(1.0, (double)(Finished - _before) / _wanted)) / 2;
+        // (It runs a little ahead inside the piece being made, never past it.)
+        return _base + _span * Math.Min(1, (_done + 0.6) / _all);
     }
 
     /// <summary>
@@ -160,18 +95,24 @@ public sealed partial class Preparing : CanvasLayer
     /// </summary>
     public async Task Make(Node3D scene)
     {
+        if (!Needed)
+        {
+            Build(0, 0.95, STEPS);
+            return;
+        }
+        _page.Say("Preparing the graphics");
         var began = Time.GetTicksMsec();
         var lamp = new OmniLight3D { ShadowEnabled = true, OmniRange = 3 };
         var probe = new ReflectionProbe { Size = Vector3.One * 4, UpdateMode = ReflectionProbe.UpdateModeEnum.Once };
         var eye = new Camera3D { Position = new Vector3(0, 1, 3), Current = true };
         var some = new MeshInstance3D { Mesh = new BoxMesh() };
         foreach (var node in new Node3D[] { lamp, probe, eye, some }) scene.AddChild(node);
+        _page.Alone(false);
         for (var i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         GD.Print($"Preparing: the first picture after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s");
         // (From here to the street only the bar is drawn. What the engine has seen it remembers; drawn on, it would wait for a shader of its own in the
         // same line as all of these, and the bar with it.)
-        GetViewport().Disable3D = true;
-        Alone(true);
+        _page.Alone(true);
         foreach (var node in new Node3D[] { lamp, probe, eye, some }) node.QueueFree();
 
         if (!Ahead)
@@ -209,7 +150,7 @@ public sealed partial class Preparing : CanvasLayer
 
     void Build(double from, double span, int steps)
     {
-        _words.Say("Building Cinder Lane.");
+        _page.Say("Building Cinder Lane");
         (_base, _span, _done, _all) = (from, span, 0, steps);
         _building = _steps = true;
         GetTree().NodeAdded += Beat;
@@ -222,19 +163,12 @@ public sealed partial class Preparing : CanvasLayer
     }
 
     /// <summary>Between two steps: some of them take seconds, and nearly all of what is built comes into the tree piece by piece.</summary>
-    void Beat(Node _)
-    {
-        if (Time.GetTicksMsec() - _beaten >= 250) Draw();
-    }
+    void Beat(Node _) => _page.Between(250);
 
-    void Draw()
+    /// <summary>In the middle of a long piece, whatever it is. Nothing at all when no page is up.</summary>
+    public static void Between()
     {
-        var now = Time.GetTicksMsec();
-        // (After a long piece it catches up at once.)
-        Move(Math.Clamp((now - _beaten) / 1000.0, 0.05, 1.5));
-        _beaten = now;
-        StillOpening.Hear();
-        RenderingServer.ForceDraw();
+        if (_now is { _steps: true } bar) bar._page.Between(250);
     }
 
     /// <summary>How often <see cref="Step"/> is called while the street is put together; and after that, in its first pictures: the seven houses, and two rounds of shaders.</summary>
@@ -263,13 +197,12 @@ public sealed partial class Preparing : CanvasLayer
     /// Nothing at all when no bar is up.
     /// </summary>
     /// <param name="words">What the page says from here on.</param>
-    public static void Step(string? words = null, [System.Runtime.CompilerServices.CallerFilePath] string file = "", [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+    public static void Step(string? words = null)
     {
         if (_now is not { _steps: true } bar) return;
-        if (words != null) bar._words.Say(words);
+        if (words != null) bar._page.Say(words);
         bar._done++;
-        bar._where = $", after {file[(file.LastIndexOfAny(['/', '\\']) + 1)..]}:{line}";
-        if (Time.GetTicksMsec() - bar._beaten >= 30) bar.Draw();
+        bar._page.Between(Needed ? 30ul : 100);
     }
 
     /// <summary>
@@ -277,15 +210,22 @@ public sealed partial class Preparing : CanvasLayer
     /// the bar goes on until the workers are through. Then, on Windows and Linux, until the picture runs smoothly.
     /// </summary>
     /// <param name="settled">Everybody is there, and nothing is left to put in place.</param>
-    public async Task Look(Func<bool> settled)
+    /// <param name="ready">What the player looks at first is there.</param>
+    public async Task Look(Func<bool> settled, Func<bool> ready)
     {
         Built();
+        if (!Needed)
+        {
+            (_base, _span, _done, _all) = (0.95, 0.05, 1, 1);
+            await _page.Lift(ready);
+            return;
+        }
         if (Ahead)
         {
             (_base, _span, _done, _all) = (Shaders + 0.2, 0.1, 0, HOUSES + 6);
             LookAside();
         }
-        _words.Say("Opening the shutters.");
+        _page.Say("Opening the shutters");
         var began = Time.GetTicksMsec();
         // (Twice: what the first round finds the world to need is asked for in the second.)
         for (var round = 0; round < 2; round++)
@@ -295,10 +235,9 @@ public sealed partial class Preparing : CanvasLayer
             _done++;
         }
         Making = false;
-        Alone(false);
         _aside?.QueueFree();
         GD.Print($"Preparing: the street's own made after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s");
-        GetViewport().Disable3D = false;
+        _page.Alone(false);
         for (var i = 0; i < 4; i++)
         {
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
@@ -306,6 +245,7 @@ public sealed partial class Preparing : CanvasLayer
         }
         GD.Print($"Preparing: the street is seen after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s");
         if (!Ahead) await Smooth(settled);
+        await _page.Lift(ready);
     }
 
     /// <summary>
@@ -376,8 +316,7 @@ public sealed partial class Preparing : CanvasLayer
     /// <summary>The house is there: go, and remember that this build has been here.</summary>
     public void Leave()
     {
-        GD.Print($"Preparing: the bar stood still for {_still / 1000.0:0.0} s at the most, {_stillAt}");
-        using (var mark = FileAccess.Open(MARK, FileAccess.ModeFlags.Write)) mark?.StoreString(Here);
+        if (Needed) using (var mark = FileAccess.Open(MARK, FileAccess.ModeFlags.Write)) mark?.StoreString(Here);
         Drop();
         QueueFree();
     }

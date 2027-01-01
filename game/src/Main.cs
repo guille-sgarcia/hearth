@@ -79,7 +79,7 @@ public partial class Main : Node3D
     /// <summary>A still's sim pace while it settles (slow, so the moment asked for holds).</summary>
     double _shotPace = 0.25;
 
-    /// <summary>The first start of a build is put together behind a page with a bar (<see cref="Preparing"/>).</summary>
+    /// <summary>All of it is put together behind a page that says what is being done (<see cref="Preparing"/>).</summary>
     public override async void _Ready()
     {
         // (Without a screen the window is a stamp: the checks that aim at the screen need one of a size.)
@@ -220,6 +220,8 @@ public partial class Main : Node3D
         // (And neither it nor a still or the bench goes by the player's own interface settings, or changes them.)
         if (_script != null || _shot != null || bench != null) Prefs.Apart(System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "scripted"));
         else MenuLayer.ApplyWindow();
+        // (From here on the player sees what is being done. A still and the bench have nobody to tell.)
+        var preparing = Preparing.Needed || Preparing.Screen && _shot == null && bench == null ? new Preparing(this) : null;
         string? opened = null;
         void Warn(string line) => GD.PushWarning(opened = line);
         var world = title || slot != null ? OpenSlot(new Hearth.Core.Menu.SaveSlots(saves), slot, Warn) : null;
@@ -257,13 +259,11 @@ public partial class Main : Node3D
         _air.Hour = _state.Hour;
         _air.Weather = _state.Weather;
         AddChild(_air);
-        if (Preparing.Needed)
+        if (preparing != null)
         {
             // (Nothing here runs until there is a street to run on.)
             SetProcess(false);
-            var preparing = new Preparing();
-            AddChild(preparing);
-            picture.Apply(GetViewport(), _air.Env, _air.Sun);
+            if (Preparing.Needed) picture.Apply(GetViewport(), _air.Env, _air.Sun);
             try { await preparing.Make(_air); }
             catch (System.Exception error) { GD.PushError($"The graphics could not be prepared: {error}"); }
             _preparing = preparing;
@@ -382,7 +382,7 @@ public partial class Main : Node3D
             // (The first pictures of the street are the slow ones: the bar's page stays until they are through, and the day waits for the player.)
             var pace = _session.Sim.Pace;
             _session.Sim.Pace = 0;
-            await done.Look(() => _view.Batches.Done && _people.BuildQueue == 0 && _people.Built >= _people.Agents);
+            await done.Look(() => _view.Batches.Done && _people.BuildQueue == 0 && _people.Built >= _people.Agents, () => title || _session.ControlledId is not { } id || _people.DrawnAt(id) != null);
             if (_session.Sim.Pace == 0 && !WayOut.Told) _session.Sim.Pace = pace;
             done.Leave();
             _preparing = null;

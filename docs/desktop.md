@@ -49,7 +49,8 @@ Closing waits for the save, then for work of our own (eight seconds at most), an
 seconds on a Windows laptop with an NVIDIA card, every time a game was closed soon after a first start. The system takes it all back at once. What the driver made of the
 shaders is written for that (`ShaderKeep.cs`; `user://vulkan`, Windows and Linux). Writing costs one long picture, so it happens only where nobody sees it: in a pause, when the building tools, the creator or another
 day are opened, and while another window is in front. A game closed with new shaders and none of those before waits,
-out of sight, five seconds at most; at a log-off it does not, nor when the game is started again meanwhile. The flag `--full-end` (or `--full-end=60`, the seconds it may take) lets the engine
+out of sight, five seconds at most; at a log-off it does not, nor when the game is started again meanwhile. Shaders made since the last of those moments are lost by a crash, a kill or
+a log-off, and the next start makes them again. The flag `--full-end` (or `--full-end=60`, the seconds it may take) lets the engine
 end by itself, as before: what it says of things left over, and an end that crashes, are only seen so. On Windows the last forty of the hundred quits run with it. Whoever ends the game with
 another code than 0 does it through `WayOut.Quit`.
 
@@ -83,17 +84,25 @@ nothing else to do) and a window without a picture; it is 13 now. Four things do
 - **For the right picture.** Godot makes ready for the anti-aliasing and shadow depth of the project's settings, not for what the window has.
   `PictureRecipe.Announce` keeps the two alike; whoever adds a setting that changes how a pixel is stored must tell it there.
 
-What is left is done behind a bar (`Preparing.cs`), once for each build: `prepared.txt` in the game's folder says for which.
+What is left is done behind the loading page, once for each build: `prepared.txt` in the game's folder says for which.
 
-On Windows and Linux the same page stands in front of another order of work. There a card makes in a minute what a Mac did not in three, and making all of it before the
+### The loading page
+
+`LoadingPage.cs` (`game/src/Menu`) is the one page for any long work: the game's name, a bar, what is being done, and a line for what the player should know. `Up` puts it up, `Far` says how far the work is,
+`Say` what it is, `Lift` takes it away once what is behind it can be looked at. It draws everything by hand and at once: in the middle of long work the engine lays out no
+containers and no labels. Work that holds the main thread calls `Between` between its pieces, which draws the page and listens to the window; that should be every half second.
+
+Every start with a window has it (`Preparing.cs`), a first start also says that it is long. The engine's own first picture (`ui/boot/hearth.png`) is a still of the page, so nothing
+jumps when the page follows. After a change to the page, take it anew: `HudPreview.tscn -- --page --frames=30 --shot=PATH` in a window of 1920x1080. Before that picture is replaced
+by the page no code of ours runs, and on a Mac Godot itself does not listen in that time: a slow Mac stands there for half a minute after an update.
+
+On Windows and Linux a first start works in another order. There a card makes in a minute what a Mac did not in three, and making all of it before the
 street held up play. So the street is built at once behind the page, its shaders are made beside that for its own surfaces, and the page goes when the
-picture runs smoothly: two seconds with thirty pictures each and no gap of over a fifth of a second (at the latest after 25 s). The street is put together between
-two pictures of the engine, so the page is drawn from inside that (`Preparing.Step`); only what is moved or drawn straight into the page shows then, a new size, a new scale or a
-label's new text does not. Look at real pictures of the screen after a change to it: the log cannot tell.
+picture runs smoothly: two seconds with thirty pictures each and no gap of over a fifth of a second (at the latest after 25 s). Look at real pictures of the screen after a change: the log
+cannot tell.
 
 On a Mac the materials then take the very shaders
-that were prepared (`OneShader.cs`): the engine makes everything again for a second shader of the same words. The log says how long each part took and how long the bar
-stood still. `cold.sh` empties the game's folder, but not the system's own store of shaders, which macOS keeps for each app: only an app identifier
+that were prepared (`OneShader.cs`): the engine makes everything again for a second shader of the same words. The log says how long each part took, how long the page was up and how long it stood still. `cold.sh` empties the game's folder, but not the system's own store of shaders, which macOS keeps for each app: only an app identifier
 that a Mac has never seen starts as a new player's does.
 
 The Mac app needs macOS 14, on Intel too: older ones cannot take some of the baked shaders, and a build made for macOS 13 ended at its start. The system refuses to

@@ -187,7 +187,7 @@ public partial class PlayHouse : Node3D
                 AshParts.Match(shell.House, _view.City, ashBath, model.Walls.Any(w =>
                     w.Id == AshBath.WALL_ID && w.Interior is not (null or "plaster")));
             GD.Print($"House: {model.Walls.Count} walls, {shell.Solids} street walls, {shell.Doors} doors drawn in play ({model.ResidencePlaceId})");
-            Preparing.Step($"Building the houses: {++built} of {models.Count}.");
+            Preparing.Step($"Building the houses: {++built} of {models.Count}");
             if (model.AdoptedStructureId is not { } adopted || (walls && roof && !covered)) return;
             var hidden = HouseholdView.HideAdopted(_view, adopted, covered, walls, roof);
             foreach (var (node, was) in hidden) node.Visible = was;
