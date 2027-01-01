@@ -756,6 +756,7 @@ public partial class GameHud : CanvasLayer
         Step(delta);
         var took = (Godot.Time.GetTicksUsec() - from) / 1000.0;
         Cost = (cost.Total + took, cost.Frames + 1, System.Math.Max(cost.Longest, took));
+        if (took > 10) Hearth.View.LongFrames.Did("the HUD in all", from);
     }
 
     void Step(double delta)
@@ -812,17 +813,44 @@ public partial class GameHud : CanvasLayer
         reach.Place();
         person.Tick(delta);
         duty.Follow();
-        // Warm at most one sheet on a quiet frame, even when the simulation is paused.
-        if (warming && next != null && !AnyPopup && Godot.Time.GetTicksUsec() - started < 750)
+        // (What first runs when something is opened is compiled beside the game, once everybody is in.)
+        if (!compiled && next != null && warm.Loading?.Invoke() != true && Unseen?.Invoke() != true)
         {
-            if (!card.Prepare())
-            {
-                if (prepared < prepare.Length) prepare[prepared++].Prepare(next);
-                else if (warmHome) { warmHome = false; family.Prepare(next); }
-                else if (warmBook) { warmBook = false; pages.Prepare(next); }
-            }
+            compiled = true;
+            Warm.Compile(typeof(ActionCard), typeof(RingOffers), typeof(ChoiceRing), typeof(KitRules), typeof(Dimmer), typeof(Nav), typeof(Kit),
+                typeof(Pill), typeof(RoundButton), typeof(HeadRound), typeof(Likeness), typeof(GlassPanel), typeof(GlassCard), typeof(Snap),
+                typeof(InfoPanel), typeof(HouseholdMenus), typeof(NeedsPanel), typeof(LifePanel), typeof(GoalsPanel), typeof(JournalPanel), typeof(FamilyPanel),
+                typeof(Hearth.Menu.MenuLayer), typeof(Hearth.Menu.GameMenus), typeof(Hearth.Build.BuildHud), typeof(Hearth.Build.BuildMode), typeof(Hearth.Build.Thumbs));
         }
+        if (!warming || next == null || AnyPopup) return;
+        // While nobody sees it, as much as goes into a short while. In play one thing now and then, once the lane is in and on a quiet frame:
+        // a panel takes the frame it is made ready in for itself.
+        if (Unseen?.Invoke() == true)
+            do Ready(next); while (!Prepared && Godot.Time.GetTicksUsec() - started < 25000);
+        else if (warm.Loading?.Invoke() != true && ++rested > 20 && Godot.Time.GetTicksUsec() - started < 750) Ready(next);
     }
+
+    /// <summary>Makes the next thing ready that would otherwise hold up its first opening. (What is opened before its turn readies itself.)</summary>
+    void Ready(HudState next)
+    {
+        rested = 0;
+        var since = Godot.Time.GetTicksUsec();
+        var what = "ring";
+        if (!card.Prepare())
+        {
+            if (prepared < prepare.Length) { what = prepare[prepared].GetType().Name; prepare[prepared++].Prepare(next); }
+            else if (warmHome) { (warmHome, what) = (false, "Family again"); family.Prepare(next); }
+            else if (warmBook) { (warmBook, what) = (false, "Journal again"); pages.Prepare(next); }
+        }
+        Hearth.View.LongFrames.Did(what + " made ready", since);
+    }
+
+    /// <summary>Something lies over all of the HUD and the lane (the cover of a start, the menu while a day is opened).</summary>
+    public Func<bool>? Unseen { get; set; }
+    /// <summary>It has been drawn once, and every panel has been filled once.</summary>
+    public bool Prepared => Painted > 0 && prepared == prepare.Length && !warmHome && !warmBook;
+    int rested;
+    bool compiled;
 
     double looked;
     InfoPanel[] prepare = [];
@@ -871,7 +899,12 @@ public partial class GameHud : CanvasLayer
             ];
         if (Cost == null)
         {
-            foreach (var (_, paint) in painters) paint(s);
+            foreach (var (name, paint) in painters)
+            {
+                var from = Godot.Time.GetTicksUsec();
+                paint(s);
+                if (Hearth.View.LongFrames.On && Godot.Time.GetTicksUsec() - from > 5000) Hearth.View.LongFrames.Did(name, from);
+            }
             return;
         }
         foreach (var (name, paint) in painters)

@@ -134,8 +134,7 @@ public sealed partial class TextField : LineEdit
         CaretBlink = true;
         clear = new MiniButton("x", Kit.Ink) { Tip = "Clear", Visible = false, FocusMode = FocusModeEnum.None };
         AddChild(clear);
-        // (The focus first: whoever hears of the change may make this field anew, and gives the new one what this one had.)
-        clear.Pressed += () => { GrabFocus(); Wipe(); };
+        clear.Pressed += () => { Wipe(); GrabFocus(); };
         if (changed != null) Changed += changed;
         TextChanged += Told;
         Resized += () => clear.Position = new Vector2(Size.X - 45, 0);

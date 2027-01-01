@@ -249,4 +249,53 @@ public class LaneWardrobeTests
         foreach (var (id, cut) in new[] { ("mira", "skinny"), ("jonah", "straight"), ("hugo", "wide") })
             Assert.Equal(cut, loaded.Agents.Single(a => a.Id == id).Appearance.Get("bottomCut"));
     }
+
+    static double FromSkin(string cloth, string skin)
+    {
+        static (double, double, double) Lab((double R, double G, double B) c)
+        {
+            double l = Math.Cbrt(0.4122214708 * c.R + 0.5363325363 * c.G + 0.0514459929 * c.B), m = Math.Cbrt(0.2119034982 * c.R + 0.6806995451 * c.G + 0.1073969566 * c.B), s = Math.Cbrt(0.0883024619 * c.R + 0.2817188376 * c.G + 0.6299787005 * c.B);
+            return (0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s);
+        }
+        var drawn = LookPalette.SkinTone(skin);
+        var (a, b) = (LookColour.HexToOklab(cloth), Lab((drawn.R, drawn.G, drawn.B)));
+        return Math.Sqrt(Math.Pow(a.L - b.Item1, 2) + Math.Pow(a.A - b.Item2, 2) + Math.Pow(a.B - b.Item3, 2));
+    }
+
+    [Fact]
+    public void NobodysNightClothesAreTheColourOfSkin()
+    {
+        string[] skins = [.. LookData.CATALOGUE.Sets["skin"].Select(s => s.Hex), "#e8c4a4", "#c48862", "#d7a57a"];
+        // (What they were before: Mira's, on her own skin.)
+        Assert.True(FromSkin("#e8b489", "#e2ab85") < 0.06);
+        foreach (var set in PlayWardrobe.Collection)
+            foreach (var skin in skins) Assert.True(FromSkin(set.Night, skin) > 0.15, $"{set.Name} on {skin}: {FromSkin(set.Night, skin):0.000}");
+
+        var lane = NewGames.Begin(7, "ash");
+        Life.Ensure(lane);
+        Expect.Give(lane, "mira", null, 5);
+        var nights = PlayWardrobe.Collection.Select(s => s.Night).ToHashSet();
+        foreach (var agent in lane.Agents)
+            foreach (var outfit in agent.Look.Outfits["sleep"])
+            {
+                var top = outfit.Wear.Get("top") ?? outfit.Wear["full"];
+                Assert.Contains(top.C!["primary"], nights);
+                if (top.C!.Get("under") is { } under) Assert.Contains(under, nights);
+                if (outfit.Wear.Get("bottom") is { } legs) Assert.Contains(legs.C!["primary"], nights);
+            }
+    }
+
+    [Fact]
+    public void AnOldSaveGetsTheNewNightClothesAndKeepsWhatThePlayerPicked()
+    {
+        static string Top(World w, int who) => (w.Agents[who].Look.Outfits["sleep"][0].Wear.Get("top") ?? w.Agents[who].Look.Outfits["sleep"][0].Wear["full"]).C!["primary"];
+        static void Wear(World w, int who, string colour) => (w.Agents[who].Look.Outfits["sleep"][0].Wear.Get("top") ?? w.Agents[who].Look.Outfits["sleep"][0].Wear["full"]).C!["primary"] = colour;
+        var lane = NewGames.Begin(7, "ash");
+        Wear(lane, 0, LookColour.Mix("#cd762d", "#fff5df", 0.49));
+        Wear(lane, 1, "#e8c9cf");
+        var once = SaveFormat.LoadWorld(SaveFormat.SaveWorld(lane));
+        Assert.Equal("#5b7fa8", Top(once, 0));
+        Assert.Equal("#e8c9cf", Top(once, 1));
+        Assert.Equal("#5b7fa8", Top(SaveFormat.LoadWorld(SaveFormat.SaveWorld(once)), 0));
+    }
 }
