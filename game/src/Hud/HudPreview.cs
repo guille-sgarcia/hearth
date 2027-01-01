@@ -25,7 +25,7 @@ namespace Hearth.Hud;
 /// <item><c>--family[=ask]</c> a family for the played person, for <c>--open=family</c>; <c>=ask</c> a partner asking for a child.</item>
 /// <item><c>--menu=title|pause|new|load|save|settings:PAGE</c> the menus over it instead of the HUD (<c>+title</c> on the end: from the title screen); <c>--ask</c> with a question open; <c>--no-saves</c>; <c>--text=1.3</c> the words' size.</item>
 /// <item><c>--menu-rows</c> check that no button of the title or the pause menu comes, goes or moves when the saves are read late (<see cref="Menu.MenuRows"/>); the exit code tells.</item>
-/// <item><c>--page=WORDS</c> the loading page over it (<see cref="Menu.LoadingPage"/>; _ for a space), with <c>--note=WORDS</c> under the name and <c>--far=0.4</c> of the bar. In 1920x1080 with no words it is the engine's first picture, <c>ui/boot/hearth.png</c>.</item>
+/// <item><c>--page=WORDS</c> the loading page over it (<see cref="Menu.LoadingPage"/>; _ for a space), with <c>--note=WORDS</c> under the name and <c>--far=0.4</c> of the bar.</item>
 /// <item><c>--write-theme</c> save <see cref="HudTheme.Build"/> to <c>res://ui/hearth.theme</c> and quit.</item>
 /// </list>
 /// </summary>

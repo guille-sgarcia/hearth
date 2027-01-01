@@ -92,9 +92,9 @@ What is left is done behind the loading page, once for each build: `prepared.txt
 `Say` what it is, `Lift` takes it away once what is behind it can be looked at. It draws everything by hand and at once: in the middle of long work the engine lays out no
 containers and no labels. Work that holds the main thread calls `Between` between its pieces, which draws the page and listens to the window; that should be every half second.
 
-Every start with a window has it (`Preparing.cs`), a first start also says that it is long. The engine's own first picture (`ui/boot/hearth.png`) is a still of the page, so nothing
-jumps when the page follows. After a change to the page, take it anew: `HudPreview.tscn -- --page --frames=30 --shot=PATH` in a window of 1920x1080. Before that picture is replaced
-by the page no code of ours runs, and on a Mac Godot itself does not listen in that time: a slow Mac stands there for half a minute after an update.
+Every start with a window has it (`Preparing.cs`), a first start also says that it is long. Behind it is a picture of the lane with the sheet and the
+name already on it (`ui/boot/hearth.png`). The engine shows that same file before any of our code runs, so nothing jumps when the page follows. `game/tools/boot-picture.py` makes it from a still; it and
+`LoadingPage.cs` share their measures. Until the page is there a Mac's Godot does not listen: a slow Mac stands there for half a minute after an update.
 
 On Windows and Linux a first start works in another order. There a card makes in a minute what a Mac did not in three, and making all of it before the
 street held up play. So the street is built at once behind the page, its shaders are made beside that for its own surfaces, and the page goes when the

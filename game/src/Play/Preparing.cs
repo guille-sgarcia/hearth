@@ -70,6 +70,7 @@ public sealed partial class Preparing : Node
         if (_building) Broken();
         // (Nobody has played yet: there is no day to save.)
         if (WayOut.Told) StillOpening.Leave();
+        StillOpening.Heard();
     }
 
     /// <summary>Never a page that promises a street which is not coming.</summary>
@@ -78,7 +79,7 @@ public sealed partial class Preparing : Node
         Built();
         _page.Say("Something went wrong, and Hearth has to close. Please start it again.");
         GD.PushError("Preparing: the street was not finished");
-        GetTree().CreateTimer(8).Timeout += () => GetTree().Quit(1);
+        GetTree().CreateTimer(8).Timeout += () => WayOut.Quit(GetTree(), 1);
     }
 
     double Far()
@@ -91,18 +92,12 @@ public sealed partial class Preparing : Node
 
     /// <summary>
     /// Make them all. What the picture will use must be in the scene and drawn once before (the environment, a lamp's shadow, a probe): the
-    /// engine makes a shader ready for what it has seen so far, and would begin again.
+    /// engine makes a shader ready for what it has seen so far, and would begin again. (A later start too: it read every shader of the street a second time
+    /// in its first picture, which took seven seconds.)
     /// </summary>
     public async Task Make(Node3D scene)
     {
-        if (!Needed)
-        {
-            // (Also what is kept has to be read and handed to the card: beside the building, as at a first start.)
-            if (!Ahead) LookAside();
-            Build(0, 0.95, STEPS + LATER + 4);
-            return;
-        }
-        _page.Say("Preparing the graphics");
+        if (Needed) _page.Say("Preparing the graphics");
         var began = Time.GetTicksMsec();
         var lamp = new OmniLight3D { ShadowEnabled = true, OmniRange = 3 };
         var probe = new ReflectionProbe { Size = Vector3.One * 4, UpdateMode = ReflectionProbe.UpdateModeEnum.Once };
@@ -117,6 +112,13 @@ public sealed partial class Preparing : Node
         _page.Alone(true);
         foreach (var node in new Node3D[] { lamp, probe, eye, some }) node.QueueFree();
 
+        if (!Needed)
+        {
+            // (Also what is kept has to be read and handed to the card: beside the building, as at a first start.)
+            if (!Ahead) LookAside();
+            Build(0, 0.95, STEPS + LATER + 4);
+            return;
+        }
         if (!Ahead)
         {
             LookAside();

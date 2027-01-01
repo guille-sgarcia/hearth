@@ -77,6 +77,9 @@ public static class StillOpening
         return ResourceLoader.LoadThreadedGet(path) as T ?? GD.Load<T>(path);
     }
 
+    /// <summary>The engine's own loop runs, and listens by itself.</summary>
+    public static void Heard() => _heard = Time.GetTicksMsec();
+
     /// <summary>On the main thread, between two pieces of the street: has anybody asked the game to go?</summary>
     /// <param name="at">What was just put in, for the log.</param>
     public static void Hear(Node? at = null)
