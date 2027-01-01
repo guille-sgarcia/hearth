@@ -40,8 +40,12 @@ public sealed class FakeMenuHost : IMenuHost
         System.IO.File.SetLastWriteTimeUtc(System.IO.Path.Combine(folder, SaveSlots.FOLDER, "save-3.json"), DateTime.UtcNow.AddHours(-90));
     }
 
-    static Task<string?> Said(string what)
+    /// <summary>What the menu asked for last.</summary>
+    public string Last { get; private set; } = "";
+
+    Task<string?> Said(string what)
     {
+        Last = what;
         GD.Print($"[menu] {what}");
         return Task.FromResult<string?>(null);
     }
