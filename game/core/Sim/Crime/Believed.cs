@@ -71,7 +71,7 @@ public static class Believed
         // (How they felt is worked out by the minute and never saved: kept here, and worked out once more after a load.)
         if (left.Who.Life is { } theirs && agent.Life is { } was) (theirs.Mood, theirs.Shown, theirs.Feeling) = (was.Mood, was.Shown, was.Feeling);
         if (agent.Life is { } last) (left.Why, left.WhyWhat) = (last.Why, last.WhyWhat);
-        left.Who.Appearance = agent.Appearance;
+        LookApply.SetLook(left.Who, left.Who.Look);
         foreach (var other in world.Agents)
             if (other.Id != id && other.Life is { } life)
                 for (var n = 0; n < life.Wants.Count; n++) if (life.Wants[n].Target == id) left.Wants.Add(new LeftWant { Of = other.Id, At = n, Want = life.Wants[n] });
