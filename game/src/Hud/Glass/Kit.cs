@@ -189,7 +189,7 @@ public static class Kit
         return label;
     }
 
-    /// <summary>White words on green. The dark green line round the letters carries the contrast (4.5 to 1 against white), the green itself does not.</summary>
+    /// <summary>White words on green. The dark green line round the letters carries the contrast (7 to 1 against white at 1080 high, 4.7 at 720), the green itself does not.</summary>
     public static void Lit(Label label, bool on)
     {
         if (!on)
@@ -199,9 +199,9 @@ public static class Kit
             return;
         }
         label.AddThemeColorOverride("font_color", White);
-        label.AddThemeColorOverride("font_outline_color", new Color(Hex("#145a1e"), 0.7f));
-        label.AddThemeConstantOverride("outline_size", 3);
-        label.AddThemeColorOverride("font_shadow_color", new Color(Hex("#0f4a18"), 0.14f));
+        label.AddThemeColorOverride("font_outline_color", new Color(Hex("#145a1e"), 0.97f));
+        label.AddThemeConstantOverride("outline_size", 5);
+        label.AddThemeColorOverride("font_shadow_color", new Color(Hex("#0f4a18"), 0.3f));
         label.AddThemeConstantOverride("shadow_offset_x", 0);
         label.AddThemeConstantOverride("shadow_offset_y", 1);
         label.AddThemeConstantOverride("shadow_outline_size", 12);
@@ -221,8 +221,8 @@ public static class Kit
             if (icon.Texture is not { } picture) return;
             var side = Mathf.Min(icon.Size.X, icon.Size.Y);
             var at = new Rect2((icon.Size - Vector2.One * side) / 2, new Vector2(icon.FlipH ? -side : side, icon.FlipV ? -side : side));
-            var tone = new Color(Hex("#145a1e"), 0.3f);
-            for (var i = 0; i < 8; i++) edge.DrawTextureRect(picture, at with { Position = at.Position + Vector2.FromAngle(i * Mathf.Pi / 4) * 1.4f }, false, tone);
+            var tone = new Color(Hex("#145a1e"), 0.45f);
+            for (var i = 0; i < 8; i++) edge.DrawTextureRect(picture, at with { Position = at.Position + Vector2.FromAngle(i * Mathf.Pi / 4) * 1.8f }, false, tone);
         };
     }
 
