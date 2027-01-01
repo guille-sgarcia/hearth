@@ -1,0 +1,16 @@
+wait 90
+see 10,8,1.57,0.7,15
+wait 50
+shot NAME-0.png
+see 10,8,-1.57,0.7,15
+wait 50
+shot NAME-1.png
+see 10,8,0.1,0.7,15
+wait 50
+shot NAME-2.png
+see 26,-17,1.57,0.7,15
+wait 50
+shot NAME-3.png
+see -12,7.5,1.57,0.7,15
+wait 50
+shot NAME-4.png

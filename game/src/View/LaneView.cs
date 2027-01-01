@@ -123,8 +123,24 @@ public partial class LaneView : Node3D
         Wind.Settle(State.Weather);
     }
 
+    int _dumped;
+    void Dump()
+    {
+        if (++_dumped % 40 != 0) return;
+        GD.Print($"DUMP frame {_dumped}");
+        foreach (var node in GetTree().Root.FindChildren("*", "GeometryInstance3D", true, false))
+        {
+            if (node is not MeshInstance3D { Mesh: not null } mesh || !mesh.IsVisibleInTree()) continue;
+            var box = mesh.GlobalTransform * mesh.GetAabb();
+            if (box.End.Y < 2.3f || box.Position.Y > 3f || box.Size.Z < 3 || box.End.X < 3 || box.Position.X > 17 || box.End.Z < 2 || box.Position.Z > 14) continue;
+            GD.Print($"DUMP {mesh.GetPath()} x {box.Position.X:0.00}..{box.End.X:0.00} y {box.Position.Y:0.00}..{box.End.Y:0.00} z {box.Position.Z:0.00}..{box.End.Z:0.00} layers {mesh.Layers} casts {mesh.CastShadow} {(mesh is MeshInstance3D m && LaneIndexKnows(m) ? Cutaway.AtRest(m) ? "at rest" : "moved" : "")}");
+        }
+    }
+    bool LaneIndexKnows(MeshInstance3D mesh) => Lane.Walls.Contains(mesh);
+
     public override void _Process(double delta)
     {
+        if (OS.GetEnvironment("DUMP") != "") Dump();
         var dt = (float)delta;
         Air.Hour = State.Hour;
         Air.Weather = State.Weather;
