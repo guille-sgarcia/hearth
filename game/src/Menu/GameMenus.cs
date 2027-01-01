@@ -275,12 +275,8 @@ public sealed partial class GameMenus : Node, IMenuHost
             // (In the middle of opening a day: as soon as that is done. A save that takes long is no reason to wait to ask.)
             closing = opening || menu.Busy && !Session.Saves.Busy;
             if (closing) return;
-<<<<<<< HEAD
-            if (!menu.Busy && !Session.Saves.Busy && StillOpening.Now) { StillOpening.Leave(); return; }
-=======
             // (Only from the title: a day opened by --load, --new or --saved is played from its first picture on, whoever is still on the way.)
             if (onTitle && !menu.Busy && !Session.Saves.Busy && StillOpening.Now) { StillOpening.Leave(); return; }
->>>>>>> ship-4c
             if (!menu.Active) Hold();
             menu.Leave(true, always: true);
         }

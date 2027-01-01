@@ -27,13 +27,8 @@ crashes = lambda: set(glob.glob(f"{reports}/{glob.escape(os.path.basename(progra
 print(f"{ident}, seed {seed}, logs in {logs}", flush=True)
 
 def ask(pid, by):
-<<<<<<< HEAD
-    if by == "quit":
-        return subprocess.run(["swift", here + "/logoff.swift", str(pid), "off"], capture_output=True, text=True)
-=======
     if by in ("quit", "logoff"):
         return subprocess.run(["swift", here + "/logoff.swift", str(pid), "on" if by == "logoff" else "off"], capture_output=True, text=True)
->>>>>>> ship-4c
     return subprocess.run(["swift", here + "/button.swift", str(pid)], capture_output=True, text=True)
 
 bad = 0
@@ -89,12 +84,8 @@ for n in range(1, times + 1):
     saved = [f for f in glob.glob(data + "/**/saves/auto-*.json", recursive=True) if ".card." not in f and ".previous." not in f and os.path.getsize(f) > 10240]
     day = "Closed: nothing is left to save" in text
     # (Until the house stands there may be no day yet; then nothing is lost. The table says which it was.)
-<<<<<<< HEAD
-    if asked and there and not saved and "still being opened" not in text: wrong.append("the day was not saved")
-=======
     if asked and start == "new" and there and not saved: wrong.append("the day was not saved")
     if asked and start == "title" and saved: wrong.append("a day nobody played was saved")
->>>>>>> ship-4c
     if glob.glob(data + "/**/running*.txt", recursive=True): wrong.append("the next start would say that it never closed")
     if re.search(r"^Unhandled exception|(System|Godot|Hearth)[A-Za-z.]*Exception( \(0x[0-9A-Fa-f]+\))?:", text, re.M): wrong.append("an exception nobody caught")
     invalid = text.count("Invalid Task ID")
