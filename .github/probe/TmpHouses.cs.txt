@@ -33,10 +33,27 @@ public class TmpHouses {
     var two = spots.Any(at => Try("two-stories", $"stair at {at}", m => { var rise = Stories.FlightRise(0, 1, Stories.GroundWallTop(m));
       foreach (var mat in new[] { "mat", "dining", "chair" }) if (m.Furniture.Any(f => f.Id == mat)) m = Must(V.TryRemoveFurniture(m, mat));
       return Upper(Stories.RaiseForStair(Must(V.TryAddStair(m, new StairRun { Id = "up", Position = new(at.x, at.z), Rotation = at.turn, Width = 1, Run = 3.2, Rise = rise, Steps = Stories.FlightSteps(rise), Form = "straight", Direction = "up", Story = 0 })))); }));
-    var wing = Try("wing", "three walls", m => { foreach (var (id, a, b) in new[] { ("wing-n", new Vec2(45.5, -16), new Vec2(49.5, -16)), ("wing-e", new Vec2(49.5, -16), new Vec2(49.5, -21)), ("wing-s", new Vec2(49.5, -21), new Vec2(45.5, -21)) })
+    HouseholdModel Form(HouseholdModel m, string form, string covering) {
+      foreach (var roof in m.Roofs) { roof.Color = null; roof.Covering = covering; }
+      return Must(V.TrySetStoryRoofForm(m, 0, form));
+    }
+    HouseholdModel Deep(HouseholdModel m) {
+      const double back = -23.9;
+      foreach (var w in m.Walls) { if (w.A.Z == -21.5) w.A = new(w.A.X, back); if (w.B.Z == -21.5) w.B = new(w.B.X, back); }
+      foreach (var roof in m.Roofs) { roof.A = new(roof.A.X, (back - 14.5) / 2); roof.B = new(roof.B.X, (back - 14.5) / 2); roof.Depth = -14.5 - back; }
+      return m;
+    }
+    HouseholdModel Wing(HouseholdModel m) {
+      foreach (var (id, a, b) in new[] { ("wing-n", new Vec2(45.5, -16), new Vec2(49.5, -16)), ("wing-e", new Vec2(49.5, -16), new Vec2(49.5, -21)), ("wing-s", new Vec2(49.5, -21), new Vec2(45.5, -21)) })
         m = Must(V.TryAddWall(m, new WallSegment { Id = id, A = a, B = b, Thickness = .22, Height = 2.4, Exterior = "clapboard", Interior = "reed", Story = 0 }));
-      return Stories.CoverClosedRooms(m); });
-    Assert.True(Try("hip", "the cottage with a hip roof", m => Must(V.TrySetRoofForm(m, m.Roofs[0].Id, "hip"))));
-    Assert.True(two && wing);
+      return Stories.CoverClosedRooms(m);
+    }
+    var all = true;
+    foreach (var form in new[] { "gable", "shed", "hip", "flat" }) {
+      all &= Try("small-" + form, "as built", m => Form(m, form, "shingle"));
+      all &= Try("deep-" + form, "9.4 m deep", m => Form(Deep(m), form, "tile"));
+      all &= Try("wing-" + form, "three walls", m => Form(Wing(m), form, "slate"));
+    }
+    Assert.True(two && all);
   }
 }
