@@ -20,6 +20,9 @@ wait 20
 first key J
 key J
 wait 20
+# (Else he takes a cab to work in a moment, and there is nobody to click.)
+given still jonah
+given autonomy jonah off
 first click person jonah
 # (Escape before the card is there is the menu.)
 expect card Jonah

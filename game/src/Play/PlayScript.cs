@@ -643,8 +643,23 @@ public partial class PlayScript : Node
         if (kind != "hud")
         {
             // (Where they stand in the picture the player has before them: after this frame's own work, a long one too.)
-            _last = () => { if (where().At is { } seen && OnScreen(seen)) Point(seen); Push(MouseButton.Left); };
-            await Frames(2);
+            // (Somebody may step in front just then, or the camera turn away: then there is nothing to press, and it is looked for again.)
+            var pressed = false;
+            var missed = "";
+            for (var tries = 0; tries < 60 && !pressed; tries++)
+            {
+                _last = () =>
+                {
+                    var (seen, why) = where();
+                    if (seen is not { } spot || !OnScreen(spot)) { missed = why; return; }
+                    Point(spot);
+                    Push(MouseButton.Left);
+                    pressed = true;
+                };
+                await Frames(2);
+            }
+            if (missed.Length > 0) GD.Print($"Script: {rest} was out of reach for a moment: {missed}");
+            if (!pressed) return missed;
             await Frames(2);
             if (!twice) return null;
             Push(MouseButton.Left, twice: true);
@@ -738,7 +753,7 @@ public partial class PlayScript : Node
 
     (Vector2?, string) OnPerson(string id)
     {
-        if (_people.DrawnAt(id) is not { } feet) return (null, "nobody of that name is drawn");
+        if (_people.DrawnAt(id) is not { } feet) return (null, _session.Agent(id) is { } away ? FormattableString.Invariant($"they are not to be seen: {string.Join("/", new[] { away.Action, away.Verb, away.ObjectId }.Where((part) => !string.IsNullOrEmpty(part)))} at {away.X:0.0},{away.Z:0.0}") : "nobody of that name is drawn");
         string why = "off screen";
         foreach (var up in new[] { 1.0f, 1.45f, 0.5f })
         {
