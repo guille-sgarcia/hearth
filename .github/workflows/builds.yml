@@ -96,7 +96,7 @@ jobs:
           	for kind in ["SceneForwardClusteredShaderRD", "ParticlesShaderRD"]:
           		var top: String = "user://shader_cache/" + str(kind)
           		for d in DirAccess.get_directories_at(top):
-          			for e in DirAccess.get_directories_at(top + "/" + d):
+          			for e in DirAccess.get_files_at(top + "/" + d):
           				if not had.has(e): had[e] = true; out.append(kind.left(5) + " " + e.left(8))
           	return out
           func show_it(node: Node, name: String) -> void:
