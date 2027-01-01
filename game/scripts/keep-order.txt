@@ -1,0 +1,33 @@
+# What the player orders outlives Tab, Shift+Tab goes back the way Tab came, and the clock drops for a card that will not wait.
+# godot --path game -- --new --play=mira --script=game/scripts/keep-order.txt --picture=low --passers=off
+wait 60
+expect playing mira
+click object ash-stereo
+wait 20
+click object ash-bookcase
+wait 20
+expect listed book
+key Tab
+wait 30
+expect playing jonah
+key Shift+Tab
+wait 30
+expect playing mira
+expect listed book
+key Tab
+wait 20
+key Tab
+wait 20
+key Shift+Tab
+wait 20
+expect playing jonah
+key Shift+Tab
+wait 20
+expect playing mira
+key 3
+wait 30
+expect pace 3
+given asked late
+wait 60
+expect pace 1
+shot keep-1-card.png

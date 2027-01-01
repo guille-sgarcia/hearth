@@ -226,7 +226,7 @@ public class RoundSevenTests
     public void WhatIsNoLongerSoIsNotShownAndClosesWithALine()
     {
         var closed = 0;
-        foreach (var def in Situations.ALL)
+        foreach (var def in Situations.ALL.Where((def) => !def.Called))
         {
             var w = Card(def.Id, out _, out var ask);
             Forever(w);

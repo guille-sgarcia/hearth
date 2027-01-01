@@ -125,7 +125,7 @@ public class RoundFourTests(ITestOutputHelper output)
         var was = Big(w, home);
         Assert.True(Director.Start(w, kind, id));
         var card = Director.Waiting(w)!;
-        Assert.Contains("nothing is done", card.By);
+        Assert.Contains(Situations.Def(kind)!.Else, card.By);
         var ask = S(w).Open[0];
         // (Its time is up, with what it came of still so.)
         ask.Until = Life.Now(w) - 1;

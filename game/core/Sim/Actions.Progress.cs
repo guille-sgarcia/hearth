@@ -719,6 +719,14 @@ public static partial class Actions
             PromoteQueue(world, actor);
             return $"{FirstName(target)} is not to be had just now";
         }
+        // (On their way to what the player told them, or at it, they do not stop for a neighbour's chat. In a chair or at a meal they can have both.)
+        if (!ordered && !Consent.Yields(target, Consent.Breaks.Wish) && target.Role != "player" && SocialModel.PostureOf(target) is not ("sit" or "eat"))
+        {
+            actor.SocialCooldown = Math.Max(actor.SocialCooldown, 15);
+            foreach (var action in Channels.RunningActivities(actor).Where((one) => one is { Type: "go", Next.Type: "talk" }).ToList()) Commit(world, actor, action, null);
+            PromoteQueue(world, actor);
+            return $"{FirstName(target)} has something to do first";
+        }
         var result = SocialOffers.PerformSocial(world, actor, target, offerId, ordered);
         if (ordered && result.Refused && Autonomy.PlayingSelf(actor)) return result.Line;
         if (result.Refused)
@@ -730,6 +738,7 @@ public static partial class Actions
             }
             PromoteQueue(world, actor);
         }
+        foreach (var id in result.ReleaseIds.Concat(result.Moves.Select((move) => move.AgentId)).Distinct()) if (FindAgent(world, id) is { } told) Consent.SetAside(told);
         foreach (var id in result.ReleaseIds)
         {
             var person = FindAgent(world, id);
@@ -755,7 +764,8 @@ public static partial class Actions
                 Go(world, person, move.X, move.Z, new Followup { Type = "talk", PartnerId = move.PartnerId }, null, move.Story);
             }
         }
-        if (result.Tell && !string.IsNullOrEmpty(result.Line)) Notify(world, result.Line);
+        // (What they say to each other left to themselves is heard, and no notice.)
+        if (result.Tell && (ordered || !Autonomy.PlayingSelf(actor)) && !string.IsNullOrEmpty(result.Line)) Notify(world, result.Line);
         return result.Line;
     }
 

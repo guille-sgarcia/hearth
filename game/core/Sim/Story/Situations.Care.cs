@@ -41,6 +41,7 @@ public static partial class Situations
                 var (kind, at) = (v.Ref!.Split('|')[0], v.Ref.Split('|')[1]);
                 if (kind == "back") { if (WayBack(v) is not { } pair) return Fell($"There is no room for {v.M} at {v.What} any more"); var to = pair.LeftHome!; (pair.Mover, pair.LeftHome) = (null, null); Life.Relocate(v.World, v.Me, to); }
                 else if (Lodging.Settle(v.World, v.Me, at, false) == null) return Fell($"Somebody else has taken {v.What}");
+                Link.MirrorPurse(v.World);
                 Recall(v, v.Me, "story", $"They helped me carry my things to {v.What}", v.Other, 0.5, 60);
                 return $"{v.M} has moved to {v.What}";
             }).Then(4, 6, (v) =>
