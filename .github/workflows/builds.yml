@@ -339,6 +339,16 @@ jobs:
         env:
           LOADS_LIMIT: 1300
         run: game/tools/loads.sh 30 unpacked/Hearth.app/Contents/MacOS/Hearth
+      # The game ends its own process and leaves the engine no end. Godot 4.7.2's own end breaks here about every other time while shaders are still being made: it keeps its Metal libraries
+      # in a list without a lock and looks at a freed one as the window closes. This only says whether it still does, and fails nothing.
+      - name: The engine's own end, only looked at
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          code=0; LOGOFF_FLAGS=--full-end=60 game/tools/logoff.sh unpacked/Hearth.app/Contents/MacOS/Hearth > full.txt 2>&1 || code=$?
+          grep -aE '^(It |The |At |Something)' full.txt | head -5
+          if [ "$code" = 0 ]; then echo "::notice::The engine's own end was good this time"; else echo "::notice::The engine's own end broke, as is known: $(head -1 full.txt)"; fi
       - name: Take the crash reports along
         if: ${{ failure() }}
         run: |
