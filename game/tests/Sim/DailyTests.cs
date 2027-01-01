@@ -9,6 +9,7 @@ namespace Hearth.Core.Tests.Sim;
 [Collection("Walk field")]
 public class DailyTests
 {
+    static string LAST = "";
     [Fact]
     public void MiraFinishesJonahsChatBeforeLeavingForWork()
     {
@@ -55,6 +56,8 @@ public class DailyTests
         {
             Step();
             if (Channels.LiveTalk(jonah)?.PartnerId == mira.Id) minutes += .05 * w.Clock.TimeScale;
+            var line = $"{mira.Action?.Type} {mira.Action?.Label ?? mira.Action?.Next?.Label} {mira.Action?.Clip} {mira.Action?.ObjectId ?? mira.Action?.Next?.ObjectId} {mira.Action?.Stage} ride {mira.Action?.Next?.Type} ev {mira.Action?.EventId} q{string.Join(",", (mira.Queue ?? new()).Select(q => q.Label))}";
+            if (line != LAST || (int)(w.Clock.Minute / 5) != (int)((w.Clock.Minute - .05 * w.Clock.TimeScale) / 5)) System.IO.File.AppendAllText("/tmp/trace.txt", ($"TRACE {w.Clock.Minute:0.0} start {job.Start} ({mira.X:0.0},{mira.Z:0.0}) jt {Channels.LiveTalk(jonah)?.PartnerId} {Channels.LiveTalk(jonah)?.Remaining:0.0} plan {Commute.Plan(w, mira, job).Mode} {Commute.Plan(w, mira, job).LeaveBy:0} foot {Commute.Plan(w, mira, job, true).LeaveBy:0} wet {Weathers.WeatherOf(w).Wet} think {mira.ThinkAt - Life.Now(w):0.0} {mira.Channels?.Hands?.Verb} {LAST = line}") + "\n");
         }
         Assert.True(minutes >= 14, $"Chat lasted {minutes} minutes");
         Assert.True(Commute.AtWorkplace(mira, job.Site), $"At opening Mira was doing {mira.Action?.Type}");
