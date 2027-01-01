@@ -241,6 +241,7 @@ public sealed class ActionCard
                 to.Crowned = true;
                 to.Layer.AddChild(to.Crown = Crown(to.Card));
             }
+            GD.Print($"[up] part {to.Pills.Count} {to.Crowned} {Godot.Time.GetTicksUsec() - from} us"); //TMP
             if (Godot.Time.GetTicksUsec() - from > 3000) return;
         }
         // (What stands where is worked out in a frame of its own.)

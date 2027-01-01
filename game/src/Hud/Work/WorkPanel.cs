@@ -46,6 +46,8 @@ public sealed class WorkPanel : InfoPanel
         // (It waits for one of its two answers and there is no "not now" at work: so no x that would not close it.)
         Ask = new GlassPanel("At work", AskWidth) { Name = "WorkAsk", Visible = false, Stays = true };
         askBody = Ask.Body;
+        // (Wrapped words know their height only once they have been laid out.)
+        askBody.MinimumSizeChanged += () => { if (Kit.Shown(Ask)) Callable.From(hud.LayoutFixed).CallDeferred(); };
     }
 
     /// <summary>The page it is on.</summary>
