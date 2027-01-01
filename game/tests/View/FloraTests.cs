@@ -53,7 +53,7 @@ public class FloraTests
     {
         var doors = Layout.STRUCTURES.Where((s) => s.DoorX != null).Select((s) => (s.Id, X: s.DoorX!.Value, From: s.MinZ > 0 ? -1.0 : s.MaxZ, To: s.MinZ > 0 ? s.MinZ : -10.55))
             .Concat(Workplaces.WORK_SITES.Select((s) => (s.Id, X: s.DoorX, From: -1.0, To: s.MinZ)))
-            .Append((Club.ID, X: ClubPlan.DoorX, From: -1.0, To: ClubPlan.MinZ)).ToList();
+            .Append((Id: Club.ID, X: ClubPlan.DoorX, From: -1.0, To: ClubPlan.MinZ)).ToList();
         Assert.True(doors.Count >= 17);
         foreach (var door in doors)
         {
