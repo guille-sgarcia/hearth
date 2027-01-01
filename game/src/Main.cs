@@ -87,6 +87,7 @@ public partial class Main : Node3D
         NoScreen.MakeRoom();
         WayOut.Heed();
         LogOff.Heed();
+        Opening.Begin(GetTree(), LeaveOpening);
         ProcessPriority = -20;
         // (A play session is watched whatever flags it has for its picture; stills, scripts and the bench are often ended from outside.)
         Faults.Begin(watchTheEnd: System.Array.TrueForAll(OS.GetCmdlineUserArgs(), (arg) => System.Array.IndexOf(BESIDE_THE_TITLE, arg.Split('=')[0]) >= 0 || arg.Split('=')[0] is "--load" or "--new") || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--watch") >= 0);
@@ -381,10 +382,35 @@ public partial class Main : Node3D
             var pace = _session.Sim.Pace;
             _session.Sim.Pace = 0;
             await done.Look(() => _view.Batches.Done && _people.BuildQueue == 0 && _people.Built >= _people.Agents);
-            if (_session.Sim.Pace == 0 && !done.Hurry && !WayOut.Told) _session.Sim.Pace = pace;
+            if (_session.Sim.Pace == 0 && !WayOut.Told) _session.Sim.Pace = pace;
             done.Leave();
             _preparing = null;
         }
+        Opening.End();
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMCloseRequest) Opening.Leave();
+    }
+
+    /// <summary>
+    /// The game is to go before it was in front of the player. Nothing was played, so there is no day to save; what an earlier one still has to write is waited for. (A test of the engine's
+    /// own end has it take its time.)
+    /// </summary>
+    void LeaveOpening()
+    {
+        if (WayOut.Full > 0) { GetTree().Quit(); return; }
+        _session?.FinishSaving();
+        LogOff.Unheed();
+        GD.Print("Closed: nothing is left to save (the game was still being opened)");
+        Faults.Closed();
+        WayOut.Begin();
+        WayOut.Hide();
+        Faults.End();
+        Strain.End();
+        Hearth.View.ShaderKeep.Close();
+        WayOut.Still();
     }
 
     /// <summary>
@@ -576,6 +602,8 @@ public partial class Main : Node3D
 
     public override void _Process(double delta)
     {
+        // (Play runs, and nothing is behind a page: whatever became of the start, from here on there is a day to save.)
+        if (_preparing == null) Opening.End();
         var eye = _camera.GlobalPosition;
         _session.Refresh(delta, eye.X, eye.Z);
         Hearth.View.ShaderKeep.Play(delta);

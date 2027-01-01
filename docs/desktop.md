@@ -52,6 +52,9 @@ out of sight, five seconds at most; at a log-off it does not, nor when the game 
 end by itself, as before: what it says of things left over, and an end that crashes, are only seen so. On Windows the last forty of the hundred quits run with it. Whoever ends the game with
 another code than 0 does it through `WayOut.Quit`.
 
+A game closed while it is still being opened (the window's button, or the system's word) goes at once: nobody has played yet, so there is no day to save, and only what was still being
+written is waited for. The street is put together in one go with the engine's loop standing still, so the window is listened to between two pieces (`Opening.cs`).
+
 A game the system told to end and whose day could not be saved ends with code 87 and says "Closed: the day could not be saved" (`told.sh`).
 
 If the way out hangs all the same, the process is ended from a thread of its own: exit code 86, "Way out: cut short", and a line in `way-out.txt` in the game's folder. `quits.sh`, `loads.sh` and the bench count that as a

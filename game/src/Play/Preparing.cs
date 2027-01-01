@@ -32,8 +32,6 @@ public sealed partial class Preparing : CanvasLayer
     bool _building;
     /// <summary><see cref="Step"/> moves the bar.</summary>
     bool _steps;
-    /// <summary>The window was asked to close: whatever the game answers must be seen.</summary>
-    public bool Hurry { get; private set; }
     SubViewport? _aside;
     string _stillAt = "", _where = "";
     /// <summary>Held until the street stands: the engine lets go of what it made when nothing uses the shader any more.</summary>
@@ -95,8 +93,8 @@ public sealed partial class Preparing : CanvasLayer
     {
         // (The street is put together between two pictures. One in the middle of that: it broke off, and the log says where.)
         if (_building) Broken();
-        // (Told to end before there are menus to see to it: there is no day yet to save.)
-        if (WayOut.Told && LogOff.Save == null) GetTree().Quit();
+        // (Nobody has played yet: there is no day to save.)
+        if (WayOut.Told) Opening.Leave();
         Move(delta);
     }
 
@@ -104,16 +102,6 @@ public sealed partial class Preparing : CanvasLayer
     public override void _Input(InputEvent happened)
     {
         if (Visible) GetViewport().SetInputAsHandled();
-    }
-
-    public override void _Notification(int what)
-    {
-        if (what != NotificationWMCloseRequest) return;
-        Hurry = true;
-        // (With autosaving off it asks. Before there are menus the game just closes.)
-        if (LogOff.Save == null) return;
-        Visible = false;
-        Alone(false);
     }
 
     /// <summary>Never a page that promises a street which is not coming.</summary>
@@ -245,6 +233,7 @@ public sealed partial class Preparing : CanvasLayer
         // (After a long piece it catches up at once.)
         Move(Math.Clamp((now - _beaten) / 1000.0, 0.05, 1.5));
         _beaten = now;
+        Opening.Hear();
         RenderingServer.ForceDraw();
     }
 
@@ -258,13 +247,14 @@ public sealed partial class Preparing : CanvasLayer
     static ulong Finished => RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsMesh) + RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsSurface);
 
     /// <summary>
-    /// A small camera that looks past everything. As soon as any camera looks into a world the engine has its workers make all that is in it, seen or not, all of
-    /// them at once and with nobody waiting; what is first drawn unmade holds up the picture instead.
+    /// A small camera in an empty world of its own. As soon as any camera looks into any world the engine has its workers make what is new in all of them, seen or not,
+    /// all of it at once and with nobody waiting; what is first drawn unmade holds up the picture instead. (In the street's own world the engine asked the same workers
+    /// to sort out what the camera sees, and waited for them behind all the shaders: the bar stood still for ten seconds.)
     /// </summary>
     void LookAside()
     {
-        _aside = new SubViewport { Size = new Vector2I(64, 64), World3D = GetViewport().FindWorld3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
-        _aside.AddChild(new Camera3D { Position = new Vector3(0, 9000, 0), RotationDegrees = new Vector3(90, 0, 0), Far = 10, CullMask = 0, Current = true });
+        _aside = new SubViewport { Size = new Vector2I(64, 64), OwnWorld3D = true, World3D = new World3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        _aside.AddChild(new Camera3D { Far = 10, Current = true });
         AddChild(_aside);
     }
 
@@ -329,7 +319,7 @@ public sealed partial class Preparing : CanvasLayer
         var shown = new Queue<ulong>();
         var (began, last) = (Time.GetTicksMsec(), Time.GetTicksMsec());
         var even = began;
-        while (!Hurry)
+        while (true)
         {
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             var now = Time.GetTicksMsec();
