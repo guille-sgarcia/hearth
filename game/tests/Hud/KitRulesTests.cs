@@ -200,6 +200,49 @@ public class KitRulesTests
     }
 
     [Theory]
+    // Every window the game is made for, in the interface's own units: 1100x620, 1280x720, 1366x768, 1600x900, 1920x1080, and 200 % at 1920x1080.
+    [InlineData(1440, 811)]
+    [InlineData(1524, 857)]
+    [InlineData(1626, 914)]
+    [InlineData(1905, 1071)]
+    [InlineData(1920, 1080)]
+    [InlineData(1440, 810)]
+    public void QuestionsThatDoNotWaitAreAllInSightBesideAnOpenPanel(float wide, float high)
+    {
+        ChoiceRing.Box Air(float x, float y, float w, float h) => new ChoiceRing.Box(x, y, w, h).Grown(14);
+        var room = new ChoiceRing.Box(22, 20, wide - 44, high - 40);
+        // The person, the clock, the row of panels, the house bar, the board of the workplace; and the guide. A panel as high as there is room, right or left.
+        ChoiceRing.Box who = Air(22, high - 192, 476, 172), clock = Air(wide / 2 - 200, high - 152, 400, 132), bar = Air(wide - 502, high - 96, 480, 76),
+            top = Air(wide - 462, 20, 440, 78), guide = Air(22, 20, 392, 230);
+        foreach (var panel in new[] { Air(wide - 514, 112, 492, high - 224), Air(22, 24, 492, high - 232) })
+            // As they are, and with the largest letters.
+            foreach (var (asked, work) in new[] { (165f, 300f), (165f, 440f), (230f, 380f), (290f, 440f) })
+            {
+                ChoiceRing.Box housemate = new(wide - 452, 112, 430, asked), boss = new((wide - 460) / 2, 84, 460, work);
+                ChoiceRing.Box[] stands = [who, clock, bar, top, panel];
+                var at = KitRules.Seats([housemate, boss], room, [.. stands, guide], stands, [panel]);
+                Assert.NotNull(at);
+                var one = housemate with { X = at[0].X, Y = at[0].Y };
+                var other = boss with { X = at[1].X, Y = at[1].Y };
+                Assert.False(one.Meets(other), $"{one} on {other}");
+                foreach (var card in new[] { one, other })
+                {
+                    Assert.True(room.Holds(card), $"{card} out of the window");
+                    Assert.False(card.Grown(-0.5f).Meets(panel), $"{card} behind {panel}");
+                }
+            }
+    }
+
+    [Fact]
+    public void AQuestionThatCanStayDoesNotMoveForAnother()
+    {
+        var room = new ChoiceRing.Box(0, 0, 1000, 500);
+        ChoiceRing.Box one = new(800, 0, 200, 100), other = new(400, 0, 200, 100);
+        Assert.Equal([(800f, 0f), (400f, 0f)], KitRules.Seats([one, other], room, (IReadOnlyList<ChoiceRing.Box>[])[[]]));
+        Assert.Null(KitRules.Seats([one, other], new(0, 0, 250, 120), (IReadOnlyList<ChoiceRing.Box>[])[[]]));
+    }
+
+    [Theory]
     // In reach first; then the nearest; again: the next, and round; one who has gone: from the first.
     [InlineData("rug", null, "rug")]
     [InlineData("rug", "rug", "person:a")]

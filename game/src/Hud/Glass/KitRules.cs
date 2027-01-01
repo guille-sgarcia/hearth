@@ -277,6 +277,50 @@ public static class KitRules
     }
 
     /// <summary>
+    /// Where several cards go that all wait for an answer: none on another, and as <see cref="Seat"/> has it, each as near its own place as the
+    /// others let it. The first goes before the second. Null: there is no such place for all of them.
+    /// </summary>
+    public static List<(float X, float Y)>? Seats(IReadOnlyList<ChoiceRing.Box> cards, ChoiceRing.Box room, params IReadOnlyList<ChoiceRing.Box>[] keeps)
+    {
+        foreach (var held in keeps)
+        {
+            List<(float X, float Y)>? best = null;
+            var least = float.MaxValue;
+            // (Whichever is placed first takes the best place; so each way round is tried, and the one where they move least is taken.)
+            for (var first = 0; first < cards.Count; first++)
+                foreach (var start in Starts(cards[first]))
+                {
+                    List<ChoiceRing.Box> now = [.. held];
+                    var made = new (float X, float Y)[cards.Count];
+                    float far = 0;
+                    var all = true;
+                    for (var n = 0; n < cards.Count && all; n++)
+                    {
+                        var i = (first + n) % cards.Count;
+                        if (Seat(n == 0 ? start : cards[i], room, now) is not { } at) { all = false; break; }
+                        made[i] = at;
+                        far += MathF.Abs(at.X - cards[i].X) + MathF.Abs(at.Y - cards[i].Y) + (i == 0 ? 0 : 1);
+                        now.Add(new ChoiceRing.Box(at.X, at.Y, cards[i].W, cards[i].H).Grown(Between));
+                    }
+                    if (all && far < least) (best, least) = ([.. made], far);
+                }
+            if (best != null) return best;
+        }
+        return null;
+
+        // Its own place, and from each corner of the room, so that it does not stand in the middle of what the next one needs.
+        IEnumerable<ChoiceRing.Box> Starts(ChoiceRing.Box card)
+        {
+            yield return card;
+            foreach (var x in new[] { room.X, room.X + room.W - card.W })
+                foreach (var y in new[] { room.Y, room.Y + room.H - card.H })
+                    yield return card with { X = x, Y = y };
+        }
+    }
+    /// <summary>The air between two such cards.</summary>
+    const float Between = 14;
+
+    /// <summary>
     /// Over whom or what the ring opens by a key: what is in reach, else the nearest person in view (<paramref name="near"/>, the nearest first).
     /// Asked again while it is open, the next of them, and round again. Empty with none.
     /// </summary>

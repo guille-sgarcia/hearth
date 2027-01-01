@@ -4,7 +4,6 @@ using System.Linq;
 using Godot;
 using Hearth.Hud.Glass;
 using Control = Godot.Control;
-using static Hearth.Hud.HudParts;
 
 namespace Hearth.Hud;
 
@@ -18,10 +17,10 @@ public sealed class JournalPanel : InfoPanel
 {
     /// <summary>How long an untouched recap stays (real seconds).</summary>
     const double RecapStays = 45;
-    const float RecapWidth = 340;
+    const float RecapWidth = 430;
 
-    public PanelContainer Recap { get; }
-    readonly VBoxContainer recapLines;
+    public GlassPanel Recap { get; }
+    readonly VBoxContainer recapLines = Kit.Column(8);
     readonly HBoxContainer people = Kit.Row(6);
     readonly ScrollContainer names = new()
     {
@@ -40,8 +39,7 @@ public sealed class JournalPanel : InfoPanel
     readonly Pill story, memories;
     readonly Pill plan, warning, custody, police;
     int index;
-    readonly Label recapTitle;
-    readonly Button read;
+    readonly Pill read;
     HudJournal? drawn;
     string? person, requested, player;
     int offered = -1;
@@ -87,25 +85,17 @@ public sealed class JournalPanel : InfoPanel
         police = Link("Police", "briefcase", "desk");
         Root.Foot.AddChild(stories);
 
-        Recap = Make<PanelContainer>("Card", "Recap");
-        Recap.Visible = Recap.MouseForcePassScrollEvents = false;
-        var card = Column(6);
-        Recap.AddChild(card);
-        var top = Row(6);
-        top.AddChild(HudIcons.Icon("moon", 20, HudTheme.Green));
-        recapTitle = Text("CardTitle");
-        recapTitle.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        top.AddChild(recapTitle);
-        var away = IconButton("NavButton", "x", Dismiss, "Put it away; it stays in the journal");
-        top.AddChild(away);
-        card.AddChild(top);
-        recapLines = Column(5);
-        card.AddChild(recapLines);
-        var foot = Row(6);
-        read = Button("MenuPill", "", () => { open = true; DrawRecap(); });
+        Recap = new GlassPanel("", RecapWidth) { Name = "Recap", Visible = false };
+        Recap.Closed += Dismiss;
+        Recap.Body.AddChild(recapLines);
+        read = new Pill("", Kit.Clear, 18, 660) { Name = "ReadOn", Pad = 14 };
+        read.Pressed += () => { open = true; DrawRecap(); };
+        var all = LifePanel.Button("Journal", "book-open-text", () => { Dismiss(); Toggle(true); });
+        all.Tip = "The days before";
+        var foot = Kit.Row(8);
         foot.AddChild(read);
-        foot.AddChild(Button("MenuPill", "Journal", () => { Dismiss(); Toggle(true); }, "The days before"));
-        card.AddChild(foot);
+        foot.AddChild(all);
+        Recap.Foot.AddChild(foot);
     }
 
     // ---- the evening's card
@@ -118,16 +108,16 @@ public sealed class JournalPanel : InfoPanel
         open = all;
         left = RecapStays;
         DrawRecap();
-        Show(Recap, true);
+        Kit.Show(Recap, true);
     }
 
     void DrawRecap()
     {
         if (page == null) return;
-        Clear(recapLines);
+        HudParts.Clear(recapLines);
         var lines = page.Lines.Where((line) => line.Top).ToList();
-        recapTitle.Text = page.Title.Split(" · ")[0] + ", looking back";
-        foreach (var line in open ? lines : lines.OrderByDescending((line) => line.Weight).Take(1)) recapLines.AddChild(Text("BodyLabel", line.Text, wrap: true));
+        Recap.Title = page.Title.Split(" · ")[0] + ", looking back";
+        foreach (var line in open ? lines : lines.OrderByDescending((line) => line.Weight).Take(1)) recapLines.AddChild(Kit.Words(line.Text, 20, 560, wrap: true, most: Recap.Inner));
         read.Visible = !open && lines.Count > 1;
         read.Text = $"Read the other {lines.Count - 1}";
         if (open) left = double.MaxValue;
@@ -135,9 +125,9 @@ public sealed class JournalPanel : InfoPanel
     }
 
     /// <summary>How far up from the shelf the evening's card reaches, for what else sits in that corner (0 when it is away).</summary>
-    public float RecapTaken => Recap.Visible ? Recap.Size.Y + 8 : 0;
+    public float RecapTaken => Recap.Visible ? Recap.Size.Y + 12 : 0;
 
-    void Dismiss() => Show(Recap, false);
+    void Dismiss() => Kit.Show(Recap, false);
 
     public void Tick(double delta)
     {
@@ -337,19 +327,11 @@ public sealed class JournalPanel : InfoPanel
 
     // ---- where they go
 
-    Vector2 frame;
-    float shelf;
+    void Place() => Callable.From(Layout).CallDeferred();
 
-    void Place() => Callable.From(() => { if (frame.X > 0) Layout(frame, shelf); }).CallDeferred();
-
-    public void Layout(Vector2 size, float shelfHeight)
+    public void Layout()
     {
-        (frame, shelf) = (size, shelfHeight);
         Fit();
-        if (!Recap.Visible) return;
-        var rw = Mathf.Min(RecapWidth, size.X - 32);
-        Recap.Size = new Vector2(rw, 0);
-        Recap.Size = new Vector2(rw, Recap.GetCombinedMinimumSize().Y);
-        Recap.Position = new Vector2(size.X - 16 - rw, size.Y - shelf - 12 - Recap.Size.Y);
+        if (Recap.Visible) Recap.Fit(hud.PanelCorner, hud.PanelRoom);
     }
 }
