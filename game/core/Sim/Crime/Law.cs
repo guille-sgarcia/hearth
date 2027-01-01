@@ -39,14 +39,28 @@ public static class Law
     internal static (string? Who, double Total) Next(World world, Case item, string who)
     {
         (string? Who, double Total) next = (null, 0);
+        foreach (var other in Others(world, item, who))
+            if (Alone(world, item, other).Total is var total && total > next.Total) next = (other, total);
+        return next;
+    }
+
+    /// <summary>Everybody else the file speaks of and nobody has cleared.</summary>
+    static IEnumerable<string> Others(World world, Case item, string who)
+    {
         foreach (var other in Detecting.InHand(world, item).Where((clue) => !Detecting.Waits(clue)).SelectMany((clue) => clue.Points != null ? new[] { clue.Points } : clue.Fits?.ToArray() ?? Array.Empty<string>())
             .Concat(item.Suspects.Select((row) => row.Who)).Distinct())
         {
             if (other == who || other == item.Victim || item.Suspects.Exists((row) => row.Who == other && row.State == "cleared")) continue;
-            if (Alone(world, item, other).Total is var total && total > next.Total) next = (other, total);
+            yield return other;
         }
-        return next;
     }
+
+    /// <summary>
+    /// Whom what it was done with points to, when it does not point to this one at all: then motive and opportunity are not enough, however much there is of
+    /// them. (Not against whom the victim has looked in the face.)
+    /// </summary>
+    static string? Tied(World world, Case item, string who) =>
+        Named(world, item) == who || Alone(world, item, who).Means > 0 ? null : Others(world, item, who).FirstOrDefault((other) => Alone(world, item, other).Means > 0);
 
     /// <summary>
     /// Whom the one it was done to knows it was: a face, a voice they know, whoever handed them the cup. As long as they say so, nobody else is
@@ -73,11 +87,12 @@ public static class Law
     }
 
     static bool Ahead(World world, Case item, string who, double total) =>
-        !Crime.IsDark(item.Kind) || item.Statements.Exists((said) => said.Who == who && said.Topic == "confess") || (Named(world, item) is not { } named || named == who) && total - Next(world, item, who).Total >= LEAD;
+        !Crime.IsDark(item.Kind) || item.Statements.Exists((said) => said.Who == who && said.Topic == "confess") || (Named(world, item) is not { } named || named == who) && total - Next(world, item, who).Total >= LEAD && Tied(world, item, who) == null;
 
     /// <summary>What stands against it, for whoever works on it: whom the victim named; or that somebody else is as likely, who is named only where the board has them already.</summary>
-    static string AsLikely(World world, Case item, string who) =>
+    static string AsLikely(World world, Case item, string who, double total) =>
         Named(world, item) is { } named && named != who ? $"{Family.NameOf(world, item.Victim)} says that it was {Family.NameOf(world, named)}" :
+        total - Next(world, item, who).Total >= LEAD && Tied(world, item, who) is { } tied ? $"What it was done with points to {(item.Suspects.Exists((row) => row.Who == tied && row.State != "cleared") ? Family.NameOf(world, tied) : "somebody else")}" :
         Next(world, item, who).Who is { } other && item.Suspects.Exists((row) => row.Who == other && row.State != "cleared") ? $"{Family.NameOf(world, other)} is as likely" : "Somebody else is as likely";
 
     /// <summary>What speaks against this one by itself.</summary>
@@ -137,7 +152,7 @@ public static class Law
     {
         var name = Family.NameOf(world, who);
         var list = new List<string>();
-        if (!weight.Ahead) list.Add(AsLikely(world, item, who));
+        if (!weight.Ahead) list.Add(AsLikely(world, item, who, weight.Total));
         if (weight.Total >= PROVED) return list;
         if (weight.Motive < 0.4) list.Add($"Nothing much says why {name} should have");
         if (weight.Chance < 0.6) list.Add($"Not enough puts {name} there at the time");
@@ -173,7 +188,7 @@ public static class Law
         var weight = Weigh(world, item, who);
         if (!weight.Named) return $"Nothing points at {Life.First(agent)} by name yet";
         if (!weight.MayArrest) return $"There is not enough against {Life.First(agent)} yet";
-        if (!weight.Ahead) return AsLikely(world, item, who);
+        if (!weight.Ahead) return AsLikely(world, item, who, weight.Total);
         // They have been heard on this once. It takes more than the hearing had.
         if (item.Suspects.Find((row) => row.Who == who)?.Acquitted is double proof && weight.Total <= proof) return $"The hearing has heard all that against {Life.First(agent)}";
         if (!Minded(world, agent)) return "There is a child at home, and nobody yet to take them in";

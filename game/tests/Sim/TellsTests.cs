@@ -404,6 +404,33 @@ public class TellsTests : IDisposable
         Assert.DoesNotContain(world.Economy.Leases, (lease) => lease.OccupantHouseholdId == hugo.HouseholdId);
     }
 
+    /// <summary>Motive and opportunity do not prove it against one while what it was done with points at another (found in the trial: 995243, the constable).</summary>
+    [Fact]
+    public void WhatItWasDoneWithPointsAtAnother()
+    {
+        var world = CrimeSample.Lane();
+        Crime.SetDark(world, "everyone");
+        var item = Crime.Happened(world, "attempt", "orchard-house", 10, -17, 0, "hugo", "maren");
+        Crime.Reported(world, item, "hugo");
+        void Against(string who, string shows, double strength)
+        {
+            var clue = Crime.Leave(world, new Clue { CaseId = item.Id, Kind = "thing", Shows = shows, Strength = strength, Points = who, Maker = who, Source = "test", Text = "x", Place = item.Place });
+            (clue.State, clue.FoundBy, clue.FoundAt) = ("found", Crime.TOWN, Life.Now(world));
+        }
+        Against("ren", "motive", 0.83);
+        Against("ren", "chance", 0.9);
+        Assert.True(Law.Weigh(world, item, "ren").Holds);
+        Against("maren", "motive", 0.5);
+        Against("maren", "means", 0.55);
+        Assert.Equal("What it was done with points to somebody else", Law.MayArrest(world, item.Id, "ren", Crime.TOWN));
+        Detecting.Name(world, item.Id, "maren", Crime.TOWN);
+        Detecting.Name(world, item.Id, "ren", Crime.TOWN);
+        Assert.False(Law.Weigh(world, item, "ren").Holds);
+        Assert.Contains($"What it was done with points to {Family.NameOf(world, "maren")}", Law.Weigh(world, item, "ren").Lacks);
+        Against("ren", "means", 0.3);
+        Assert.Null(Law.MayArrest(world, item.Id, "ren", Crime.TOWN));
+    }
+
     /// <summary>A name alone does not take the file away from somebody's cousin; what is enough for an arrest does.</summary>
     [Fact]
     public void TheFileGoesOnOnlyWhenThereIsEnoughAgainstOnesOwn()
