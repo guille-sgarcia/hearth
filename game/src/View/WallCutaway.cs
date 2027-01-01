@@ -134,6 +134,9 @@ public sealed class WallCutaway
     /// <summary>Whether the cutaway has this mesh as the file does: whole, in its place and its own colours.</summary>
     public bool AtRest(MeshInstance3D mesh) => !_rest.TryGetValue(mesh, out var rest) || !(rest.Stubbed || rest.Hidden || rest.Easing || rest.Tinted);
 
+    /// <summary>The structure whose roof and ceiling are off this frame, or null.</summary>
+    public string? OpenRoof { get; private set; }
+
     /// <summary>Whether it is the cutaway that has this mesh out of sight.</summary>
     public bool Took(MeshInstance3D mesh) => _away.Contains(mesh) || (_rest.TryGetValue(mesh, out var rest) && rest.Hidden);
     readonly HashSet<MeshInstance3D> _away = new();
@@ -262,7 +265,8 @@ public sealed class WallCutaway
                     }
         }
 
-        foreach (var (roof, structure) in _roofs) Put(roof, structure != openRoof?.Id);
+        OpenRoof = openRoof?.Id;
+        foreach (var (roof, structure) in _roofs) Put(roof, structure != OpenRoof);
 
         foreach (var (canopy, box) in _canopies)
         {

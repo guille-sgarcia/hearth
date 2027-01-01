@@ -421,6 +421,10 @@ public static class BuildLife
         };
     }
 
+    /// <summary>Whether it hangs from a ceiling: its switch works from anywhere, so the spot it is used from is right below it.</summary>
+    public static bool Overhead(SimObject obj) =>
+        obj.Fixture == "lamp" && obj.Id.StartsWith(BUILT, StringComparison.Ordinal) && obj.UseX == obj.X && obj.UseZ == obj.Z;
+
     /// <summary>Whether a home chair or sofa is got onto from another side than its front (a chair tucked in at a table): whoever sits on it faces its own way.</summary>
     static bool SideOn(FurniturePiece piece, string? fixture, Vec2? spot)
     {

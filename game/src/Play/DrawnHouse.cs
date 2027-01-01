@@ -404,18 +404,21 @@ public sealed partial class DrawnHouse
         }
         var ease = closed && OverLane ? 1f : 1f - Mathf.Exp(-dt * 9f);
         var lowered = new HashSet<string>();
+        var open = OverLane ? model.AdoptedStructureId is { } lot && _view.Cutaway.OpenRoof == lot : inside && mode != WallMode.Up;
+        // (The roofs first: what hangs from a ceiling goes by them.)
+        foreach (var piece in _pieces)
+        {
+            if (piece.Kind != "roof" || !GodotObject.IsInstanceValid(piece.Node)) continue;
+            piece.Node.Visible = mode == WallMode.Up || !(inside || beside && Hides(piece.Node, eye, player!.Value));
+            open |= !piece.Node.Visible;
+        }
         foreach (var piece in _pieces)
         {
             var node = piece.Node;
             if (!GodotObject.IsInstanceValid(node)) continue;
             var kind = piece.Kind;
             var level = piece.Story;
-            if (kind is "opening" or "yard") continue;
-            if (kind == "roof")
-            {
-                node.Visible = mode == WallMode.Up || !(inside || beside && Hides(node, eye, player!.Value));
-                continue;
-            }
+            if (kind is "opening" or "yard" or "roof") continue;
             // Inside, the stories over the person are away (their floors, walls and pieces).
             // Over the lane's own drawing the upper story is there only for someone on it.
             var above = level > story && (OverLane || (inside && mode != WallMode.Up));
@@ -424,6 +427,8 @@ public sealed partial class DrawnHouse
             if (visible && level == story && inside && mode != WallMode.Up && piece.Mount is { } normal)
                 visible = mode != WallMode.Down && !piece.Partition && normal.Dot(eye - node.GlobalPosition) >= 0;
             if (node.Visible != visible) node.Visible = visible;
+            // What hangs from a ceiling is off with it: a lamp in the air over the open rooms hides what is under it.
+            if (piece.Overhead && visible && piece.Hanging == open) Hang(node, piece.Hanging = !open);
             // Out of physics too, or a click would land on the hidden floor overhead.
             var process = above ? Node.ProcessModeEnum.Disabled : Node.ProcessModeEnum.Inherit;
             if (node.ProcessMode != process) node.ProcessMode = process;
@@ -474,8 +479,16 @@ public sealed partial class DrawnHouse
         /// <summary>Down to a stub, and wearing the stub's colour.</summary>
         public bool Stubbed { get; set; }
         public Vector3? Mount { get; init; }
+        public bool Overhead { get; init; }
+        public bool Hanging { get; set; } = true;
     }
 
+    /// <summary>Take a ceiling lamp out of sight and out of reach, and leave its light in the room.</summary>
+    static void Hang(Node3D lamp, bool shown)
+    {
+        foreach (var node in BuildKit.Walk(lamp))
+            if (node != lamp && node is GeometryInstance3D or CollisionObject3D && ((Node3D)node).Visible != shown) ((Node3D)node).Visible = shown;
+    }
     /// <summary>The colour the lane's own cut walls take, so a stub among them matches (the walls' paint is a surface override).</summary>
     static void Tint(Node3D wall, bool cut)
     {
@@ -529,11 +542,13 @@ public sealed partial class DrawnHouse
             var partition = node.HasMeta("hearth_street_side") && node.GetMeta("hearth_street_side").AsInt32() == 0;
             var wall = wallId == null ? null : model.Walls.FirstOrDefault((w) => w.Id == wallId);
             Vector3? mount = null;
+            var overhead = false;
             var indoors = kind == "floor" && story == 0 && node.HasMeta("finish");
             if (kind == "piece" && node.HasMeta("hearth_id") &&
                 furniture.TryGetValue(node.GetMeta("hearth_id").AsString(), out var item))
             {
                 indoors = InRoom(item.Position, story);
+                overhead = Catalog.MountOf(item) == "ceiling";
                 if (Catalog.MountOf(item) == "wall" && model.Walls.Any(w => (w.Story ?? 0) == story &&
                     Geom.DistToSegment(w.A, w.B, item.Position) < .45))
                 {
@@ -547,7 +562,7 @@ public sealed partial class DrawnHouse
             // openings only if the entire segment still lies under the lane roof.
             indoors |= wall != null && Hearth.Core.Sim.BuildLife.InteriorPartition(wallId) &&
                 UnderRoof(wall.A) && UnderRoof(wall.B);
-            _pieces.Add(new Piece(node, kind, story, wallId, partition, indoors, (float)(wall?.Height ?? 2.4), wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B)) { Mount = mount });
+            _pieces.Add(new Piece(node, kind, story, wallId, partition, indoors, (float)(wall?.Height ?? 2.4), wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B)) { Mount = mount, Overhead = overhead });
         }
     }
 

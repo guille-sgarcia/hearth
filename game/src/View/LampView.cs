@@ -52,7 +52,7 @@ public partial class LampView : Node3D
         {
             lamp._bulb = new OmniLight3D
             {
-                OmniRange = stem == "decor/floor-lamp" ? 6.4f : 2.2f,
+                OmniRange = stem == "decor/floor-lamp" ? 6.4f : stem is "decor/ceiling-light" or "dining/chandelier" or "dining/pendant" or "kitchen/pendant" ? 5 : 2.2f,
                 LightColor = Color.FromHtml("#ffd394"), LightVolumetricFogEnergy = 0,
                 DistanceFadeEnabled = true, DistanceFadeBegin = 14, DistanceFadeLength = 5
             };

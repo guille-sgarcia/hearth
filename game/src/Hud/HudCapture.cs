@@ -599,7 +599,9 @@ public static class HudCapture
             var parts = target[GROUND.Length..].Split(',');
             if (parts.Length < 4) return null;
             double P(int i) => double.Parse(parts[i], System.Globalization.CultureInfo.InvariantCulture);
-            return new HudCard(target, "ground", "", "", new List<HudCardItem> { new("go", "Go here", false, "") }, P(0), P(1) + 0.2, P(2), 0, 0, 0, P(3));
+            var here = new List<HudCardItem> { new("go", "Go here", false, "") };
+            AddOverhead(world, here, P(0), P(2), P(3), 1.2);
+            return new HudCard(target, "ground", "", "", here, P(0), P(1) + 0.2, P(2), 0, 0, 0, P(3));
         }
         if (target.StartsWith(STAIR_PREFIX))
         {
@@ -661,8 +663,40 @@ public static class HudCapture
         }).ToList();
         // A better one of it, for whoever lives with it.
         if (HomePurse.BetterOf(world, player, obj) is { } buy) items.Add(new HudCardItem(HomePurse.OFFER, $"{buy.Label} · {Num(buy.Marks)} marks", buy.Why.Length > 0, buy.Why.Length > 0 ? $"{buy.Effect}. {buy.Why}" : buy.Effect));
+        // (A lamp hangs over a table more often than over bare floor.)
+        if (obj.Fixture != "lamp") AddOverhead(world, items, obj.X, obj.Z, obj.Story ?? 0, Math.Max(.6, Math.Max(obj.Block?.Sx ?? 0, obj.Block?.Sz ?? 0) / 2));
         return new HudCard(target, "object", obj.Label, why, items, obj.X, 0.6, obj.Z,
             Math.Max(0.45, (obj.Block?.Sx ?? 0.9) / 2), Math.Max(0.45, (obj.Block?.Sz ?? 0.9) / 2), obj.Yaw);
+    }
+
+    /// <summary>An offer of the lamp over the place clicked, in that place's own card: this, the lamp's id, a bar and the offer's.</summary>
+    const string OVERHEAD = "overhead:";
+
+    /// <summary>
+    /// The switch of the ceiling lamp over a spot. While one looks into a house from above its ceiling is off, and the lamps
+    /// that hang from it with it, so there is no lamp to click.
+    /// </summary>
+    static void AddOverhead(World world, List<HudCardItem> items, double x, double z, double story, double reach)
+    {
+        SimObject? near = null;
+        foreach (var obj in world.Objects)
+        {
+            if (!BuildLife.Overhead(obj) || (obj.Story ?? 0) != story) continue;
+            var gap = Math.Sqrt((obj.X - x) * (obj.X - x) + (obj.Z - z) * (obj.Z - z));
+            // (Not the next room's: its light is on the other side of a wall.)
+            if (gap <= reach && Hearth.Core.Sim.HomeRooms.RoomAt(world, obj.X, obj.Z, story)?.RoomId == Hearth.Core.Sim.HomeRooms.RoomAt(world, x, z, story)?.RoomId) (near, reach) = (obj, gap);
+        }
+        if (near == null) return;
+        foreach (var offer in ObjectActions.OffersFor(near).Where((offer) => offer.Light != null))
+            items.Add(new HudCardItem($"{OVERHEAD}{near.Id}|{offer.Id}", $"{offer.Label} the {near.Label.ToLowerInvariant()}", false, ""));
+    }
+
+    /// <summary>The lamp and its offer, when the item chosen is for one overhead.</summary>
+    public static (string ObjectId, string OfferId)? OverheadOf(string item)
+    {
+        if (!item.StartsWith(OVERHEAD, StringComparison.Ordinal)) return null;
+        var bar = item.LastIndexOf('|');
+        return (item[OVERHEAD.Length..bar], item[(bar + 1)..]);
     }
 
     static string HolderVerb(Agent holder, List<string> ids)
