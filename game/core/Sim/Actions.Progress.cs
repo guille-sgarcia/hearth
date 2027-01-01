@@ -740,7 +740,8 @@ public static partial class Actions
             {
                 Take(person, new Action { Type = "talk", PartnerId = move.PartnerId, Remaining = move.Minutes });
                 var face = FindAgent(world, move.PartnerId);
-                if (face != null) person.Yaw = JsTrig.Atan2(face.X - person.X, face.Z - person.Z);
+                // (Who rides sits as the car stands.)
+                if (face != null && RideOf(person) == null) person.Yaw = JsTrig.Atan2(face.X - person.X, face.Z - person.Z);
             }
             else
             {

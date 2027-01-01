@@ -153,7 +153,8 @@ public class LaneInteriorTests : IDisposable
         {
             var before = Travel(id, false);
             var after = Travel(id, true);
-            Assert.True(after <= before, $"{id} took {after:F1} minutes, was {before:F1}");
+            // (The clock is read once a step, which is .45 minutes here: one step is the same walk.)
+            Assert.True(after <= before + .46, $"{id} took {after:F1} minutes, was {before:F1}");
         }
     }
 

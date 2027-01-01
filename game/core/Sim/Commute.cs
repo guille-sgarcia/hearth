@@ -75,6 +75,9 @@ public static class Commute
         return job;
     }
 
+    // At faster paces rounding each corner consumes a longer step.
+    internal static double Corners(World world) => 5 + Math.Max(1, world.Clock.TimeScale / Time.DEFAULT_TIMESCALE);
+
     // The resident lead is a minimum. A longer ride also needs time to reach the
     // street and walk from the stop. Allow for getting out of the house and the
     // pause between choices, then give the player a stable five-minute clock time.
@@ -92,9 +95,7 @@ public static class Commute
             var metres = double.Hypot(agent.X - start.X, agent.Z - start.Z) +
                 Math.Abs(site.DoorX - start.X) + Math.Abs(start.Z) + site.MinZ;
             var duration = metres * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
-            // At faster paces rounding each corner consumes a longer step.
-            var turns = 5 + Math.Max(1, world.Clock.TimeScale / Time.DEFAULT_TIMESCALE);
-            return new(job, "walk", duration, job.Start - Math.Ceiling(duration + turns));
+            return new(job, "walk", duration, job.Start - Math.Ceiling(duration + Corners(world)));
         }
         // The horizontal distance alone can already guarantee the ride.
         var from = afterUse ?? new Spot(agent.X, agent.Z);
