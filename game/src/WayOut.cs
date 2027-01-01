@@ -166,6 +166,7 @@ public static class WayOut
     public static void HandBack()
     {
         if (Full <= 0) return;
+        Play.DrawnHouse.Drop();
         View.Grain.Drop();
         View.TelevisionView.Drop();
         View.LampView.Drop();
