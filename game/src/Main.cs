@@ -86,6 +86,7 @@ public partial class Main : Node3D
         NoScreen.MakeRoom();
         WayOut.Heed();
         LogOff.Heed();
+        StillOpening.Begin(GetTree(), LeaveOpening);
         ProcessPriority = -20;
         // (A play session is watched whatever flags it has for its picture; stills, scripts and the bench are often ended from outside.)
         Faults.Begin(watchTheEnd: System.Array.TrueForAll(OS.GetCmdlineUserArgs(), (arg) => System.Array.IndexOf(BESIDE_THE_TITLE, arg.Split('=')[0]) >= 0 || arg.Split('=')[0] is "--load" or "--new") || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--watch") >= 0);
@@ -256,7 +257,7 @@ public partial class Main : Node3D
 
         // Fewer distinct material shaders, so fewer pipelines to compile and keep (MaterialVariants).
         MaterialVariants.Watch(GetTree());
-        var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
+        var city = StillOpening.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         city.Name = "CinderLane";
         AddChild(city);
         // The clinic and the reading room stand past the end of the baked lane.
@@ -354,7 +355,8 @@ public partial class Main : Node3D
 
     public override void _Notification(int what)
     {
-        if (what == NotificationApplicationFocusOut) _away = true;
+        if (what == NotificationWMCloseRequest && StillOpening.Building) StillOpening.Leave();
+        else if (what == NotificationApplicationFocusOut) _away = true;
         else if (what == NotificationApplicationFocusIn) _away = false;
     }
 
@@ -370,6 +372,25 @@ public partial class Main : Node3D
         if (elsewhere && !_elsewhere) Hearth.View.ShaderKeep.Moment();
         _elsewhere = elsewhere;
         Hearth.View.ShaderKeep.Play(delta, _away || _menus.Paused);
+    }
+
+    /// <summary>
+    /// The game is to go before it was in front of the player. Nothing was played, so there is no day to save; what an earlier one still has to write is waited for. (A test of the engine's
+    /// own end has it take its time.)
+    /// </summary>
+    void LeaveOpening()
+    {
+        if (WayOut.Full > 0) { GetTree().Quit(); return; }
+        _session?.FinishSaving();
+        LogOff.Unheed();
+        GD.Print("Closed: nothing is left to save (the game was still being opened)");
+        Faults.Closed();
+        WayOut.Begin();
+        WayOut.Hide();
+        Faults.End();
+        Strain.End();
+        Hearth.View.ShaderKeep.Close();
+        WayOut.Still();
     }
 
     /// <summary>
@@ -560,6 +581,9 @@ public partial class Main : Node3D
 
     public override void _Process(double delta)
     {
+        // (Play runs: whatever became of the start, from here on there is a day.)
+        if (StillOpening.Building) StillOpening.Stands(() => _people.BuildQueue == 0 && _people.Built >= _people.Agents);
+        StillOpening.Look();
         var eye = _camera.GlobalPosition;
         _session.Refresh(delta, eye.X, eye.Z);
         KeepShaders(delta);

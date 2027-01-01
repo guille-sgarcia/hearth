@@ -83,7 +83,7 @@ for n in range(1, times + 1):
     saved = [f for f in glob.glob(data + "/**/saves/auto-*.json", recursive=True) if ".card." not in f and ".previous." not in f and os.path.getsize(f) > 10240]
     day = "Closed: nothing is left to save" in text
     # (Until the house stands there may be no day yet; then nothing is lost. The table says which it was.)
-    if asked and there and not saved: wrong.append("the day was not saved")
+    if asked and there and not saved and "still being opened" not in text: wrong.append("the day was not saved")
     if glob.glob(data + "/**/running*.txt", recursive=True): wrong.append("the next start would say that it never closed")
     if re.search(r"^Unhandled exception|(System|Godot|Hearth)[A-Za-z.]*Exception( \(0x[0-9A-Fa-f]+\))?:", text, re.M): wrong.append("an exception nobody caught")
     invalid = text.count("Invalid Task ID")
