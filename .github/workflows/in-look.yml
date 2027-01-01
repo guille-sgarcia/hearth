@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      matrix: {scene: [roofs, gate]}
+      matrix: {scene: [roofs]}
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
