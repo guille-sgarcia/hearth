@@ -13,7 +13,7 @@ public static class Trail
     const double KEEP = 36 * 60;
 
     static bool Wanted(World world, CrimeState state) => Crime.Petty(world) || state.Bodies.Count > 0 || state.Plans.Exists((plan) => plan.State != "over")
-        // (Who came in late that evening is asked an hour after it.)
+        // (Who came in late that evening is asked once it is over.)
         || state.Cases.Exists((item) => item.Kind is "killing" or "attempt" && item.Evening != true && Life.Now(world) - item.At < 180);
 
     /// <summary>The chunk somebody is in; what lies between the houses is the lane.</summary>

@@ -256,6 +256,8 @@ static class Traces
             if (item.Stays.FindLast((stay) => stay.Who == other.Id && stay.Place == other.HomeChunkId && stay.Until < item.At - 2 && item.At - stay.Until < 100) is not { } last) continue;
             // (Somebody who only went to work, and said so, is no riddle to anybody.)
             if (Channels.RunningActivities(other).Exists((action) => action.Type == "shift")) continue;
+            // (Whoever did it has been on the way for a while. Only now and then is it told of somebody who had just gone out, or that alone would clear them.)
+            if (item.At - last.Until < 30 && Dice(world, plan, "just" + other.Id) < 0.75) continue;
             if (world.Agents.Find((one) => one.Id != other.Id && one.Id != who.Id && Grown.Is(one) && item.Stays.Exists((stay) => stay.Who == one.Id && stay.Place == other.HomeChunkId && stay.From <= last.Until && stay.Until >= last.Until)) is not { } mate) continue;
             var clue = Clue("seen", "chance", 0.45, other.Id, other.Id, "sight", $"{Life.First(other)} went out at about {About(last.Until)}, and did not say where", other.HomeChunkId, 0, 0, 0, "");
             (clue.CaseId, clue.Holder, clue.At) = (item.Id, mate.Id, last.Until);
@@ -265,19 +267,19 @@ static class Traces
     }
 
     /// <summary>
-    /// An hour after it: who else has come in since, with somebody there who saw them do it. (The one who did it is seen to by
+    /// Two and a half hours after it, when the one who did it is in by any reckoning: who else has come in since, with somebody there who saw them do it. (The one who did it is seen to by
     /// <see cref="CameIn"/>, when they do.)
     /// </summary>
     internal static void CameToo(World world, Case item, double now)
     {
-        if (item.Kind is not ("killing" or "attempt") || item.Evening == true || now - item.At is < 60 or > 180) return;
+        if (item.Kind is not ("killing" or "attempt") || item.Evening == true || now - item.At is < 150 or > 180) return;
         item.Evening = true;
         var told = 0;
         var trail = Crime.StateOf(world).Trail;
         foreach (var other in world.Agents.Where((other) => other.Id != item.Doer && other.Id != item.Victim && Grown.Is(other)).OrderBy((other) => Life.Hash(world, item.Id + other.Id, "came in")))
         {
             if (told >= 2) return;
-            if (trail.FindLast((stay) => stay.Who == other.Id && stay.From > item.At + 1 && stay.From <= item.At + 60 && Layout.ChunkById(stay.Place)?.Kind == "house" && stay.Until - stay.From >= 3) is not { } came) continue;
+            if (trail.FindLast((stay) => stay.Who == other.Id && stay.From > item.At + 1 && stay.From <= item.At + 150 && Layout.ChunkById(stay.Place)?.Kind == "house" && stay.Until - stay.From >= 3) is not { } came) continue;
             if (world.Agents.Find((one) => one.Id != other.Id && one.Id != item.Doer && Grown.Is(one) && trail.Exists((stay) => stay.Who == one.Id && stay.Place == came.Place && stay.From <= item.At && stay.Until >= came.From)) is not { } there) continue;
             var clue = Clue("seen", "chance", 0.5, other.Id, other.Id, "sight", $"{Life.First(other)} came in at about {About(came.From)}, and not before", came.Place, 0, 0, 0, "");
             (clue.CaseId, clue.Holder, clue.At) = (item.Id, there.Id, came.From);

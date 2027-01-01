@@ -34,6 +34,7 @@ public class TellsTests : IDisposable
         (@"The stall's book has", "the thing was truly bought there"),
         (@"I saw <X> standing about across from <V>'s house", "truly watching the house, days before"),
         (@"<X> said a thing about that night that nobody could know", "it truly slipped out"),
+        (@"^A note, pushed under the door", "written by whoever means to do it"),
         (@"<X> told me what they did", "it was truly told"),
         // (Not about anybody: a thing that lay there. That it is of the deed is plain, and whose it is only the lab can say.)
         (@"^A button, with a thread|^A torn bit of cloth|where it does not belong|thrown into the hedge|^The lamp by it had been put out", "a thing the deed itself left"),
@@ -124,7 +125,7 @@ public class TellsTests : IDisposable
                 foreach (var one in others.Skip(2).Take(3)) { state.Trail.Add(new Stay { Who = one.Id, Place = "ash-house", From = late - 25, Until = late }); }
                 state.Trail.Add(new Stay { Who = "adele", Place = "ash-house", From = late - 400, Until = late });
                 if (n % 2 == 0) { var who = CrimeSample.P(world, plan.Who); (who.X, who.Z) = (10, 8); item.Stays.Add(new Stay { Who = "adele", Place = "ash-house", From = late - 400, Until = late }); var ear = CrimeSample.P(world, "adele"); (ear.X, ear.Z) = (9, 8); Traces.CameIn(world, plan, item, who, late); }
-                world.Clock.Minute += 30;
+                world.Clock.Minute += 115;
                 Traces.CameToo(world, item, Life.Now(world));
                 if (item.State == "hidden") { item.Found = Life.Now(world); Crime.Report(world, item.Id, others[0].Id); }
                 world.Clock.Day += 1;
