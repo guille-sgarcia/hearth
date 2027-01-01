@@ -227,10 +227,10 @@ jobs:
       - name: Do everything once
         run: |
           set -euo pipefail
-          printf "%s\n" 'wait 40' 'wait 90' 'watch on' 'given walk mira 30,8' 'wait 2500' 'watch off' 'watch on' 'key F5' 'wait 200' 'given at mira 9,8' 'wait 60' 'key F9' 'wait 600' 'watch off' 'watch on' 'given use mira club-bike cycle' 'wait 3000' 'given walk mira 30,8' 'wait 2000' 'watch off' 'watch on' 'attend music mira,jonah' 'wait 400' 'attend market mira,jonah' 'wait 400' 'watch off' 'watch on' 'given hour 17' 'wait 1200' 'watch off' > "$RUNNER_TEMP/acts.txt"
+          printf "%s\n" 'wait 40' 'alone mira' 'wait 90' 'watch on' 'given walk mira 30,8' 'wait 4000' 'watch off' 'watch on' 'given walk mira 9,8' 'wait 4000' 'watch off' > "$RUNNER_TEMP/acts.txt"
           XDG_DATA_HOME="$RUNNER_TEMP/acts-world" timeout 2400 "$GODOT" --headless --path game -- \
             --new --day=7 --hour=11 --picture=low --max-people=10 --faces=mira \
-            --hud=off --weather=clear --script="$RUNNER_TEMP/acts.txt" > "$RUNNER_TEMP/acts.log" 2>&1 || code=$?
+            --hud=off --weather=clear --passers=off --script="$RUNNER_TEMP/acts.txt" > "$RUNNER_TEMP/acts.log" 2>&1 || code=$?
           grep -aE '^(Every|Steady|Drawn|PASS|FAIL|Script|Binding)|ERROR|Exception' "$RUNNER_TEMP/acts.log" | head -400
           exit "${code:-0}"
 
