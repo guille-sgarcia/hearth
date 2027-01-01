@@ -51,11 +51,12 @@ public sealed partial class MenuLayer
     static string When(SaveCard card) => $"{card.Date}, {SimTime.FormatClock(card.Minute)}";
     static string Who(SaveCard card) => string.Join(" · ", new[] { card.Person, card.Household }.Where((part) => part.Length > 0));
 
-    /// <summary>A choice that can be taken just now, or is greyed out in its place.</summary>
-    static void Able(Button button, bool able, string? why = null)
+    /// <summary>A choice that can be taken just now, or is greyed out in its place. The keyboard and the pad pass over a grey one, unless they are on it already: it does nothing there, but is not left by itself.</summary>
+    /// <param name="soon">It may light up in a moment: it can be gone to all the same.</param>
+    static void Able(Button button, bool able, string? why = null, bool soon = false)
     {
         button.Disabled = !able;
-        button.FocusMode = able ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
+        button.FocusMode = able || soon || button.HasFocus() ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
         button.Modulate = new Color(1, 1, 1, able ? 1 : 0.5f);
         button.TooltipText = able ? "" : why ?? "";
     }
@@ -93,7 +94,14 @@ public sealed partial class MenuLayer
         Offer(all);
         var onward = Offered("Continue");
         Lines(onward)[1].Text = newest != null ? $"{Who(newest.Card)}\n{When(newest.Card)}" : shelf == null ? $"{LOOKING}\n " : $"{(Loadable ? "None of your saves can be opened" : NOTHING)}\n ";
-        Able(onward, newest != null);
+        // (Whoever goes by keys starts on Continue, also while it is still grey. Were that New game meanwhile, a quick Enter would begin another life instead of going on.)
+        if (newest == null && !Reading)
+        {
+            var next = Offered("New game");
+            if (onward.HasFocus()) next.GrabFocus();
+            if (before == onward) before = next;
+        }
+        Able(onward, newest != null, soon: Reading);
         Able(Offered("Load game"), Loadable, NOTHING);
     }
 
@@ -143,9 +151,9 @@ public sealed partial class MenuLayer
     {
         List<StartHome> found;
         try { found = await host.Homes(); }
-        catch (Exception error) { if (IsInsideTree()) Say(error.Message); return; }
+        catch (Exception error) { if (IsInstanceValid(this) && IsInsideTree()) Say(error.Message); return; }
         homes = found;
-        if (!IsInsideTree() || page != "new") return;
+        if (!IsInstanceValid(this) || !IsInsideTree() || page != "new") return;
         Say("");
         DrawHomes();
         FocusFirst(body);

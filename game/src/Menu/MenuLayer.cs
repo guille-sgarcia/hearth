@@ -232,13 +232,16 @@ public sealed partial class MenuLayer : CanvasLayer
         fillSaves = null;
         HudParts.Show(sheet, false, new Vector2(0, sheet.Size.Y / 2));
         foreach (var button in choices.GetChildren().OfType<BaseButton>()) button.SetPressedNoSignal(false);
-        if (KeyboardNav) (choices.GetChildren().OfType<Control>().FirstOrDefault((c) => c.GetMeta("page", "").AsString() == was) ?? FirstFocus(choices))?.GrabFocus();
+        if (KeyboardNav) (choices.GetChildren().OfType<Control>().FirstOrDefault((c) => c.GetMeta("page", "").AsString() == was && c.FocusMode == Control.FocusModeEnum.All) ?? First(choices))?.GrabFocus();
     }
 
-    static void FocusFirst(Control inside)
+    void FocusFirst(Control inside)
     {
-        if (KeyboardNav) Callable.From(() => { if (IsInstanceValid(inside)) FirstFocus(inside)?.GrabFocus(); }).CallDeferred();
+        if (KeyboardNav) Callable.From(() => { if (IsInstanceValid(inside)) First(inside)?.GrabFocus(); }).CallDeferred();
     }
+
+    /// <summary>Where keys and pad begin in there. On the title that is Continue, also as long as the saves are read and it is not known whether there is anything to go on with.</summary>
+    Control? First(Control inside) => inside == choices && title && Reading ? Offered("Continue") : FirstFocus(inside);
 
     /// <summary>Say how something went, under the page (or as the only line of the column).</summary>
     void Say(string line)
@@ -313,7 +316,7 @@ public sealed partial class MenuLayer : CanvasLayer
         typed = null;
         askAway = null;
         asks.Visible = askShade.Visible = false;
-        if (KeyboardNav && before != null && IsInstanceValid(before) && before.IsVisibleInTree()) before.GrabFocus();
+        if (KeyboardNav && before != null && IsInstanceValid(before) && before.IsVisibleInTree() && before.FocusMode == Control.FocusModeEnum.All) before.GrabFocus();
         else GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
     }
 
@@ -346,7 +349,7 @@ public sealed partial class MenuLayer : CanvasLayer
             var held = GetViewport().GuiGetFocusOwner();
             if (held == null || !held.IsVisibleInTree())
             {
-                (asks.Visible ? FirstFocus(askBody) : !column.Visible ? null : page.Length > 0 ? FirstFocus(body) ?? FirstFocus(sheet) : FirstFocus(choices))?.GrabFocus();
+                (asks.Visible ? FirstFocus(askBody) : !column.Visible ? null : page.Length > 0 ? FirstFocus(body) ?? FirstFocus(sheet) : First(choices))?.GrabFocus();
                 GetViewport().SetInputAsHandled();
                 return;
             }

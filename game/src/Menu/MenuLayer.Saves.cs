@@ -22,6 +22,8 @@ public sealed partial class MenuLayer
     int looks;
     /// <summary>The saves are still being read.</summary>
     public bool Reading => shelf == null;
+    /// <summary>The page that is open beside the choices; empty when none is.</summary>
+    internal string Page => page;
     /// <summary>A test's: done on the other thread before the saves are listed (wait, or throw).</summary>
     internal static Action? Before;
     /// <summary>There may be something to load, as far as is known.</summary>
