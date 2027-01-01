@@ -79,6 +79,7 @@ jobs:
           game/tools/sync-models.sh
           dotnet build game/Hearth.csproj --nologo -v quiet -clp:ErrorsOnly
           "$GODOT" --headless --path game --import > /dev/null 2>&1
+          ( while sleep 10; do echo "$(date +%T) $(free -m | awk '/Mem/{print $3" used "$7" free"}') $(ps -eo rss,comm --sort=-rss | sed -n 2,3p | tr '\n' ';')"; done ) & 
           time game/tools/gather-shaders.sh --check || echo "== as said"
           cp -r game/warm "$RUNNER_TEMP/old"
           time game/tools/gather-shaders.sh
