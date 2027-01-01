@@ -157,12 +157,10 @@ public partial class PlayInput : Node
     {
         var camera = _view.Camera;
         if (PersonAt(screen) is { } person) return new PlayClick { PersonId = person, Screen = screen };
-        var piece = LanePick.At(camera, screen, _view.Lane);
+        var (piece, point, lawned) = LanePick.Look(camera, screen, _view.Lane, Occupy.WalkField().Terrain);
         if (piece != null && _session.Snapshot.Objects.Exists((obj) => obj.Id == piece)) return new PlayClick { ObjectId = piece, Screen = screen };
-        using var hit = LanePick.Ray(camera, screen);
-        if (hit.Count == 0) return new PlayClick { Screen = screen };
-        var p = (Vector3)hit["position"];
-        var upstairs = p.Y > Stories.FinishedFloorY(1, AshLoft.ASH_WALL_TOP) - 0.6;
+        if (point is not { } p) return new PlayClick { Screen = screen };
+        var upstairs = !lawned && p.Y > Stories.FinishedFloorY(1, AshLoft.ASH_WALL_TOP) - 0.6;
         return new PlayClick { Ground = (p.X, p.Z, upstairs ? 1 : 0), GroundPoint = p, Screen = screen };
     }
 

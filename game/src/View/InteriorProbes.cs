@@ -12,12 +12,19 @@ namespace Hearth.View;
 public sealed class InteriorProbes
 {
     readonly System.Collections.Generic.List<ReflectionProbe> _probes = new();
+    static int Room => (int)ProjectSettings.GetSetting("rendering/reflections/reflection_atlas/reflection_count");
 
     public InteriorProbes(LaneIndex lane, Node3D parent)
     {
         foreach (var s in lane.Structures.Values)
         {
             if (s.Kind is not (StructureKind.House or StructureKind.Workplace) || s.Plan.Size == Vector2.Zero) continue;
+            // (One more than the atlas holds, all in view at once, and the renderer gives up altogether.)
+            if (_probes.Count >= Room)
+            {
+                GD.PushWarning($"InteriorProbes: no room for {s.Id}. Raise reflection_count in project.godot");
+                continue;
+            }
             var height = 2.6f;
             var centre = new Vector3(s.Plan.GetCenter().X, s.FloorTop + height / 2, s.Plan.GetCenter().Y);
             var probe = new ReflectionProbe
