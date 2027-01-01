@@ -153,11 +153,11 @@ public partial class BuildMode
                 case "roof":
                     if (Geom.Dist(start, end) > 0.3)
                     {
-                        var roof = BuildKit.Shared.Make("roof") ?? new Node3D();
-                        var length = (float)Geom.Dist(start, end);
+                        // (As it will stand there: the size and covering Propose gives it.)
+                        var roof = new Node3D();
+                        HouseholdView.GableRoof(roof, (float)Geom.Dist(start, end), 4, 1.2f, HouseholdView.TileColor(BuildKit.Shared, "shingle"), HouseholdView.Skin("clapboard"));
                         roof.Position = new Vector3((float)start.X, (float)((Math.Max(0, _level) + 1) * 2.4), (float)start.Z);
                         roof.Rotation = new Vector3(0, HouseholdView.WallYaw(start, end), 0);
-                        roof.Scale = new Vector3(length, 1, 1);
                         node.AddChild(roof);
                     }
                     else node.AddChild(Bar(start, new Vec2(start.X + 0.05, start.Z), 0, 2.4f, 0.1f));
