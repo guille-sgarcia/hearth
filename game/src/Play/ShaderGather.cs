@@ -22,6 +22,19 @@ public static class ShaderGather
     /// <summary>Where the export takes them from.</summary>
     public const string Folder = "res://warm";
 
+    /// <summary>Whether somebody gathers in this run (<c>--gathering</c>): only then are passing forms kept.</summary>
+    static readonly bool Gathering = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--gathering") >= 0;
+    static readonly Dictionary<string, (Material Bare, string Whose)> Passed = new();
+
+    /// <summary>
+    /// A form this material has only for a moment, before its settings change or another takes its place. It stands in no scene to be found, but a mesh that wears it
+    /// has the engine translate its shader all the same. Call it just before the change.
+    /// </summary>
+    public static void Passing(Material material, string whose)
+    {
+        if (Gathering && Bare(material) is var (bare, key)) lock (Passed) Passed.TryAdd(key, (bare, whose));
+    }
+
     /// <summary>Every material under <paramref name="root"/>, hidden ones too, into <paramref name="folder"/>; how many files are new.</summary>
     public static int Into(string folder, Node root)
     {
@@ -122,6 +135,7 @@ public static class ShaderGather
                             for (var i = 0; i < drops.DrawPasses; i++) Mesh(drops.GetDrawPassMesh(i), shape);
                             break;
                         case CpuParticles3D drops: Mesh(drops.Mesh, shape); break;
+                        case Label3D text: Add(Painted(text)); break;
                     }
                     break;
                 case WorldEnvironment world: Add(world.Environment?.Sky?.SkyMaterial); break;
@@ -131,8 +145,42 @@ public static class ShaderGather
             foreach (var child in node.GetChildren(true)) Visit(child);
         }
         Visit(root);
+        // (Without a layout: nothing is drawn with them, so nothing is made ready for them at a start.)
+        lock (Passed)
+            foreach (var (key, (bare, whose)) in Passed)
+            {
+                var path = $"{folder}/{Name(key)}.tres";
+                if (There(path)) continue;
+                if (missing != null) missing.Add($"{bare.GetClass()} for a moment in {whose} ({Name(key)})");
+                else if (ResourceSaver.Save(bare, path) == Error.Ok) made++;
+                else GD.PushError($"Shaders: {path} could not be written");
+            }
         return made;
     }
+
+    /// <summary>What the engine itself paints such a text with (`BaseMaterial3D::get_material_for_2d`): it hands that material to nobody, and a like one has the same shader.</summary>
+    static StandardMaterial3D Painted(Label3D text) => new()
+    {
+        ResourceName = "Letters",
+        ShadingMode = text.Shaded ? BaseMaterial3D.ShadingModeEnum.PerPixel : BaseMaterial3D.ShadingModeEnum.Unshaded,
+        Transparency = text.AlphaCut switch
+        {
+            Label3D.AlphaCutMode.Discard => BaseMaterial3D.TransparencyEnum.AlphaScissor,
+            Label3D.AlphaCutMode.OpaquePrepass => BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass,
+            Label3D.AlphaCutMode.Hash => BaseMaterial3D.TransparencyEnum.AlphaHash,
+            _ => BaseMaterial3D.TransparencyEnum.Alpha,
+        },
+        CullMode = text.DoubleSided ? BaseMaterial3D.CullModeEnum.Disabled : BaseMaterial3D.CullModeEnum.Back,
+        VertexColorIsSrgb = true,
+        VertexColorUseAsAlbedo = true,
+        NoDepthTest = text.NoDepthTest,
+        FixedSize = text.FixedSize,
+        TextureRepeat = false,
+        AlphaAntialiasingMode = text.AlphaAntialiasingMode,
+        TextureFilter = text.TextureFilter,
+        BillboardKeepScale = text.Billboard != BaseMaterial3D.BillboardModeEnum.Disabled,
+        BillboardMode = text.Billboard,
+    };
 
     static string Name(string key) => Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(key)))[..16].ToLowerInvariant();
 
