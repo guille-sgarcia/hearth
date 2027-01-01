@@ -27,7 +27,7 @@ public static class LoftSketch
         {
             const float D = 2.58f, TOP = 5.28f, BAY0 = 8.5f, BAY1 = 11.5f, BAYZ = 2.35f;
             var door = Of("ash-house_door_panel");
-            var second = (StandardMaterial3D)((StandardMaterial3D)lap).Duplicate(); second.ResourceName = "AshLapUpper"; second.AlbedoColor = new Color("#a7b39a");
+            var second = (StandardMaterial3D)((StandardMaterial3D)lap).Duplicate(); second.ResourceName = "AshLapUpper"; second.AlbedoColor = new Color("#a9b598").LinearToSrgb();
             foreach (var (name, m) in all)
                 if (new[] { "roof", "ridge", "eave", "gable", "gutter", "chimney" }.Any((k) => name.StartsWith("ash-house_" + k))) m.Position += new Vector3(0, D, 0);
             float[] south = { 5.415f, 7.535f, 12.465f, 14.585f }, north = { 5.77f, 8.59f, 11.41f, 14.23f }, side = { 4.52f, 6.84f, 9.16f, 11.48f };
