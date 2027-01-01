@@ -29,8 +29,7 @@ print(f"{ident}, seed {seed}, logs in {logs}", flush=True)
 def ask(pid, by):
     if by == "quit":
         return subprocess.run(["swift", here + "/logoff.swift", str(pid), "off"], capture_output=True, text=True)
-    return subprocess.run(["osascript", "-e", f'tell application "System Events" to click (first button of window 1 of (first process whose unix id is {pid}) whose subrole is "AXCloseButton")'],
-                          capture_output=True, text=True)
+    return subprocess.run(["swift", here + "/button.swift", str(pid)], capture_output=True, text=True)
 
 bad = 0
 for n in range(1, times + 1):
@@ -66,6 +65,7 @@ for n in range(1, times + 1):
         there = b"the house is drawn" in said
         answer = ask(pid, by) if by != "script" else None
         # (-1712: a game in the middle of its first start answers later than the system's patience. It has heard, as its end shows.)
+        if answer and by == "button": print(f"  {answer.stdout.strip()}", flush=True)
         if answer and answer.returncode and "-1712" not in answer.stdout + answer.stderr: wrong.append(f"{by} was not taken: {(answer.stdout + answer.stderr).strip()[:200]}")
         while time.monotonic() - asked < limit:
             done, code = os.waitpid(pid, os.WNOHANG)
@@ -83,7 +83,7 @@ for n in range(1, times + 1):
     saved = [f for f in glob.glob(data + "/**/saves/auto-*.json", recursive=True) if ".card." not in f and ".previous." not in f and os.path.getsize(f) > 10240]
     day = "Closed: nothing is left to save" in text
     # (Until the house stands there may be no day yet; then nothing is lost. The table says which it was.)
-    if asked and there and not saved: wrong.append("the day was not saved")
+    if asked and there and not saved and "still being opened" not in text: wrong.append("the day was not saved")
     if glob.glob(data + "/**/running*.txt", recursive=True): wrong.append("the next start would say that it never closed")
     if re.search(r"^Unhandled exception|(System|Godot|Hearth)[A-Za-z.]*Exception( \(0x[0-9A-Fa-f]+\))?:", text, re.M): wrong.append("an exception nobody caught")
     invalid = text.count("Invalid Task ID")

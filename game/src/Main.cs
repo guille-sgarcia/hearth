@@ -86,6 +86,7 @@ public partial class Main : Node3D
         NoScreen.MakeRoom();
         WayOut.Heed();
         LogOff.Heed();
+        StillOpening.Begin(GetTree(), LeaveOpening);
         ProcessPriority = -20;
         // (A play session is watched whatever flags it has for its picture; stills, scripts and the bench are often ended from outside.)
         Faults.Begin(watchTheEnd: System.Array.TrueForAll(OS.GetCmdlineUserArgs(), (arg) => System.Array.IndexOf(BESIDE_THE_TITLE, arg.Split('=')[0]) >= 0 || arg.Split('=')[0] is "--load" or "--new") || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--watch") >= 0);
@@ -256,7 +257,7 @@ public partial class Main : Node3D
 
         // Fewer distinct material shaders, so fewer pipelines to compile and keep (MaterialVariants).
         MaterialVariants.Watch(GetTree());
-        var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
+        var city = StillOpening.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         city.Name = "CinderLane";
         AddChild(city);
         // The clinic and the reading room stand past the end of the baked lane.
@@ -281,6 +282,7 @@ public partial class Main : Node3D
         _session.Notice += (_) => _sound.Notice();
         var memory = _memory = new MemoryProbe { Name = "Memory", Every = memEvery, Stage = () => $"people {_people.Built}/{_people.Agents} queue {_people.BuildQueue} frame {_frames}" };
         AddChild(memory);
+        if (OS.IsStdOutVerbose()) AddChild(new LongPictures());
         if (memEvery > 0) GD.Print($"Mem: lane loaded  {memory.Line()}");
         _overlay = new DebugOverlay(_session, _people, memory) { Visible = debug };
         AddChild(_overlay);
@@ -350,6 +352,46 @@ public partial class Main : Node3D
         if (memEvery > 0 || _census) CallDeferred(nameof(PrintCensus));
         GD.Print($"Binding: {Binding()}");
         GD.Print($"Sim: {_session.Snapshot.Agents.Count} agents, day {_session.Snapshot.Day}, {_session.Snapshot.Minute / 60:0.00} h, playing {_session.Controlled?.Name ?? "nobody"}");
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMCloseRequest && StillOpening.Building) StillOpening.Leave();
+        else if (what == NotificationApplicationFocusOut) _away = true;
+        else if (what == NotificationApplicationFocusIn) _away = false;
+    }
+
+    /// <summary>The window had the keyboard and lost it: the player looks at something else.</summary>
+    bool _away;
+    bool _elsewhere;
+
+    /// <summary>The shaders' file costs one long picture each time it is written: only when nobody can see it.</summary>
+    void KeepShaders(double delta)
+    {
+        // (The building tools and the creator take a moment to open themselves.)
+        var elsewhere = _build.Active || Hearth.Creator.CreatorMode.IsOpen;
+        if (elsewhere && !_elsewhere) Hearth.View.ShaderKeep.Moment();
+        _elsewhere = elsewhere;
+        Hearth.View.ShaderKeep.Play(delta, _away || _menus.Paused);
+    }
+
+    /// <summary>
+    /// The game is to go before it was in front of the player. Nothing was played, so there is no day to save; what an earlier one still has to write is waited for. (A test of the engine's
+    /// own end has it take its time.)
+    /// </summary>
+    void LeaveOpening()
+    {
+        if (WayOut.Full > 0) { GetTree().Quit(); return; }
+        _session?.FinishSaving();
+        LogOff.Unheed();
+        GD.Print("Closed: nothing is left to save (the game was still being opened)");
+        Faults.Closed();
+        WayOut.Begin();
+        WayOut.Hide();
+        Faults.End();
+        Strain.End();
+        Hearth.View.ShaderKeep.Close();
+        WayOut.Still();
     }
 
     /// <summary>
@@ -540,9 +582,12 @@ public partial class Main : Node3D
 
     public override void _Process(double delta)
     {
+        // (Play runs: whatever became of the start, from here on there is a day.)
+        if (StillOpening.Building) StillOpening.Stands(() => _people.BuildQueue == 0 && _people.Built >= _people.Agents);
+        StillOpening.Look();
         var eye = _camera.GlobalPosition;
         _session.Refresh(delta, eye.X, eye.Z);
-        Hearth.View.ShaderKeep.Play(delta);
+        KeepShaders(delta);
         ReadSim();
         _bench?.Direct(_state);
         foreach (var tv in Televisions)

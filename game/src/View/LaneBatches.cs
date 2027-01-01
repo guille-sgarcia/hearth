@@ -61,6 +61,8 @@ public sealed partial class LaneBatches : Node3D
         public Vector3 Origin;
         public Aabb Box;
         public bool Ready;
+        /// <summary>What was read back of its meshes before it could be merged.</summary>
+        public Dictionary<(ulong Mesh, int Surface), Godot.Collections.Array>? Read;
         /// <summary>The batch draws; its nodes do not.</summary>
         public bool Standing;
         /// <summary>One of its nodes was shown or hidden since it was last looked at.</summary>
@@ -79,8 +81,8 @@ public sealed partial class LaneBatches : Node3D
     readonly List<Batch> _waiting = new();
     bool _told;
 
-    /// <summary>All the batches are made.</summary>
-    public bool Done => Off || (_begun && _flying == 0 && !_waiting.Exists(Whole));
+    /// <summary>All the batches are made, and those that wait for their walls are read.</summary>
+    public bool Done => Off || (_begun && _flying == 0 && !_waiting.Exists((b) => b.Read == null || Whole(b)));
 
     public LaneBatches(LaneIndex lane, LaneMaterials materials, WallCutaway cutaway)
     {
@@ -236,10 +238,35 @@ public sealed partial class LaneBatches : Node3D
     /// <summary>Frames shown so far (frames run, with no display to show them on).</summary>
     public static ulong Frames() => Headless ? Engine.GetProcessFrames() : (ulong)Engine.GetFramesDrawn();
 
-    /// <summary>Read one batch's meshes a frame (that is the main thread's part) and hand them to a worker.</summary>
+    /// <summary>
+    /// The batch's meshes, from the graphics card. Each buffer read makes the engine wait until the card has nothing left to do, so a house's take a third of a second and more: while the lane
+    /// is being made, also for a house whose walls are down, and not in the picture in which they are up again.
+    /// </summary>
+    static void Read(Batch batch)
+    {
+        if (batch.Read != null) return;
+        var began = Time.GetTicksUsec();
+        batch.Read = new();
+        foreach (var node in batch.Nodes)
+        {
+            if (!GodotObject.IsInstanceValid(node) || node.Mesh is not { } mesh) continue;
+            for (var i = 0; i < mesh.GetSurfaceCount(); i++) ArraysOf(batch, mesh, i);
+        }
+        if (OS.IsStdOutVerbose()) GD.Print(FormattableString.Invariant($"Lane batch {batch.Name}: {batch.Read.Count} surfaces read in {(Time.GetTicksUsec() - began) / 1000.0:0} ms"));
+    }
+
+    static Godot.Collections.Array ArraysOf(Batch batch, Mesh mesh, int surface)
+    {
+        var key = (mesh.GetInstanceId(), surface);
+        if (!batch.Read!.TryGetValue(key, out var arrays)) batch.Read[key] = arrays = mesh.SurfaceGetArrays(surface);
+        return arrays;
+    }
+
+    /// <summary>One batch a frame: its meshes, as they stand now, are handed to a worker.</summary>
     void Start(Batch batch)
     {
         _flying++;
+        Read(batch);
         batch.Box = LaneIndex.WorldBox(batch.Nodes[0]);
         foreach (var node in batch.Nodes) batch.Box = batch.Box.Merge(LaneIndex.WorldBox(node));
         batch.Origin = batch.Box.GetCenter() with { Y = 0 };
@@ -252,7 +279,7 @@ public sealed partial class LaneBatches : Node3D
             for (var i = 0; i < node.Mesh.GetSurfaceCount(); i++)
             {
                 var mat = Material(node, i)!;
-                using var arrays = node.Mesh.SurfaceGetArrays(i);
+                var arrays = ArraysOf(batch, node.Mesh, i);
                 var at = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
                 if (at.Length == 0) continue;
                 var index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
@@ -275,6 +302,8 @@ public sealed partial class LaneBatches : Node3D
                 });
             }
         }
+        foreach (var arrays in batch.Read!.Values) arrays.Dispose();
+        batch.Read = null;
         People.Quiet.Pool();
         Beside.Run(Task.Run(() =>
         {
@@ -534,6 +563,7 @@ public sealed partial class LaneBatches : Node3D
                 _waiting.RemoveAt(next);
                 Start(batch);
             }
+            else if (_waiting.Find((b) => b.Read == null) is { } later) Read(later);
             Batch? ready = null;
             lock (_lock) if (_finished.Count > 0) ready = _finished.Dequeue();
             if (ready != null) Finish(ready);

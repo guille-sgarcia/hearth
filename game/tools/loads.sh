@@ -6,6 +6,8 @@
 # A click that reaches no button fails its step, and the first step that fails ends the run: what follows would only wait in vain, and look like a game that stands still.
 # Each step says how long it took and how many frames that was.
 # LOADS_DRAW: how it draws, instead of --headless. LOADS_LOG: keep the log there. LOADS_LIMIT: seconds it may take.
+# A game that stands still is not waited for. It says something at every step, and every 20 s within one: when nothing new has come for LOADS_QUIET seconds (120; 300 before the
+# first step), where.py writes down where it stands (all of it in the folder LOADS_KEEP), and it is ended. LOADS_STALL=1: it is made to stand still, for a test of this.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/apart.sh"
@@ -52,15 +54,34 @@ wait 1.5 minutes
 key Escape
 click hud Titlescreen
 STEPS
+  if [ -n "${LOADS_STALL:-}" ]; then echo "stall 900"; fi
 done; echo "expect open Newgame"; } > "$script"
 steps="$(wc -l < "$script" | tr -d ' ')"
 apart "$work/data"; alone
 code=0; began=$SECONDS
 # (Two files: written into one, an error lands in the middle of a line that is looked for.)
 "$@" ${LOADS_DRAW:---headless} -- --title --watch "--script=$(own "$script")" > "$log" 2> "$log.err" & pid=$!
-( sleep "${LOADS_LIMIT:-1500}"; kill -9 "$pid" ) > /dev/null 2>&1 & guard=$!
+keep="${LOADS_KEEP:-$work/kept}"
+watch() {
+  local said="" now since=$SECONDS may why="" real="$pid" py
+  while sleep 5; kill -0 "$pid" 2> /dev/null; do
+    now="$(grep -caE '^(PASS|FAIL|SKIP|Script:) ' "$log")"
+    if [ "$now" != "$said" ]; then said="$now"; since=$SECONDS; fi
+    if [ "$now" = 0 ]; then may=300; else may="${LOADS_QUIET:-120}"; fi
+    if [ $((SECONDS - since)) -ge "$may" ]; then why="It stood still: nothing new for $((SECONDS - since)) s"
+    elif [ $((SECONDS - began)) -ge "${LOADS_LIMIT:-1500}" ]; then why="The time was up after $((SECONDS - began)) s"
+    else continue; fi
+    # (Git Bash counts its processes its own way.)
+    [ ! -r "/proc/$pid/winpid" ] || real="$(cat "/proc/$pid/winpid")"
+    py="$(command -v python3 || command -v python)"; mkdir -p "$keep"
+    { echo "$why. The last it said: $(grep -aE '^(PASS|FAIL|SKIP|Script:) ' "$log" | tail -n 1)"; "$py" "$(own "$here/where.py")" "$real" "$(own "$keep")"; } > "$work/stood" 2>&1
+    kill -9 "$pid"; return
+  done
+}
+watch > /dev/null 2>&1 & guard=$!
 wait "$pid" 2> /dev/null || code=$?
-kill "$guard" 2> /dev/null; wait "$guard" 2> /dev/null
+wait "$guard" 2> /dev/null
+if [ -s "$work/stood" ]; then cat "$work/stood"; cp "$log" "$keep/loads.log"; cp "$log.err" "$keep/loads.err"; fi
 proven=0
 for n in $(seq "$rounds"); do
   whole=yes

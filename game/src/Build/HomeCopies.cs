@@ -43,12 +43,22 @@ public static class HomeCopies
 #endif
     static StandardMaterial3D? _painted;
     static StandardMaterial3D? _linear;
-    static StandardMaterial3D LinearPaint => _linear ??= new StandardMaterial3D
+    static StandardMaterial3D LinearPaint => _linear ??= Even(new StandardMaterial3D
     {
         ResourceName = "fitting_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = false, Roughness = .7f
-    };
+    });
 
-    static StandardMaterial3D Painted => _painted ??= new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f };
+    static StandardMaterial3D Painted => _painted ??= Even(new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f });
+
+    /// <summary>
+    /// As it will be once it is in the tree, before anything is made with it. Evened out only then, its first shader had been asked for already, was let go of with the next piece, and the
+    /// engine waited until all of that shader's forms were through the queue: ten seconds of a first start, twice.
+    /// </summary>
+    static StandardMaterial3D Even(StandardMaterial3D paint)
+    {
+        Hearth.View.MaterialVariants.Normalize(paint);
+        return paint;
+    }
 
     public static bool Has(string stem) => stem.StartsWith("home/") || stem is "phone" or "kitchen/sink" or "washer" or "shower" or "bookcase" or "bedroom/double-bed" or "study/bookshelf"
         or "dryer" or "fridge" or "range" or "counter" or "sink" or "bath-sink" or "toilet" or "tub"
