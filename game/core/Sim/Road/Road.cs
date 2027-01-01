@@ -15,18 +15,19 @@ internal readonly record struct CarPose(double X, double Z, double Hx, double Hz
 /// </summary>
 internal static class Road
 {
-    /// <summary>Half a car, as the cab and the patrol car are modelled (art/fittings/street.py): to the trim on its doors and to its bumpers.</summary>
-    public const double HALF_WIDTH = 0.63, HALF_LENGTH = 1.42;
-    /// <summary>From the middle of the car to the outer edge of a mirror. They stay off the pavement where it stands, and off the cars it goes by.</summary>
-    public const double MIRROR = 0.755;
+    /// <summary>
+    /// Half a car. The ones that are drawn (art/fittings/street.py) are a little larger, with bumpers, trim and mirrors; the lines
+    /// below are far enough from the kerbs and from each other for those too.
+    /// </summary>
+    public const double HALF_WIDTH = 0.58, HALF_LENGTH = 1.3;
     /// <summary>From the middle of the car to the rear axle, which is what follows the line in a bend.</summary>
     public const double AXLE = 0.78;
     public const double NORTH_KERB = -3.18, SOUTH_KERB = -9.5, WEST = -42, EAST = 120;
     public const double MIDDLE = (NORTH_KERB + SOUTH_KERB) / 2;
     /// <summary>How far from the middle of the road a car's middle is when it stands at a kerb, and when it drives.</summary>
     const double STAND = 2.29, DRIVE = 0.77;
-    /// <summary>Where people wait for a car, and where they step out: on the pavement by its door.</summary>
-    const double WAIT = 3.61;
+    /// <summary>Where people wait for a car, and where they step out: on the pavement by its door, clear of the corners of one that pulls in.</summary>
+    const double WAIT = 3.71;
 
     public static double StandZ(bool north) => north ? MIDDLE + STAND : MIDDLE - STAND;
     public static double DriveZ(bool north) => north ? MIDDLE + DRIVE : MIDDLE - DRIVE;

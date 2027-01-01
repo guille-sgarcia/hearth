@@ -42,7 +42,7 @@ public static class CabDoor
     const float Headroom = 1.265f, LowestHips = 0.30f;
     /// <summary>Beside the open door, and where the sim has them stand on the pavement (Road.WaitZ).</summary>
     public static readonly Vector2 Beside = new(-1.02f, -0.28f);
-    public static readonly Vector2 Kerb = new(-1.32f, 0);
+    public static readonly Vector2 Kerb = new(-1.42f, 0);
     public const float In = (float)Actions.GET_IN, Out = (float)Actions.GET_OUT;
 
     /// <summary>The short way round from one heading to another.</summary>

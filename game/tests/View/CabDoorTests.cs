@@ -14,7 +14,7 @@ public class CabDoorTests
     const float Rear = -.214f, Front = .437f, Outside = -.60f, Leaf = .651f, Pavement = .1f, Perch = .47f;
 
     [Theory]
-    [InlineData(CabStage.In, -1.32f, 0f)]
+    [InlineData(CabStage.In, -1.42f, 0f)]
     [InlineData(CabStage.In, -1.5f, .9f)]
     [InlineData(CabStage.In, -1.3f, -1.2f)]
     [InlineData(CabStage.Out, 0f, 0f)]
@@ -55,6 +55,13 @@ public class CabDoorTests
         Assert.True(CabDoor.Open(stage, long_) < .01f);
         Assert.True(at.DistanceTo(stage == CabStage.In ? new Vector2(Seat.X, Seat.Z) : CabDoor.Kerb) < .02f);
         if (stage == CabStage.In) Assert.True(MathF.Abs(yaw) < .01f && sits && MathF.Abs(hips - Seat.Y) < .001f);
+    }
+
+    [Fact]
+    public void TheyStepToWhereTheSimHasThemStand()
+    {
+        Assert.Equal(Road.WaitZ(true) - Road.StandZ(true), -CabDoor.Kerb.X, 3);
+        Assert.Equal(Road.StandZ(false) - Road.WaitZ(false), -CabDoor.Kerb.X, 3);
     }
 
     [Theory]

@@ -14,11 +14,11 @@ namespace Hearth.Core.Sim;
 public static partial class Actions
 {
     /// <summary>What a car leaves free to the next one, ahead and beside.</summary>
-    const double CAR_GAP = 0.7, CAR_SIDE = 0.14;
+    const double CAR_GAP = 0.8, CAR_SIDE = 0.14;
     /// <summary>What one that turns out of its place leaves to one that stands at the other kerb: with more, two opposite each other never get away.</summary>
     const double TURN_GAP = 0.3;
     /// <summary>Kept clear of people on the road.</summary>
-    const double BODY_GAP = Grid.BODY_RADIUS + 0.12;
+    internal const double BODY_GAP = Grid.BODY_RADIUS + 0.12;
     /// <summary>Steps small enough that a car drives as well at the fastest pace.</summary>
     const double DRIVE_STEP = 0.05;
     /// <summary>Seconds of waiting: until it looks for another place at the kerb (the other one of two: a little longer), until the passenger walks.</summary>
@@ -127,7 +127,7 @@ public static partial class Actions
         {
             if (other == agent || RideOf(other) is not { } ride || ride.Speed > 0.5 || JsMath.Hypot(other.X - agent.X, other.Z - agent.Z) > 8) continue;
             // (Not so wide that where they are or where they go is taken up by it.)
-            var room = Math.Min(1.85, Math.Min(JsMath.Hypot(other.X - agent.X, other.Z - agent.Z), JsMath.Hypot(other.X - goalX, other.Z - goalZ)) - 0.05);
+            var room = Math.Min(1.65, Math.Min(JsMath.Hypot(other.X - agent.X, other.Z - agent.Z), JsMath.Hypot(other.X - goalX, other.Z - goalZ)) - 0.05);
             if (room > 0.6) avoid.Add(new Avoid(other.X, other.Z, room));
         }
     }
@@ -304,7 +304,7 @@ public static partial class Actions
         var (from, to) = (action.Waypoints![0], action.Waypoints[1]);
         // (Only from right before it. Held up further back, they still mean to stop at the door.)
         if (route.In - at > 2) return false;
-        for (var k = 1; k <= 4; k++)
+        for (var k = 1; k <= 5; k++)
         {
             var x = to.X + route.Way * k * (2 * Road.HALF_LENGTH + CAR_GAP + 0.4);
             if (Road.SetDownX(from.X, x, Road.North(to.Z)) != x) return false;
@@ -317,12 +317,18 @@ public static partial class Actions
         return false;
     }
 
+    /// <summary>Room for a car to be there from one moment to the next: no other claims it and nobody stands in it.</summary>
     static bool StandClear(World world, Agent agent, in CarPose pose)
     {
         Span<CarPose> theirs = stackalloc CarPose[LOOKS];
         foreach (var other in world.Agents)
         {
-            if (other == agent || RideOf(other) is not { } ride) continue;
+            if (other == agent) continue;
+            if (RideOf(other) is not { } ride)
+            {
+                if (StoryOf(other) == 0 && PostureOf(other)?.Type != "ride" && Road.Distance(pose, other.X, other.Z) < BODY_GAP) return false;
+                continue;
+            }
             var way = RouteOf(ride);
             var taken = Look(way, ride.Along!.Value, way.Claim(ride.Along.Value, ride.Speed ?? 0), theirs);
             for (var k = 0; k < taken; k++) if (Road.TooNear(pose, theirs[k], CAR_GAP, CAR_SIDE)) return false;
