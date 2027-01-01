@@ -84,8 +84,11 @@ public partial class Bench
         }
         foreach (var lamp in all.Where((l) => l.SceneFilePath.Contains("ceiling-light") || l.SceneFilePath.Contains("pendant") || l.SceneFilePath.Contains("chandelier")))
         {
-            lamp.Visible = !s.Name.Contains("-hide");
-            foreach (var mesh in Hearth.Build.BuildKit.Meshes(lamp)) mesh.Transparency = s.Name.Contains("-ghost") ? .7f : 0;
+            foreach (var mesh in Hearth.Build.BuildKit.Meshes(lamp))
+            {
+                mesh.Layers = s.Name.Contains("-hide") ? 0u : 1u;
+                mesh.Transparency = s.Name.Contains("-ghost") ? .7f : 0;
+            }
         }
         if (!s.Name.StartsWith("find-")) return s;
         var parts = s.Name.Split('-');
@@ -106,6 +109,16 @@ public partial class Bench
         var shells = new[] { "ash-house", "cedar-house" }.Select((house) => Hearth.Core.Sim.BuildLife.AdoptStructure(Hearth.Core.Building.Sample.CreateHousehold("trial", house), house)).ToList();
         foreach (var piece in shells.SelectMany((shell) => shell.Furniture)) piece.Finish = finish;
         if (finish == null) Hearth.View.BuiltinDrawing.Apply(_game.View.Lane, null); else Hearth.View.BuiltinDrawing.ApplyAll(_game.View.Lane, shells);
+        foreach (var piece in shells.SelectMany((shell) => shell.Furniture).Where((p) => p.Builtin is "ash-lamp" or "ash-sofa"))
+        {
+            GD.Print($"Own {piece.Builtin} {piece.Id} finish {piece.Finish} at {piece.Position}");
+            foreach (var (node, _) in Hearth.View.BuiltinDrawing.NodesOf(piece.Id))
+                foreach (var mesh in Hearth.Build.BuildKit.Meshes(node))
+                    for (var i = 0; mesh.Mesh != null && i < mesh.Mesh.GetSurfaceCount(); i++)
+                        GD.Print($"Own part {node.GetPath()} {node.IsVisibleInTree()} {mesh.Name} {i} {mesh.Mesh.SurfaceGetMaterial(i)?.ResourceName} override {mesh.GetSurfaceOverrideMaterial(i)?.ResourceName} {Tone(mesh, i)}");
+        }
+        foreach (var node in Hearth.Build.BuildKit.Walk(GetTree().Root).OfType<Node3D>().Where((n) => n.Name.ToString().StartsWith("ash_lamp") || n.Name.ToString().StartsWith("ash_stand")))
+            GD.Print($"Own node {node.GetPath()} {node.IsVisibleInTree()} {node.GlobalPosition}");
     }
 
     Node3D? _row;

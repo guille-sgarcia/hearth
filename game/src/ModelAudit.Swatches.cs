@@ -246,6 +246,15 @@ public partial class ModelAudit
                     shell.Furniture.Add(Builtins.PieceOf(def));
                 }
                 View.BuiltinDrawing.Apply(lane, shell);
+                // (The lamps are switched off and on between one swatch and the next, as their people do.)
+                void Switch(bool on)
+                {
+                    var state = new View.LaneState { LampSwitch = _ => on };
+                    foreach (var piece in shell.Furniture)
+                        foreach (var (node, _) in View.BuiltinDrawing.NodesOf(piece.Id))
+                            foreach (var lamp in BuildKit.Walk(node).OfType<View.LampView>()) lamp.Update(state);
+                }
+                Switch(true);
                 var drawn = shell.Furniture.Where((piece) => Builtins.ById(piece.Builtin) is { Kit: null })
                     .Select((piece) => (Def: Builtins.ById(piece.Builtin)!, Piece: piece, Nodes: View.BuiltinDrawing.NodesOf(piece.Id).Select((n) => n.Node).ToList())).ToList();
                 foreach (var def in Builtins.Of(house).Where((d) => d.Kit == null))
@@ -267,6 +276,8 @@ public partial class ModelAudit
                 {
                     foreach (var piece in shell.Furniture) piece.Finish = swatch.Id;
                     View.BuiltinDrawing.Apply(lane, shell);
+                    Switch(false);
+                    Switch(true);
                     for (var n = 0; n < drawn.Count; n++)
                     {
                         var (def, _, nodes) = drawn[n];
@@ -285,7 +296,9 @@ public partial class ModelAudit
                 }
                 pieces += drawn.Count;
                 foreach (var piece in shell.Furniture) piece.Finish = null;
+                Switch(false);
                 View.BuiltinDrawing.Apply(lane, shell);
+                Switch(true);
                 for (var n = 0; n < drawn.Count; n++)
                     if (!drawn[n].Nodes.SelectMany(Worn).SequenceEqual(worn[n])) errors.Add($"{drawn[n].Def.Id}: not as it was once the swatch is taken off");
                 View.BuiltinDrawing.ApplyAll(lane, Array.Empty<HouseholdModel>());
