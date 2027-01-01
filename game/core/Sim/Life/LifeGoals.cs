@@ -763,8 +763,9 @@ public static class LifeGoals
         if (world.LifeOff || agent.Life == null) return (false, "");
         if (Hosting(world, agent) is { } held) return (false, $"{held.Title} is already {(held.State == "on" ? "on" : "planned")}");
         if (Home(See(world, agent, "listen")!) is not { } home) return (false, "There is no home to host at");
-        var guests = world.Agents.Where((a) => a.Id != agent.Id && a.HouseholdId != agent.HouseholdId && Life.FeudOf(world, agent.Id, a.Id) == ""
-            && (SocialModel.Feelings(world, a.Id, agent.Id).Familiarity >= 10 || Relationships.AffinityBetween(world, agent.Id, a.Id) >= 5)).Select((a) => a.Id).ToList();
+        // (Everybody they would ask, for all they know. Who cannot come does not come.)
+        var guests = Believed.In(world, () => world.Agents.Where((a) => a.Id != agent.Id && a.HouseholdId != agent.HouseholdId && Life.FeudOf(world, agent.Id, a.Id) == ""
+            && (SocialModel.Feelings(world, a.Id, agent.Id).Familiarity >= 10 || Relationships.AffinityBetween(world, agent.Id, a.Id) >= 5)).Select((a) => a.Id).ToList());
         if (guests.Count == 0) return (false, "They know nobody to ask yet");
         if (!Link.SpendPurse(world, agent, HostCost(world), agent.HomeChunkId, "host")) return (false, $"Food and drink come to {JsNumber.Format(HostCost(world))} marks, and the purse is short");
         var minute = world.Clock.Minute % 1440;
@@ -775,6 +776,7 @@ public static class LifeGoals
             Link.DepositWage(world, agent, HostCost(world));
             return (false, "It cannot be held here");
         }
+        Believed.Asked(world, item, guests);
         return (true, $"{guests.Count} asked to {Happenings.Named(world, item)}, {(today ? "this evening" : "tomorrow")} at {Time.FormatClock(item.Start)}");
     }
 

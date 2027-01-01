@@ -142,6 +142,10 @@ public static class CrimeSave
         var seen = new Js.OrderedMap<double>();
         foreach (var (who, at) in state.LastSeen ?? new()) if (!off && known.Contains(who) && double.IsFinite(at)) seen[who] = at;
         state.LastSeen = seen;
+        var spots = new Js.OrderedMap<SeenSpot>();
+        foreach (var (who, spot) in state.LastSpot ?? new()) if (seen.ContainsKey(who) && spot != null && new[] { spot.X, spot.Z, spot.Story }.All(double.IsFinite)) spots[who] = spot;
+        state.LastSpot = spots;
+        foreach (var item in state.Cases) item.Ashamed = item.Ashamed?.Where((id) => id != null && known.Contains(id)).Distinct().ToList() is { Count: > 0 } ashamed ? ashamed : null;
         state.Bodies = (state.Bodies ?? new()).Where((body) => body != null && !off && known.Contains(body.Who ?? "") && !here.Contains(body.Who!) && !string.IsNullOrEmpty(body.Name) && new[] { body.At, body.X, body.Z, body.Story }.All(double.IsFinite)).DistinctBy((body) => body.Who).ToList();
         foreach (var body in state.Bodies) (body.Heir, body.Marks) = body.Marks is > 0 and < 1e9 && here.Contains(body.Heir ?? "") ? (body.Heir, body.Marks) : (null, null);
         foreach (var body in state.Bodies)

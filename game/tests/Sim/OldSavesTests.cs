@@ -51,6 +51,21 @@ public class OldSavesTests
         while (Life.Now(world) < end) SimLoop.Simulate(world, 1);
     }
 
+    /// <summary>A day saved by main (932869db), which knows nothing of any of this: opened, lived on in, and with everything turned on.</summary>
+    [Fact]
+    public void ADaySavedByMainGoesOn() => In("roles-932869db", (was, world) =>
+    {
+        Assert.Equal(was.Agents.Select((agent) => agent.Id), world.Agents.Select((agent) => agent.Id));
+        Assert.Equal(was.Clock.Day, world.Clock.Day);
+        Live(world, 2);
+        Same(world);
+        Crime.SetDark(world, "everyone");
+        Crime.SetPetty(world, true);
+        Live(world, 4);
+        Assert.All(world.Households.Where((home) => home.Id != "ash"), (home) => Assert.NotEmpty(home.MemberIds));
+        foreach (var agent in world.Agents.Where((agent) => agent.Role != "player")) { Believed.Seek(world, agent.Id); Believed.Out(world, agent.Id); }
+    });
+
     [Fact]
     public void AGameFromBeforeCrimeHasItOnlyIfThePlayerStartsIt() => In("next-7a2ee557-d20", (was, world) =>
     {

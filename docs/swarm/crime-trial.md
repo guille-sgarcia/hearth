@@ -178,3 +178,31 @@ To repeat it: `game/tools/crime-trial.sh OUT FROM COUNT`, then `game/tools/crime
 | careful player, seven days | 70 % | 67 % | 59 % | 64 % |
 
 Attempts: the patient player 92 to 84 % (old) and 89 to 81 % (fresh), the careful one 90 to 85 and 88 to 85 %. Nobody innocent was arrested or convicted in either run.
+
+## After the fourth review (7faf01e9)
+The same 956 cases before and after (981001 to 981360, 996001 to 996480, 998001 to 998240; 296 killings, 660 attempts), 14 days each.
+
+| | killings, day 7 | killings, **day 14** | attempts, day 14 |
+|---|---|---|---|
+| the reviewer's patient player | 57 -> 55 % | 72 -> 72 % | 92 -> 92 % |
+| a careful player | 66 -> 66 % | 75 -> 75 % | 91 -> 91 % |
+| a resident officer | 29 -> 30 % | **47 -> 47 %** | 79 -> 79 % |
+| the constable from the town | 26 -> 26 % | **51 -> 51 %** | 80 -> 80 % |
+
+Nobody innocent was arrested or convicted, before or after. Nothing was tuned for it. On the way the patient player fell to 20 %: the board offered to ask once more in a way they had heard that day, which is refused. It is one press now, in a way they will answer (`OnceMoreIsNeverAWayTheyHaveHeardToday`).
+
+**"Where were you?"** over 96 lanes (`HEARTH_WHERE="seed count"`), the one who did it : others.
+
+| first answer | |
+|---|---|
+| elsewhere, unsure | 58 : 92 (247 : 15 in the review) |
+| elsewhere, sure | 37 : 369 |
+| at home, unsure | 49 : 137 |
+| at home, sure | 29 : 849 |
+| cannot say | 38 : 71 |
+
+Asked once more, both take it back: a sure answer after it 25 : 17, an unsure one 26 : 59. Alone none of them says who it was; whether somebody was with them does.
+
+**What they tell of** three hours after it: saw 36 : 39 %, heard 2 : 8 %. The second still leans: whoever did it has less often a quarrel of others to speak of.
+
+**"Nobody answers"** (`HEARTH_DOORS="seed count"`) is said of somebody living at 56 to 65 % of the tries in every hour of the day, where it can be said at all.

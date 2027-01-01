@@ -97,6 +97,13 @@ public static class PoliceBoard
             if (small || Careers.HasPoliceRank(w, a, PoliceDuty.Interview))
                 foreach (var q in PoliceRound.Compare(file, contacts, Name))
                 {
+                    // (Once more, and where they were: in a way they have not heard today, the clever one first, in one press.)
+                    if (q is { Topic: "where", Way: "clever" })
+                    {
+                        if (Detecting.WAYS.LastOrDefault(way => Detecting.MayAsk(w, file.Id, q.Who, q.Topic, way) == null) is { } again)
+                            yield return Do($"compare|{file.Id}|{q.Who}|{q.Topic}|{again}|{q.About}", $"Ask {Name(q.Who)} once more where they were", "ask", q.Who, q.Reason);
+                        continue;
+                    }
                     var key = $"{file.Id}|{q.Who}|{q.Topic}|{q.About}";
                     yield return Do($"tone|{key}", $"Ask {Name(q.Who)} {(q.About == null ? "where they were" : $"about {Name(q.About)}")}", "tone", q.Who, q.Reason);
                     if (book?.Asking != key) continue;

@@ -302,6 +302,8 @@ public class TellsTests : IDisposable
         Wants.Offer(world, me, "gift", victim.Id, $"Bring {Life.First(victim)} a small gift", true);
         var state = Crime.StateOf(world);
         (state.SeenBy, state.LastSeen[victim.Id]) = (me.HouseholdId, Life.Now(world));
+        // (Nobody of them has work tomorrow: what is said in somebody's hours has a test of its own.)
+        world.Economy = world.Economy! with { Households = world.Economy.Households.Select((home) => home with { Employments = new() }).ToList() };
         var before = Words(world, me);
         // (A few lines are worked out by the minute and not saved, of anybody: after a load it has to read as the same lane does with nobody killed.)
         World Read(World from) { var back = SaveFormat.LoadWorld(SaveFormat.SaveWorld(from, "x")); foreach (var agent in back.Agents) Moods.Refresh(back, agent); return back; }
@@ -326,18 +328,202 @@ public class TellsTests : IDisposable
         Crime.StateOf(world).LastSeen[living.Id] = Life.Now(world);
         string Says(string id) => Seen(world, me).Bonds.Find((row) => row.AgentId == id)!.Activity;
         var (was, minute) = (Says(who), world.Clock.Minute);
-        Assert.DoesNotContain("Not seen", was);
+        Assert.DoesNotContain("Last seen", was);
         (world.Clock.Day, world.Clock.Minute) = (world.Clock.Day + 1, minute + 365 - 1440);
-        Assert.Matches("^Not seen since [0-9:]+ yesterday$", Says(who));
+        Assert.Matches("^Last seen at [0-9:]+ yesterday$", Says(who));
         Assert.Equal(Says(who), Says(living.Id));
         if (mate) Assert.Equal(Says(who), Seen(world, me).Members.Single((row) => row.Id == who).Missing);
         world.Clock.Day += 2;
-        Assert.Matches("^Not seen since [0-9:]+ on [A-Z][a-z]+$", Says(who));
+        Assert.Matches("^Last seen at [0-9:]+ on [A-Z][a-z]+$", Says(who));
         // And once they are found, it is all as it is.
         Aftermath.Alarm(world, Crime.CaseOf(world, item.Id)!, CrimeSample.P(world, me.Id), Life.Now(world));
         Assert.DoesNotContain(Seen(world, me).Bonds, (row) => row.AgentId == who);
         Assert.DoesNotContain(Seen(world, me).Members, (row) => row.Id == who);
         Assert.Null(Believed.Unfound(world, who));
+    }
+
+    /// <summary>A lane on its eighth day, with everybody's jobs, and somebody of it who can be killed.</summary>
+    static (World World, string Who) Eighth(double seed, double minute, Func<World, Agent, bool>? fits = null)
+    {
+        BuildLife.ResetPublished();
+        var world = CrimeSample.NewGame(seed);
+        Crime.SetDark(world, "everyone");
+        world.Clock.TimeScale = Time.PACE_SCALE[3];
+        while (world.Clock.Day < 7 || world.Clock.Minute < minute) SimLoop.Simulate(world, 1);
+        var me = Player(world);
+        var who = world.Agents.First((agent) => agent != me && Grown.Is(agent) && agent.HouseholdId != me.HouseholdId && !Plots.OnlyCarer(world, agent) && (fits == null || fits(world, agent)));
+        foreach (var (a, b) in new[] { (me, who), (who, me) }) SocialModel.Feelings(world, a.Id, b.Id).Familiarity = 60;
+        if (SocialModel.GroupOf(world, who.Id) != null) Actions.LeaveTalk(world, who);
+        return (world, who.Id);
+    }
+
+    static Agent Player(World world) => world.Agents.First((agent) => agent.Role == "player");
+
+    static World Dead(World world, string who)
+    {
+        var dead = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world, "x"));
+        dead.Clock.TimeScale = world.Clock.TimeScale;
+        var victim = CrimeSample.P(dead, who);
+        var item = Crime.Happened(dead, "killing", victim.HomeChunkId, victim.X, victim.Z, victim.Story ?? 0, who, dead.Agents.First((agent) => agent.Role != "player" && agent != victim && Grown.Is(agent)).Id);
+        Aftermath.Killed(dead, Crime.StateOf(dead), item, victim, Life.Now(dead));
+        return dead;
+    }
+
+    /// <summary>"Look at them": to somebody before their eyes; to anybody else, dead or alive, where the house would look, and it is said why there.</summary>
+    [Fact]
+    public void SomebodyIsLookedForInTheSamePlaceDeadOrAlive()
+    {
+        var (world, who) = Eighth(960501, 1100, (w, agent) => Commute.Schedule(w, agent) is { } job && Town.WorkDay(job.Site.CareerId, 8));
+        var state = Crime.StateOf(world);
+        var me = Player(world);
+        foreach (var mate in world.Agents.Where((agent) => agent.HouseholdId == me.HouseholdId)) { Actions.CancelAction(world, mate); (mate.X, mate.Z, mate.Story) = (10, 8, 0); }
+        var them = CrimeSample.P(world, who);
+        Actions.CancelAction(world, them);
+        var home = Households.DoorStep(them.HomeChunkId)!.Value;
+        (them.X, them.Z) = (them.X, them.Z);
+        var dead = Dead(world, who);
+        void Same(Action<World> set, string line)
+        {
+            set(world); set(dead);
+            var (a, b) = (Believed.Seek(world, who), Believed.Seek(dead, who));
+            Assert.Equal(a, b);
+            Assert.StartsWith(Life.First(them) + line, a!.Line);
+        }
+        Same((w) => { w.Life!.Crime!.LastSeen.Remove(who); w.Life.Crime.LastSpot.Remove(who); }, " lives here");
+        Assert.Equal((home.X, home.Z), (Believed.Seek(dead, who)!.X, Believed.Seek(dead, who)!.Z));
+        Same((w) => { w.Life!.Crime!.LastSeen[who] = Life.Now(w) - 400; w.Life.Crime.LastSpot[who] = new SeenSpot { X = 26, Z = -4 }; }, " was last seen here at ");
+        Assert.Equal((26.0, -4.0), (Believed.Seek(dead, who)!.X, Believed.Seek(dead, who)!.Z));
+        var job = Commute.Schedule(world, them)!;
+        Same((w) => (w.Clock.Day, w.Clock.Minute) = (8, job.Start + 60), " is at work here until ");
+        Assert.Equal(Believed.Out(world, who), Believed.Out(dead, who));
+        Assert.Equal($"At work until {Time.FormatClock(job.End)}", Believed.Out(dead, who));
+        // Before their eyes: to them, and after them.
+        (them.X, them.Z, them.Story) = (10.5, 8, 0);
+        Assert.Equal(new Believed.Spotted(10.5, 8, 0, null), Believed.Seek(world, who));
+        // With dark stories off, always.
+        (them.X, them.Z) = (home.X, home.Z);
+        Crime.SetDark(world, "off");
+        Assert.Equal(new Believed.Spotted(home.X, home.Z, 0, null), Believed.Seek(world, who));
+        Assert.Null(Believed.Out(world, who));
+    }
+
+    /// <summary>
+    /// "Nobody answers": over the days of ordinary lanes, how often it is said of somebody living alone at each hour, and whether an hour is left in which it
+    /// would only be said of the dead. <c>HEARTH_DOORS="seed count"</c> prints them.
+    /// </summary>
+    [Fact]
+    public void NobodyAnswersIsSaidOfTheLivingAtEveryHour()
+    {
+        var asked = Environment.GetEnvironmentVariable("HEARTH_DOORS");
+        var parts = (asked is { Length: > 0 } ? asked : "960511 4").Split(' ').Select(int.Parse).ToArray();
+        var hours = new (int No, int All)[24];
+        for (var seed = parts[0]; seed < parts[0] + parts[1]; seed++)
+        {
+            BuildLife.ResetPublished();
+            var world = CrimeSample.NewGame(seed);
+            Crime.SetDark(world, "everyone");
+            world.Clock.TimeScale = Time.PACE_SCALE[3];
+            var next = 0.0;
+            while (world.Clock.Day < 8)
+            {
+                SimLoop.Simulate(world, 1);
+                if (Life.Now(world) < next) continue;
+                next = Life.Now(world) + 30;
+                var me = Player(world);
+                foreach (var home in world.Households.Where((home) => home.Id != me.HouseholdId && home.MemberIds.Count == 1))
+                {
+                    var hour = (int)(world.Clock.Minute % 1440 / 60);
+                    var said = Believed.NobodyAnswers(world, home.Id);
+                    Assert.True(said == null || said == $"Nobody answers at {home.Name} just now. Try again later");
+                    hours[hour] = (hours[hour].No + (said != null ? 1 : 0), hours[hour].All + 1);
+                }
+            }
+        }
+        if (asked != null) for (var hour = 0; hour < 24; hour++) Console.WriteLine($"OUT DOOR\t{hour}\t{hours[hour].No}\t{hours[hour].All}");
+        Assert.All(hours, (row) => Assert.True(row.All > 20 && row.No >= row.All * 0.35 && row.No <= row.All * 0.8, string.Join(" ", hours.Select((one, hour) => $"{hour}h {one.No}/{one.All}"))));
+    }
+
+    /// <summary>Somebody of a house with two in it lies unfound: the house is played all the same, as the other one.</summary>
+    [Fact]
+    public void AHouseWithSomebodyLeftInItIsPlayed()
+    {
+        var (world, who) = Eighth(960502, 1100);
+        var mate = world.Agents.First((agent) => agent.Id != who && agent.Role != "player" && Grown.Is(agent) && agent.HouseholdId != Player(world).HouseholdId);
+        Life.Relocate(world, mate, CrimeSample.P(world, who).HouseholdId);
+        var dead = Dead(world, who);
+        var said = new List<string>();
+        Hearth.Hud.HudSimCommands.Apply(dead, new Hearth.Hud.HudCommand.SwitchHome(CrimeSample.P(dead, mate.Id).HouseholdId), said.Add);
+        Assert.StartsWith("Playing ", Assert.Single(said));
+        Assert.NotEqual(who, Player(dead).Id);
+        Assert.Equal(CrimeSample.P(dead, mate.Id).HouseholdId, Player(dead).HouseholdId);
+    }
+
+    /// <summary>Their birthday, and the week's rent, fall into the hours nobody knows: no word of either gives it away, nothing stops, and the wage of a shift they never worked is not paid.</summary>
+    [Theory]
+    [InlineData(960503)] [InlineData(960504)] [InlineData(960505)]
+    public void ABirthdayAndTheRentWhileSomebodyLiesUnfound(int seed)
+    {
+        var (world, who) = Eighth(seed, 1200, (w, agent) => Households.HouseholdById(w, agent.HouseholdId)!.MemberIds.Count == 1);
+        var them = CrimeSample.P(world, who);
+        // (They would be a year older an hour after midnight; and rent is drawn once a day here.)
+        them.AgeYears = Math.Floor(them.AgeYears) + 1 - world.AgeYearsPerDay * 300 / 1440;
+        world.Economy = world.Economy! with { RentPeriodSimSeconds = 86400 };
+        var name = Life.First(them);
+        var dead = Dead(world, who);
+        Actions.TakeNotices(dead);
+        var marks = dead.Economy!.Households.First((home) => home.Id == them.HouseholdId).Marks;
+        // (Nobody comes by.)
+        foreach (var other in dead.Agents) if (other.Role != "player") other.Needs.Energy = Math.Min(other.Needs.Energy, 30);
+        var end = Life.Now(dead) + 9 * 60;
+        while (Life.Now(dead) < end && dead.Life!.Crime!.Bodies.Count > 0)
+        {
+            SimLoop.Simulate(dead, 1);
+            if (dead.Life.Crime.Bodies.Count == 0) break;
+            Assert.DoesNotContain(Actions.TakeNotices(dead), (line) => line.Contains(name, StringComparison.Ordinal));
+            Assert.DoesNotContain(Words(dead, Player(dead)), (line) => line.Contains(name, StringComparison.Ordinal) && (line.Contains("birthday", StringComparison.OrdinalIgnoreCase) && line.Contains("today", StringComparison.Ordinal) || line.Contains("died", StringComparison.Ordinal) || line.Contains("killed", StringComparison.Ordinal)));
+        }
+        if (dead.Economy.Households.FirstOrDefault((home) => home.Id == them.HouseholdId) is { } purse) Assert.True(purse.Marks <= marks);
+        // Found, mourned, and the house closed; and the lane goes on.
+        while (dead.Life!.Crime!.Bodies.Count > 0) SimLoop.Simulate(dead, 1);
+        end = Life.Now(dead) + 1440;
+        while (Life.Now(dead) < end) SimLoop.Simulate(dead, 1);
+        Assert.DoesNotContain(dead.Households, (home) => home.Id == them.HouseholdId);
+        Assert.DoesNotContain(dead.Agents.SelectMany((agent) => agent.Memory), (memory) => memory.About == who && memory.Kind is "birthday" or "party");
+    }
+
+    /// <summary>"Where were you?": somewhere else than at home, and not sure of it. Of the one who did it at most about twice as often as of somebody who did nothing.</summary>
+    [Fact]
+    public void AFalsePlaceIsNamedByOthersToo()
+    {
+        var asked = Environment.GetEnvironmentVariable("HEARTH_WHERE");
+        var parts = (asked is { Length: > 0 } ? asked : "960601 24").Split(' ').Select(int.Parse).ToArray();
+        var said = new SortedDictionary<string, (int Doer, int Other)>(StringComparer.Ordinal);
+        for (var seed = parts[0]; seed < parts[0] + parts[1]; seed++)
+        {
+            BuildLife.ResetPublished();
+            foreach (var real in NaturalCases.Natural(seed, 4))
+            {
+                var world = SaveFormat.LoadWorld(real.Save);
+                var item = Crime.CaseOf(world, real.CaseId)!;
+                foreach (var agent in world.Agents.Where((agent) => Grown.Is(agent) && agent.Id != item.Victim).ToList())
+                    foreach (var way in new[] { "calm", "clever" })
+                    {
+                        if (Detecting.Ask(world, item.Id, agent.Id, Crime.TOWN, "where", way, 0.6).Statement is not { } told) continue;
+                        var key = $"{(way == "calm" ? "first" : "again")}: {(told.Claims == null ? "cannot say" : told.Claims == agent.HomeChunkId ? "home" : "elsewhere")}, {(told.Uneasy ? "unsure" : "sure")}{(told.Text.Contains("before", StringComparison.Ordinal) ? ", taken back" : "")}";
+                        var had = said.GetValueOrDefault(key);
+                        said[key] = agent.Id == item.Doer ? (had.Doer + 1, had.Other) : (had.Doer, had.Other + 1);
+                    }
+            }
+        }
+        if (asked != null) foreach (var (key, (doer, other)) in said) Console.WriteLine($"OUT WHERE\t{doer}\t{other}\t{key}");
+        var (mine, theirs) = said.GetValueOrDefault("first: elsewhere, unsure");
+        Assert.True(mine > 8 && mine <= theirs * 2.6, $"the one who did it {mine}, others {theirs}");
+        // A calm answer does not clear anybody either.
+        var calm = said.Where((row) => row.Key.StartsWith("first: home, sure", StringComparison.Ordinal) || row.Key.StartsWith("first: elsewhere, sure", StringComparison.Ordinal)).ToList();
+        Assert.True(calm.Sum((row) => row.Value.Doer) * 5 > mine, string.Join("; ", calm));
+        // Nor is anything else said there of one side alone: that they cannot say, or what they say when they are asked once more.
+        var alone = said.Where((row) => row.Value.Doer >= 7 && row.Value.Other * 3 < row.Value.Doer || row.Key.EndsWith("taken back", StringComparison.Ordinal) && row.Value.Other >= 12 && row.Value.Doer == 0).Select((row) => $"{row.Key}: {row.Value.Doer} to {row.Value.Other}").ToList();
+        Assert.True(alone.Count == 0, string.Join("; ", alone));
     }
 
     static List<string> Words(World world, Agent me)

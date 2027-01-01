@@ -52,12 +52,15 @@ public static class PoliceRound
         foreach (var suspect in f.Suspects.Where(s => s.State == "named").OrderByDescending(s => s.Weight.Total))
         {
             var who = suspect.Who;
-            var account = f.Statements.FirstOrDefault(s => s.Who == who && s.Topic == "where");
+            var account = f.Statements.LastOrDefault(s => s.Who == who && s.Topic == "where");
             if (account == null)
             {
                 yield return new(who, "where", "calm", null, $"They have not said yet where they were at {Time.FormatClock(f.At % 1440)}");
                 continue;
             }
+            // (It is not so, or somebody says it is not: they may think better of it, once.)
+            if (f.Clashes.Any(c => c.StatementId == account.Id) && f.Statements.Count(s => s.Who == who && s.Topic == "where") == 1)
+                yield return new(who, "where", "clever", null, $"{called(who)} said: “{account.Text}” That does not hold. Ask them once more");
             foreach (var person in people)
             {
                 if (person.Who == who) continue;
@@ -114,7 +117,7 @@ public static class PoliceRound
             if (who != a.Id && who != f.Victim && !f.Knows(who) && Try("name", who)) return true;
         var ranked = f.Suspects.Where(s => s.State == "named").OrderByDescending(s => s.Weight.Total).ToArray();
         foreach (var q in Compare(f, contacts))
-            if ((careful || q.VerifyTime || q.Topic == "about" && f.Clashes.Any(c => f.Statements.Any(s => s.Id == c.StatementId && s.Who == q.Who))) &&
+            if ((careful || q.VerifyTime || q is { Topic: "where", Way: "clever" } || q.Topic == "about" && f.Clashes.Any(c => f.Statements.Any(s => s.Id == c.StatementId && s.Who == q.Who))) &&
                 Investigation.Start(w, a, f.Id, "ask", q.Who, q.Topic, q.Way, q.About) == null) return true;
         if (careful)
         {

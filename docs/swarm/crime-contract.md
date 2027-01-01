@@ -123,7 +123,9 @@ For the sim they are gone at once. Nobody knows it, so **no screen may change in
 - **`Believed.Unfound(world, id)`** is the person as they were, for what is done *to* them from a menu (change clothes, a goal, the creator).
 - **Their household** stays, empty, when they lived alone (`Crime.Unfound(world, house)`), and is closed when they are found.
 
-**"Not seen since 14:30"** (`HudMember.Missing`, and `HudBond.Activity`) is said of anybody, living or dead, whom nobody of the played house has had before their eyes for six hours (`Believed.NotSeenSince`, `UNSEEN`). At work all day it is said of a housemate in the afternoon. Nobody is counted before they have been seen once since this house is played. With dark stories off it is never said.
+**What the house can say of somebody out of sight** (`Believed.Out`; `HudMember.Missing`, `HudBond.Activity`), the same of the living and the dead: "At work until 13:00" in their hours, by the timetable; else, six hours after one of the house last saw them, "Last seen at 20:00". With dark stories off it is never said.
+**Looking for them** (`Believed.Seek`, the People menu, the family, the journal): to them, if one of the house has them before their eyes, and after them. Else to where they work in their hours, where they were last seen, or their door, and a notice says which. With dark stories off and nobody unfound: to them.
+**Playing another house** (`Believed.NobodyAnswers`): a house with somebody left in it is played. A house of one may not answer: "Nobody answers at Orchard House just now. Try again later". It is said of the living as well: two times in three when they are asleep, at work, out, in the bath or with a guest, and nearly every other time otherwise, for two hours at a stretch. Only with "Everyone", or while somebody lies unfound.
 
 **What was looked through** for changes in that minute:
 | Where | How |
@@ -131,7 +133,7 @@ For the sim they are gone at once. Nobody knows it, so **no screen may change in
 | everything in `HudState` (people, household, purse, wishes, goals, work and the places that are free, family and tree, homes, journal, talk, duty board), the card of every person, the notice board | word by word, before and after, with somebody of the house, somebody alone and somebody else (`NoWordOnAnyScreenChangesWithTheDeed`, `NothingIsSaidOfWhoeverLiesUnfound`); the second also after a load |
 | "Move house", the creator's household and its "who knows whom", the duty panel | the same test |
 | applying for their job | counted as held (`Careers.Holders`) |
-| playing them, going to them, ringing them | does nothing, or "They cannot be played just now": whoever tries finds out that they do not answer |
+| looking for them, playing their house, having people round | as above, and they are counted among those asked. Ringing them: they do not answer, and whoever rings finds that out |
 | the lane itself | they are not to be seen on it. That is so, and can be found out |
 
 **For the new HUD:** a picture of them needs `HudPerson.Portrait` (right by itself) and, in `FaceStudio`, `Believed.Unfound(world, id)` for its `Sitter`, or after a load there is a pale figure for them alone.

@@ -60,6 +60,8 @@ public sealed class Case : JsObject
     /// <summary>TRUTH: it shows on their clothes. And who, having nothing to do with it, was too frightened to say where they were.</summary>
     public bool? Torn { get; set; }
     public List<string>? Afraid { get; set; }
+    /// <summary>TRUTH: who of them had something else to keep to themselves, and named a place they were not at.</summary>
+    public List<string>? Ashamed { get; set; }
     /// <summary>TRUTH: who else had it in for the victim, as it stood that night (the dead have no feuds left).</summary>
     public List<string>? Rows { get; set; }
     /// <summary>TRUTH: the player's person is at something about it (<see cref="After"/>), with whom in mind, and what they have done so far.</summary>
@@ -444,6 +446,14 @@ public sealed class Body : JsObject
 /// <summary>What there is to be seen where it happened, for the view: "dust" (the moment), "sheet", then "outline". Never who.</summary>
 public sealed record CrimeScene(string CaseId, string Kind, string Place, double X, double Z, double Story, double At);
 
+/// <summary>A point somebody was seen at.</summary>
+public sealed class SeenSpot : JsObject
+{
+    public double X { get; set; }
+    public double Z { get; set; }
+    public double Story { get; set; }
+}
+
 public sealed class CrimeState : JsObject
 {
     /// <summary>"off", "mine" or "everyone" (<see cref="Crime.DarkOf"/>); null is "mine", as in a save from before it.</summary>
@@ -468,9 +478,10 @@ public sealed class CrimeState : JsObject
     public List<Plan> Plans { get; set; } = new();
     public List<Sign> Signs { get; set; } = new();
     public List<Body> Bodies { get; set; } = new();
-    /// <summary>Which house is played, and when somebody of it last saw each person (<see cref="Believed.NotSeenSince"/>).</summary>
+    /// <summary>Which house is played, and when and where somebody of it last saw each person (<see cref="Believed.Out"/>).</summary>
     public string? SeenBy { get; set; }
     public OrderedMap<double> LastSeen { get; set; } = new();
+    public OrderedMap<SeenSpot> LastSpot { get; set; } = new();
     /// <summary>Where everybody has been lately, kept only while there is a reason to (<see cref="Trail"/>).</summary>
     public List<Stay> Trail { get; set; } = new();
     /// <summary>Household id → until when they keep the door locked.</summary>

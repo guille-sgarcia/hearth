@@ -115,4 +115,32 @@ public class PoliceRoundTests
         Assert.Null(Detecting.Ask(w, item.Id, CrimeSample.HEARER, Crime.TOWN, "about", "calm", 1, CrimeSample.BYSTANDER).Refused);
         Assert.True(Law.Weigh(w, item.Id, CrimeSample.BYSTANDER).Vouched);
     }
+
+    /// <summary>What the board puts up to be asked can be asked: never in a way somebody has heard today and will not answer again.</summary>
+    [Theory]
+    [InlineData("calm", "clever")]
+    [InlineData("clever", "firm")]
+    public void OnceMoreIsNeverAWayTheyHaveHeardToday(string first, string then)
+    {
+        var w = CrimeSample.Lane();
+        var item = CrimeSample.Stage(w);
+        item.Alibi = "cinder-green";
+        var me = CrimeSample.P(w, "mira");
+        Review.Kit.Detective(w, me);
+        Assert.True(Crime.Lead(w, item.Id, me.Id));
+        const string who = CrimeSample.DOER;
+        Assert.Null(Detecting.Name(w, item.Id, who, Crime.TOWN));
+        foreach (var person in new[] { who, CrimeSample.BYSTANDER })
+            Assert.Null(Detecting.Ask(w, item.Id, person, Crime.TOWN, "where", first, 1).Refused);
+        Assert.Null(Detecting.Ask(w, item.Id, CrimeSample.BYSTANDER, Crime.TOWN, "about", "clever", 1, who).Refused);
+        PoliceBoard.Line[] Lines() => PoliceBoard.For(w, me, Crime.File(w, item.Id)!).Where(line => line.Choice.Id.StartsWith("compare|")).ToArray();
+        var again = Assert.Single(Lines());
+        Assert.Equal($"compare|{item.Id}|{who}|where|{then}|", again.Choice.Id);
+        Assert.EndsWith("once more where they were", again.Choice.Label);
+        Assert.Contains("That does not hold", again.Choice.Detail);
+        Assert.DoesNotContain(PoliceBoard.For(w, me, Crime.File(w, item.Id)!), line => line.Choice.Id.StartsWith($"tone|{item.Id}|{who}|where"));
+        Assert.Null(Detecting.Ask(w, item.Id, who, Crime.TOWN, "where", then, 1).Refused);
+        // (And it is asked once more only, not every time it does not hold.)
+        Assert.Empty(Lines());
+    }
 }

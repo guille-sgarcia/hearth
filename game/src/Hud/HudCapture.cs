@@ -140,7 +140,7 @@ public static class HudCapture
                 id => world.Objects.FirstOrDefault(o => o.Id == id)?.Label ?? "");
             return new HudBond(row.Other.Id, FirstName(row.Other.Name), word, title, Life.PairLabel(world, player.Id, row.Other.Id))
                 {
-                    FullName = person.Name, Activity = Missed(world, person.Id) ?? run?.Label ?? SocialModel.PostureOf(person) switch
+                    FullName = person.Name, Activity = Believed.Out(world, person.Id) ?? run?.Label ?? SocialModel.PostureOf(person) switch
                     {
                         "sleep" => "Asleep", "wash" => "Washing", "eat" => "Eating", "sit" => "Sitting",
                         "walk" => "Walking", "work" => "Working", "talk" => "Talking", _ => "Free"
@@ -153,7 +153,7 @@ public static class HudCapture
         var memberIds = home?.MemberIds ?? new List<string> { player.Id };
         var members = memberIds.Select((id) => world.Agents.FirstOrDefault((a) => a.Id == id))
             .Where((a) => a != null)
-            .Select((a) => new HudMember(a!.Id, a.Name, string.IsNullOrEmpty(a.Wearing?.Occasion) ? null : a.Wearing.Occasion) { Missing = a.Id == player.Id ? null : Missed(world, a.Id) })
+            .Select((a) => new HudMember(a!.Id, a.Name, string.IsNullOrEmpty(a.Wearing?.Occasion) ? null : a.Wearing.Occasion) { Missing = a.Id == player.Id ? null : Believed.Out(world, a.Id) })
             .ToList();
         var homes = world.Households.Select((h) => new HudHome(h.Id, h.Name, h.Id == player.HouseholdId)).ToList();
 
@@ -585,15 +585,6 @@ public static class HudCapture
         // (Over to a neighbour's, or up to somebody for a word: a resident on such a walk is walking too, and can be stopped like on any other.)
         if (action.Type == "go" && agent.Role != "player" && Actions.WalkOf(agent, null) is { } about) return (about, "", "walk");
         return null;
-    }
-
-    /// <summary>"Not seen since 20:00": the half hour before, and the day where it was another one; null for anybody seen in the last hours.</summary>
-    static string? Missed(World world, string id)
-    {
-        if (Believed.NotSeenSince(world, id) is not { } at) return null;
-        var since = Math.Floor((at - 1) / 30) * 30;
-        var day = Math.Floor(since / 1440);
-        return $"Not seen since {Time.FormatClock(since % 1440)}{(Math.Floor(world.Clock.Day) - day) switch { <= 0 => "", 1 => " yesterday", < 7 => $" on {Calendar.WeekdayName(day)}", _ => ", days ago" }}";
     }
 
     static string Fallback(string? verb, string? clip) =>

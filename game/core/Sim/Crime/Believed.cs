@@ -83,6 +83,13 @@ public static class Believed
         return left;
     }
 
+    /// <summary>Somebody is asked round whom nobody knows to be dead: they stand on the list, until they are found.</summary>
+    internal static void Asked(World world, TownEvent item, List<string> guests)
+    {
+        foreach (var body in world.Life?.Crime?.Bodies ?? new())
+            if (body.Left is { } left && guests.IndexOf(body.Who) is >= 0 and var at) left.Events.Add(new LeftEvent { Id = item.Id, State = item.State, Invited = at });
+    }
+
     /// <summary>Somebody who has been killed and not been found, as they were; null for anybody else.</summary>
     public static Agent? Unfound(World world, string? id) => id == null ? null : world.Life?.Crime?.Bodies.Find((body) => body.Who == id)?.Left?.Who;
 
@@ -173,36 +180,114 @@ public static class Believed
         }
     }
 
-    // ---- not seen since
+    // ---- where somebody is taken to be
 
-    /// <summary>Hours after which somebody has "not been seen", whoever it is and for whatever reason.</summary>
+    /// <summary>Hours after which it is said when somebody was last seen, whoever it is and for whatever reason.</summary>
     public const double UNSEEN = 6 * 60;
 
+    /// <summary>It matters what the house knows: dark stories are on, or somebody lies unfound. Else everybody is where they are.</summary>
+    static bool Matters(World world) => world.Life?.Crime is { } state && (state.Bodies.Count > 0 || Crime.DarkOf(world) != "off");
+
+    static bool Sees(Agent eye, Agent other, string place) => eye.Id != other.Id && (place != "cinder-street" && Trail.PlaceOf(eye) == place || Sight.Sees(eye, other, Sight.RANGE));
+
     /// <summary>
-    /// Every ten minutes, while dark stories are on: whom those of the played house have before their eyes. Of whoever was killed it goes on saying when
-    /// that was, as of somebody who is only out.
+    /// Every ten minutes, while dark stories are on: whom those of the played house have before their eyes, and where. Of whoever was killed it goes on
+    /// saying when that was, as of somebody who is only out.
     /// </summary>
     internal static void Look(World world, CrimeState state, double now)
     {
         if (Math.Floor(now) % 10 != 0) return;
         if (Crime.DarkOf(world) == "off" || world.Agents.Find((agent) => agent.Role == "player") is not { } me)
         {
-            if (state.LastSeen.Count > 0) state.LastSeen = new();
+            if (state.LastSeen.Count > 0) (state.LastSeen, state.LastSpot) = (new(), new());
             state.SeenBy = null;
             return;
         }
         // (Another house is played: what this one has seen nobody has written down.)
-        if (state.SeenBy != me.HouseholdId) (state.SeenBy, state.LastSeen) = (me.HouseholdId, new());
+        if (state.SeenBy != me.HouseholdId) (state.SeenBy, state.LastSeen, state.LastSpot) = (me.HouseholdId, new(), new());
         var eyes = world.Agents.Where((agent) => agent.HouseholdId == me.HouseholdId).ToList();
         foreach (var other in world.Agents)
         {
             var place = Trail.PlaceOf(other);
-            if (eyes.Exists((eye) => eye.Id != other.Id && (place != "cinder-street" && Trail.PlaceOf(eye) == place || Sight.Sees(eye, other, Sight.RANGE)))) state.LastSeen[other.Id] = now;
+            if (!eyes.Exists((eye) => Sees(eye, other, place))) continue;
+            state.LastSeen[other.Id] = now;
+            if (!state.LastSpot.TryGetValue(other.Id, out var spot)) state.LastSpot[other.Id] = spot = new();
+            (spot.X, spot.Z, spot.Story) = (other.X, other.Z, other.Story ?? 0);
         }
-        foreach (var (id, _) in state.LastSeen.ToList()) if (!world.Agents.Exists((agent) => agent.Id == id) && !state.Bodies.Exists((body) => body.Who == id)) state.LastSeen.Remove(id);
+        foreach (var (id, _) in state.LastSeen.ToList())
+            if (!world.Agents.Exists((agent) => agent.Id == id) && !state.Bodies.Exists((body) => body.Who == id)) { state.LastSeen.Remove(id); state.LastSpot.Remove(id); }
     }
 
-    /// <summary>When somebody of the played house last saw them, if that was long ago; null: lately, or nobody has kept count.</summary>
-    public static double? NotSeenSince(World world, string id) =>
-        world.Life?.Crime is { } state && state.LastSeen.TryGetValue(id, out var at) && Life.Now(world) - at >= UNSEEN ? at : null;
+    /// <summary>When they stop work today, if it is their hours now: by their timetable, which the house knows, and not by where they are.</summary>
+    static CommuteJob? AtWork(World world, Agent agent) => Commute.Today(world, agent) is { } job && world.Clock.Minute >= job.Start && world.Clock.Minute < job.End ? job : null;
+
+    /// <summary>"20:00", "20:00 yesterday", "20:00 on Tuesday": the half hour before.</summary>
+    static string When(World world, double at)
+    {
+        var half = Math.Floor((at - 1) / 30) * 30;
+        var day = Math.Floor(half / 1440);
+        return $"{Time.FormatClock(half % 1440)}{(Math.Floor(world.Clock.Day) - day) switch { <= 0 => "", 1 => " yesterday", < 7 => $" on {Calendar.WeekdayName(day)}", _ => ", days ago" }}";
+    }
+
+    /// <summary>
+    /// What the house can say of somebody who is not before their eyes: "At work until 13:00" in their hours, or, after some hours out of sight, "Last seen
+    /// at 20:00". Null: they are here, or were until lately, or nobody has kept count. The same of the living and of whoever lies unfound.
+    /// </summary>
+    public static string? Out(World world, string id)
+    {
+        if (world.Life?.Crime is not { SeenBy: not null } state || Law.Kept(world, id)) return null;
+        var now = Life.Now(world);
+        var seen = state.LastSeen.TryGetValue(id, out var at) ? at : (double?)null;
+        if (now - seen <= 10) return null;
+        return In(world, () =>
+        {
+            if (world.Agents.Find((agent) => agent.Id == id) is { } agent && AtWork(world, agent) is { } job) return $"At work until {Time.FormatClock(job.End)}";
+            return now - seen >= UNSEEN ? $"Last seen at {When(world, seen!.Value)}" : null;
+        });
+    }
+
+    /// <summary>Where to look for somebody. <paramref name="Line"/>: why there; null: they are there, and can be followed.</summary>
+    public sealed record Spotted(double X, double Z, double Story, string? Line);
+
+    /// <summary>
+    /// Somebody of the house is asked to show where they are. Whom one of them has before their eyes they go to. Anybody else, living or not, they look for
+    /// where a housemate would: at work in their hours, else where they were last seen, else at their door.
+    /// </summary>
+    public static Spotted? Seek(World world, string id)
+    {
+        Spotted Here(Agent agent) => new(agent.X, agent.Z, agent.Story ?? 0, null);
+        var there = world.Agents.Find((agent) => agent.Id == id);
+        if (!Matters(world) || there != null && (there.Role == "player" || Law.Kept(world, id))) return there == null ? null : Here(there);
+        if (there != null && world.Agents.Find((agent) => agent.Role == "player") is { } me && Trail.PlaceOf(there) is var place && world.Agents.Exists((eye) => eye.HouseholdId == me.HouseholdId && Sees(eye, there, place))) return Here(there);
+        return In(world, () =>
+        {
+            if (world.Agents.Find((agent) => agent.Id == id) is not { } agent) return null;
+            if (AtWork(world, agent) is { } job) return new Spotted(job.Site.UseX, job.Site.UseZ, 0, $"{Life.First(agent)} is at work here until {Time.FormatClock(job.End)}");
+            if (world.Life!.Crime!.LastSeen.TryGetValue(id, out var at) && world.Life.Crime.LastSpot.TryGetValue(id, out var spot)) return new Spotted(spot.X, spot.Z, spot.Story, $"{Life.First(agent)} was last seen here at {When(world, at)}");
+            return Households.DoorStep(agent.HomeChunkId) is { } door ? new Spotted(door.X, door.Z, 0, $"{Life.First(agent)} lives here") : null;
+        });
+    }
+
+    // ---- who comes to the door
+
+    /// <summary>
+    /// Somebody who lives alone is wanted, to be played. Null: they come to the door. Else what is said, and it is said of the living as well: asleep, at work,
+    /// out, in the bath or with a guest more often than not, and otherwise now and then, for two hours at a time. Often enough at every hour that it means
+    /// nothing, and seldom enough that a house of one can be played. Only where somebody could lie dead in there without the player knowing.
+    /// </summary>
+    public static string? NobodyAnswers(World world, string householdId)
+    {
+        if (world.Life?.Crime is not { } state || state.Bodies.Count == 0 && Crime.DarkOf(world) != "everyone" || Households.HouseholdById(world, householdId) is not { } home) return null;
+        var here = world.Agents.Where((agent) => home.MemberIds.Contains(agent.Id)).ToList();
+        if (here.Exists((agent) => agent.Role == "player") || In(world, () => world.Agents.Count((agent) => agent.HouseholdId == home.Id)) != 1) return null;
+        return here.Count == 1 && Comes(world, here[0]) ? null : $"Nobody answers at {home.Name} just now. Try again later";
+    }
+
+    static bool Comes(World world, Agent agent)
+    {
+        if (Law.Kept(world, agent.Id)) return true;
+        var busy = !Commute.AtHome(agent) || SocialModel.PostureOf(agent) == "sleep" || SocialModel.GroupOf(world, agent.Id) != null || AtWork(world, agent) != null
+            || Channels.RunningActivities(agent).Exists((action) => action.Type is "shift" or "ride" || action.Clip is "wash" or "bathe" or "soak" or "toilet");
+        return Life.Hash(world, agent.HouseholdId, "door", Math.Floor(Life.Now(world) / 120)) >= (busy ? 0.65 : 0.45);
+    }
 }

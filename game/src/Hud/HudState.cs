@@ -67,7 +67,7 @@ public sealed record HudStanding(string Label, string Reason, bool Good);
 /// <summary>A member of the controlled household, for the People menu.</summary>
 public sealed record HudMember(string Id, string Name, string? Occasion)
 {
-    /// <summary>"Not seen since 14:30": nobody of the house has had them before their eyes for six hours or more, for whatever reason. Null: they have.</summary>
+    /// <summary>What the house can say of them while they are out of sight: "At work until 13:00", "Last seen at 20:00" (<see cref="Believed.Out"/>). Null: nothing to say.</summary>
     public string? Missing { get; init; }
 }
 
