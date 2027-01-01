@@ -104,10 +104,12 @@ class Piece:
 
         for name in list(self.groups):
             painted = {m for group in self.groups.values() for m in list(group)[1:]}
-            lead = next(iter(self.groups[name]))
-            if lead in painted or all(min(v[3]) > .98 for v in self.groups[name][lead][0]):
+            now = next(iter(self.groups[name]))
+            if now in painted or all(min(v[3]) > .98 for v in self.groups[name][now][0]):
                 continue
-            (_, middle), m = min(((strays(m), m) for m in ([lead] if lead in self.groups[name] else self.groups[name])), key=lambda found: found[0][0])
+            ((many, _), middle), m = min(((strays(m), m) for m in ([lead] if lead in self.groups[name] else self.groups[name])), key=lambda found: found[0][0])
+            if many and m != lead:
+                raise ValueError(f'{self.name}: no surface of {name} is near one tone, give it one (Piece.first) or name the lead')
             self.set_base(m, middle)
             self.first(m)
 
