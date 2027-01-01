@@ -281,7 +281,7 @@ void fragment() {
         }
         foreach (var stair in model.Stairs) AddChild(PlaceStair(model, stair));
         foreach (var roof in model.Roofs)
-            if (Draws?.Invoke(roof.Id) != false && !UnderRooms(roof, rooms)) AddChild(PlaceRoof(roof, groundTop));
+            if (Draws?.Invoke(roof.Id) != false && !UnderRooms(roof, rooms)) AddChild(PlaceRoof(Against(roof, rooms), groundTop));
         foreach (var (story, list) in rooms)
         {
             foreach (var room in list)
@@ -874,6 +874,27 @@ void fragment() {
                 if (!above.Any(room => Geom.PointInPolygon(at, room.Polygon))) return false;
             }
         return true;
+    }
+
+    /// <summary>A roof beside a higher story ends at its wall: the eaves would hang into the room behind it.</summary>
+    static RoofSpan Against(RoofSpan roof, Dictionary<double, List<Room>> rooms)
+    {
+        var above = rooms.Where(one => one.Key > Stories.StoryOf(roof.Story)).SelectMany(one => one.Value).ToList();
+        double dx = roof.B.X - roof.A.X, dz = roof.B.Z - roof.A.Z, length = Math.Sqrt(dx * dx + dz * dz), half = roof.Depth / 2;
+        if (above.Count == 0 || length < 1) return roof;
+        (dx, dz) = (dx / length, dz / length);
+        // (In metres along the ridge and across it, from the middle.)
+        var middle = new Vec2((roof.A.X + roof.B.X) / 2, (roof.A.Z + roof.B.Z) / 2);
+        Vec2 At(double along, double across) => new(middle.X + dx * along - dz * across, middle.Z + dz * along + dx * across);
+        bool Wall(Func<double, Vec2> edge) => Enumerable.Range(0, 9).Any(i => above.Any(room => Geom.PointInPolygon(edge(0.05 + 0.9 * i / 8 - 0.5), room.Polygon)));
+        const double Out = 0.25, Back = Clear + Over + Face;
+        double start = -length / 2, end = length / 2, left = -half, right = half;
+        if (Wall(at => At(-length / 2 - Out, at * roof.Depth))) start += Back;
+        if (Wall(at => At(length / 2 + Out, at * roof.Depth))) end -= Back;
+        if (Wall(at => At(at * length, -half - Out))) left += Back;
+        if (Wall(at => At(at * length, half + Out))) right -= Back;
+        if (end - start < 0.5 || right - left < 0.5) return roof;
+        return roof with { A = At(start, (left + right) / 2), B = At(end, (left + right) / 2), Depth = right - left };
     }
 
     Node3D PlaceRoof(RoofSpan roof, float groundTop)
