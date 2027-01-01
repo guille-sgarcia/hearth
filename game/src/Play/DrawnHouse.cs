@@ -13,7 +13,7 @@ namespace Hearth.Play;
 /// lane's layers, doors that swing for whoever is near, and the cutaway. PlayHouse has two: the household's edited shell,
 /// and the parts of Ash House the lane file lacks while nobody has edited it (its bathroom wall, stair and loft).
 /// </summary>
-public sealed class DrawnHouse
+public sealed partial class DrawnHouse
 {
     readonly LaneView _view;
     readonly LaneState _state;
@@ -50,6 +50,62 @@ public sealed class DrawnHouse
         _state = state;
         _house = house;
     }
+
+    public bool Bath { get; set; }
+
+    // Keep the shell and its live door angles, cutaway and physics on a
+    // furnishing edit. A changed lane fixture may also replace loft scenery.
+    public bool TryFurniture(HouseholdModel model, bool bath)
+    {
+        if (_model == null || Bath != bath) return false;
+        // These collections are diffed separately. Keep them out of the
+        // structural comparison, including when a save replaced the records.
+        static HouseholdModel Shell(HouseholdModel m) => m with { Furniture = [], Beds = new(), Storage = new() };
+        var shell = Shell(model);
+        var prior = Shell(_model);
+        if (BuildingIndex.SerializeBuilding(shell) != BuildingIndex.SerializeBuilding(prior)) return false;
+
+        var previous = _model.Furniture.ToDictionary(p => p.Id);
+        var changed = new List<string>();
+        foreach (var piece in model.Furniture)
+        {
+            if (previous.Remove(piece.Id, out var old) &&
+                (old == piece || Hearth.Core.Js.JsJson.Stringify(old) == Hearth.Core.Js.JsJson.Stringify(piece)))
+            {
+                if (piece.Kind != "food_storage" || Portions(_model, piece.Id) == Portions(model, piece.Id)) continue;
+            }
+            if (piece.Builtin != null || old?.Builtin != null || _house.Draws?.Invoke(piece.Id) == false) return false;
+            changed.Add(piece.Id);
+        }
+        if (previous.Values.Any(p => p.Builtin != null)) return false;
+        changed.AddRange(previous.Keys);
+
+        foreach (var id in changed)
+        {
+            _house.RefreshPiece(model, id);
+            if (_house.Pieces.TryGetValue(id, out var node))
+            {
+                var item = model.Furniture.First(p => p.Id == id);
+                var stem = HouseholdView.StemOf(item.Kind, item.Catalog);
+                var shape = Shapes.GetValueOrDefault(stem) ?? (_shopStem == stem ? _shopShape : null);
+                if (item.Join == null && shape != null)
+                    node.AddChild(Body(shape, LaneCollision.WorldLayer));
+                else CollidePiece(node);
+            }
+        }
+        _model = model;
+        if (changed.Count != 0)
+        {
+            _cutDirty = true;
+            Index(model, furnitureOnly: true);
+        }
+        return true;
+
+        static double Portions(HouseholdModel house, string id) =>
+            house.Storage.TryGetValue(id, out var bin) ? bin.Items.Sum(i => i.Portions) : 0;
+    }
+
+    bool _cutDirty;
 
     /// <summary>Draw this model (null: nothing).</summary>
     public void Show(HouseholdModel? model)
@@ -139,16 +195,7 @@ public sealed class DrawnHouse
             // near and far stand-ins share the same picking surface.
             if (kind == "piece")
             {
-                var faces = new List<Vector3>();
-                foreach (var part in BuildKit.Meshes(node))
-                {
-                    if (part.Mesh == null || part.VisibilityRangeBegin > 0 ||
-                        part.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly ||
-                        part.Name.ToString().Contains("glass", StringComparison.OrdinalIgnoreCase)) continue;
-                    var at = HomeCopies.Under(part, node);
-                    foreach (var v in part.Mesh.GetFaces()) faces.Add(at * v);
-                }
-                if (faces.Count != 0) node.AddChild(Body(new ConcavePolygonShape3D { Data = faces.ToArray() }, LaneCollision.WorldLayer));
+                CollidePiece(node);
                 continue;
             }
             var solid = kind == "wall" && node.HasMeta("hearth_street_side") && node.GetMeta("hearth_street_side").AsInt32() != 0;
@@ -165,6 +212,88 @@ public sealed class DrawnHouse
             foreach (var multi in BuildKit.Walk(node).OfType<MultiMeshInstance3D>())
                 if (TileShape(multi) is { } tiles) multi.AddChild(Body(tiles, LaneCollision.WorldLayer));
         }
+    }
+
+    // Read the kit mesh before the renderer is busy. Collision is local
+    // to the root, so identical unjoined pieces can share an immutable shape.
+    static readonly Dictionary<string, ConcavePolygonShape3D> Shapes = new();
+    static bool _prepared;
+
+    public static void Drop()
+    {
+        foreach (var shape in Shapes.Values) shape.Dispose();
+        Shapes.Clear();
+        _shopShape?.Dispose();
+        _shopShape = null;
+        _shopStem = null;
+        _prepared = false;
+    }
+
+    public static void PrepareFurnishings()
+    {
+        if (_prepared) return;
+        _prepared = true;
+        var kit = BuildKit.Shared;
+        foreach (var item in Hearth.Core.Sim.Furnish.Brought.Values)
+        {
+            var stem = HouseholdView.StemOf(item.Kind, item.Catalog);
+            if (kit.Make(stem) is not { } node) continue;
+            try
+            {
+                if (HomeCopies.Has(stem)) HomeCopies.Add(node, stem, null, item.Kind == "prop");
+                else HomeCopies.AddIfComplex(node, stem, null);
+                if (PieceShape(node) is { } shape) Shapes[stem] = shape;
+            }
+            finally { node.Free(); }
+        }
+    }
+
+    // Keep only the latest preview shape. The painted ghost cannot supply
+    // the materials for the distance copy, so use the original kit scene.
+    static string? _shopStem;
+    static ConcavePolygonShape3D? _shopShape;
+
+    public static void PrepareShopPiece(Card card, bool collision)
+    {
+        if (card.Kind == null) return;
+        var stem = HouseholdView.StemOf(card.Kind, card.Catalog);
+        if (collision && (Shapes.ContainsKey(stem) || _shopStem == stem)) return;
+        if (BuildKit.Shared.Make(stem) is not { } node) return;
+        try
+        {
+            if (collision)
+            {
+                _shopShape = PieceShape(node);
+                _shopStem = stem;
+                return;
+            }
+            var prop = card.Kind == "prop";
+            var finish = card.PlacementFinish;
+            if (prop) HouseholdView.TintProp(node, finish);
+            else HouseholdView.TintPiece(node, finish);
+            if (HomeCopies.Has(stem)) HomeCopies.Add(node, stem, finish, prop);
+            else if (card.Kind != "food_storage") HomeCopies.AddIfComplex(node, stem, finish);
+        }
+        finally { node.Free(); }
+    }
+
+    static void CollidePiece(Node3D node)
+    {
+        if (PieceShape(node) is { } shape) node.AddChild(Body(shape, LaneCollision.WorldLayer));
+    }
+
+    static ConcavePolygonShape3D? PieceShape(Node3D node)
+    {
+        var faces = new List<Vector3>();
+        foreach (var part in BuildKit.Meshes(node))
+        {
+            if (part.Mesh == null || part.VisibilityRangeBegin > 0 ||
+                part.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly ||
+                part.Name.ToString().Contains("glass", StringComparison.OrdinalIgnoreCase)) continue;
+            var at = HomeCopies.Under(part, node);
+            foreach (var v in part.Mesh.GetFaces()) faces.Add(at * v);
+        }
+        return faces.Count == 0 ? null : new ConcavePolygonShape3D { Data = faces.ToArray() };
     }
 
     static StaticBody3D Body(Shape3D shape, uint layer)
@@ -258,7 +387,8 @@ public sealed class DrawnHouse
         var closed = !inside && !beside && !window && (OverLane || model.Roofs.Count > 0);
         // When the lane is showing the roof, the hidden interior cannot be cut.
         // Doors, lights and collision continue to run independently.
-        if (closed && Closed && OverLane && story == _lastStory) return;
+        if (!_cutDirty && closed && Closed && OverLane && story == _lastStory) return;
+        _cutDirty = false;
         _lastStory = story;
         if (closed != Closed)
         {
@@ -381,9 +511,10 @@ public sealed class DrawnHouse
         }
     }
 
-    void Index(HouseholdModel model)
+    void Index(HouseholdModel model, bool furnitureOnly = false)
     {
-        _pieces.Clear();
+        if (furnitureOnly) _pieces.RemoveAll(p => p.Kind == "piece");
+        else _pieces.Clear();
         var furniture = model.Furniture.ToDictionary(f => f.Id);
         var shell = OverLane && model.AdoptedStructureId is { } lot ? Hearth.Core.Sim.Layout.StructureById(lot) : null;
         bool UnderRoof(Vec2 point) => shell != null && point.X >= shell.MinX && point.X <= shell.MaxX &&
@@ -392,6 +523,7 @@ public sealed class DrawnHouse
         {
             if (child is not Node3D node || !node.HasMeta("hearth_build")) continue;
             var kind = node.GetMeta("hearth_build").AsString();
+            if (furnitureOnly && kind != "piece") continue;
             var story = node.GetMeta("hearth_story").AsDouble();
             var wallId = node.HasMeta("hearth_wall_id") ? node.GetMeta("hearth_wall_id").AsString() : null;
             var partition = node.HasMeta("hearth_street_side") && node.GetMeta("hearth_street_side").AsInt32() == 0;

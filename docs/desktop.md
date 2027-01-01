@@ -35,7 +35,8 @@ one way everywhere (`Neutral.cs`); a test reads the compiled code for places tha
 walk in later.
 
 The export rewrites `GodotSharp.dll`, Godot's C# side (`game/tools/keep-alive`). As it comes, a call hands the engine an array, a name or an object and
-lets go of it, and the garbage collector may free it while the engine reads it: the game crashed in play, now and then. An export whose
+lets go of it, and the garbage collector may free it while the engine reads it: the game crashed in play, now and then. And it frees an array, a name or a variant by
+its address inside the C# object, which the collector may be moving at that moment: the engine then frees whatever lies there. The tool has the value copied out first. An export whose
 copy is not, byte for byte, what the tool is known to make fails (the two sums are in its `Program.cs`; `check.sh` tests the tool). The editor's own copy is compiled unoptimised and cannot do this, so a run from the editor says nothing about it. Drop the tool once
 the game is on a Godot with https://github.com/godotengine/godot/pull/124820.
 
@@ -44,9 +45,18 @@ starts as on a new machine, and the flag `--strain` collects garbage all the tim
 (`QUITS_DRAW="--resolution 640x360"`) to learn anything about a player's game: the renderer of `--headless` is another one and has faults of its own
 (`NoScreen.cs`). Every script that starts the game gives it a data folder of its own (`apart.sh`) and does not start it without one.
 
-Closing waits for the save, then for work of our own (eight seconds at most), then gives the engine four seconds and ends the process (`WayOut.cs`): a
-driver still making a shader held a first start's window for twenty. Such an end has exit code 86, says "Way out: cut short" and leaves a line in
-`way-out.txt` in the game's folder; `quits.sh`, `loads.sh` and the bench count it as a failure (`--hang-at-end` makes one).
+Closing waits for the save, then for work of our own (eight seconds at most), and then ends its own process with the game's exit code (`WayOut.cs`). The engine's own end is not waited for: it hands every shader back to the driver one by one, which held the window for more than four
+seconds on a Windows laptop with an NVIDIA card, every time a game was closed soon after a first start. The system takes it all back at once. What the driver made of the
+shaders is written in play for that (`ShaderKeep.cs`; `user://vulkan`, Windows and Linux): once those of a start are all made, and every two minutes if there are more. Only a game closed before that waits,
+out of sight, five seconds at most; at a log-off it does not, nor when the game is started again meanwhile. The flag `--full-end` (or `--full-end=60`, the seconds it may take) lets the engine
+end by itself, as before: what it says of things left over, and an end that crashes, are only seen so. On Windows the last forty of the hundred quits run with it. Whoever ends the game with
+another code than 0 does it through `WayOut.Quit`.
+
+A game the system told to end and whose day could not be saved ends with code 87 and says "Closed: the day could not be saved" (`told.sh`).
+
+If the way out hangs all the same, the process is ended from a thread of its own: exit code 86, "Way out: cut short", and a line in `way-out.txt` in the game's folder. `quits.sh`, `loads.sh` and the bench count that as a
+failure (`--hang-at-end` makes one). With `--full-end` the shaders still being made are waited for first: Godot 4.7.2 cannot end while its workers have something queued, it waits for ever for one that went to sleep too early
+(`WorkerThreadPool::exit_languages_threads`).
 
 The Mac app is signed on a Mac (`game/tools/sign-macos.sh`, with Apple's `codesign` and `game/tools/macos.entitlements`). The signature
 Godot writes from Linux passes `codesign --verify`, but macOS 26 kills the app at once: "failed parsing DER entitlements". So

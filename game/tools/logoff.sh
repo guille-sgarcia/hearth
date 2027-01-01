@@ -4,6 +4,7 @@
 # message is answered the day must be on the disk, the game must end by itself with 0, and the next start must not say that it broke off.
 # Before that, what is no log-off: on Windows one that is called off, after which nothing is saved and play goes on; on a Mac the player's own Quit,
 # in a game of its own, which must still go the way of the window's button.
+# LOGOFF_FLAGS: more flags for the game.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/apart.sh"
@@ -12,12 +13,16 @@ at_home="${HOME:-}"
 logs="$(mktemp -d)"; pid=
 trap '[ -z "$pid" ] || kill -9 "$pid" 2> /dev/null; rm -rf "$logs/data"' EXIT
 save() { find "$logs/data" -path "*scripted/saves/$1-*.json" ! -name '*.card.json' ! -name '*.previous.json' -size +10k 2> /dev/null; }
-no() { echo "$1"; tail -n 30 "$logs/out" "$logs/err"; exit 1; }
+no() { # (Whole: what matters was above the last thirty lines.)
+  echo "$1"
+  if [ -n "$(save auto)" ]; then echo "The day is on the disk"; else echo "The day is not on the disk"; fi
+  tail -n 200 "$logs/out"; head -n 60 "$logs/err"; echo "($(wc -l < "$logs/err") lines of errors in all)"; exit 1
+}
 SYSTEM='^The system ends the game: the day is saved'
 
 play() { # program...: a new game, up to its quick save
   apart "$logs/data"; alone
-  "$@" --resolution 1280x720 -- --watch --new --picture=low "--script=given purse 77;wait 30;key F5;wait 100000" > "$logs/out" 2> "$logs/err" & pid=$!
+  "$@" --resolution 1280x720 -- ${LOGOFF_FLAGS:-} --watch --new --picture=low "--script=given purse 77;wait 30;key F5;wait 100000" > "$logs/out" 2> "$logs/err" & pid=$!
   local at=0; until [ -n "$(save quick)" ]; do
     kill -0 "$pid" 2> /dev/null && [ "$at" -lt 600 ] || no "It never got to its day"
     sleep 1; at=$((at + 1)); done
