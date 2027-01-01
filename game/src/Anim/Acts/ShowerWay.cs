@@ -43,6 +43,13 @@ public static class ShowerWay
     /// <summary>Seconds of the hold (as drawn) before the water is on, and after it is off.</summary>
     public const float In = 1.25f, Out = 1.05f;
 
+    /// <summary>Where in the way in it is drawn for whoever set about it <paramref name="late"/> seconds after the sim had them do so.</summary>
+    public static (string Stage, float At) Later(string stage, float at, float late)
+    {
+        float enter = (float)ObjectActions.ENTER_SECONDS["bathe"], since = MathF.Max(0, (stage == "hold" ? enter + at : at) - late);
+        return since < enter ? ("enter", since) : ("hold", since - enter);
+    }
+
     /// <summary>
     /// The moment at <paramref name="stage"/>: <paramref name="at"/> seconds into it, <paramref name="left"/> to go of the hold.
     /// <paramref name="move"/>: the step of the washing under way, which says the way they face.

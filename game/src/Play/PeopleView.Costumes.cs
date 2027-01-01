@@ -31,6 +31,8 @@ public partial class PeopleView
         public ShowerWay.Moment? Shower;
         public double Whole;
         public string Stage0 = "", Gestured = "";
+        /// <summary>How long they stood before the shower for the towel to be there: the way in is drawn that much later (seconds).</summary>
+        public float Late;
         /// <summary>Where they were in the shower's frame when they began to leave, and how far on the leaving was then.</summary>
         public Vector2 LeftFrom;
         public float LeftAt;
@@ -186,7 +188,7 @@ public partial class PeopleView
         ObjectSnapshot piece = default;
         bool near = agent.ObjectId is { } id && _objects.TryGetValue(id, out piece) && piece.Fixture == "shower";
         bool at = near && agent.Action == "use" && agent.Clip == "bathe" && !Posted.ContainsKey(agent.Id);
-        if (near && agent.Action is "go" or "use" && (at || agent.Action == "go")) Ready(rig, agent.Appearance, Bathing);
+        if (near && (at || agent.Action == "go") || Waits(agent)) Ready(rig, agent.Appearance, Bathing);
         if (!at)
         {
             if (rig.Bath == null && rig.Toilet == null && rig.Training == null) rig.TrayFloor = null;
@@ -204,11 +206,15 @@ public partial class PeopleView
         rig.Tray = (middle, way);
         rig.ComeOut = rig.Dried = 0; rig.Whirl = 1;
         var stage = agent.Stage ?? "hold";
+        if (rig.Stage0 == "") rig.Late = 0;
         if (stage == "hold" && rig.Stage0 != "hold") rig.Whole = agent.HoldLeft + (rig.Stage0 == "" ? 8 : 0);
         if (stage == "exit" && rig.Stage0 != "exit") (rig.LeftFrom, rig.LeftAt) = (rig.Local, (float)agent.StageTime);
         rig.Stage0 = stage;
         float left = (float)(Math.Max(0, agent.HoldLeft) / _minutesASecond);
         float held = stage == "hold" ? (float)((rig.Whole - agent.HoldLeft) / _minutesASecond) : (float)agent.StageTime;
+        // (Nobody turns round in their clothes: they stand before it until the towel is cut, and all that comes after is that much later.)
+        if (stage != "exit" && rig.Wears == Costume.Own && rig.Costumes[(int)Costume.Towel] == null && rig.Asked[(int)Costume.Towel] && left > 4) rig.Late = MathF.Min(MostLate, rig.Late + (float)_dt);
+        if (rig.Late > 0 && stage != "exit") (stage, held) = ShowerWay.Later(stage, held, rig.Late);
         var m = ShowerWay.At(stage, held, left, rig.Person.Anim.Acts.Move);
         if (stage == "exit" && (rig.LeftAt > 0.02f || rig.LeftFrom.Y > 0.2f))
         {
@@ -234,6 +240,16 @@ public partial class PeopleView
         if (Beds is not { } drawn) return;
         _fittings ??= new Fittings(drawn.Drawn, this);
         (_fittings.Had<ShowerFitting>(piece.Id) ?? NewShower(piece.Id, new Vector3(middle.X, rig.Floor, middle.Y), MathF.Atan2(way.X, way.Y)))?.Want(m.Door, m.Water);
+    }
+
+    /// <summary>The longest anyone stands before a shower for want of a towel.</summary>
+    const float MostLate = 6;
+
+    /// <summary>A wash is on their list, and somebody else is in there: their towel is ready when it is their turn.</summary>
+    static bool Waits(in AgentSnapshot agent)
+    {
+        foreach (var label in agent.Queue) if (label == "Wash up") return true;
+        return false;
     }
 
     ShowerFitting? NewShower(string id, Vector3 at, float yaw) => _fittings!.Of(id, node => new ShowerFitting(node, at, yaw));
