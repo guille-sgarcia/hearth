@@ -4,7 +4,7 @@ import struct
 from kit import ROOT
 
 
-def geometry(path):
+def geometry(path, material=None):
     data = (ROOT / path).read_bytes()
     size = struct.unpack_from('<I', data, 12)[0]
     doc = json.loads(data[20:20+size])
@@ -25,6 +25,8 @@ def geometry(path):
         assert not any(k in node for k in ('scale', 'rotation', 'matrix', 'children'))
         origin = node.get('translation', [0]*3)
         for prim in doc['meshes'][node['mesh']]['primitives']:
+            if material and doc['materials'][prim['material']]['name'] != material:
+                continue
             if doc['materials'][prim['material']].get('alphaMode') == 'BLEND':
                 continue
             points = [tuple(u+v for u,v in zip(p, origin)) for p in values(prim['attributes']['POSITION'])]

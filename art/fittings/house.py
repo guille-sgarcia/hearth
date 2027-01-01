@@ -131,25 +131,30 @@ def bed():
         channel = (.5 + .5 * cos(6 * pi * a)) ** 3
         y = .552 + .006 * sin(12 * x + 3 * z) + .004 * sin(21 * z + 5 * x) - .007 * channel - max(.115 * side ** 2, .038 * end ** 2)
         return x, y, z
-    drape(p, cover, 'b4604c', lie, 24, 14,
+    columns = 24
+    drape(p, cover, 'b4604c', lie, columns, 14,
           lambda a, t: max(.62, .99 - .12 * (.5 + .5 * cos(6 * pi * a)) ** 3 - .8 * max(0, abs(a) - .86)), (1.1, 1.3))
     # (The piping stands a little proud. The cover has to be higher, longer and wider than what lies on it: whoever gets
     # in lifts all that is within its box, and what is not stays behind under them.)
     p.tube(cover, 'c67a64', [(x, y + .007, z) for x, y, z in (lie(-1 + i / 9, 0) for i in range(19))], .015, 6)
+    # Use the same columns for the folds, hems and piping. A coarser layer cuts across
+    # the steep roll at the sides and lets flecks of the quilt through the wool.
+    across = [-1 + 2 * i / columns for i in range(columns + 1)]
+
     def turned_back(a, t):
-        x, y, z = lie(a * .985, .012 + t * .150)
+        x, y, z = lie(a, .012 + t * .150)
         return x, y + .011 + .004 * sin(pi * t), z
-    drape(p, linen, WHITE, turned_back, 18, 2, lambda a, t: .96 - .10 * abs(2 * t - 1), (1.1, .25))
-    p.tube(linen, LINEN, [turned_back(-1 + i / 9, 1) for i in range(19)], .005, 4)
+    drape(p, linen, WHITE, turned_back, columns, 2, lambda a, t: .96 - .10 * abs(2 * t - 1), (1.1, .25))
+    p.tube(linen, LINEN, [turned_back(a, 1) for a in across], .005, 4)
 
     # A knitted throw across the foot, two ribs to its border.
     def knit(a, t):
-        x, y, z = lie(a * .99, .665 + t * .225)
+        x, y, z = lie(a, .665 + t * .225)
         # (The ribs run out towards the sides, or the hem would be a saw.)
         return x, y + .009 + .0035 * min(1, 4 * (1 - abs(a))) * cos(2 * pi * 5 * t), z
-    drape(p, throw, 'cdbf9f', knit, 12, 10, lambda a, t: .88 + .11 * cos(2 * pi * 5 * t), (1.3, .5))
+    drape(p, throw, 'cdbf9f', knit, columns, 10, lambda a, t: .88 + .11 * cos(2 * pi * 5 * t), (1.3, .5))
     for t in (0, 1):
-        p.tube(throw, 'e4d8bc', [knit(-1 + i / 9, t) for i in range(19)], .006, 5)
+        p.tube(throw, 'e4d8bc', [knit(a, t) for a in across], .006, 5)
 
     path = 'src/building/assets/bed.glb'
     p.save(path, dict(hearth_kind='prop'), lead=linen)

@@ -5,6 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from check import geometry, hits
+from kit import ROOT
 from engine import check_log
 from standard import check_all, check_colours, inspect, legacy_names, lost_colours, mesh_budget
 
@@ -35,6 +37,34 @@ class Standard(unittest.TestCase):
         for parts in [['lid', 'lid'], ['missing']]:
             with self.assertRaises(ValueError):
                 mesh_budget(doc, dict(moving_parts=parts), 1)
+
+    def test_kitchen_doors_swing_from_the_right_front(self):
+        for path in ('public/models/props/home/fridge-plain.glb', 'public/models/props/home/fridge-good.glb',
+                     'public/models/props/kitchen/fridge.glb', 'public/models/props/home/house-cupboard.glb',
+                     'src/building/assets/cupboard.glb'):
+            with self.subTest(path=path):
+                data = (ROOT / path).read_bytes()
+                size = struct.unpack_from('<I', data, 12)[0]
+                doc = json.loads(data[20:20 + size])
+                pivots = {n['name']: n['translation'] for n in doc['nodes'] if 'mesh' in n and n['name'].startswith('Door')}
+                x, y, z = pivots['DoorLow']
+                self.assertGreater(x, 0)
+                self.assertGreater(z, 0)
+                if 'fridge' in path:
+                    tx, ty, tz = pivots['DoorTop']
+                    self.assertGreater(ty, y)
+                    self.assertEqual((tx, tz), (x, z))
+
+    def test_throw_and_fold_stay_above_the_quilt(self):
+        path = 'src/building/assets/bed.glb'
+        quilt = geometry(path, 'BedCover')
+        for cloth, rows in [('BedThrow', (.42, .47, .52, .57, .62)), ('BedSheet', (-.28, -.22, -.17))]:
+            layer = geometry(path, cloth)
+            # Sample both sides of the roll as well as the flat part between them.
+            for x in (-.54, -.52, -.48, -.32, 0, .32, .48, .52, .54):
+                for z in rows:
+                    with self.subTest(cloth=cloth, x=x, z=z):
+                        self.assertGreater(max(hits(layer, x, z)), max(hits(quilt, x, z)))
 
     def test_plain_box(self):
         vertices=[]

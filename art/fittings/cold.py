@@ -110,7 +110,7 @@ def coils(p, m, wide, y0, y1, back, n):
 
 
 def plain():
-    """0.56 x 0.64 x 1.32 m: one rounded door in duck-egg enamel, a chrome lever and two bands of trim."""
+    """0.56 x 0.64 x 1.32 m: rounded doors in duck-egg enamel, chrome levers and two bands of trim."""
     p = FurnPiece('plain_fridge')
     b = p.box
     tone = '84acac'
@@ -146,20 +146,24 @@ def plain():
     box_of(p, inside, 'dfe9ec', 'c4583f', .105, .972, -.02, .19, .110, .21)
     box_of(p, inside, '8fae6a', 'f2f1ea', -.115, 1.048, -.03, .18, .070, .20)
     coils(p, seam, .19, .34, 1.20, back, 6)
-    front = door(p, 'DoorLow', paint, inside, seam, tone, w, .066, 1.300, face, .056, (.300, .610, .905), .022)
-    for y, n in ((1.235, 1), (.165, 2)):
-        for k in range(n):
-            b(metal, 'c9cccb', .020, y - k * .030, front + .002, .420, .012, .008, .004)
-    bar(p, metal, -.205, .985, front, .235, True, .0115, .044)
-    b(metal, 'c9cccb', .130, 1.150, front + .002, .120, .026, .007, .003)
-    for y in (.170, 1.200):
+    # The joint follows the divider between the freezer and the fresh-food compartment.
+    front = door(p, 'DoorLow', paint, inside, seam, tone, w, .066, .940, face, .056, (.300, .610), .022)
+    for y in (.165, .135):
+        b(metal, 'c9cccb', .020, y, front + .002, .420, .012, .008, .004)
+    bar(p, metal, -.205, .785, front, .215, True, .0115, .044)
+    for y in (.170, .850):
         b(metal, 'c9cccb', w / 2 - .004, y, front - .030, .018, .070, .040, .006)
-    note(p, inside, .070, 1.000, front, .105, .135, 'edda93', 'bb4036', 3, .05)
-    note(p, inside, .175, .900, front, .090, .070, 'f2ece0', '417677', 1, -.09)
+    note(p, inside, .070, .800, front, .105, .135, 'edda93', 'bb4036', 3, .05)
+    note(p, inside, .175, .700, front, .090, .070, 'f2ece0', '417677', 1, -.09)
+    top = door(p, 'DoorTop', paint, inside, seam, tone, w, .952, 1.300, face, .056, (), .022)
+    bar(p, metal, -.205, 1.090, top, .175, True, .0115, .044)
+    b(metal, 'c9cccb', .020, 1.235, top + .002, .420, .012, .008, .004)
+    b(metal, 'c9cccb', .130, 1.150, top + .002, .120, .026, .007, .003)
+    b(metal, 'c9cccb', w / 2 - .004, 1.200, top - .030, .018, .070, .040, .006)
     p.fixed()
     path = 'public/models/props/home/fridge-plain.glb'
     p.save(path, dict(hearth_kind='prop'), lead=metal)
-    write_contract(path, SOURCE, 'furniture', 'home/fridge-plain', contacts={'floor': [0, 0, 0], 'handle': [-.205, .985, front + .044]}, moving=['DoorLow'])
+    write_contract(path, SOURCE, 'furniture', 'home/fridge-plain', contacts={'floor': [0, 0, 0], 'handle': [-.205, .785, front + .044]}, moving=['DoorLow', 'DoorTop'])
 
 
 def good():
