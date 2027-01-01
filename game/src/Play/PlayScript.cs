@@ -39,6 +39,7 @@ namespace Hearth.Play;
 /// turn N NAME           the camera turns slowly, and each of N frames is saved: what shimmers shows only in motion (with --fixed-fps 60)
 /// inspect ID            open this person's live refusal drawer; inspect bottom checks the pinned heading, inspect close to dismiss
 /// gather FOLDER         write down the shaders of all that stands in the scene (<see cref="ShaderGather"/>), for the export to compile ahead
+/// gathered              name those of them that are not in game/warm
 /// shot NAME.png         save the picture (in the folder HEARTH_SHOTS names, else with the saves)
 /// </code>
 /// </summary>
@@ -142,6 +143,15 @@ public partial class PlayScript : Node
 
     static double Num(string text) => double.Parse(text, CultureInfo.InvariantCulture);
 
+    /// <summary>Say which shaders of the scene nobody gathered; false when there is nothing to look them up in.</summary>
+    bool Gathered()
+    {
+        if (ShaderGather.Missing(GetTree().Root) is not { } ungathered) return false;
+        foreach (var one in ungathered.Distinct()) GD.Print($"Shaders: not in game/warm: {one}");
+        if (ungathered.Count == 0) GD.Print("Shaders: all of these are in game/warm");
+        return true;
+    }
+
     /// <summary>Do one step: null when it went through, else what was wrong.</summary>
     async Task<string?> Do(string step)
     {
@@ -194,6 +204,9 @@ public partial class PlayScript : Node
                 if (DisplayServer.GetName() == "headless") return "without a screen no material has a shader";
                 GD.Print($"Shaders: {ShaderGather.Into(kind, GetTree().Root)} new in {kind}");
                 return null;
+            case "gathered":
+                if (DisplayServer.GetName() == "headless") return "without a screen no material has a shader";
+                return Gathered() ? null : "game/warm is not in this build";
             case "see": return await See(kind, rest);
             case "elsewhere":
             {
@@ -254,11 +267,7 @@ public partial class PlayScript : Node
                 System.IO.File.Delete(file);
                 _snap(file);
                 // (Said, no failure: the game draws it all the same, only a first start is longer. The workflow makes a warning of it.)
-                if (ShaderGather.Missing(GetTree().Root) is { } ungathered)
-                {
-                    foreach (var one in ungathered.Distinct()) GD.Print($"Shaders: not in game/warm: {one}");
-                    if (ungathered.Count == 0) GD.Print("Shaders: all of these are in game/warm");
-                }
+                Gathered();
                 return System.IO.File.Exists(file) ? null : "no picture was made";
             }
             case "turn":
