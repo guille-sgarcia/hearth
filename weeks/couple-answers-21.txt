@@ -1,0 +1,442 @@
+# couple: Vesna Marchetti 31 Employment { CharacterId = vesna, CareerId = clinic, WorkplacePlaceId = clinic, StepIndex = 0, BlocksOnStep = 0, BankedSimSeconds = 0 }, Rufus Marchetti 29 Employment { CharacterId = rufus, CareerId = ferry, WorkplacePlaceId = ferry, StepIndex = 0, BlocksOnStep = 0, BankedSimSeconds = 0 }; infants 
+# lane: orchard-house: Perpetua Redfern 31, Quentin Merrow 26; willow-house: Mungo Sandoval 74, Gwen Sandoval 71; moss-house: Honor Strand 61, Felix Strand 57; maple-house: Ulla Fontaine 32, Farid Keane 25; birch-house: Laszlo Haldane 42, Pilar Haldane 7; ash-house: Dougal Larkin 70, Saoirse Larkin 69; cedar-house: Vesna Marchetti 31, Rufus Marchetti 29
+d01 09:28 ours  Rufus and Vesna have moved into Cedar House
+d01 10:00 NOTICE Perpetua and Quentin are good friends now
+d01 10:00 NOTICE Gwen and Mungo are close friends now
+d01 10:00 NOTICE Farid and Ulla are close friends now
+d01 10:00 NOTICE Dougal and Saoirse are good friends now
+d01 10:00 lane  Perpetua and Quentin are good friends now
+d01 10:00 lane  Gwen and Mungo are close friends now
+d01 10:00 lane  Farid and Ulla are close friends now
+d01 10:00 lane  Dougal and Saoirse are good friends now
+d01 13:36 NOTICE Something has come up at the Ferry
+d01 13:36 WORK [Ferry] : Somebody at the front is shouting about what they paid.
+      1 Fetch the boss (Safe, and nobody's triumph)
+      2 Talk them round (Goes by how good they are at talking)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 2: They left with a smile, and came back for more
+d01 15:15 NOTICE Perpetua loved what Laszlo did with Birch House.
+d01 15:15 lane  Perpetua loved what Laszlo did with Birch House.
+d01 16:13 NOTICE Mungo loved what Dougal did with Ash House.
+d01 16:13 lane  Mungo loved what Dougal did with Ash House.
+d01 16:31 NOTICE Dougal and Saoirse are close friends now
+d01 16:31 lane  Dougal and Saoirse are close friends now
+d01 17:03 NOTICE A good day at the Ferry
+d01 17:48 lane  Felix cooked roast vegetables for Moss House
+d01 18:33 NOTICE Felix and Honor are close friends now
+d01 18:33 lane  Felix and Honor are close friends now
+d01 18:46 ours  Vesna cooked stew for Cedar House
+d01 19:31 NOTICE A letter from away: Rufus has something to decide
+d01 19:31 CARD [relative] A letter from away — for rufus, about 
+      because: There is room for another bed at Cedar House, and Rufus once mentioned it in a letter.
+      Flora, a cousin of Rufus's from across the water, has written. The mill there has shut, and they are out of work. Could they come and stay?
+      - Send fifteen marks instead (It helps them, and nobody moves in)
+      - Write back: come (One more person in the house, for good if it goes well)
+      - Say there is no room (It is not true, and you may feel bad about it)
+      Without an answer by 19:30 tomorrow, nothing is done
+      > Say there is no room: Rufus wrote to Flora that there was no room
+d01 19:31 STORY ours relative/no rufus>: Rufus wrote to Flora that there was no room |  | 
+d01 19:36 ours  Rufus wrote to Flora that there was no room
+d01 20:03 lane  Honor and Perpetua are friends now
+d02 00:01 NOTICE Saoirse has started at the Orchard
+d02 00:01 lane  Saoirse has started at the Orchard
+d02 07:40 lane  Pilar cooked dumplings for Birch House
+d02 13:36 NOTICE It's Rufus's birthday: 30 today
+d02 13:36 NOTICE Rufus is an adult now
+d02 13:36 ours  It's Rufus's birthday: 30 today
+d02 13:36 ours  Rufus is an adult now
+d02 14:30 NOTICE Gwen loved what Honor did with Moss House.
+d02 14:30 lane  Gwen loved what Honor did with Moss House.
+d02 17:03 NOTICE A good day at the Ferry
+d02 17:30 ours  Dougal waved to Vesna and said hello
+d02 17:30 STORY lane newcomer/wave dougal>vesna: Dougal waved to Vesna and said hello |  | 
+d02 18:51 NOTICE Vesna is in.
+d02 19:00 NOTICE It's Saoirse's birthday: 70 today
+d02 19:00 lane  It's Saoirse's birthday: 70 today
+d02 19:31 NOTICE Rufus and Vesna are close friends now
+d02 19:31 ours  Rufus and Vesna are close friends now
+d02 20:16 ours  Vesna cooked risotto for Cedar House
+d02 21:06 NOTICE It's Mungo's birthday: 75 today
+d02 21:06 lane  It's Mungo's birthday: 75 today
+d02 21:37 NOTICE Saoirse loved what Mungo did with Willow House.
+d02 21:37 lane  Saoirse loved what Mungo did with Willow House.
+d03 00:01 NOTICE Saoirse has retired from the Orchard
+d03 00:01 lane  Saoirse has retired from the Orchard
+d03 00:33 NOTICE Perpetua and Quentin are close friends now
+d03 00:33 NOTICE Felix and Perpetua are close friends now
+d03 00:33 lane  Perpetua and Quentin are close friends now
+d03 00:33 lane  Felix and Perpetua are close friends now
+d03 06:01 lane  A good bookcase for Orchard House
+d03 06:01 lane  A good sink for Maple House
+d03 07:40 lane  Pilar cooked pancakes for Birch House
+d03 13:09 NOTICE Something has come up at the Ferry
+d03 13:09 WORK [Ferry] : Hask asks if they can take more on and stay over the hour today.
+      1 Stay two hours longer (Two hours' pay now, and the boss pleased; tiring)
+      2 Say no today (Home as ever, with something left for the evening)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 1: 8 marks over
+d03 17:03 NOTICE A good day at the Ferry
+d03 17:34 lane  Felix cooked roast vegetables for Moss House
+d03 18:33 NOTICE Laszlo and Pilar are close friends now
+d03 18:33 lane  Laszlo and Pilar are close friends now
+d03 18:51 lane  Pilar cooked soup for Birch House
+d03 18:55 lane  Ulla cooked dumplings for Maple House
+d03 20:03 NOTICE Farid and Mungo are close friends now
+d03 20:03 lane  Farid and Mungo are close friends now
+d03 20:30 lane  Farid and Gwen are friends now
+d03 21:37 NOTICE Vesna is in.
+d04 00:33 NOTICE Gwen and Honor are close friends now
+d04 00:33 lane  Gwen and Honor are close friends now
+d04 00:33 lane  Farid and Felix are friends now
+d04 07:40 lane  Pilar cooked soup for Birch House
+d04 11:57 lane  The phone at Ash House has broken
+d04 12:01 STORY lane birthday/cake mungo>felix: Mungo is going to bake Felix a birthday cake |  | 
+d04 13:09 lane  The ash larder at Ash House has broken
+d04 17:03 NOTICE Good news next door: Rufus has something to decide
+d04 17:03 NOTICE A good day at the Ferry
+d04 17:03 CARD [good_news] Good news next door — for rufus, about quentin
+      because: Quentin has moved up at work.
+      Rufus has heard, and could let Quentin know it.
+      - Go and congratulate Quentin (A short visit, and it costs nothing)
+      - Take them flowers for five marks (It costs a little, and they will remember it longer)
+      - Say nothing (No visit to make. They may not notice)
+      Without an answer by 17:00 tomorrow, nothing is done
+      > Go and congratulate Quentin: Rufus is going to congratulate Quentin
+d04 17:03 STORY ours good_news/tell rufus>quentin: Rufus is going to congratulate Quentin |  | 
+d04 17:34 NOTICE Saoirse loved what Perpetua did with Orchard House.
+d04 17:34 lane  Saoirse loved what Perpetua did with Orchard House.
+d04 17:57 lane  Pilar cooked dumplings for Birch House
+d04 18:19 lane  Felix cooked risotto for Moss House
+d04 19:27 NOTICE Rufus went to Quentin with congratulations
+d04 19:27 ours  Rufus went to Quentin with congratulations
+d04 19:27 STORY ours good_news/tell rufus>quentin: Rufus went to Quentin with congratulations |  | True
+d04 20:03 NOTICE Time to head home from Orchard House
+d04 20:25 NOTICE Perpetua loved what Ulla did with Maple House.
+d04 20:25 lane  Perpetua loved what Ulla did with Maple House.
+d04 21:19 lane  Ulla cooked curry for Maple House
+d05 03:01 NOTICE Ulla and Farid are having a baby any day now
+d05 03:01 lane  Ulla and Farid are having a baby any day now
+d05 06:01 lane  A good bath for Moss House
+d05 06:01 lane  A good sink for Maple House
+d05 06:01 lane  A good sink for Birch House
+d05 07:45 lane  Pilar cooked pancakes for Birch House
+d05 10:00 NOTICE Vesna and Dougal say hello, but do not know each other well yet
+d05 10:00 ours  Vesna and Dougal say hello, but do not know each other well yet
+d05 10:00 STORY lane newcomer/wave dougal>vesna: Dougal waved to Vesna and said hello | Vesna and Dougal say hello, but do not know each other well yet | 
+d05 12:42 NOTICE Something has come up at the Lane clinic for Vesna
+d05 12:42 WORK [Lane clinic] Vesna: There is nothing wrong with him. Amsel has looked. Linnet has looked. He has come every day this week, at the same hour, in a clean shirt, and there is nothing wrong with him.
+      1 Tell him that nothing is wrong (Quick, and he may not feel heard)
+      2 Have him sit, and make tea (He feels heard, and everybody else waits longer)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 2: He told them about his wife's hands. It took two cups
+d05 15:33 NOTICE Flora has written that it is quite all right. Rufus still feels bad about it
+d05 15:33 ours  Flora has written that it is quite all right. Rufus still feels bad about it
+d05 15:33 STORY ours relative/no rufus>: Rufus wrote to Flora that there was no room | Flora has written that it is quite all right. Rufus still feels bad about it | 
+d05 17:03 NOTICE A good day at the Ferry
+d05 19:00 NOTICE Farid and Gwen are good friends now
+d05 19:00 lane  Farid and Gwen are good friends now
+d05 19:36 lane  Pilar cooked pancakes for Birch House
+d05 20:03 lane  Mungo and Quentin are friends now
+d05 21:15 lane  Honor cooked soup for Moss House
+d05 21:24 ours  Vesna cooked stew for Cedar House
+d06 01:00 NOTICE Ulla and Farid have a daughter, Yara
+d06 01:00 lane  Ulla and Farid have a daughter, Yara
+d06 06:01 lane  A good bookcase for Orchard House
+d06 08:12 lane  Pilar cooked soup for Birch House
+d06 09:33 NOTICE Quentin was pleased that Rufus came by to congratulate them
+d06 09:33 ours  Quentin was pleased that Rufus came by to congratulate them
+d06 09:33 STORY ours good_news/tell rufus>quentin: Rufus went to Quentin with congratulations | Quentin was pleased that Rufus came by to congratulate them | True
+d06 10:00 lane  Ulla cooked risotto for Maple House
+d06 10:13 NOTICE Vesna is in.
+d06 10:49 lane  Felix cooked pancakes for Moss House
+d06 11:21 NOTICE Vesna is in.
+d06 12:28 NOTICE Vesna is in.
+d06 12:55 lane  The phone at Ash House has broken
+d06 13:04 NOTICE Rufus's talking is level 1
+d06 15:46 NOTICE Vesna is in.
+d06 17:03 NOTICE Felix and Gwen are good friends now
+d06 17:03 lane  Felix and Gwen are good friends now
+d06 17:30 lane  Ilse has a new merchant, and one friend fewer, and has said to Quentin that it comes to a profit
+d06 17:52 NOTICE It's Pilar's birthday: 10 today
+d06 17:52 lane  It's Pilar's birthday: 10 today
+d06 18:01 lane  The Harvest Marker is what everyone calls it now. Lorne has had to print it that way on purpose, and has charged for it
+d06 20:03 lane  Laszlo has a soft spot for Perpetua
+d06 21:01 NOTICE Farid and Gwen are close friends now
+d06 21:01 lane  Farid and Gwen are close friends now
+d06 23:30 lane  Quentin has a soft spot for Perpetua
+d07 06:01 lane  A good sink for Orchard House
+d07 06:01 lane  A good larder for Moss House
+d07 08:07 lane  Pilar cooked dumplings for Birch House
+d07 08:25 lane  Honor cooked pancakes for Moss House
+d07 08:48 ours  Vesna cooked pancakes for Cedar House
+d07 09:33 STORY lane hardly_known/ask saoirse>perpetua: Saoirse has asked Perpetua round this evening |  | 
+d07 10:18 lane  Mungo brought Felix a birthday cake
+d07 10:18 STORY lane birthday/cake mungo>felix: Mungo brought Felix a birthday cake |  | True
+d07 10:22 lane  Laszlo and Perpetua are flirting
+d07 11:03 NOTICE Farid and Felix are good friends now
+d07 11:03 lane  Farid and Felix are good friends now
+d07 11:12 NOTICE Vesna is in.
+d07 11:25 lane  The phone at Ash House has broken
+d07 11:30 NOTICE Mungo and Quentin are good friends now
+d07 11:30 lane  Mungo and Quentin are good friends now
+d07 14:57 NOTICE Ulla asked Farid for space because a lie came out
+d07 14:57 NOTICE Vesna is in.
+d07 14:57 lane  Ulla asked Farid for space because a lie came out
+d07 15:33 NOTICE It's Felix's birthday: 60 today
+d07 15:33 lane  It's Felix's birthday: 60 today
+d07 16:58 NOTICE Vesna is in.
+d07 17:03 NOTICE Honor and Perpetua are good friends now
+d07 17:03 lane  Honor and Perpetua are good friends now
+d07 17:30 NOTICE A neighbour having a hard time: Vesna has something to decide
+d07 17:30 CARD [hard_time] A neighbour having a hard time — for vesna, about ulla
+      because: Something is weighing on Ulla: "Ulla caught Farid lying about being a natural cook".
+      Vesna has noticed that Ulla is not happy.
+      - Leave them in peace (They may want that, or they may not)
+      - Take them something to eat (It uses up a meal from your kitchen)
+      - Go and listen to Ulla (It may take most of an hour, and it will not be cheerful)
+      Without an answer by 17:30 tomorrow, nothing is done
+      > Go and listen to Ulla: Vesna is going to see how Ulla is
+d07 17:30 STORY ours hard_time/listen vesna>ulla: Vesna is going to see how Ulla is |  | 
+d07 19:27 NOTICE Vesna is in.
+d07 19:36 NOTICE Vesna is in.
+d07 19:54 NOTICE Ulla told Vesna all about it
+d07 19:54 ours  Ulla told Vesna all about it
+d07 19:54 STORY ours hard_time/listen vesna>ulla: Ulla told Vesna all about it |  | True
+d07 20:07 lane  Perpetua spent the evening at Saoirse's, and they got on well
+d07 20:07 STORY lane hardly_known/ask saoirse>perpetua: Perpetua spent the evening at Saoirse's, and they got on well |  | True
+d08 00:33 NOTICE Mungo and Quentin are close friends now
+d08 00:33 lane  Mungo and Quentin are close friends now
+d08 00:33 lane  Farid and Quentin are friends now
+d08 01:00 NOTICE Honor and Perpetua get along again, without being friends
+d08 01:00 lane  Honor and Perpetua get along again, without being friends
+d08 07:40 lane  Pilar cooked soup for Birch House
+d08 09:42 NOTICE Rufus's fitness is level 1
+d08 10:00 NOTICE Rufus got a raise at the Ferry
+d08 10:00 ours  Rufus got a raise at the Ferry
+d08 10:31 STORY lane rent/ask gwen>honor: Gwen has gone to ask Honor for twenty marks |  | 
+d08 12:01 NOTICE Something has come up at the Ferry
+d08 12:01 WORK [Ferry] : Fourteen on the landing, and the boat is for twelve. The last two are holding hands and a cake. Jory says it is a light cake. Hask is at the pole, not turning round.
+      1 Take twelve, and come back for the other two (Safe, and it means an extra crossing)
+      2 Take all fourteen at once (Quicker, if nothing goes wrong)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 1: They went over by themselves, in state, with the cake on a coil of rope
+d08 14:03 NOTICE Laszlo got a raise at the Ellison stall
+d08 14:03 lane  Laszlo got a raise at the Ellison stall
+d08 16:31 NOTICE Honor got a raise at the Reading room
+d08 16:31 lane  Honor got a raise at the Reading room
+d08 17:03 NOTICE A very good day at the Ferry
+d08 17:57 NOTICE Ulla and Farid tried again after talking through what went wrong
+d08 17:57 lane  Ulla and Farid tried again after talking through what went wrong
+d08 18:28 lane  Ulla cooked dumplings for Maple House
+d08 18:33 lane  Honor lent Gwen twenty marks
+d08 18:33 STORY lane rent/ask gwen>honor: Honor lent Gwen twenty marks |  | True
+d08 18:42 ours  Vesna cooked dumplings for Cedar House
+d08 19:00 NOTICE Felix and Gwen are close friends now
+d08 19:00 lane  Felix and Gwen are close friends now
+d08 20:03 lane  The shy person has been back, with another poem, and a pencil, and a question. They would like Ulla to look at it before it is finished, and not after
+d08 20:39 NOTICE Vesna is in.
+d08 21:01 lane  Felix cooked dumplings for Moss House
+d09 00:33 lane  Felix and Mungo are friends now
+d09 07:45 lane  Pilar cooked curry for Birch House
+d09 08:03 lane  Ulla cooked curry for Maple House
+d09 08:25 lane  Gwen cooked risotto for Willow House
+d09 13:27 lane  The shower stall at Willow House has broken
+d09 14:03 NOTICE Perpetua got a raise at the Bakery
+d09 14:03 lane  Perpetua got a raise at the Bakery
+d09 14:30 NOTICE Pilar is doing well at school
+d09 14:30 lane  Pilar is doing well at school
+d09 17:03 NOTICE A very good day at the Ferry
+d09 17:34 lane  Felix cooked pancakes for Moss House
+d09 18:24 lane  Pilar cooked soup for Birch House
+d09 18:33 lane  Odile says the starter has never been livelier, and has told Perpetua its name, which is not told to everybody
+d09 19:27 lane  Felix cooked risotto for Moss House
+d09 19:31 lane  Old Nettie has come to an arrangement: she minds the stall on market mornings, by the hour, against the eggs. She is frightening at it. Bram says Laszlo had only to say no, and look what happens
+d09 19:31 lane  The inspector of weights has been to the stall with a small brass box. Bram has paid two marks and is not surprised at all, this time, but looking at Laszlo
+d09 19:31 lane  Mungo and Ulla are friends now
+d09 19:36 lane  Perpetua and Quentin are flirting
+d09 21:19 ours  Vesna cooked risotto for Cedar House
+d10 06:01 lane  A good sink for Orchard House
+d10 06:24 NOTICE It's Gwen's birthday: 75 today
+d10 06:24 lane  It's Gwen's birthday: 75 today
+d10 07:54 lane  Pilar cooked dumplings for Birch House
+d10 10:27 NOTICE It's Quentin's birthday: 30 today
+d10 10:27 NOTICE Quentin is an adult now
+d10 10:27 lane  It's Quentin's birthday: 30 today
+d10 10:27 lane  Quentin is an adult now
+d10 14:48 lane  The phone at Ash House has broken
+d10 16:54 NOTICE It's Dougal's birthday: 75 today
+d10 16:54 lane  It's Dougal's birthday: 75 today
+d10 17:03 NOTICE A good day at the Ferry
+d10 17:34 lane  Felix cooked pancakes for Moss House
+d10 18:01 NOTICE Somebody short of money: Vesna has something to decide
+d10 18:01 CARD [loan] Somebody short of money — for vesna, about saoirse
+      because: There are 0 marks left in the purse at Ash House.
+      Saoirse has asked Vesna for 30 marks until things pick up. "I would not ask, if there were anybody else to ask," says Saoirse.
+      - Lend the 30 marks (They may pay it back in a week, or they may not)
+      - Give Saoirse the money as a gift (You will not get it back, and nobody owes anybody)
+      - Say no (You keep the money. They may respect a straight answer, or resent it)
+      Without an answer by 18:00 tomorrow, nothing is done
+      > Say no: Vesna said no to Saoirse's request for a loan
+d10 18:01 STORY ours loan/no vesna>saoirse: Vesna said no to Saoirse's request for a loan |  | 
+d10 18:06 ours  Vesna said no to Saoirse's request for a loan
+d10 19:31 lane  The bride has been in. It leaned toward her in every one of the pictures, and she would like it known that she is having another like it, leaning, for the christening
+d10 20:03 lane  Felix and Quentin are friends now
+d10 20:12 NOTICE Perpetua and Laszlo are dating
+d10 20:12 lane  Perpetua and Laszlo are dating
+d10 20:30 NOTICE Quentin waited too long, and Perpetua is with somebody else
+d10 20:30 lane  Quentin waited too long, and Perpetua is with somebody else
+d10 20:57 lane  Felix cooked pancakes for Moss House
+d10 21:10 lane  Ulla cooked risotto for Maple House
+d10 21:19 ours  Vesna cooked soup for Cedar House
+d11 06:01 lane  A good record player for Birch House
+d11 07:49 lane  Pilar cooked stew for Birch House
+d11 09:01 ours  Farid and Vesna are friends now
+d11 09:33 NOTICE Ulla is grateful that Vesna came and listened
+d11 09:33 ours  Ulla is grateful that Vesna came and listened
+d11 09:33 STORY ours hard_time/listen vesna>ulla: Ulla told Vesna all about it | Ulla is grateful that Vesna came and listened | True
+d11 10:00 NOTICE Vesna got a raise at the Lane clinic
+d11 10:00 ours  Vesna got a raise at the Lane clinic
+d11 12:51 NOTICE Something has come up at the Lane clinic for Vesna
+d11 12:51 WORK [Lane clinic] Vesna: Somebody has asked them, on the way out, very lightly, not to say to anyone at home what Amsel has just said. Linnet was at the door, and heard, and has a cousin in that house.
+      1 Keep the secret, and tell Linnet to (The secret is safe, and it is not your business)
+      2 Advise them to tell the family today (Good advice, and it may not be welcome)
+      Without an answer nothing is decided, and the day goes on as usual
+      > 2: They nodded, and did up the coat one button wrong
+d11 13:31 lane  Felix is grateful to Mungo for the cake
+d11 13:31 STORY lane birthday/cake mungo>felix: Mungo brought Felix a birthday cake | Felix is grateful to Mungo for the cake | True
+d11 15:33 NOTICE Ulla got a raise at the Print shop
+d11 15:33 lane  Ulla got a raise at the Print shop
+d11 17:03 NOTICE A good day at the Ferry
+d11 17:30 NOTICE It's Honor's birthday: 65 today
+d11 17:30 NOTICE Honor is an elder now
+d11 17:30 lane  It's Honor's birthday: 65 today
+d11 17:30 lane  Honor is an elder now
+d11 17:30 lane  She has left the reading room her other books: two hundred of them, in a cart, with a shawl over. Petra is walking about among them touching the spines, and has asked Honor what was said to her
+d11 18:01 lane  Felix cooked stew for Moss House
+d11 18:01 lane  They did tell them, that same day, and it was a bad evening, and then not such a bad one. There is a jar of plums on the desk, for Farid
+d11 18:33 NOTICE The man with nothing wrong has started winding the clinic's clock, and fetching the coal, at the same hour. Amsel has put him on the list as staff. It was Vesna who asked him where the key was
+d11 18:33 ours  The man with nothing wrong has started winding the clinic's clock, and fetching the coal, at the same hour. Amsel has put him on the list as staff. It was Vesna who asked him where the key was
+d11 18:42 ours  Vesna cooked pie for Cedar House
+d11 18:51 NOTICE Vesna is in.
+d11 19:22 lane  The shower stall at Birch House has broken
+d11 19:31 lane  Wes has learned the stick, and hates it, and is now faster with it than Lorne. Wes says somebody had to, and that it was Ulla, and bought the buns
+d11 20:12 lane  Felix cooked soup for Moss House
+d11 20:30 ours  Vesna cooked roast vegetables for Cedar House
+d11 20:43 NOTICE Vesna is in.
+d11 21:28 NOTICE Rufus's talking is level 2
+d11 21:37 lane  The ash larder at Ash House has broken
+d11 22:31 lane  Laszlo and Quentin are friends now
+d11 23:52 NOTICE It's Pilar's birthday: 13 today
+d11 23:52 NOTICE Pilar is a teen now
+d11 23:52 lane  It's Pilar's birthday: 13 today
+d11 23:52 lane  Pilar is a teen now
+d12 06:01 lane  A good shower for Orchard House
+d12 06:01 lane  A good sink for Moss House
+d12 07:40 lane  Pilar cooked risotto for Birch House
+d12 07:49 NOTICE The cedar record player at Cedar House has broken
+d12 07:49 ours  The cedar record player at Cedar House has broken
+d12 11:30 NOTICE It's Farid's birthday: 30 today
+d12 11:30 NOTICE Farid is an adult now
+d12 11:30 lane  It's Farid's birthday: 30 today
+d12 11:30 lane  Farid is an adult now
+d12 12:33 lane  Honor and Mungo are friends now
+d12 12:42 lane  The good fridge at Willow House has broken
+d12 14:30 NOTICE Quentin got a raise at the Dye works
+d12 14:30 lane  Quentin got a raise at the Dye works
+d12 17:03 NOTICE A very good day at the Ferry
+d12 18:01 NOTICE Somebody wants to learn: Rufus has something to decide
+d12 18:01 CARD [pupil] Somebody wants to learn — for rufus, about quentin
+      because: Rufus is good at talking to people, and Quentin would like to learn it.
+      "I tried it alone," says Quentin. "We don't talk about that."
+      - Teach them for nothing (Two of your evenings, and they will be grateful)
+      - Teach them, for ten marks (One long evening, and you are paid for it)
+      - Say there is a good book about it (You keep your evenings. They may or may not read it)
+      Without an answer by 18:00 tomorrow, nothing is done
+      > Teach them for nothing: Quentin is coming to Rufus tomorrow evening, for a first lesson
+d12 18:01 STORY ours pupil/teach rufus>quentin: Quentin is coming to Rufus tomorrow evening, for a first lesson |  | 
+d12 18:33 lane  Perpetua would like to see more of Saoirse
+d12 18:33 lane  Amsel has thought about it, and has had printed labels made, with the doses on them, so that nobody need ever write one again. Linnet has thanked Farid. It took Linnet until today
+d12 18:33 STORY lane hardly_known/ask saoirse>perpetua: Perpetua spent the evening at Saoirse's, and they got on well | Perpetua would like to see more of Saoirse | True
+d12 18:33 STORY lane kindness/thank felix>mungo: Felix is going to thank Mungo |  | 
+d12 18:46 lane  Felix went to Mungo and said thank you
+d12 18:46 STORY lane kindness/thank felix>mungo: Felix went to Mungo and said thank you |  | True
+d12 19:00 NOTICE It's Saoirse's birthday: 75 today
+d12 19:00 NOTICE Felix and Mungo are good friends now
+d12 19:00 lane  It's Saoirse's birthday: 75 today
+d12 19:00 lane  Felix and Mungo are good friends now
+d12 19:31 NOTICE The two with the cake have named a rowing boat after Rufus. Hask has been to see it, and says that it floats
+d12 19:31 ours  The two with the cake have named a rowing boat after Rufus. Hask has been to see it, and says that it floats
+d12 19:31 lane  Gwen and Perpetua are friends now
+d12 20:03 NOTICE Farid and Vesna are good friends now
+d12 20:03 ours  Farid and Vesna are good friends now
+d12 20:21 lane  The shower stall at Maple House has broken
+d12 20:30 NOTICE Quentin and Farid get along again, without being friends
+d12 20:30 lane  Quentin and Farid get along again, without being friends
+d12 21:06 NOTICE It's Mungo's birthday: 80 today
+d12 21:06 lane  It's Mungo's birthday: 80 today
+d12 21:33 NOTICE Honor and Perpetua are close friends now
+d12 21:33 lane  Honor and Perpetua are close friends now
+d13 06:01 NOTICE Ulla and Farid are having a baby any day now
+d13 06:01 lane  A good desk for Orchard House
+d13 06:01 lane  Ulla and Farid are having a baby any day now
+d13 08:16 lane  Felix cooked curry for Moss House
+d13 08:48 ours  Vesna cooked curry for Cedar House
+d13 09:24 lane  Pilar cooked roast vegetables for Birch House
+d13 09:51 lane  Ulla cooked stew for Maple House
+d13 10:31 NOTICE Vesna is in.
+d13 11:39 NOTICE Vesna is in.
+d13 12:42 NOTICE Vesna is in.
+d13 13:45 NOTICE Vesna is in.
+d13 14:03 NOTICE Farid got a raise at the Lane clinic
+d13 14:03 lane  Farid got a raise at the Lane clinic
+d13 17:03 lane  The birch record player at Birch House has broken
+d13 17:30 NOTICE Honor and Mungo are good friends now
+d13 17:30 lane  The sheets are all along the lane, and the name at the foot of them is the shop's. Lorne has taken the sign in to be cleaned until it is over
+d13 17:30 lane  Honor and Mungo are good friends now
+d13 18:15 NOTICE Vesna is in.
+d13 19:00 NOTICE Saoirse is still short of money, and does not hold it against Vesna
+d13 19:00 ours  Saoirse is still short of money, and does not hold it against Vesna
+d13 19:00 STORY ours loan/no vesna>saoirse: Vesna said no to Saoirse's request for a loan | Saoirse is still short of money, and does not hold it against Vesna | 
+d13 20:16 NOTICE Rufus gave Quentin a first lesson in talking to people
+d13 20:16 ours  Rufus gave Quentin a first lesson in talking to people
+d13 20:16 STORY ours pupil/teach rufus>quentin: Rufus gave Quentin a first lesson in talking to people |  | True
+d13 21:01 ours  Quentin and Rufus are friends now
+d14 00:33 NOTICE Honor and Mungo are close friends now
+d14 00:33 NOTICE Farid and Vesna are close friends now
+d14 00:33 lane  Honor and Mungo are close friends now
+d14 00:33 ours  Farid and Vesna are close friends now
+d14 01:04 NOTICE Yara is five, and starts at the reading-room school
+d14 01:04 lane  Yara is five, and starts at the reading-room school
+d14 04:00 NOTICE Ulla and Farid have a daughter, Beth
+d14 04:00 lane  Ulla and Farid have a daughter, Beth
+d14 06:01 lane  A good sink for Birch House
+d14 09:19 NOTICE Vesna is in.
+d14 09:19 lane  Honor cooked risotto for Moss House
+d14 09:24 lane  Pilar cooked risotto for Birch House
+d14 10:00 lane  Laszlo told Dagny no, thank you
+d14 10:00 STORY lane poach/stay laszlo>: Laszlo told Dagny no, thank you |  | 
+d14 11:03 lane  Mungo is still pleased that Felix came to say thank you
+d14 11:03 STORY lane kindness/thank felix>mungo: Felix went to Mungo and said thank you | Mungo is still pleased that Felix came to say thank you | True
+d14 11:43 NOTICE Vesna is in.
+d14 12:24 NOTICE Vesna is in.
+d14 13:54 NOTICE Vesna is in.
+d14 18:01 NOTICE Mungo is someone people love to talk to
+d14 18:01 NOTICE They have moved to the doctor across the water. Amsel has the letter, and has read a line of it out to Vesna: "I did ask"
+d14 18:01 lane  Mungo is someone people love to talk to
+d14 18:01 lane  By keeping it a day they had it right: the boat's name, and who was on it, which nobody else had. Lorne has sold out, and has told Ulla there is such a thing as second
+d14 18:01 ours  They have moved to the doctor across the water. Amsel has the letter, and has read a line of it out to Vesna: "I did ask"
+d14 18:06 NOTICE Vesna is in.
+d14 19:00 lane  Berrin has had the blot framed. Under it is written "Tuesday". Cal was cross about it until people began to come in and ask to see it
+d14 19:31 lane  Mungo and Yara are friends now
+d14 21:28 lane  The shower stall at Willow House has broken
+d14 21:33 NOTICE Perpetua and Laszlo are partners now
+d14 21:33 lane  Perpetua and Laszlo are partners now
+d14 22:00 lane  Perpetua and Pilar are friends now
+d15 00:33 NOTICE Felix and Mungo are close friends now
+d15 00:33 NOTICE Mungo and Ulla are good friends now
+d15 00:33 lane  Felix and Mungo are close friends now
+d15 00:33 lane  Mungo and Ulla are good friends now
+d15 06:01 lane  A fine sink for Moss House
+d15 07:45 lane  Ulla cooked dumplings for Maple House
+d15 07:45 lane  Pilar cooked pancakes for Birch House
+# end: marks 471, Vesna Marchetti mood 26.7, Rufus Marchetti mood 18

@@ -1,0 +1,195 @@
+# frames (base > branch, each pair)
+medium pairs [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+   street frame_ms_p50 16.64>16.63 +0.0% (+0 -0 +6 +4 -2 -0 +0 +0 +0 -0) | frame_ms_p99 17.48>17.71 +3.5% (-31 +2 +77 +46 +6 -12 -1 -7 +40 +5) | gpu_ms 0.00>0.00 +0.0% (+0 +0 +0 +0 +0 +0 +0 +0 +0 +0) | render_cpu_ms 0.73>0.76 +8.6% (-32 -0 +42 +22 +36 -3 +1 -38 +51 +16) | script_ms_p50 1.47>1.41 +2.7% (-13 -13 +60 +10 +49 -11 +4 -41 +18 +1) | draws 396.00>396.00 -0.1% (-1 -1 +1 -1 +0 -0 +0 +0 -0 +1)
+   ash frame_ms_p50 16.66>16.66 +0.1% (+0 -0 +5 +2 +0 +0 +0 +0 +0 +0) | frame_ms_p99 17.00>17.02 +1.4% (-34 -9 +120 +6 -12 +5 -1 +15 +4 -1) | gpu_ms 0.00>0.00 +0.0% (+0 +0 +0 +0 +0 +0 +0 +0 +0 +0) | render_cpu_ms 0.64>0.54 -2.8% (-21 -49 +53 +45 -20 +5 +0 -8 +82 -6) | script_ms_p50 1.12>0.94 -4.8% (-23 -62 +56 +50 -26 +5 -3 -11 +61 -6) | draws 230.00>230.00 +0.0% (+0 +0 +4 -4 +4 +0 +0 -4 +0 -4)
+   people frame_ms_p50 16.64>16.66 +0.0% (+0 +0 +2 +7 +5 -2 -0 -0 +0 +0) | frame_ms_p99 17.52>17.09 +0.6% (-75 -10 -17 +20 +6 +1 -0 +41 +11 +1) | gpu_ms 0.00>0.00 +0.0% (+0 +0 +0 +0 +0 +0 +0 +0 +0 +0) | render_cpu_ms 0.92>0.96 +3.2% (-16 -37 +8 +4 +44 +2 +2 +33 +64 -5) | script_ms_p50 1.87>1.82 +2.5% (-23 -51 +13 +4 +30 +0 +1 +42 +67 -7) | draws 354.50>355.50 +0.0% (+1 +0 +0 +0 +1 +1 +0 +0 +0 -1)
+   rain frame_ms_p50 16.62>16.64 +0.2% (+0 +0 +12 +21 +7 +1 +0 +0 +0 +0) | frame_ms_p99 18.19>17.54 -4.5% (-47 -52 -5 +35 -7 -1 -4 +0 -33 +15) | gpu_ms 0.00>0.00 +0.0% (+0 +0 +0 +0 +0 +0 +0 +0 +0 +0) | render_cpu_ms 1.35>1.21 +0.8% (-12 -21 +9 +19 +9 +0 +0 +1 +1 +7) | script_ms_p50 4.12>3.72 +2.8% (-14 -17 +11 +19 +7 -2 +3 -0 +2 +6) | draws 565.00>566.00 +0.2% (+2 +1 +0 -0 +1 +0 +0 -1 +0 -0)
+low pairs [1]
+   street frame_ms_p50 8.35>8.37 +0.2% (+0) | frame_ms_p99 14.50>9.77 -32.6% (-33) | gpu_ms 0.00>0.00 +0.0% (+0) | render_cpu_ms 0.75>0.61 -18.8% (-19) | script_ms_p50 1.08>0.99 -7.8% (-8) | draws 396.00>396.00 +0.0% (+0)
+   ash frame_ms_p50 8.38>8.30 -1.0% (-1) | frame_ms_p99 11.87>9.57 -19.4% (-19) | gpu_ms 0.00>0.00 +0.0% (+0) | render_cpu_ms 0.56>0.46 -19.5% (-19) | script_ms_p50 1.12>0.92 -18.4% (-18) | draws 226.00>236.00 +4.4% (+4)
+   people frame_ms_p50 8.52>8.39 -1.5% (-2) | frame_ms_p99 11.18>9.66 -13.6% (-14) | gpu_ms 0.00>0.00 +0.0% (+0) | render_cpu_ms 0.91>0.63 -31.2% (-31) | script_ms_p50 2.03>1.35 -33.6% (-34) | draws 349.00>345.00 -1.1% (-1)
+   rain frame_ms_p50 10.61>9.50 -10.5% (-10) | frame_ms_p99 16.06>15.12 -5.9% (-6) | gpu_ms 0.00>0.00 +0.0% (+0) | render_cpu_ms 1.47>1.38 -5.7% (-6) | script_ms_p50 5.12>4.56 -10.9% (-11) | draws 561.00>543.00 -3.2% (-3)
+high pairs [1, 2, 3, 4, 5, 6]
+   street frame_ms_p50 16.75>16.62 -0.4% (+3 -1 -0 -1 -0 +8) | frame_ms_p99 26.74>28.57 +7.7% (+17 -33 +17 -1 -30 +50) | gpu_ms 0.00>0.00 +0.0% (+0 +0 +0 +0 +0 +0) | render_cpu_ms 1.87>2.05 +3.4% (+17 -16 +2 +13 -12 +5) | script_ms_p50 2.54>2.84 +6.4% (+21 -5 +10 +3 +25 -2) | draws 399.50>399.00 +0.0% (-0 +0 -0 +0 +1 +1)
+   ash frame_ms_p50 17.73>17.86 +0.8% (+1 -0 -0 +1 +1 +1) | frame_ms_p99 19.91>21.80 +1.2% (+2 +1 +32 +11 -3 +1) | gpu_ms 0.00>0.00 +0.0% (+0 +0 +0 +0 +0 +0) | render_cpu_ms 1.47>1.42 +1.1% (-18 -7 +2 +18 +16 +0) | script_ms_p50 1.93>1.96 -0.1% (-3 -3 -1 +9 +15 +1) | draws 234.00>234.00 +0.0% (+0 +0 +0 +0 +4 -4)
+   people frame_ms_p50 19.28>19.24 +0.2% (+1 +1 -0 -0 +1 -3) | frame_ms_p99 21.06>21.21 +1.2% (+1 +1 +0 +3 +1 +6) | gpu_ms 0.00>0.00 +0.0% (+0 +0 +0 +0 +0 +0) | render_cpu_ms 1.81>1.97 +6.4% (+8 -2 -1 +13 +10 +5) | script_ms_p50 2.65>2.73 +4.2% (+5 +3 +2 -1 +20 +10) | draws 351.50>353.00 +0.4% (+0 -0 +0 +1 +1 +1)
+   rain frame_ms_p50 21.19>21.27 +1.2% (+1 -8 +4 +5 +2 -0) | frame_ms_p99 28.62>28.05 +3.7% (+4 -39 +22 +26 +3 -5) | gpu_ms 0.00>0.00 +0.0% (+0 +0 +0 +0 +0 +0) | render_cpu_ms 3.19>3.27 +1.0% (+4 -9 +7 +4 -2 -15) | script_ms_p50 7.33>7.36 -0.6% (+1 -13 +1 +12 -2 -21) | draws 547.50>548.00 +0.0% (+0 -0 +0 +1 +0 +0)
+
+# dll
+base 9759805ac5b96a33cd1edfb7f973c3e046463ed4b086fc2b1363d52944080ed8  Hearth.dll
+base d018968b1cf7f5e62e803150bde2926cf6c54d689358a1312719849becd1b11a  Hearth.Core.dll
+mine a812ef8d7c5672544f0936114696035cdb90e7b05dbeb6d1a8a8b8079868588d  Hearth.Core.dll
+mine ac84b36eb907fd17338831b0b137bee80c09c1d2898a03ef4c1bb53d1dd99066  Hearth.dll
+
+# long lives
+=== base classic: 6 lanes
+classic-7.txt people 10 died 3 marks 0/64/772 sum 1138 couples 1 feuds 0 fr 63.4 res 0.5 save 859 |  356 72 0 2 4 0 | 318000 median 0.2438 mean 0.6946 p99 9.306 p99.9 33.222 max 384.7 over16 1166 over30 378; whole 225 s | 
+    FAULT stuck soren day 68 7.7: walking on the spot at 15.1,-22.1, board
+classic-8.txt people 17 died 2 marks 0/92/635 sum 1086 couples 3 feuds 0 fr 52.1 res 0.6 save 1605 |  693 180 1 2 3 0 | 318000 median 0.2833 mean 0.8226 p99 9.836 p99.9 46.717 max 563.9 over16 1528 over30 614; whole 266 s | 
+classic-9.txt people 10 died 3 marks 0/90/631 sum 1091 couples 1 feuds 0 fr 70.8 res 0.9 save 888 |  398 106 0 1 5 0 | 318000 median 0.2475 mean 0.6862 p99 9.014 p99.9 36.942 max 389.1 over16 1245 over30 417; whole 222 s | 
+classic-10.txt people 12 died 2 marks 0/31/676 sum 1071 couples 1 feuds 0 fr 58.6 res 1.3 save 1052 |  588 160 0 1 4 0 | 318000 median 0.2761 mean 0.7526 p99 9.669 p99.9 39.037 max 281.1 over16 1512 over30 482; whole 243 s | 
+classic-11.txt people 15 died 1 marks 0/96/640 sum 1182 couples 4 feuds 0 fr 56.9 res 0.6 save 1345 |  567 148 0 2 5 0 | 318000 median 0.2692 mean 0.7467 p99 9.629 p99.9 39.654 max 640.1 over16 1308 over30 492; whole 241 s | 
+    FAULT stuck jonah day 46 6.2: walking on the spot at 15.0,-22.1, talk
+classic-12.txt people 15 died 2 marks 0/130/642 sum 1307 couples 3 feuds 0 fr 56.9 res 0.6 save 1364 |  832 194 1 2 3 0 | 318000 median 0.3206 mean 0.8249 p99 10.070 p99.9 43.352 max 383.9 over16 1497 over30 549; whole 266 s | 
+   people median 13.5 range 10.0 17.0
+   died median 2.0 range 1.0 3.0
+   sum median 1114.5 range 1071.0 1307.0
+   couples median 2.0 range 1.0 4.0
+   feuds median 0.0 range 0.0 0.0
+   friendship median 57.75 range 52.1 70.8
+   resentment median 0.6 range 0.5 1.3
+   saveKB median 1198.5 range 859.0 1605.0
+   lists {'.world.bondCity.memories': 1109, '.world.economy.ledger': 427, '.world.life.works.did{}': 323, '.world.society.feelings': 272, '.world.objects': 221, '.world.bondCity.bonds': 194, '.world.life.bonds': 136, '.world.life.said{}': 130, '.world.life.glances{}': 117, '.world.relationships': 102, '.world.agents[].look.person.shape{}': 95, '.world.life.family.infants[].look.person.shape{}': 95, '.world.society.marks': 80, '.world.life.purse.better{}': 69}
+   kinds {}
+=== mine classic: 6 lanes
+classic-7.txt people 15 died 3 marks 0/65/667 sum 1072 couples 2 feuds 0 fr 57.4 res 0.8 save 1446 |  634 154 1 2 4 0 | 318000 median 0.3347 mean 0.7914 p99 8.617 p99.9 34.480 max 485.2 over16 1073 over30 372; whole 256 s | STORY open 0 errands 1 later 9 past 67 endings 18 round 7;
+classic-8.txt people 15 died 2 marks 0/71/704 sum 1036 couples 2 feuds 0 fr 50.6 res 0.9 save 1295 |  833 161 1 2 4 0 | 318000 median 0.2395 mean 0.6842 p99 8.341 p99.9 39.133 max 379.8 over16 1205 over30 460; whole 222 s | STORY open 0 errands 0 later 9 past 66 endings 23 round 7;
+classic-9.txt people 11 died 3 marks 0/138/610 sum 1242 couples 1 feuds 0 fr 75.3 res 0.7 save 1032 |  370 113 0 1 4 0 | 318000 median 0.2545 mean 0.6427 p99 7.841 p99.9 29.166 max 324.7 over16 939 over30 309; whole 208 s | STORY open 0 errands 0 later 4 past 63 endings 28 round 7;
+classic-10.txt people 9 died 2 marks 0/0/791 sum 920 couples 1 feuds 0 fr 88.6 res 0.5 save 835 |  127 27 0 1 5 0 | 318000 median 0.1795 mean 0.5514 p99 8.216 p99.9 25.448 max 295.1 over16 882 over30 239; whole 180 s | STORY open 0 errands 0 later 4 past 71 endings 14 round 7;
+classic-11.txt people 12 died 1 marks 0/73/613 sum 1122 couples 3 feuds 0 fr 79.8 res 1.2 save 1168 |  264 56 0 1 5 0 | 318000 median 0.2109 mean 0.5986 p99 7.982 p99.9 29.964 max 274.9 over16 902 over30 317; whole 194 s | STORY open 0 errands 1 later 6 past 62 endings 22 round 7;
+classic-12.txt people 15 died 2 marks 12/93/679 sum 1283 couples 3 feuds 0 fr 53.4 res 0.8 save 1327 |  609 116 1 3 5 0 | 318000 median 0.2668 mean 0.7239 p99 9.002 p99.9 35.715 max 300.7 over16 1270 over30 412; whole 234 s | STORY open 1 errands 0 later 11 past 65 endings 26 round 7;
+   people median 13.5 range 9.0 15.0
+   died median 2.0 range 1.0 3.0
+   sum median 1097.0 range 920.0 1283.0
+   couples median 2.0 range 1.0 3.0
+   feuds median 0.0 range 0.0 0.0
+   friendship median 66.35 range 50.6 88.6
+   resentment median 0.8 range 0.5 1.2
+   saveKB median 1231.5 range 835.0 1446.0
+   lists {'.world.bondCity.memories': 959, '.world.economy.ledger': 434, '.world.life.works.did{}': 323, '.world.objects': 219, '.world.society.feelings': 210, '.world.bondCity.bonds': 164, '.world.life.said{}': 136, '.world.life.bonds': 105, '.world.agents[].look.person.shape{}': 95, '.world.life.family.infants[].look.person.shape{}': 95, '.world.relationships': 89, '.world.society.marks': 80, '.world.life.story.past': 71, '.world.life.purse.better{}': 68}
+   kinds {'birthday': 24, 'savings': 22, 'good_news': 20, 'kindness': 20, 'learn': 19, 'set_heart': 18, 'late_lamp': 18, 'pupil': 17, 'old_neighbour': 16, 'mend_theirs': 14, 'messy_house': 14, 'hardly_known': 12, 'relative': 12, 'good_memory': 12, 'hard_time': 12, 'host': 11, 'loan': 11, 'chores': 10, 'introduce': 9, 'two_cooks': 9, 'newcomer': 8, 'found_purse': 8, 'report': 7, 'fine_day': 7, 'storm': 7, 'jealous': 7, 'keepsake': 6, 'records': 5, 'note': 5, 'poach': 4, 'orchard': 4, 'borrowed_arms': 4, 'confidence': 4, 'ex': 4, 'illness': 3, 'answers': 2, 'dare': 2, 'rent': 2, 'grief_day': 1, 'old_row': 1, 'lost_touch': 1, 'own_company': 1, 'peacemaker': 1, 'so': 0, 'far': 0, '67:': 0, 'done': 0, '36': 0, 'missed': 0, '4': 0, 'none': 0, '7': 0, 'overtaken': 0, '4;': 0, '71:': 0, '40': 0, '3': 0, '13': 0, '62:': 0, '34': 0, '2': 0, '8': 0, '1;': 0, '65:': 0, '32': 0, '1': 0, '3;': 0, '63:': 0, '38': 0, '66:': 0, '41': 0, '6': 0, '0;': 0}
+=== mine fresh: 22 lanes
+fresh-1.txt people 13 died 5 marks 0/124/869 sum 1855 couples 2 feuds 0 fr 60.0 res 0.5 save 1213 |  356 93 0 5 5 0 | 318000 median 0.2159 mean 0.5104 p99 6.071 p99.9 19.970 max 415.8 over16 512 over30 108; whole 166 s | STORY open 0 errands 0 later 9 past 69 endings 19 round 7;
+fresh-2.txt people 16 died 5 marks 84/183/641 sum 1338 couples 4 feuds 0 fr 58.2 res 1.0 save 1529 |  1039 263 0 5 4 0 | 318000 median 0.2285 mean 0.6146 p99 7.101 p99.9 28.764 max 193.9 over16 929 over30 291; whole 199 s | STORY open 0 errands 0 later 12 past 66 endings 24 round 6;
+fresh-3.txt people 14 died 5 marks 0/109/489 sum 984 couples 1 feuds 0 fr 61.6 res 0.6 save 1333 |  378 89 0 3 6 0 | 318000 median 0.3087 mean 0.7024 p99 7.551 p99.9 25.826 max 207.9 over16 790 over30 240; whole 228 s | STORY open 0 errands 0 later 8 past 66 endings 25 round 7;
+fresh-4.txt people 16 died 5 marks 0/108/584 sum 1209 couples 3 feuds 0 fr 60.1 res 1.0 save 1587 |  468 160 0 2 4 1 | 318000 median 0.2869 mean 0.7390 p99 7.964 p99.9 28.773 max 202.2 over16 899 over30 296; whole 240 s | STORY open 0 errands 0 later 12 past 71 endings 26 round 7;
+fresh-5.txt people 13 died 6 marks 35/101/591 sum 1200 couples 1 feuds 0 fr 66.8 res 0.9 save 1285 |  511 120 0 4 5 0 | 318000 median 0.2135 mean 0.6310 p99 7.229 p99.9 30.971 max 549.9 over16 797 over30 331; whole 205 s | STORY open 0 errands 0 later 6 past 63 endings 22 round 7;
+fresh-6.txt people 14 died 4 marks 0/131/691 sum 1361 couples 2 feuds 0 fr 73.4 res 0.8 save 1462 |  457 110 0 7 6 0 | 318000 median 0.2642 mean 0.6566 p99 7.662 p99.9 30.033 max 177.7 over16 932 over30 320; whole 214 s | STORY open 0 errands 1 later 11 past 66 endings 26 round 7;
+fresh-7.txt people 14 died 5 marks 103/113/593 sum 1463 couples 2 feuds 0 fr 63.1 res 1.5 save 1401 |  305 47 0 2 6 2 | 318000 median 0.2814 mean 0.7605 p99 8.986 p99.9 33.090 max 546.1 over16 1122 over30 367; whole 249 s | STORY open 0 errands 0 later 7 past 75 endings 19 round 7;
+fresh-8.txt people 17 died 6 marks 0/136/334 sum 1066 couples 2 feuds 0 fr 52.8 res 1.9 save 1580 |  615 170 1 3 6 0 | 318000 median 0.4417 mean 0.9965 p99 10.554 p99.9 35.380 max 364.4 over16 1561 over30 440; whole 325 s | STORY open 0 errands 0 later 15 past 64 endings 22 round 7;
+fresh-9.txt people 17 died 3 marks 0/72/793 sum 1342 couples 3 feuds 0 fr 66.7 res 0.5 save 1842 |  478 124 0 2 6 0 | 318000 median 0.4085 mean 1.0112 p99 11.098 p99.9 38.276 max 328.2 over16 1548 over30 465; whole 329 s | STORY open 0 errands 0 later 9 past 74 endings 25 round 7;
+fresh-10.txt people 13 died 6 marks 0/115/582 sum 1266 couples 2 feuds 0 fr 58.9 res 0.5 save 1180 |  1079 285 2 6 5 0 | 318000 median 0.2519 mean 0.7185 p99 8.282 p99.9 36.363 max 337.2 over16 1140 over30 427; whole 235 s | STORY open 0 errands 0 later 5 past 66 endings 28 round 6;
+fresh-11.txt people 14 died 6 marks 27/113/640 sum 1300 couples 3 feuds 0 fr 61.4 res 0.6 save 1383 |  297 47 0 3 5 0 | 318000 median 0.3402 mean 0.9062 p99 10.647 p99.9 38.876 max 406.3 over16 1546 over30 494; whole 296 s | STORY open 0 errands 0 later 13 past 65 endings 29 round 7;
+fresh-12.txt people 17 died 3 marks 0/86/604 sum 1158 couples 2 feuds 0 fr 64.7 res 0.6 save 1777 |  709 182 0 6 6 0 | 318000 median 0.4100 mean 1.0046 p99 11.338 p99.9 42.697 max 395.8 over16 1761 over30 598; whole 326 s | STORY open 0 errands 0 later 7 past 64 endings 30 round 7;
+fresh-13.txt people 16 died 5 marks 0/125/672 sum 1333 couples 1 feuds 0 fr 69.2 res 1.0 save 1698 |  499 123 0 5 6 0 | 318000 median 0.3630 mean 0.9503 p99 10.626 p99.9 42.523 max 457.4 over16 1610 over30 595; whole 309 s | STORY open 0 errands 2 later 8 past 65 endings 29 round 7;
+fresh-14.txt people 14 died 5 marks 0/143/725 sum 1694 couples 3 feuds 0 fr 47.5 res 0.7 save 1101 |  514 145 0 7 5 2 | 318000 median 0.1880 mean 0.5576 p99 7.797 p99.9 27.720 max 907.8 over16 927 over30 269; whole 183 s | STORY open 0 errands 1 later 10 past 67 endings 17 round 6;
+fresh-15.txt people 17 died 5 marks 61/205/995 sum 2130 couples 3 feuds 0 fr 57.8 res 0.8 save 1721 |  1105 270 0 5 5 0 | 318000 median 0.2914 mean 0.8056 p99 8.734 p99.9 31.153 max 289.1 over16 1034 over30 336; whole 262 s | STORY open 0 errands 0 later 9 past 71 endings 30 round 7;
+fresh-16.txt people 15 died 3 marks 0/119/671 sum 1529 couples 3 feuds 0 fr 56.7 res 0.8 save 1338 |  634 176 1 5 6 0 | 318000 median 0.2341 mean 0.6608 p99 8.738 p99.9 31.311 max 919.0 over16 1094 over30 346; whole 216 s | STORY open 0 errands 0 later 8 past 64 endings 24 round 7;
+fresh-17.txt people 13 died 5 marks 0/135/533 sum 1194 couples 3 feuds 0 fr 74.9 res 0.8 save 1361 |  864 262 2 6 5 0 | 318000 median 0.3455 mean 0.8522 p99 10.046 p99.9 36.260 max 313.5 over16 1476 over30 476; whole 277 s | STORY open 0 errands 0 later 10 past 59 endings 30 round 6;
+fresh-18.txt people 17 died 2 marks 0/116/533 sum 1015 couples 2 feuds 0 fr 71.5 res 0.8 save 1911 |  1041 304 1 3 5 0 | 318000 median 0.3027 mean 0.9544 p99 10.490 p99.9 57.629 max 415.4 over16 1596 over30 706; whole 310 s | STORY open 0 errands 0 later 9 past 60 endings 25 round 7;
+fresh-19.txt people 17 died 4 marks 81/197/574 sum 1860 couples 5 feuds 0 fr 63.0 res 0.6 save 1811 |  901 254 2 4 5 1 | 318000 median 0.3380 mean 0.7476 p99 7.831 p99.9 31.016 max 368.9 over16 1014 over30 339; whole 242 s | STORY open 0 errands 0 later 9 past 70 endings 27 round 7;
+fresh-20.txt people 11 died 7 marks 0/96/538 sum 868 couples 3 feuds 0 fr 69.3 res 2.7 save 1020 |  706 165 0 5 4 0 | 318000 median 0.2250 mean 0.6186 p99 7.494 p99.9 31.062 max 214.7 over16 945 over30 340; whole 202 s | STORY open 0 errands 0 later 4 past 58 endings 24 round 6;
+fresh-21.txt people 16 died 7 marks 0/106/715 sum 1626 couples 2 feuds 0 fr 60.3 res 0.6 save 1614 |  1043 285 3 7 6 1 | 318000 median 0.3139 mean 0.7040 p99 7.563 p99.9 26.554 max 228.3 over16 717 over30 262; whole 229 s | STORY open 0 errands 0 later 8 past 66 endings 23 round 6;
+fresh-22.txt people 17 died 2 marks 0/163/832 sum 1734 couples 3 feuds 0 fr 71.4 res 1.0 save 1893 |  588 175 0 4 5 0 | 318000 median 0.2592 mean 0.6804 p99 7.432 p99.9 27.952 max 133.1 over16 764 over30 279; whole 221 s | STORY open 0 errands 0 later 9 past 73 endings 25 round 6;
+   people median 15.5 range 11.0 17.0
+   died median 5.0 range 2.0 7.0
+   sum median 1335.5 range 868.0 2130.0
+   couples median 2.5 range 1.0 5.0
+   feuds median 0.0 range 0.0 0.0
+   friendship median 62.3 range 47.5 74.9
+   resentment median 0.8 range 0.5 2.7
+   saveKB median 1495.5 range 1020.0 1911.0
+   lists {'.world.bondCity.memories': 1564, '.world.economy.ledger': 543, '.world.life.works.did{}': 337, '.world.society.feelings': 272, '.world.bondCity.bonds': 244, '.world.objects': 210, '.world.life.said{}': 181, '.world.life.bonds': 136, '.world.relationships': 130, '.world.life.glances{}': 107, '.world.agents[].look.person.shape{}': 95, '.world.life.family.infants[].look.person.shape{}': 95, '.world.society.marks': 80, '.world.life.purse.better{}': 78}
+   kinds {'birthday': 93, 'good_news': 85, 'learn': 70, 'savings': 67, 'hardly_known': 65, 'set_heart': 60, 'old_neighbour': 59, 'introduce': 59, 'kindness': 58, 'pupil': 55, 'mend_theirs': 50, 'loan': 48, 'keepsake': 41, 'two_cooks': 39, 'relative': 38, 'late_lamp': 37, 'hard_time': 37, 'host': 35, 'good_memory': 32, 'messy_house': 31, 'chores': 28, 'newcomer': 27, 'jealous': 24, 'grief_day': 24, 'storm': 24, 'records': 22, 'found_purse': 21, 'house_row': 19, 'rent': 18, 'dare': 18, 'poach': 18, 'ex': 18, 'den': 17, 'fine_day': 17, 'report': 17, 'orchard': 16, 'confidence': 12, 'illness': 11, 'answers': 10, 'old_row': 10, 'note': 7, 'borrowed_arms': 6, 'own_company': 6, 'rumour': 5, 'peacemaker': 5, 'promise': 2, 'nobody_came': 1, 'so': 0, 'far': 0, '69:': 0, 'done': 0, '41': 0, 'missed': 0, '1': 0, 'none': 0, '9': 0, 'overtaken': 0, '1;': 0, '66:': 0, '40': 0, '2': 0, '7': 0, '3;': 0, '60:': 0, '36': 0, '0': 0, '11': 0, '70:': 0, '46': 0, '2;': 0, '35': 0, '8': 0, '58:': 0, '32': 0, '75:': 0, '38': 0, '10': 0, '63:': 0, '73:': 0, '71:': 0, '74:': 0, '47': 0, '0;': 0, '64:': 0, '65:': 0, '3': 0, '42': 0, '6': 0, '33': 0, '14': 0, '67:': 0, '59:': 0, '39': 0, '5': 0}
+
+# ticks, in turn
+base TICKS 62000 median 0.0845 mean 0.2435 p99 3.481 p99.9 12.918 max 161.4 over16 50 over30 15; whole 18 s
+mine TICKS 62000 median 0.0824 mean 0.3096 p99 4.211 p99.9 21.129 max 218.2 over16 97 over30 25; whole 21 s
+mine TICKS 62000 median 0.0798 mean 0.2356 p99 2.916 p99.9 10.506 max 207.4 over16 36 over30 9; whole 16 s
+base TICKS 62000 median 0.0830 mean 0.2232 p99 3.089 p99.9 11.328 max 149.4 over16 40 over30 10; whole 16 s
+base TICKS 62000 median 0.0864 mean 0.2321 p99 3.145 p99.9 11.486 max 151.6 over16 43 over30 10; whole 16 s
+mine TICKS 62000 median 0.0875 mean 0.2746 p99 3.283 p99.9 11.769 max 219.3 over16 41 over30 10; whole 19 s
+fresh TICKS 62000 median 0.1841 mean 0.4141 p99 3.937 p99.9 18.433 max 92.4 over16 68 over30 39; whole 28 s
+
+# start
+START new lane, furnished: first 613 ms, median 81.1, longest after 505
+START new lane, bare: first 12 ms, median 13.0, longest after 21
+START classic: first 82 ms, median 77.7, longest after 84
+START classic: first 711 ms, median 127.1, longest after 155
+
+# orders
+ORDERS Tab none: 690 given, 569 begun, 38 lost, 15 cards answered; 5 no Tab, now go Admire; 5 no Tab, now go Sleep; 4 no Tab, now use Sit; 3 no Tab, now go Prepare a meal; 3 no Tab, now go Shake out; 3 no Tab, now  nothing; 2 no Tab, now go Wash; 2 no Tab, now go Read; 2 no Tab, now go Use; 2 no Tab, now use Eat the meal; 2 no Tab, now go Listen; 2 no Tab, now go Sit
+ORDER seed 1 d1 19.5 yusuf-2 raised-birch-house/home-11-city-counter: was go:Prepare a meal hunger 69 player told , is go:Prepare a meal player, 1 min after
+ORDER seed 1 d2 12.7 yusuf-2 raised-birch-house/home-11-city-counter: was go:Eat hunger 0 player told , is go:Eat player, 1 min after
+ORDER seed 1 d2 19.7 yusuf-2 birch-sink: was go:Admire hunger 24 player told , is go:Admire player, 1 min after
+ORDER seed 1 d3 14.6 yusuf-2 birch-sink: was go:Wash hunger 64 player told , is go:Wash player, 1 min after
+ORDER seed 1 d4 2.9 yusuf-2 raised-birch-house/home-11-city-counter: was go:Sit hunger 0 player told , is use:Sit player, 1 min after
+ORDER seed 3 d4 6.9 nathaniel raised-orchard-house/home-11-room-kitchen-counter: was go:Read hunger 32 player told , is go:Read player, 1 min after
+ORDER seed 4 d1 10.4 viktor raised-orchard-house/home-11-room-kitchen-counter: was go:Admire hunger 63 player told , is go:Admire player, 1 min after
+ORDER seed 4 d3 3.9 viktor raised-orchard-house/home-11-room-kitchen-counter: was go:Shake out hunger 0 player told , is go:Shake out player, 1 min after
+ORDER seed 4 d3 11.9 viktor orchard-sink: was go:Water hunger 35 player told , is go:Water player, 1 min after
+ORDER seed 5 d2 10.3 xenia raised-maple-house/home-10-room-kitchen-counter: was go:Sleep hunger 12 player told , is go:Sleep player, 1 min after
+ORDER seed 6 d1 11.2 rowan-2 raised-birch-house/home-11-city-counter: was go:Prepare a meal hunger 89 player told , is go:Prepare a meal player, 1 min after
+ORDER seed 6 d1 23.7 rowan-2 raised-birch-house/home-11-city-counter: was go:Admire hunger 0 player told , is go:Admire player, 1 min after
+ORDER seed 6 d2 15.8 rowan-2 raised-birch-house/home-11-city-counter: was go:Prepare a meal hunger 34 player told , is go:Prepare a meal player, 1 min after
+ORDER seed 6 d2 22.3 rowan-2 birch-bed: was use:Wash up hunger 62 player told , is : player, 80 min after
+ORDERS Tab home: 512 given, 335 begun, 170 lost, 15 cards answered; 31 after Tab, now  nothing; 28 after Tab, now go nothing; 13 no Tab, now linger At school; 12 after Tab, now go Grab a dish; 12 after Tab, now go Have a bite at the café; 8 after Tab, now use Sit; 7 no Tab, now go Prepare a meal; 7 no Tab, now go Wash; 6 after Tab, now talk nothing; 5 after Tab, now use Sleep; 5 after Tab, now linger At school; 4 no Tab, now go Sit
+ORDER seed 1 d1 19.6 ivor birch-bookcase: was use:Sleep hunger 43 resident told True, is go:Grab a dish resident, 17 min after
+ORDER seed 1 d2 10.0 yusuf-2 raised-birch-house/home-15-chair-plain: was go:Sit hunger 27 resident told True, is go:Have a bite at the café resident, 2 min after
+ORDER seed 1 d3 7.6 yusuf-2 raised-birch-house/home-11-city-counter: was go:Sit hunger 0 player told , is go:Sit player, 1 min after
+ORDER seed 1 d3 13.1 yusuf-2 birch-bookcase: was use:Sleep hunger 0 resident told True, is use:Sleep resident, 238 min after
+ORDER seed 1 d3 13.1 yusuf-2 raised-birch-house/home-own-26-picture-stones: was use:Sleep hunger 0 resident told True, is use:Sleep resident, 114 min after
+ORDER seed 1 d3 13.1 yusuf-2 raised-birch-house/home-21-sofa-plain: was use:Sleep hunger 0 resident told True, is use:Sleep resident, 41 min after
+ORDER seed 1 d3 18.3 ivor raised-birch-house/home-16-chair-plain: was go:Sit hunger 8 resident told True, is go:Have a bite at the café resident, 261 min after
+ORDER seed 1 d3 18.3 ivor raised-birch-house/home-18-room-bathroom-skirted-toilet: was go:Sit hunger 8 resident told True, is go:Have a bite at the café resident, 247 min after
+ORDER seed 1 d3 18.3 ivor birch-desk: was go:Sit hunger 8 resident told True, is go:Have a bite at the café resident, 109 min after
+ORDER seed 1 d3 18.3 ivor birch-stereo: was go:Sit hunger 8 resident told True, is go:Have a bite at the café resident, 98 min after
+ORDER seed 1 d3 18.3 ivor raised-birch-house/home-13-room-kitchen-sink: was go:Sit hunger 8 resident told True, is go:Have a bite at the café resident, 1 min after
+ORDER seed 2 d2 8.9 benedikt orchard-armchair: was go:Sit hunger 42 resident told True, is go: resident, 49 min after
+ORDER seed 2 d2 8.9 benedikt raised-orchard-house/home-17-room-dining-dining-chair: was go:Sit hunger 42 resident told True, is go: resident, 7 min after
+ORDER seed 2 d2 14.8 ivor raised-orchard-house/home-14-room-dining-dining-chair: was go:Sit hunger 9 resident told True, is : resident, 314 min after
+ORDERS Tab lane: 309 given, 199 begun, 100 lost, 37 cards answered; 29 after Tab, now  nothing; 16 after Tab, now talk nothing; 14 after Tab, now go nothing; 14 no Tab, now linger At school; 4 no Tab, now go Prepare a meal; 4 after Tab, now go Get a snack; 3 no Tab, now go Wash; 2 after Tab, now go Eat; 2 after Tab, now shift nothing; 2 no Tab, now go To the at school; 1 after Tab, now go Sit; 1 no Tab, now go Admire
+ORDER seed 1 d1 19.2 casimir-2 birch-sink: was go:Wash hunger 95 player told , is go:Wash player, 1 min after
+ORDER seed 1 d2 10.0 yusuf-2 raised-birch-house/home-12-stove-plain: was : hunger 79 player told , is : player, 38 min after
+ORDER seed 1 d2 10.0 yusuf-2 raised-birch-house/newcomer-bed-1: was : hunger 79 player told , is : player, 25 min after
+ORDER seed 1 d2 16.8 bastian raised-birch-house/home-10-fridge-plain: was go:Get a snack hunger 44 resident told True, is talk: resident, 129 min after
+ORDER seed 1 d2 20.4 bastian raised-birch-house/home-11-city-counter: was go:Prepare a meal hunger 43 player told , is go:Prepare a meal player, 1 min after
+ORDER seed 1 d3 7.6 ivor raised-birch-house/home-11-city-counter: was go:Prepare a meal hunger 52 player told , is go:Prepare a meal player, 1 min after
+ORDER seed 1 d3 13.8 casimir-2 birch-desk: was go:Sit hunger 35 resident told True, is talk: resident, 128 min after
+ORDER seed 1 d3 23.8 casimir-2 raised-birch-house/home-13-room-kitchen-sink: was : hunger 84 player told , is : player, 47 min after
+ORDER seed 2 d2 8.4 bastian raised-orchard-house/home-16-room-dining-dining-chair: was go:Sit hunger 82 resident told True, is go: resident, 19 min after
+ORDER seed 2 d2 8.4 bastian raised-orchard-house/builtin-orchard-house-rug: was go:Sit hunger 82 resident told True, is go: resident, 2 min after
+ORDER seed 2 d2 10.5 sunniva raised-orchard-house/home-11-room-kitchen-counter: was go:Sit hunger 77 resident told True, is go:Sit resident, 1 min after
+ORDER seed 2 d2 16.8 ivor raised-orchard-house/home-19-room-bathroom-skirted-toilet: was go:Use hunger 26 resident told True, is go:Get a snack resident, 166 min after
+ORDER seed 2 d2 16.8 ivor raised-orchard-house/home-10-room-kitchen-stove: was go:Use hunger 26 resident told True, is go:Get a snack resident, 68 min after
+ORDER seed 2 d2 16.8 ivor raised-orchard-house/home-17-room-dining-dining-chair: was go:Use hunger 26 resident told True, is go:Get a snack resident, 31 min after
+
+# families
+FAMILY a couple, their two little ones, a brother and a friend, seed 1 birch-house: alone 43/59/108/3/332/0/0 min, neighbours looked in 0, taken away never; left by themselves: bastian; away at: 248 go ; 169 talk ; 40 go Feed the baby; 36 go Eat; 33 go Have a bite at the café
+FAMILY a couple, their two little ones, a brother and a friend, seed 2 orchard-house: alone 5/329/105/59/373/0/0 min, neighbours looked in 3, taken away never; left by themselves: casimir; away at: 403 go ; 141 talk ; 61 go Change and wash; 42 go Wash up; 41  
+FAMILY a couple, their two little ones, a brother and a friend, seed 3 orchard-house: alone 73/76/24/0/0/16/0 min, neighbours looked in 2, taken away never; left by themselves: nobody; away at: 109 talk ; 60 go ; 22 go Feed the baby; 18 go Eat; 13 go Put to bed
+FAMILY a couple, their two little ones, a brother and a friend, seed 4 orchard-house: alone 111/124/43/19/227/0/0 min, neighbours looked in 2, taken away never; left by themselves: nobody; away at: 276 go ; 184 talk ; 60 go Admire; 42 go Cook for the household; 35  
+FAMILY a couple, their two little ones, a brother and a friend, seed 5 maple-house: alone 22/116/0/14/81/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; away at: 172 go ; 41 talk ; 25  ; 22 go Eat; 18 go Home for something to eat
+FAMILY one parent in work, a baby, seed 1 birch-house: alone 138/65/59/86/30/19/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; away at: 65 shift ; 45 talk ; 35 go ; 27 go Sit; 25 go Sleep
+FAMILY one parent in work, a baby, seed 2 orchard-house: alone 343/219/392/246/294/59/0 min, neighbours looked in 1, taken away never; left by themselves: nobody; away at: 403 shift ; 107 talk ; 94 go Feed the baby; 89 go ; 60 go Eat
+FAMILY one parent in work, a baby, seed 3 orchard-house: alone 181/267/275/267/332/54/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; away at: 332 shift ; 134 talk ; 49 go Eat; 46 go Change and wash; 43 go 
+FAMILY one parent in work, a baby, seed 4 orchard-house: alone 348/386/324/289/365/54/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; away at: 411 shift ; 142 go ; 120 talk ; 73 go Put to bed; 54 go Play with the little one
+FAMILY one parent in work, a baby, seed 5 maple-house: alone 116/211/116/97/103/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; away at: 138 shift ; 84 go ; 42 go Sit; 39 use Sit; 36 talk 
+FAMILY two parents in work, a child and a baby, seed 1 birch-house: alone 324/427/497/529/329/0/0 min, neighbours looked in 4, taken away day 5; left by themselves: nobody; away at: 1154 shift ; 117 go ; 77 talk ; 57 ride ; 56 go Work
+FAMILY two parents in work, a child and a baby, seed 2 orchard-house: alone 354/400/462/27/540/22/0 min, neighbours looked in 6, taken away day 3 day 6; left by themselves: nobody; away at: 984 shift ; 76 go ; 44 talk ; 36 go Eat; 32 go Change and wash
+FAMILY two parents in work, a child and a baby, seed 3 orchard-house: alone 311/451/540/16/537/14/0 min, neighbours looked in 5, taken away day 3; left by themselves: nobody; away at: 1010 shift ; 94 go ; 48 go Feed the baby; 35 go Eat; 26 go Change and wash
+
+# mends undone
+card belongs to household: ['Failed!  - Failed:     1, Passed:    28, Skipped:     0, Total:    29, Duration: 12 s - Hearth.Core.Tests.dll (net8.0)']  RoundSevenTests.ACardIsForTheHouseholdItCameTo
+cards asked again when shown: ['Failed!  - Failed:     2, Passed:    27, Skipped:     0, Total:    29, Duration: 13 s - Hearth.Core.Tests.dll (net8.0)']  RoundSevenTests.APieContestIsNotEnteredWhenItIsOver, RoundSevenTests.WhatIsNoLongerSoIsNotShownAndClosesWithALine
+orders kept after Tab: ['Failed!  - Failed:     1, Passed:    28, Skipped:     0, Total:    29, Duration: 15 s - Hearth.Core.Tests.dll (net8.0)']  RoundSevenTests.WhatTheyWereToldToDoComesBeforeAnErrandAlsoOnceSomebodyElseIsPlayed
+neighbour may move the played: ['Failed!  - Failed:     1, Passed:    28, Skipped:     0, Total:    29, Duration: 13 s - Hearth.Core.Tests.dll (net8.0)']  RoundSevenTests.SomebodySetToDoNothingIsNotWalkedAcrossTheLane
+neighbour may sign up the played: ['Failed!  - Failed:     1, Passed:    28, Skipped:     0, Total:    29, Duration: 9 s - Hearth.Core.Tests.dll (net8.0)']  RoundSevenTests.ANeighbourSettlesNothingInTheNameOfThePlayedHousehold
+no wake for sleeping baby: ['Failed!  - Failed:     1, Passed:    28, Skipped:     0, Total:    29, Duration: 12 s - Hearth.Core.Tests.dll (net8.0)']  RoundSevenTests.NobodyIsGotUpForABabyWhoIsAsleepAndOnlyWantsAChange
+neighbour buys a house: ['Failed!  - Failed:     1, Passed:    28, Skipped:     0, Total:    29, Duration: 12 s - Hearth.Core.Tests.dll (net8.0)']  RoundSevenTests.ANeighbourDoesNotSetOutToBuyAHouse
+fair first day: ['Failed!  - Failed:     1, Passed:    28, Skipped:     0, Total:    29, Duration: 12 s - Hearth.Core.Tests.dll (net8.0)']  RoundSevenTests.ANewLaneBeginsOnAFairDay
+hired at seventy: ['Failed!  - Failed:     1, Passed:    28, Skipped:     0, Total:    29, Duration: 12 s - Hearth.Core.Tests.dll (net8.0)']  RoundSevenTests.NobodyOfSeventyIsGivenAPostToLoseAtMidnight
+note asks Free: ['Failed!  - Failed:     1, Passed:    28, Skipped:     0, Total:    29, Duration: 13 s - Hearth.Core.Tests.dll (net8.0)']  RoundSevenTests.WhatComesOfAPartnerIsNotToldOfAnEx
+pie contest closes: ['Failed!  - Failed:     1, Passed:    28, Skipped:     0, Total:    29, Duration: 11 s - Hearth.Core.Tests.dll (net8.0)']  RoundSevenTests.APieContestIsNotEnteredWhenItIsOver
+keepsake put back: ['Failed!  - Failed:     1, Passed:    28, Skipped:     0, Total:    29, Duration: 12 s - Hearth.Core.Tests.dll (net8.0)']  RoundSevenTests.AKeepsakeIsNotLostByNotLookingForIt
+quiet evening asked: ['Passed!  - Failed:     0, Passed:   229, Skipped:     0, Total:   229, Duration: 1 m 36 s - Hearth.Core.Tests.dll (net8.0)']  NOTHING FAILS
+one purse is no debt: ['Failed!  - Failed:     1, Passed:    28, Skipped:     0, Total:    29, Duration: 13 s - Hearth.Core.Tests.dll (net8.0)']  RoundSevenTests.ALoanBetweenTwoWhoShareAPurseIsNoDebt
+false weight line: ['Passed!  - Failed:     0, Passed:   229, Skipped:     0, Total:   229, Duration: 1 m 24 s - Hearth.Core.Tests.dll (net8.0)']  NOTHING FAILS
+
+# saves from next
+OVER next-19-1.json: 9 people, then 9; saved again half way: the same but for the order of keys
+OVER next-19-30.json: 9 people, then 9; saved again half way: the same but for the order of keys
+OVER next-19-9.json: 9 people, then 9; saved again half way: the same but for the order of keys
+OVER next-7-1.json: 9 people, then 9; saved again half way: the same but for the order of keys
+OVER next-7-30.json: 11 people, then 11; saved again half way: the same but for the order of keys
+OVER next-7-9.json: 9 people, then 9; saved again half way: the same but for the order of keys
