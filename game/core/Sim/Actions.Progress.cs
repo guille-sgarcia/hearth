@@ -672,6 +672,9 @@ public static partial class Actions
             // (In a car they sit as it drives: turned to whoever they talk with, they turned the car round.)
             if (RideOf(agent) != null) continue;
             if (agent.Action?.Type == "go" && agent.Action.Next!.Type == "use") continue;
+            // (In a hug they stand where they are, and take their place once it is over. Sent there meanwhile, they laid one more walk
+            // aside with every step, and walked them all afterwards, to and fro.)
+            if (Rhythm.On(world) && agent.Channels is { } busy && Channels.IsBlocked(busy, "posture")) continue;
             var partner = FindAgent(world, move.PartnerId);
             var group = SocialModel.GroupOf(world, agent.Id);
             if (group != null && group.MemberIds.Count < 3 && group.Mode != "walk")

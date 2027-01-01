@@ -221,6 +221,32 @@ public class HeadwayTests : IDisposable
         Assert.True(nia.X >= 10, "she went " + string.Join("; ", steps));
     }
 
+    /// <summary>Somebody joined Hugo and Maren while they hugged. Both were sent to their place in the ring with every step meanwhile, and
+    /// afterwards went there and back for a quarter of an hour, one walk after another.</summary>
+    [Fact]
+    public void WhoeverIsHuggedPilesUpNoWalks()
+    {
+        var (world, _, _) = Lane();
+        foreach (var a in world.Agents) (a.X, a.Z, a.Story) = (60, 0, 0);
+        world.Society.Groups.Clear();
+        var (adele, hugo, maren) = (world.Agents.Single(a => a.Id == "adele"), world.Agents.Single(a => a.Id == "hugo"), world.Agents.Single(a => a.Id == "maren"));
+        (hugo.X, hugo.Z, maren.X, maren.Z, adele.X, adele.Z) = (30, -1.75, 31, -1.75, 34, -1.75);
+        foreach (var (who, with) in new[] { (hugo, maren), (maren, hugo) })
+        {
+            Channels.Place(Channels.EnsureChannels(who), new Hearth.Core.Sim.Action { Type = "talk", Stage = "touch", PartnerId = with.Id, Remaining = 20 });
+            Channels.Mirror(who);
+        }
+        SocialModel.FormGroup(world, new List<string> { "adele", "hugo", "maren" }, "stand", "chat", "hugo", "maren", 20);
+        for (var i = 0; i < 20; i++) Actions.ApplyGroupShift(world);
+        Assert.Empty(hugo.Channels!.Paused);
+        Assert.Empty(maren.Channels!.Paused);
+        // Once it is over they do go to their place, by one walk.
+        hugo.Channels.Attention!.Stage = null;
+        for (var i = 0; i < 20; i++) Actions.ApplyGroupShift(world);
+        Assert.Equal("go", hugo.Action?.Type);
+        Assert.Empty(hugo.Channels!.Paused);
+    }
+
     /// <summary>Nobody on an ordinary day needs it, however far they walk.</summary>
     [Fact]
     public void AnOrdinaryWeekDoesNotUseTheNet()
