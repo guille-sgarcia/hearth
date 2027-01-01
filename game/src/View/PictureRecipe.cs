@@ -35,7 +35,7 @@ public sealed record PictureRecipe
     /// Over how many frames the bounced light is averaged: 5, 10, 15, 20, 25 or 30. That many pass before it has caught up with a
     /// jump of the clock. (Changing it starts the light again from darkness.)
     /// </summary>
-    public int BounceFrames { get; init; } = 30;
+    public int BounceFrames { get; init; } = 10;
     /// <summary>The bounced light worked out for one pixel in four.</summary>
     public bool HalfBounce { get; init; } = true;
     /// <summary>The share of the sky's ambient light the shade takes. (Less where nothing darkens the rooms.)</summary>
