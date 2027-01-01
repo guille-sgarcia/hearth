@@ -191,6 +191,27 @@ public sealed class PlaySession : IHudSession, IDisposable
         });
     }
 
+    /// <summary>
+    /// The HUD's state of the world that is in now, for whoever is played in it, made new. Every state after it is of this world
+    /// too. (While the clock stands the same one is given again and again, so the next one to come says nothing.)
+    /// </summary>
+    public async Task CaptureDay()
+    {
+        try
+        {
+            await Sim.Ask((world) =>
+            {
+                HudCapture.Invalidate(world);
+                System.Threading.Volatile.Write(ref _hudState, HudCapture.Capture(world, null, null));
+                return true;
+            });
+        }
+        catch (Exception error)
+        {
+            Godot.GD.PushError($"HUD capture: {error.Message}");
+        }
+    }
+
     /// <summary>A HUD command: sim ones run on the sim thread (<see cref="HudSimCommands.Apply"/>), the rest here.</summary>
     public void Post(HudCommand command)
     {

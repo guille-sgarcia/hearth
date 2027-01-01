@@ -862,15 +862,19 @@ public partial class GameHud : CanvasLayer
 
     // ---- Getting ready behind a menu, where its own steps rest
 
-    /// <summary>The next part to paint; the state of the day before, which is not to be painted again; who it was painted for; frames it has stood there unseen.</summary>
+    /// <summary>The next part to paint; frames it has stood there unseen; who it is being painted for.</summary>
     int ahead, unseen, paused;
-    HudState? before;
-    string? paintedFor;
+    string? paintingFor;
 
-    /// <summary>Another day was put in, behind a menu: it is painted for that one.</summary>
+    /// <summary>Another day was put in, behind a menu, and the state is of that one: nothing of the day before is left standing, and it is painted anew.</summary>
     public void Another()
     {
-        (ahead, unseen, paintedFor, before) = (0, 0, null, session?.State);
+        (ahead, unseen, paintingFor) = (0, 0, null);
+        notices.Clear();
+        foreach (var child in toasts.GetChildren()) { toasts.RemoveChild(child); child.QueueFree(); }
+        pages.Forget();
+        family.Forget();
+        aside.Forget();
     }
 
     /// <summary>
@@ -880,10 +884,11 @@ public partial class GameHud : CanvasLayer
     /// </summary>
     public void GetReady(bool hurry)
     {
-        if (!asleep || session?.State is not { } next || ReferenceEquals(next, before)) return;
+        if (!asleep || session?.State is not { } next) return;
         Compile();
         if (!hurry && ++paused % 4 != 0) return;
-        if (hurry && paintedFor != null && paintedFor != next.AgentId) (ahead, unseen) = (0, 0);
+        // (The first state of another day may still be of whoever was played in the one before.)
+        if (paintingFor != next.AgentId) (ahead, unseen, paintingFor) = (0, 0, next.AgentId);
         state = next;
         var from = Godot.Time.GetTicksUsec();
         if (painters.Length == 0) NameParts();
@@ -908,7 +913,6 @@ public partial class GameHud : CanvasLayer
         if (name is not ("pages.CheckRecap" or "family.CheckQuestion")) paint(next);
         Hearth.View.LongFrames.Did($"{name} ahead", from);
         if (ahead < painters.Length) return;
-        paintedFor = next.AgentId;
         Painted++;
         Changed(next);
         LayoutFixed();
@@ -928,7 +932,9 @@ public partial class GameHud : CanvasLayer
     bool ghost;
 
     /// <summary>All that is made ready for a day is ready: behind a menu for this very day.</summary>
-    public bool Ahead => Prepared && (!asleep || paintedFor != null && ahead == painters.Length && unseen >= 2);
+    public bool Ahead => Prepared && (!asleep || paintingFor != null && ahead == painters.Length && unseen >= 2);
+    /// <summary>Who the last state painted is of.</summary>
+    public string? PaintedFor => state?.AgentId;
 
     /// <summary>It has been drawn once, and every panel has been filled once.</summary>
     public bool Prepared => Painted > 0 && prepared == prepare.Length && !warmHome && !warmBook;

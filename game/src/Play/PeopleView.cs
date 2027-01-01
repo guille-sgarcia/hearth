@@ -35,6 +35,8 @@ public partial class PeopleView : Node3D
         public People.LookData.Appearance? Morphing;
         public string MorphKey = "";
         public bool Queued;
+        /// <summary>One of those who are drawn at all (<see cref="MaxFigures"/>).</summary>
+        public bool Counted;
         /// <summary>The last figure asked for could not be cut.</summary>
         public bool Failed;
         /// <summary>This figure has just come and has not been stood in its place yet.</summary>
@@ -325,13 +327,13 @@ public partial class PeopleView : Node3D
         {
             if (!_rigs.TryGetValue(agent.Id, out var rig)) _rigs[agent.Id] = rig = new Rig { Id = agent.Id };
             rig.Seen = true;
-            if (!ReferenceEquals(rig.LookRef, agent.Appearance) || rig.Stage != agent.DrawnStage)
+            if (!ReferenceEquals(rig.LookRef, agent.Appearance) || rig.Stage != agent.DrawnStage || !rig.Counted && agent.Id == controlledId)
             {
                 rig.LookRef = agent.Appearance;
                 bool older = rig.Stage != "" && rig.Stage != agent.DrawnStage;
                 rig.Stage = agent.DrawnStage;
                 var key = $"{LookBridge.KeyOf(agent.Appearance)}|{rig.Stage}|{_style}";
-                if (key != rig.WantKey)
+                if (key != rig.WantKey || !rig.Counted && agent.Id == controlledId)
                 {
                     rig.WantKey = key;
                     // On a figure in the world, paint and height are set in place and one shape key
@@ -355,8 +357,10 @@ public partial class PeopleView : Node3D
             wanted.Sort((a, b) => a.Item1.CompareTo(b.Item1));
             foreach (var (_, rig, look) in wanted)
             {
-                if (rig.Person == null && _cut >= MaxFigures) continue;
-                if (rig.Person == null) _cut++;
+                // (Whoever is played is always drawn.)
+                if (!rig.Counted && _cut >= MaxFigures && rig.Id != controlledId) continue;
+                if (!rig.Counted) _cut++;
+                rig.Counted = true;
                 Queue(rig, look);
             }
         }
@@ -367,6 +371,7 @@ public partial class PeopleView : Node3D
         {
             foreach (var id in gone)
             {
+                if (_rigs[id].Counted) _cut--;
                 _rigs[id].Duvet?.Release();
                 _rigs[id].Person?.QueueFree();
                 _rigs.Remove(id);

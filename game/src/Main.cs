@@ -297,7 +297,7 @@ public partial class Main : Node3D
         };
         _input.Followed += () => LookAt((Vector3?)null);
         // The pictures in the HUD's hoops.
-        _faces = new FaceStudio(Sitter, () => _people.BuildQueue > 0 && !_menus.OnTitle) { Name = "Faces", First = () => _session.ControlledId };
+        _faces = new FaceStudio(Sitter, () => _people.BuildQueue > 0 && !_menus.OnTitle && !_opening) { Name = "Faces", First = () => _session.ControlledId };
         AddChild(_faces);
         Hearth.Hud.Glass.Faces.Source = _faces;
         AddHud(picture);
@@ -367,6 +367,7 @@ public partial class Main : Node3D
             // (The day stands still under it: nothing happens that nobody sees.)
             _session.Sim.Pace = 0;
             AddChild(_cover = new StartCover(Ready));
+            _menus.Covered = () => IsInstanceValid(_cover) && !_cover.Lifting;
             _cover.Lifted += () => { if (_script == null) _session.Sim.Pace = 1; };
         }
         if (opened != null) _menus.Tell(opened);
@@ -436,7 +437,7 @@ public partial class Main : Node3D
         Met = Met,
         People = () => (_people.Built, _people.Agents, _people.BuildQueue == 0),
         Lane = () => _view.Batches.Done && _view.Materials.Flora is not { Done: false },
-        Hud = () => _hudOff || _hud.Ahead,
+        Hud = () => _hudOff || _hud.Ahead && _hud.PaintedFor == _session.ControlledId,
     });
     Readiness? _ready;
 
@@ -449,14 +450,17 @@ public partial class Main : Node3D
         (_metFace, _metThere) = (face, there);
         return (there, face);
     }
+    /// <summary>Something rang while nobody could see what: it rings when they can.</summary>
+    bool _alert;
     bool _metFace, _metThere, _opening;
 
     /// <summary>A day was put in from a menu, which stays over it until this is done.</summary>
     async System.Threading.Tasks.Task Shown()
     {
         _faces.Forget();
+        await _session.CaptureDay();
         _hud.Another();
-        _session.CaptureHud();
+        _alert = false;
         Ready.Begin();
         _opening = true;
         try { while (!Ready.Done()) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
@@ -513,7 +517,7 @@ public partial class Main : Node3D
         _hud.ViewedFloor = () => _state.Player?.Y > 1.8f ? 1 : 0;
         _hud.UseReach = () => _session.Sim.SetControl(0, 0, interact: true);
         _hud.pops.Sounded += (sound) => _sound.Pop(sound);
-        _hud.aside.Alerted += () => { if (!_hud.Muted && _hud.Unseen?.Invoke() != true) _sound.Pop("alert"); };
+        _hud.aside.Alerted += () => _alert = true;
         // main.ts: a click on a piece, a person or the floor opens its card; on nothing, closes it.
         _session.Click += (click) =>
         {
@@ -642,6 +646,11 @@ public partial class Main : Node3D
         View.LampView.Share(Lamps);
         // (The HUD gets ready while the title is up, and what is left of it while the day is opened.)
         if (_opening || _menus.OnTitle) _hud.GetReady(_opening);
+        if (_alert && !_hud.Muted && _hud.Unseen?.Invoke() != true)
+        {
+            _alert = false;
+            _sound.Pop("alert");
+        }
         if (_menus.OnTitle)
         {
             _menus.TickTitle((float)delta, _state);
