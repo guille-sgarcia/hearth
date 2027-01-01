@@ -766,7 +766,10 @@ public partial class PeopleView : Node3D
             foreach (var infant in snap.Infants) if (infant.HeldBy == agent.Id) person.HeldSkin = infant.Skin;
         // (Shopping is set down for work and for a party.)
         // (Nor a plate into the water, or out of it in a towel.)
-        person.Held = Posted.ContainsKey(agent.Id) || rig.PlateAt != null && agent.Action == "use" && agent.Clip == "eat" && agent.Stage == "exit" || rig.Shower != null || rig.Bath != null || rig.Toilet != null || rig.Wears is Costume.Towel or Costume.Swim || agent.Held is "groceries" or "bag" && (agent.LingerAt != null || agent.Action == "shift") ? null : agent.Held;
+        // The cupboard animation supplies the plate only when the hand reaches the shelf.
+        bool cupboardPlate = agent.Held == "plate" && agent.Action == "use" && agent.Stage is "enter" or "hold"
+            && agent.ObjectId is { } cupboardId && Doored(cupboardId, agent.Clip);
+        person.Held = cupboardPlate || Posted.ContainsKey(agent.Id) || rig.PlateAt != null && agent.Action == "use" && agent.Clip == "eat" && agent.Stage == "exit" || rig.Shower != null || rig.Bath != null || rig.Toilet != null || rig.Wears is Costume.Towel or Costume.Swim || agent.Held is "groceries" or "bag" && (agent.LingerAt != null || agent.Action == "shift") ? null : agent.Held;
         person.Eating = place.Eating;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
         // Who holds the floor: both sides of a pair agree from the shared clock.
