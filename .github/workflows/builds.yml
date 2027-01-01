@@ -137,7 +137,7 @@ jobs:
           export VK_DRIVER_FILES="$icd" VK_ICD_FILENAMES="$icd"; export APPDATA="$(cygpath -w "$PWD/data")"; mkdir -p data
           for n in cold second cold2 second2; do
             [ $n != cold2 ] || rm -rf data/*
-            code=0; timeout 700 windows/Hearth.console.exe --verbose --rendering-driver vulkan --resolution 1280x720 --audio-driver Dummy -- --new --hour=12 --picture=low --passers=off "--script=wait 60;close" > $n.log 2>&1 || code=$?
+            code=0; timeout 700 windows/Hearth.exe --verbose --rendering-driver vulkan --resolution 1280x720 --audio-driver Dummy -- --new --hour=12 --picture=low --passers=off "--script=wait 60;close" > $n.log 2>&1 || code=$?
             echo "== $n: $code, $(grep -ac 'Shader cache miss' $n.log) translated here"; grep -aE '^(Godot|Vulkan|D3D12|Preparing|Start)|ERROR' $n.log | cut -c1-200 | head -20
           done
       - if: always()
