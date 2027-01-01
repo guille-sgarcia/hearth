@@ -21,7 +21,7 @@ internal sealed partial class LaneInteriors
     {
         ["ash-house"] = (2, new(new (double, double, double, double)[] { (3.94, 1.1, 0, 1), (5.7, 1.1, 0, 1), (7.26, 1.1, 0, 1), (1.1, 5.47, Right, 1), (6.1, 3.41, Right, 1), (1.1, 1.46, Right, 0) }, (2.07, 0.54, 0, 1), (0.37, 1.36, Right, 1), (6.4, 7.2, 0))),
         ["birch-house"] = (2, new(new (double, double, double, double)[] { (7.07, 7.91, Up, 0), (1.29, 3.91, Up, 0), (7.31, 3.91, Up, 0), (9.91, 0.7, Left, 0) }, (8.62, 4.46, Up, 0), (5.6, 5.37, 0, 0), (4.2, 2.95, Right))),
-        ["cedar-house"] = (1, new(new (double, double, double, double)[] { (7.43, 6.91, Up, 0), (6, 6.91, Up, 0), (4.62, 6.91, Up, 0) }, (3.52, 7.18, Right, 0), (7.98, 5.13, 0, 0), (4.2, 2.8, 0))),
+        ["cedar-house"] = (1, new(new (double, double, double, double)[] { (7.43, 6.91, Up, 0), (6, 6.91, Up, 0), (4.62, 6.91, Up, 0) }, (3.52, 7.18, Right, 0), (7.98, 5.13, 0, 0), (4.2, 2.55, 0))),
         ["maple-house"] = (1, new(new (double, double, double, double)[] { (8.15, 2.15, Right, 0), (10.91, 0.7, Left, 0), (10.91, 5.52, Left, 0), (4.26, 10.91, Up, 0), (1.1, 10.95, Right, 0) }, (7.6, 3.7, Right, 0), (9.62, 4.45, Up, 0), (3.6, 3.2, 0))),
         ["moss-house"] = (1, new(new (double, double, double, double)[] { (8.44, 1.1, 0, 0), (6.56, 1.46, Right, 0), (8.91, 8.39, Left, 0), (6.55, 9.91, Up, 0), (1.1, 6.23, Right, 0) }, (4.59, 0.54, 0, 0), (9.63, 2.86, Left, 0), (3.4, 3.4, 0))),
         ["orchard-house"] = (1, new(new (double, double, double, double)[] { (8.1, 2.15, Right, 0), (10.7, 1.1, 0, 0), (5.62, 1.1, 0, 0), (10.91, 9.04, Left, 0), (1.1, 5.39, Right, 0) }, (7.54, 3.77, Right, 0), (9.74, 0.37, 0, 0), (3.8, 3.6, 0))),
@@ -44,7 +44,7 @@ internal sealed partial class LaneInteriors
             var shell = BuildLife.ShellFor(world, home.Id, home.HomeChunkId);
             var plan = new LaneInteriors(shell);
             plan.Draw();
-            plan.Living();
+            plan.Living(people.Count);
             plan.Table(people.Count);
             plan.Own(world, home, people);
             plan.Beds(people.Count, Family.InfantsAt(world, home.Id).Any());
@@ -79,14 +79,19 @@ internal sealed partial class LaneInteriors
     void Take(Func<FurniturePiece, bool> which) => model.Furniture.RemoveAll((piece) => which(piece));
 
     /// <summary>
-    /// A corner to sit in: a sofa where the plan, drawn for one person, has an armchair; with its back to a wall and not to the room, and what it is turned to in front of it.
+    /// A place to sit in: a sofa where the plan, drawn for one person, has an armchair; and sofa, chairs, rug and what they are turned to close together on the floor, as
+    /// the table and its rug are, and not each along its own wall.
     /// </summary>
-    void Living()
+    void Living(int people)
     {
+        // (To where it is wanted, by what it is.)
+        void Set(string catalog, double x, double z, double turn = 0) { foreach (var piece in model.Furniture) if (piece.Builtin == null && piece.Catalog == catalog) (piece.Position, piece.Rotation) = (At(x, z), turn); }
         switch (site.Id)
         {
             case "cedar-house":
                 Take((piece) => piece.Builtin is "cedar-armchair" or "cedar-bench" || piece.Catalog is "living/side-table" or "home/rug-round" or "home/lamp-plain" or "home/plant-snake");
+                // A wall before the beds, and two ways through: to them, and to the cot and the bathroom.
+                Wall(4.3, 4.76, 6.2, 4.76);
                 // (Out of the way to the palm.)
                 Put("plant-snake", 7, 0.5);
                 Put("loveseat", 9.42, 2.2, Left);
@@ -104,13 +109,43 @@ internal sealed partial class LaneInteriors
                 break;
             case "willow-house":
                 Take((piece) => piece.Catalog is "living/loveseat" or "home/lamp-plain");
-                Put("loveseat", 0.66, 10.2, Right);
-                Move("willow-stereo", 2.35, 11.62, Right);
-                Put("lamp-plain", 0.5, 8.9);
+                // (In the middle of the big room, with its back to the front door: that makes a hall of what is behind it.)
+                Put("loveseat", 4.4, 9, Up);
+                Move("willow-stereo", 4.4, 6.5, Left);
+                Set("home/rug-round", 4.4, 7.7);
+                Put("armchair", 6.3, 7.7, Left);
+                Put("lamp-plain", 3.2, 9.1);
+                Put("rug-woven", 3.4, 3.4);
                 break;
             case "moss-house":
                 Take((piece) => piece.Builtin == "moss-armchair");
-                Put("loveseat", 1.86, 8.62);
+                Put("loveseat", 2.1, 8.3);
+                Set("living/rug", 2.3, 9.45);
+                Set("living/side-table", 3.3, 8.3);
+                Set("decor/photo-frame", 3.3, 8.3);
+                Set("home/lamp-plain", 0.8, 8.3);
+                Set("home/chess-table", 5.3, 7.5);
+                Set("home/plant-snake", 0.5, 10.5);
+                Put("armchair", 0.75, 9.45, Right);
+                Put("rug-woven", 3.4, 3.4);
+                break;
+            case "maple-house":
+                Set("living/loveseat", 8.5, 9.75, Up);
+                Set("living/coffee-table", 8.5, 8.3);
+                Set("living/rug", 8.5, 8.4);
+                Set("living/armchair", 10.4, 8.3, Left);
+                Put("armchair", 6.6, 8.3, Right);
+                Set("home/rug-woven", 3.6, 3.2);
+                break;
+            case "orchard-house":
+                Set("home/sofa-plain", 3.8, 6.8);
+                Set("home/rug-round", 3.8, 8.2);
+                Move("orchard-armchair", 3.5, 9.9);
+                Set("living/side-table", 2.5, 6.9);
+                Set("kitchen/fruit-bowl", 2.5, 6.9);
+                Set("home/lamp-good", 2.5, 9.9);
+                Put("armchair", 5.7, 8.2, Left);
+                Put("rug-woven", 3.8, 3.6);
                 break;
         }
     }
