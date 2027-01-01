@@ -1,0 +1,77 @@
+cases 525 people 4309
+saw: tells                                     culprit  198/525  38%  others 1599/3784  42%  ratio yes 0.89 no 1.08
+saw: tells two or more                         culprit   23/525   4%  others  306/3784   8%  ratio yes 0.54 no 1.04
+saw: tells three or more                       culprit    2/525   0%  others   35/3784   1%  ratio yes 0.41 no 1.01
+saw: uneasy                                    culprit  193/525  37%  others 1536/3784  41%  ratio yes 0.91 no 1.06
+heard: tells                                   culprit   18/525   3%  others  318/3784   8%  ratio yes 0.41 no 1.05
+heard: uneasy                                  culprit   12/525   2%  others  511/3784  14%  ratio yes 0.17 no 1.13
+where: home                                    culprit  202/525  38%  others 2601/3784  69%  ratio yes 0.56 no 1.97
+where: lost                                    culprit   66/525  13%  others   11/3784   0%  ratio yes 43.25 no 0.88
+where: uneasy                                  culprit  445/525  85%  others  642/3784  17%  ratio yes 5.00 no 0.18
+where: uneasy and not home                     culprit  251/525  48%  others  131/3784   3%  ratio yes 13.81 no 0.54
+chance alone: 12.2% on the culprit
+sawT                   mean weight on the culprit 12.3%, best guess right 13.1%  (525)
+heard                  mean weight on the culprit 12.6%, best guess right 12.9%  (525)
+sawT+heard             mean weight on the culprit 12.7%, best guess right 13.9%  (525)
+saw                    mean weight on the culprit 12.5%, best guess right 14.7%  (525)
+heardU                 mean weight on the culprit 13.7%, best guess right 14.4%  (525)
+saw+heardU             mean weight on the culprit 13.9%, best guess right 16.6%  (525)
+where                  mean weight on the culprit 77.3%, best guess right 80.3%  (525)
+saw+heardU+where       mean weight on the culprit 84.2%, best guess right 91.0%  (525)
+--- what is told, by whom
+told by culprit 241 by others 2276
+ 101   42%   632   28% ('saw', 'sight', 'I saw <X> out on the lane at about #')
+  64   27%   333   15% ('saw', 'sight', 'I saw <X> by <house> at about #')
+  56   23%   242   11% ('saw', 'sight', 'I saw <X> near there at about #')
+   0    0%   246   11% ('saw', 'sight', "I saw <X> standing about across from <V>'s house, for no reason I could see")
+   8    3%   179    8% ('heard', 'memory', 'I saw <X> have a row with <V>')
+   9    4%    96    4% ('heard', 'bond', '<X> and <V> could not stand each other. Everybody knows that')
+   0    0%   101    4% ('saw', 'heard', 'There was a crash from <house> at about #. Then it was quiet')
+   0    0%    40    2% ('saw', 'sight', 'I saw somebody out on the lane at about #. Neither tall nor small, and heavily built, more I co')
+   0    0%    39    2% ('saw', 'sight', 'I saw somebody out on the lane at about #. Neither tall nor small, more I could not make out')
+   0    0%    33    1% ('saw', 'sight', 'I saw somebody by <house> at about #. Neither tall nor small, more I could not make out')
+   2    1%    30    1% ('saw', 'sight', '<X> went out at about #, and did not say where')
+   0    0%    32    1% ('heard', 'memory', 'I saw <V> have a row with <X>')
+   0    0%    31    1% ('saw', 'sight', '<X> came in at about #, and not before')
+   0    0%    29    1% ('saw', 'heard', "I heard voices from <house> at about #, and a crash. One of them was <X>'s")
+   0    0%    28    1% ('saw', 'sight', 'I saw somebody by <house> at about #. Neither tall nor small, and heavily built, more I could n')
+   0    0%    26    1% ('saw', 'sight', 'I saw somebody near there at about #. Neither tall nor small, more I could not make out')
+   0    0%    24    1% ('saw', 'sight', 'I saw somebody out on the lane at about #. Tall, more I could not make out')
+   0    0%    16    1% ('heard', 'gap', "There was a heavy candlestick on <X>'s shelf. It is not there now")
+   0    0%    16    1% ('saw', 'sight', 'I saw somebody by <house> at about #. Tall, more I could not make out')
+   0    0%    15    1% ('saw', 'sight-mistaken', 'I saw somebody out on the lane at about #. I took it for <X>')
+   0    0%    15    1% ('saw', 'sight', 'I saw somebody out on the lane at about #. Small, and slight, more I could not make out')
+   0    0%    14    1% ('saw', 'sight-mistaken', 'I saw somebody by <house> at about #. I took it for <X>')
+   0    0%    14    1% ('saw', 'sight', 'I saw somebody by <house> at about #. Small, and slight, more I could not make out')
+   0    0%    10    0% ('saw', 'sight', 'I saw somebody near there at about #. Neither tall nor small, and heavily built, more I could n')
+   0    0%     9    0% ('saw', 'sight-mistaken', 'I saw somebody near there at about #. I took it for <X>')
+   0    0%     7    0% ('heard', 'sale', 'I sold <X> a little brown bottle at the stall')
+   0    0%     7    0% ('saw', 'sight', 'I saw somebody near there at about #. Tall, more I could not make out')
+--- of whom
+Counter({('innocent', 'doer'): 1338, ('innocent', 'innocent'): 578, ('innocent', 'nobody'): 360, ('doer', 'innocent'): 241})
+--- is it so (sight)
+Counter({('innocent', 'yes'): 1013, ('innocent', '?'): 455, ('innocent', '-'): 259, ('doer', 'yes'): 174, ('innocent', 'no'): 46, ('doer', '?'): 39, ('doer', 'no'): 10})
+--- hour of a sighting of an innocent
+<-60 {'doer': 69, 'innocent': 125}
+-60..-26 {'innocent': 121, 'doer': 62}
+-25..-11 {'doer': 44, 'innocent': 62}
+-10..-1 {'innocent': 72, 'doer': 9}
+0..5 {'innocent': 34, 'doer': 11}
+6..30 {'doer': 28, 'innocent': 73}
+>30 {'innocent': 8}
+--- own sighting within a quarter of an hour of the deed, and what they say of themselves
+Counter({('innocent', 'lane', '?'): 97, ('innocent', 'lane', 'lane'): 93, ('innocent', 'home', '?'): 72, ('innocent', 'home', 'lane'): 53, ('innocent', 'lane', 'there'): 23, ('innocent', 'home', 'home'): 21, ('innocent', 'other', '?'): 20, ('doer', 'other', '?'): 15, ('innocent', 'home', 'there'): 15, ('doer', 'other', 'lane'): 11, ('doer', 'home', '?'): 11, ('innocent', 'other', 'other'): 9, ('innocent', 'other', 'lane'): 9, ('doer', 'home', 'lane'): 7, ('innocent', 'other', 'there'): 5, ('doer', 'home', 'there'): 5, ('doer', 'lost', '?'): 4, ('innocent', 'lane', 'other'): 3, ('innocent', 'lane', 'home'): 2, ('doer', 'other', 'home'): 1, ('doer', 'lost', 'other'): 1, ('doer', 'lost', 'there'): 1, ('innocent', 'other', 'home'): 1, ('doer', 'lost', 'lane'): 1, ('doer', 'other', 'there'): 1})
+Counter({('innocent', 'fits'): 283, ('innocent', 'says home, was out'): 140, ('doer', 'fits'): 35, ('doer', 'says home, was out'): 23})
+Counter({('innocent', 'lane'): 332, ('innocent', 'by the house'): 132, ('doer', 'by the house'): 120, ('doer', 'lane'): 101})
+=== where, in detail
+home:calm        culprit    8   2%  others  2090  55%
+lane:calm        culprit    0   0%  others   858  23%
+home:uneasy      culprit  194  37%  others   511  14%
+other:uneasy     culprit  247  47%  others    15   0%
+other:calm       culprit    0   0%  others   167   4%
+lane:uneasy      culprit    0   0%  others   112   3%
+lost:calm        culprit   66  13%  others    11   0%
+there:calm       culprit    6   1%  others    16   0%
+there:uneasy     culprit    4   1%  others     4   0%
+where, claim only 47.4% top 57.1%
+where, uneasy only 39.1% top 44.3%
