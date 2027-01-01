@@ -1188,7 +1188,7 @@ public partial class PlayScript : Node
     /// person's head · <c>card NAME</c>, the card's title · <c>near ID</c>, the camera on that person · <c>doing ID WHAT</c>
     /// (a verb, clip or piece; nothing) · <c>listed WHAT</c> in the action list · <c>pace N</c> · <c>build on|off</c> ·
     /// <c>built KIND [N]</c>, pieces of this kind the house holds that were put there (in build mode, and back in play) · <c>piece ID</c>, a piece of the
-    /// sim by the start of its id · <c>begun</c>, the last day opened had all it needs when it was shown (<see cref="Hearth.Menu.Readiness"/>) · <c>saved</c>, a save in the slot · <c>upstairs ID</c> · <c>hour H</c>, the clock past it today · <c>playing ID</c> · <c>picture ID</c>, their portrait is made · <c>reaction A B</c>, A just did something on seeing B · <c>clear A B</c>, two showing nodes that do not overlap · <c>reach</c>, every button showing can be got to from the focus by the four directions · <c>focus NAME</c>, the focus is on that part.
+    /// sim by the start of its id · <c>begun</c>, the last day opened had all it needs when it was shown (<see cref="Hearth.Menu.Readiness"/>) · <c>saved</c>, the latest quick save finished · <c>upstairs ID</c> · <c>hour H</c>, the clock past it today · <c>playing ID</c> · <c>picture ID</c>, their portrait is made · <c>reaction A B</c>, A just did something on seeing B · <c>clear A B</c>, two showing nodes that do not overlap · <c>reach</c>, every button showing can be got to from the focus by the four directions · <c>focus NAME</c>, the focus is on that part.
     /// </summary>
     string? Holds(string what)
     {
@@ -1293,7 +1293,7 @@ public partial class PlayScript : Node
                 return $"there are {here}; put down: {string.Join(", ", put)}{(shown == "" ? "" : $"; it says: {shown}")}";
             }
             case "piece": return _session.Snapshot.Objects.Exists((o) => o.Id.StartsWith(arg, StringComparison.Ordinal)) ? null : "no such piece";
-            case "saved": return _session.Slots.List().Exists((one) => one.Kind == Hearth.Core.Menu.SaveKind.Quick) ? null : "nothing is saved";
+            case "saved": return _session.QuickSaveFinished ? null : "the quick save has not finished successfully";
             case "mist": return Air.VolumetricFogEnabled ? null : "there is no lit mist";
             case "upstairs": return _session.Agent(arg) is { Story: > 0 } ? null : "they are on the ground floor";
             case "hour": return _session.Snapshot.Minute >= Num(arg) * 60 ? null : $"it is {_session.Snapshot.Minute / 60:0.0}";

@@ -444,7 +444,7 @@ public partial class Main : Node3D
     Readiness? _ready;
 
     /// <summary>The day is there, and there is nobody left in it to play: nobody to wait for either.</summary>
-    bool Nobody => _session.ControlledId == null && _session.Snapshot.Agents.Count > 0;
+    bool Nobody => _session.Snapshot.Frame > 0 && _session.ControlledId == null;
 
     (bool There, bool Face) Met()
     {

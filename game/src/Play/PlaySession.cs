@@ -400,7 +400,9 @@ public sealed class PlaySession : IHudSession, IDisposable
     public async void QuickSave() => Say(await (_quick = QuickSaved()) is { } wrong ? $"Could not save: {wrong}" : "Saved");
 
     /// <summary>The quick save asked for last: it is not with the desk until its picture is there.</summary>
-    Task<string?> _quick = Task.FromResult<string?>(null);
+    Task<string?>? _quick;
+    // A previous run may already have a save on disk while F5 is still taking its picture.
+    internal bool QuickSaveFinished => _quick is { IsCompletedSuccessfully: true, Result: null };
     async Task<string?> QuickSaved() => await SaveTo(SaveSlots.QUICK, "", Picture is { } take ? await take() : null);
 
     /// <summary>The picture a quick save is shown with, taken now (a small PNG).</summary>
@@ -427,7 +429,7 @@ public sealed class PlaySession : IHudSession, IDisposable
     /// <summary>What is being written is on the disk; false when that takes too long to stand and wait for.</summary>
     async Task<bool> Written()
     {
-        async Task All() { await _quick; await Saves.Idle; }
+        async Task All() { if (_quick != null) await _quick; await Saves.Idle; }
         var writing = All();
         return await Task.WhenAny(writing, Task.Delay(15000)) == writing;
     }

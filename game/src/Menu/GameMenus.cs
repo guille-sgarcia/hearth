@@ -551,7 +551,8 @@ public sealed partial class GameMenus : Node, IMenuHost
     /// <summary>The quick save, opened in play: the day stands still behind the menus' cover until the other one can be seen.</summary>
     async Task<string?> OpenCovered(SaveSlot slot)
     {
-        if (menu.Active || opening || Elsewhere) return await Session.OpenSlot(slot);
+        // Looking up the slot yields to input. A menu or another load may have won the race.
+        if (menu.Active || opening || Elsewhere || leaving) return "Finish what is open first";
         pace = Session.Sim.Pace;
         Session.Sim.Pace = 0;
         on.Hud.ClosePopups();

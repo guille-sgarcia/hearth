@@ -64,7 +64,8 @@ public sealed class Readiness
         if (!stands) there = 0;
         else if (there == 0) there = now;
         var faced = face || there > 0 && now - there > ForAFace;
-        var everybody = idle && all > 0 && inside >= all;
+        // Met and Hud already require a published day. An empty lane has no figures to build.
+        var everybody = idle && inside >= all;
         Share = Math.Max(Share, (all > 0 ? 0.5f * Math.Min(1, inside / (float)all) : 0) + (lane ? 0.15f : 0) + (stands && faced ? 0.15f : 0) + (hud ? 0.15f : 0));
         var lacks = !stands ? "the person" : !faced ? "their picture" : !everybody ? $"everybody ({inside} of {all} are in)" : !lane ? "the lane" : !hud ? "the HUD" : "";
         row = took < Short ? row + 1 : 0;
