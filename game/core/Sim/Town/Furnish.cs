@@ -267,13 +267,14 @@ public static class Furnish
     }
 
     /// <summary>What a newcomer brings to a shell: (piece kind, catalogue, footprint).</summary>
-    static (string Kind, string? Catalog, double Width, double Depth) Brought(string kind) => kind switch
-    {
-        "bed" => ("bed", "bed", 1.15, 1.85),
-        "cupboard" => ("cupboard", "cupboard", 0.7, 0.55),
-        "cot" => ("prop", "bedroom/cot", 1.26, 0.74),
-        _ => ("prop", "sink", 1.3, 0.58),
-    };
+    public static readonly IReadOnlyDictionary<string, (string Kind, string Catalog, double Width, double Depth)> Brought =
+        new Dictionary<string, (string, string, double, double)>
+        {
+            ["bed"] = ("bed", "bed", 1.15, 1.85),
+            ["cupboard"] = ("cupboard", "cupboard", 0.7, 0.55),
+            ["cot"] = ("prop", "bedroom/cot", 1.26, 0.74),
+            ["sink"] = ("prop", "sink", 1.3, 0.58),
+        };
 
     /// <summary>
     /// The shell with the piece set down: against a wall if it can be, else out in the room, the ground floor before the ones above, wherever build mode's own rules let it stand
@@ -281,7 +282,7 @@ public static class Furnish
     /// </summary>
     internal static HouseholdModel? FreePlace(HouseholdModel model, string house, string kind)
     {
-        var (piece, catalog, width, depth) = Brought(kind);
+        var (piece, catalog, width, depth) = Brought.GetValueOrDefault(kind, Brought["sink"]);
         var serial = 1;
         string Id() => $"newcomer-{kind}-{serial}";
         while (model.Furniture.Any((item) => item.Id == Id())) serial++;

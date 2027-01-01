@@ -148,7 +148,7 @@ public partial class PeopleViewCheck : Node3D
                 GetTree().Quit();
                 break;
         }
-        if (_frame > 4000) GetTree().Quit(1);
+        if (_frame > 4000) WayOut.Quit(GetTree(), 1);
     }
 
     int Count() => _view.Cuts;
