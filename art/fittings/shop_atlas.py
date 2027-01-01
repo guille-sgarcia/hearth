@@ -360,6 +360,44 @@ def draw():
         for k in range(int((h-16)/5)): s.rect(x+4, y+14+k*5, w-8-(k*7) % 9, 1, '768390')
         s.disc(x+w/2, y+2, 2.4, pin)
 
+    # ---- the school's: a board that has been written on, the lane as a map; what the stall has on today
+    paper('blackboard', '2c3a35', 1., 2)
+    n, m = noise(3), noise(9)
+    # (Wiped with a dry cloth, in long strokes.)
+    s.each(lambda x, y: tuple(c+5*n(x, y)+4*m(x//3, y)+6*max(0, sin(x*.05+y*.11+2*n(y, x))) for c in (43, 57, 52)))
+    s.text(14, 9, 15, 'TIDE TABLES', warm, 1.3); s.line(14, 30, 138, 30, chalk, .7)
+    for k, (day, high, low) in enumerate((('MON', '6 12', '12 40'), ('TUE', '7 05', '13 31'), ('WED', '7 58', '14 22'))):
+        s.text(14, 40+k*17, 10, day, chalk, .75, .34); s.text(58, 40+k*17, 10, high, chalk, .75, .3); s.text(102, 40+k*17, 10, low, chalk, .75, .3)
+    for x in (50, 94): s.line(x, 36, x, 88, (168, 176, 168), .5)
+    # The moon draws the water: what the figures come from.
+    s.disc(196, 46, 20, (96, 128, 138)); s.disc(196, 46, 14, (52, 84, 98))
+    for k in range(40): s.px(196+int(26*cos(k*pi/20)), 46+int(17*sin(k*pi/20)), chalk)
+    s.disc(236, 24, 7, warm); s.line(228, 29, 214, 37, chalk, .6)
+    for k in range(60): s.disc(14+k*2, 106+6*sin(k*.32), .9, (132, 178, 196))
+    s.text(150, 92, 13, '7 - 3', chalk, .9); s.text(212, 92, 13, '4', warm, 1.1); s.line(150, 114, 226, 114, chalk, .6)
+    for y in (96, 101): s.line(194, y, 202, y, chalk, .8)
+    paper('lanemap', 'e9dcbc', 1.)
+    n, m = noise(3), noise(7)
+    def chart(x, y):
+        h = y-92-9*sin(x*.05)-6*n(x, y)
+        land = mix((214, 205, 160), (172, 186, 134), .5+.5*m(x, y))
+        return mix((120, 166, 178), (160, 198, 202), min(1, max(0, 1-h/16))) if h > 0 else (122, 104, 78) if h > -1.6 else land
+    s.each(chart)
+    s.line(4, 52, 123, 46, 'f6f1e4', 2.6); s.line(64, 49, 72, 92, 'f6f1e4', 1.8)
+    for k in range(9): s.rect(8+k*13, 37-k*.5, 7, 7, ('b0564a', '346a86', '3f7565', 'd79a22')[k % 4]); s.rect(10+k*13, 58-k*.5, 7, 6, ('8a5c37', 'b0564a', '47596a')[k % 3])
+    for k in range(14): s.disc(9+(k*37) % 112, 14+(k*23) % 16, 3, '628a74')
+    for a, b, c, d in ((0, 0, 128, 3), (0, 125, 128, 3), (0, 0, 3, 128), (125, 0, 3, 128)): s.rect(a, b, c, d, '6f4629')
+    s.disc(108, 110, 9, 'e9dcbc'); s.line(108, 103, 108, 117, '74261c', .9); s.line(101, 110, 115, 110, '74261c', .9)
+    paper('broth', '28332f', .6)
+    n = noise(3)
+    s.each(lambda x, y: tuple(c+6*n(x, y) for c in (45, 50, 46)))
+    s.text(16, 9, 20, 'BROTH', warm, 1.6); s.line(14, 35, 114, 35, chalk, .7)
+    for k, (word, price) in enumerate((('BOWL', '3'), ('PIE', '4'), ('PICKLE', '1'), ('EGG', '1'))):
+        s.text(14, 43+k*15, 9.5, word, chalk, .8, .34); s.text(104, 43+k*15, 9.5, price, warm, .9)
+    s.line(44, 108, 84, 108, chalk, 1.1)
+    for k in range(13): s.disc(46+k*3, 108+9*sin(k*pi/12), 1, chalk)
+    for k in range(3): s.line(54+k*10, 103, 56+k*10, 100, chalk, .7)
+
     def chunk(key, data):
         return struct.pack('>I', len(data))+key+data+struct.pack('>I', zlib.crc32(key+data))
     raw = b''.join(b'\0'+bytes(s.data[y*SIZE*3:(y+1)*SIZE*3]) for y in range(SIZE))

@@ -362,6 +362,9 @@ public sealed class WallCutaway
         return wall.Scale.Y < rest.Sy * 0.62f;
     }
 
+    /// <summary>Whether it hangs in a workplace's street wall rather than standing on the ground: the frames and panes of its windows.</summary>
+    static bool Aloft(Rest rest) => rest.Exterior && rest.Face == "s" && rest.Base > StubRise && !rest.Structure.EndsWith("-house");
+
     void Step(MeshInstance3D m, Goal goal, float floorY, float step)
     {
         var rest = RestOf(m);
@@ -373,14 +376,16 @@ public sealed class WallCutaway
                 rest.Hidden = true;
                 var there = Blend(m, rest.Sy * k, (rest.Base - rest.ParentY) * (1 - k) + k * rest.Py, step);
                 rest.Easing = !there;
-                m.Visible = !there;
+                // (A wall is gone once it is flat on the ground, and what begins above it, its windows, goes when a window
+                // box does: the frames were pressed flat in the air, and stayed there to be seen for most of a second.)
+                m.Visible = !there && (rest.Cap is not null || m.Scale.Y > rest.Sy * (Aloft(rest) ? 0.62f : 0.06f));
                 if (there) Tint(m, rest, false);
                 return;
             }
             case Goal.Show:
             {
                 var there = Blend(m, rest.Sy, rest.Py, step);
-                m.Visible = true;
+                m.Visible = there || rest.Cap is not null || !Aloft(rest) || m.Scale.Y > rest.Sy * 0.62f;
                 Tint(m, rest, false);
                 rest.Easing = !there;
                 if (there)
