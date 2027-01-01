@@ -517,6 +517,7 @@ public static partial class Actions
             var around = open ?? FloorPath(world, agent, agent.X, agent.Z, x, z, story);
             if (around == null && story == 0 && Rhythm.On(world) && Layout.InsideClosedHouse(agent.X, agent.Z) == null)
                 around = StepBackToStreet(world, agent, x, z);
+            if (around == null && Rhythm.On(world)) around = ThreadOut(world, agent, x, z, story);
             waypoints = around != null ? AtStory(around, story) : null;
         }
         if (waypoints != null && waypoints.Count == 1 && JsMath.Hypot(waypoints[0].X - agent.X, waypoints[0].Z - agent.Z) > 1.2)
@@ -571,6 +572,60 @@ public static partial class Actions
             if (rest == null) return null;
             rest.Insert(0, new PathPoint(px, pz));
             return rest;
+        }
+        return null;
+    }
+
+    // Between the yard bench and the hedge at Ash there is a gap a person can edge
+    // through, round a corner and off the grid, so no route and no straight step led
+    // out of it. From a pocket like that, look for the way by the decimetre.
+    static List<PathPoint>? ThreadOut(World world, Agent a, double x, double z, double story)
+    {
+        if (Grid.PocketAt(a.X, a.Z, story) is not { } pocket) return null;
+        const int reach = 25;
+        Spot At((int X, int Z) at) => new(a.X + at.X * .1, a.Z + at.Z * .1);
+        bool Open(Spot from, Spot to) => SegmentClear(from.X, from.Z, to.X, to.Z, story, Grid.PINCH_RADIUS);
+        // (Pressed against something, the first step may be as tight as they already stand.)
+        var tight = Math.Min(Grid.PINCH_RADIUS, ClearRadius(a.X, a.Z, story));
+        var parent = new Dictionary<(int X, int Z), (int X, int Z)>();
+        var queue = new Queue<(int X, int Z)>();
+        for (var dx = -2; dx <= 2; dx++)
+        for (var dz = -2; dz <= 2; dz++)
+        {
+            var p = At((dx, dz));
+            if (!GapFits(p.X, p.Z, story) || Bodies.BlockedByBody(world, a, p.X, p.Z) || !SegmentClear(a.X, a.Z, p.X, p.Z, story, tight)) continue;
+            parent[(dx, dz)] = (dx, dz);
+            queue.Enqueue((dx, dz));
+        }
+        while (queue.TryDequeue(out var cell))
+        {
+            var here = At(cell);
+            if (!pocket.Contains(Grid.CellOf(here.X, here.Z)) && !Grid.BodyBlocked(here.X, here.Z, Grid.BODY_RADIUS, story) && Grid.PocketAt(here.X, here.Z, story) == null)
+            {
+                var rest = FloorPath(world, a, here.X, here.Z, x, z, story);
+                if (rest == null) return null;
+                var last = here;
+                rest.Insert(0, new PathPoint(here.X, here.Z));
+                for (var at = cell; at != parent[at]; at = parent[at])
+                {
+                    if (Open(At(parent[at]), last)) continue;
+                    last = At(at);
+                    rest.Insert(0, new PathPoint(last.X, last.Z));
+                }
+                var first = cell;
+                while (first != parent[first]) first = parent[first];
+                rest.Insert(0, new PathPoint(At(first).X, At(first).Z));
+                return rest;
+            }
+            foreach (var (dx, dz) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
+            {
+                var next = (X: cell.X + dx, Z: cell.Z + dz);
+                if (Math.Abs(next.X) > reach || Math.Abs(next.Z) > reach || parent.ContainsKey(next)) continue;
+                var p = At(next);
+                if (!GapFits(p.X, p.Z, story) || Bodies.BlockedByBody(world, a, p.X, p.Z)) continue;
+                parent[next] = cell;
+                queue.Enqueue(next);
+            }
         }
         return null;
     }

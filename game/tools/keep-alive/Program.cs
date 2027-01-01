@@ -10,6 +10,11 @@ using Mono.Cecil.Cil;
 // https://github.com/godotengine/godot/issues/125198 ; the engine's own cure, not yet merged, does the same as this:
 // https://github.com/godotengine/godot/pull/124820 . Drop this tool once the game is on a Godot that has it.
 //
+// A second fault of the same family: the native value lies inside the C# object, and to free it (or to ask an Array for its length) the binding gives the
+// engine its address there (movable.DangerousSelfRef) without holding the object still. A collection on another thread may move the object just then, and the engine
+// frees whatever lies in the old place: a crash in Array::~Array with a piece of somebody's mesh for a pointer. So the value is copied out first, and
+// its place in the object emptied before the engine frees it.
+
 // The binding the editor uses is compiled unoptimised, where everything lives until its method returns: there the fault cannot happen.
 
 // It changes one file and no other, the one that comes with Godot 4.7.2: another Godot's binding has to be looked at first (is the fault still
@@ -17,14 +22,14 @@ using Mono.Cecil.Cil;
 const string Known = "2afe2686aacfefac36da6601b59aeb05e560f06e4970cd5036100acd2ca4249d";
 // And what comes out of it, byte for byte the same on every machine: a change to the rules below changes it, and is to be looked at and tested in a
 // game before the new one goes here. (export.sh reads it here and compares what went into the game.)
-const string Made = "f7894169a9ce865e9ef47147dd66f5f016fda2d38fc33d4f05fdda7ce9808cb6";
+const string Made = "abdf6e2c4bd238c3215ed951245d4dcf0fea04e1a358890062ada1d926d08a46";
 
 var path = args[0];
 const string Mark = "HearthKeptAlive";
 static string Sum(string file) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))).ToLowerInvariant();
 var found = Sum(path);
 if (found == Made) { Console.WriteLine($"{path}: already done"); return 0; }
-int methods = 0, held = 0;
+int methods = 0, held = 0, copies = 0, freed = 0;
 var temp = path + ".new";
 using (var module = ModuleDefinition.ReadModule(path, new ReaderParameters { InMemory = true }))
 {
@@ -50,6 +55,35 @@ using (var module = ModuleDefinition.ReadModule(path, new ReaderParameters { InM
         for (var t = type.GetElementType(); t is TypeDefinition d; t = d.BaseType?.GetElementType()) if (d.FullName == "Godot.GodotObject") return true;
         return false;
     }
+
+    // The address of a value inside an object becomes the address of a copy.
+    foreach (var type in module.GetTypes().ToList())
+    foreach (var method in type.Methods.Where(m => m.HasBody))
+    {
+        if (type.FullName == "Godot.Callable") continue; // (A row of values, which it holds still itself.)
+        var body = method.Body;
+        var il = body.GetILProcessor();
+        foreach (var call in body.Instructions.Where(i => i.Operand is MethodReference { Name: "get_DangerousSelfRef" }).ToList())
+        {
+            var inside = ((MethodReference)call.Operand).DeclaringType.Resolve();
+            var value = inside.DeclaringType;
+            var copied = new VariableDefinition(value);
+            body.Variables.Add(copied);
+            var take = inside.Methods.Single(m => m.Name == "op_Explicit" && m.ReturnType.FullName == value.FullName);
+            var frees = call.Next?.Operand is MethodReference { Name: "Dispose" } free && free.DeclaringType.FullName == value.FullName;
+            var all = new List<Instruction>();
+            if (frees) all.Add(il.Create(OpCodes.Dup));
+            all.AddRange([il.Create(OpCodes.Ldobj, inside), il.Create(OpCodes.Call, take), il.Create(OpCodes.Stloc, copied)]);
+            if (frees) all.Add(il.Create(OpCodes.Initobj, inside));
+            all.Add(il.Create(OpCodes.Ldloca, copied));
+            var at = call;
+            call.OpCode = all[0].OpCode; call.Operand = all[0].Operand;
+            foreach (var next in all.Skip(1)) { il.InsertAfter(at, next); at = next; }
+            copies++; if (frees) freed++;
+        }
+        foreach (var i in body.Instructions) if (i.OpCode.OperandType == OperandType.ShortInlineBrTarget) i.OpCode = Long(i.OpCode);
+    }
+    if (freed != 5) throw new Exception($"{freed} places that free a value inside an object, not the 5 there are (Array, Dictionary, StringName, NodePath, Variant)");
 
     foreach (var type in module.GetTypes().ToList())
     foreach (var method in type.Methods.Where(m => m.HasBody))
@@ -108,7 +142,7 @@ if (Sum(temp) is var result && result != Made)
     throw new Exception($"what came out is not what it should be (SHA-256 {result}, not {Made})");
 }
 File.Move(temp, path, overwrite: true);
-Console.WriteLine($"{path} ({found}): {held} objects kept alive to the end of {methods} methods");
+Console.WriteLine($"{path} ({found}): {held} objects kept alive to the end of {methods} methods; {copies} values copied before the engine sees them, {freed} of them to be freed");
 return 0;
 
 static OpCode Long(OpCode code) => (OpCode)typeof(OpCodes).GetField(code.Code.ToString()[..^2])!.GetValue(null)!;

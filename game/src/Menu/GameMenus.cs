@@ -298,13 +298,13 @@ public sealed partial class GameMenus : Node, IMenuHost
             if (!onTitle)
             {
                 Session.Sim.Pace = 0;
-                var saving = Session.Autosave(menu.Active ? picture : Thumb());
-                // (One that takes longer is waited for as the scene goes: PlaySession.FinishSaving.)
-                if (await Task.WhenAny(saving, Task.Delay(5000)) == saving && await saving is { } wrong) GD.PushError($"Told to end, and the day was not saved: {wrong}");
+                var saving = WayOut.LastSave = Session.Autosave(menu.Active ? picture : Thumb());
+                // (One that takes longer is waited for as the scene goes, and what became of it is said there: Main._ExitTree.)
+                await Task.WhenAny(saving, Task.Delay(5000));
             }
             GD.Print("Told to end");
         }
-        catch (Exception error) { GD.PushError($"Told to end, and the day was not saved: {error}"); }
+        catch (Exception error) { WayOut.LastSave = Task.FromResult<string?>(error.ToString()); }
         GetTree().Quit();
     }
 
@@ -320,7 +320,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         GetTree().Quit();
         if (onTitle) return Session.Saves.Idle.Wait(limit) ? null : "it took too long";
         Session.Sim.Pace = 0;
-        var saving = Session.Autosave(menu.Active ? picture : Thumb());
+        var saving = WayOut.LastSave = Session.Autosave(menu.Active ? picture : Thumb());
         return saving.Wait(limit) ? saving.Result : "it took too long";
     }
 
