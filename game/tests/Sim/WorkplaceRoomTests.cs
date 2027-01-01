@@ -167,14 +167,16 @@ public class WorkplaceRoomTests
     {
         var site = Site(id);
         var yard = site.Tools.Where(tool => tool.Z < site.MinZ).ToList();
-        for (var z = 1.0; z <= site.MinZ + .3; z += .1) Assert.False(Grid.BodyBlocked(site.DoorX, z, Grid.BODY_RADIUS), $"{id}: the way in at {z:0.0}");
+        // (A street lamp stands beside two of the ways in, nearer the walk, and is gone round.)
+        for (var z = 2.0; z <= site.MinZ + .3; z += .1) Assert.False(Grid.BodyBlocked(site.DoorX, z, Grid.BODY_RADIUS), $"{id}: the way in at {z:0.0}");
+        Assert.DoesNotContain(yard, tool => Math.Abs(site.DoorX - tool.X) < tool.Sx / 2 + Grid.BODY_RADIUS);
         foreach (var stand in WorkSpots.Stands(site))
         {
             var (world, player) = Living();
             foreach (var (fromX, fromZ, x, z) in new[]
             {
                 (site.DoorX, -.5, site.DoorX, 1.7), (site.DoorX, 1.7, stand.X, stand.Z),
-                (stand.X, stand.Z, site.DoorX - 9, 1.7), (stand.X, stand.Z, site.DoorX + 9, 1.7),
+                (stand.X, stand.Z, site.DoorX - 9, -2.0), (stand.X, stand.Z, site.DoorX + 9, -2.0),
             })
             {
                 Actions.CancelAction(world, player);
