@@ -21,6 +21,16 @@ public partial class PlayScript
     /// <summary>The hips are never lower than this over the floor but for what is done on it or in a tub (metres).</summary>
     const float LowestSeat = 0.30f;
 
+    /// <summary>What is held once everything that can go has gone.</summary>
+    static string Held()
+    {
+        for (var i = 0; i < 2; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+        var probe = new MemoryProbe();
+        var line = probe.Line();
+        probe.Free();
+        return line;
+    }
+
     async Task<string?> Every(string who, int from, int to)
     {
         var all = await _session.Sim.Ask((world) =>
@@ -40,11 +50,15 @@ public partial class PlayScript
         foreach (var (piece, offer, clip, fixture) in all.Skip(from).Take(Math.Max(0, to - from)))
         {
             var id = "";
+            // (What is washed away is seen through to its end: getting out, drying and dressing belong to it.)
+            double enough = clip is "bathe" or "soak" ? 40 : 14, longest = enough + (clip == "cook" ? 70 : 32);
             var refused = await _session.Sim.Ask<string?>((world) =>
             {
                 var one = Named(world, who)!;
                 id = one.Id;
-                foreach (var other in world.Agents.Where((a) => a != one && a.Action?.ObjectId == piece).ToList()) Clear(world, other);
+                // (Nobody else at home: none comes back to sit where this one is to.)
+                _alone ??= new[] { one.Id };
+                Send(world);
                 // (Fit for anything: neither too tired, too hungry nor short of something to eat.)
                 (one.Needs.Energy, one.Needs.Hunger) = (70, 60);
                 if (one.Action != null) Actions.CancelAction(world, one);
@@ -57,15 +71,16 @@ public partial class PlayScript
             double since = 0, after = 0, whole = 0;
             float low = 9, lowAt = 0, back = 0, most = 0;
             Vector3? was = null;
-            while (whole < 45 && after < 5)
+            while (whole < longest && after < 5)
             {
                 await Frames(1);
                 float dt = (float)GetProcessDeltaTime();
                 whole += dt;
                 if (_people.Of(id) is not { Visible: true } body || _session.Agent(id) is not { } now) continue;
-                bool at = now.Action == "use" && now.ObjectId == piece;
+                // (A meal or the dishes may be done at another piece of the kitchen: Kitchen.Station.)
+                bool at = now.Action == "use" && (now.ObjectId == piece || now.Clip == clip);
                 used |= at;
-                if (at && (since += dt) > 14 && !ended) { ended = true; await _session.Sim.Ask<string?>((world) => { Actions.CancelAction(world, Named(world, who)!); return null; }); }
+                if (at && (since += dt) > enough && !ended) { ended = true; await _session.Sim.Ask<string?>((world) => { Actions.CancelAction(world, Named(world, who)!); return null; }); }
                 if (used && !at) after += dt;
                 // The hips over the floor: not for what is done lying, in a tub, or down on the floor.
                 if (clip is not ("sleep" or "nap" or "soak" or "exercise") && !(now.Action == "use" && now.Clip is "sleep" or "nap" or "soak" or "exercise") && body.Kind != PoseKind.Sleep && now.LingerAt == null)
@@ -83,8 +98,8 @@ public partial class PlayScript
                 was = body.Position;
             }
             done += used ? 1 : 0;
-            if (!used) { GD.Print($"Every: {name}: never begun"); continue; }
-            GD.Print($"Every: {name}: hips {low:0.00} m at {lowAt:0.0} s, backwards {most:0.00} s, turned {_people.Askew(id):0.00}");
+            if (!used) { GD.Print($"Every: {name}: never begun, they are at {_session.Agent(id)?.Action ?? "nothing"} {_session.Agent(id)?.ObjectId}"); continue; }
+            GD.Print($"Every: {name}: hips {low:0.00} m at {lowAt:0.0} s, backwards {most:0.00} s, turned {_people.Askew(id):0.00}; {Held()}");
             if (low < LowestSeat) faults.Add($"{name}: hips {low:0.00} m over the floor at {lowAt:0.0} s");
             if (most > 0.45f) faults.Add($"{name}: walked back to front for {most:0.0} s");
             if (_people.Askew(id) > 0.02f) faults.Add($"{name}: left turned by a turn on the spot never finished");
