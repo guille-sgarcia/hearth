@@ -21,6 +21,7 @@ namespace Hearth.Play;
 /// </summary>
 public partial class PlayHouse : Node3D
 {
+    internal const int Turn = -5;
     readonly PlaySession _session;
     readonly LaneView _view;
     readonly PlayBuild _build;
@@ -47,7 +48,7 @@ public partial class PlayHouse : Node3D
         _beds = beds;
         Name = "PlayHouse";
         // After the lane (its cutaway and camera ignore list), before the camera.
-        ProcessPriority = -5;
+        ProcessPriority = Turn;
     }
 
     public override void _Ready()

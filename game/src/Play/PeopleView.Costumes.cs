@@ -346,6 +346,26 @@ public partial class PeopleView
                 if (MathF.Abs(at.Y) < 1 && ShowerWay.InTheWay(at.X, at.Z, shower.Folds)) { shower.Blocked = true; break; }
             }
         }
-        _fittings.Step(dt);
+        if (_afterwards == null) AddChild(_afterwards = new Afterwards(this));
+        _afterwards.Left = dt;
+    }
+
+    Afterwards? _afterwards;
+
+    /// <summary>
+    /// What moves on the pieces has its turn once the house is drawn (<see cref="PlayHouse"/>, which comes after the people): a piece made anew
+    /// this frame has its door as open as it was before anybody sees it. With the people it was shut for a frame at every redrawing.
+    /// </summary>
+    sealed partial class Afterwards : Node
+    {
+        readonly PeopleView _of;
+        public float? Left;
+        public Afterwards(PeopleView of) => (_of, Name, ProcessPriority) = (of, "What moves on the pieces", PlayHouse.Turn + 1);
+        public override void _Process(double delta)
+        {
+            if (Left is not { } dt) return;
+            Left = null;
+            _of._fittings?.Step(dt);
+        }
     }
 }
