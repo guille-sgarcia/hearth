@@ -36,9 +36,13 @@ public sealed class BuildKit
 
     public bool Has(string stem) => Scene(stem) != null;
 
+    /// <summary>Where the audit, which runs without an import, takes the models from.</summary>
+    internal static System.Func<string, PackedScene?>? Source;
+
     PackedScene? Scene(string stem)
     {
         if (_scenes.TryGetValue(stem, out var found)) return found;
+        if (Source != null) return _scenes[stem] = Source(stem);
         var path = Folder + stem + ".glb";
         if (!ResourceLoader.Exists(path)) path = PropFolder + stem + ".glb";
         var scene = ResourceLoader.Exists(path) ? ResourceLoader.Load<PackedScene>(path) : null;

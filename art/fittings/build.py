@@ -80,16 +80,16 @@ def washer():
         a = -.55+i*.35
         b(seal,INK,.053*cos(a),.806+.053*sin(a),.288,.009,.004,.002,0,a)
     c(steel,STEEL,0,.806,.286,.043,.025,28)
-    c(shell,WHITE,0,.806,.311,.036,.005,28)
+    c(seal,WHITE,0,.806,.311,.036,.005,28)
     b(seal,INK,0,.83,.317,.005,.017,.003)
     b(seal,INK,.18,.822,.288,.192,.056,.006,.003)
-    # Seven segment timer, 1:24.
+    # Seven segment timer, 1:24. (In the seal's finish, which no swatch paints: it has to be read on any case.)
     for x,segments in [(.141,'bc'),(.18,'abdeg'),(.205,'bcfg')]:
         for seg,dx,dy in [('a',0,2),('b',1,1),('c',1,-1),('d',0,-2),('e',-1,-1),('f',-1,1),('g',0,0)]:
             if seg in segments:
-                b(shell,'9bf9e6',x+dx*.007,.822+dy*.008,.294,.003 if dx else .014,.014 if dx else .003,.003)
+                b(seal,'9bf9e6',x+dx*.007,.822+dy*.008,.294,.003 if dx else .014,.014 if dx else .003,.003)
     for y in [.815,.829]:
-        b(shell,'9bf9e6',.159,y,.294,.004,.004,.003)
+        b(seal,'9bf9e6',.159,y,.294,.004,.004,.003)
     for i in range(4):
         c(steel,STEEL,.116+i*.042,.775,.286,.012,.009,12)
     p.tube(seal,'495758',[(.18,.74,-.317),(.14,.23,-.317),(.08,.17,-.317),(-.08,.17,-.317),(-.17,.32,-.317),(-.17,.8,-.317)],.012)

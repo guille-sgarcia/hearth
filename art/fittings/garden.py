@@ -575,7 +575,8 @@ def yard_grill(stem):
     p = GardenPiece('YardGrill', 161)
     iron, paint, wood = p.material('BenchDark', .5, .4, base_color='1c1f20'), p.paint('GrillPaint', .42), p.wood('GrillWood')
     enamel = p.paint('GrillEnamel', .36)
-    for m, word in ((iron, 'none'), (paint, 'none'), (wood, 'wood'), (enamel, 'body')):
+    # (A swatch is for the barrel and its lid: the grate, the trolley and its timber stay as they are.)
+    for m, word in ((iron, 'none'), (paint, 'none'), (wood, 'none'), (enamel, 'body')):
         p.part(m, word)
     red, deep, steel = '9c3b2c', '6d2a22', 'b9beba'
     # Legs: two frames of square tube, a shelf of slats between them.

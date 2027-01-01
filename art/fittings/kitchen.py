@@ -58,7 +58,7 @@ def dryer():
     for i in range(3):
         x = .103+.066*i
         c(r,'4b585d',x,.786,.297,.019,.009,16)
-        c(a,'e4ac5d' if i==1 else '8ba99d',x,.836,.297,.007,.004,10)
+        c(r,'e4ac5d' if i==1 else '8ba99d',x,.836,.297,.007,.004,10)
     # A deep cream port, darker perforated drum and a lint hatch below.
     for m,col,profile in [
         (a,ENAMEL,[(.236,.293),(.239,.318),(.23,.338),(.195,.342),(.187,.331)]),
@@ -97,16 +97,17 @@ def fridge():
             b(s,STEEL,.332,level,.249,.032,.066,.049,.006)
     # An enamel badge, postcard and a grocery list under a pair of button magnets.
     b(s,STEEL,.189,1.623,.3,.183,.04,.006,.003)
-    b(a,'436466',.189,1.623,.305,.146,.016,.004)
-    b(a,'f3e8c9',.105,1.018,.3,.15,.19,.003,0,-.11)
+    # (What hangs on the door is in the seal's finish: a swatch is for the door alone.)
+    b(r,'436466',.189,1.623,.305,.146,.016,.004)
+    b(r,'f3e8c9',.105,1.018,.3,.15,.19,.003,0,-.11)
     for j in range(5):
         b(r,'6b7470',.092,1.051-j*.021,.303,.085-.008*(j%3),.004,.002,0,-.11)
-    b(a,WHITE,-.071,1.434,.3,.177,.127,.003,0,.13)
-    b(a,'558489',-.071,1.434,.303,.154,.098,.003,0,.13)
-    c(a,'f5cb76',-.043,1.456,.305,.019,.003)
+    b(r,WHITE,-.071,1.434,.3,.177,.127,.003,0,.13)
+    b(r,'558489',-.071,1.434,.303,.154,.098,.003,0,.13)
+    c(r,'f5cb76',-.043,1.456,.305,.019,.003)
     for x,y,col in [(.1,1.102,'cf6946'),(-.105,1.486,'d9a455'),(.215,1.333,'417677')]:
         c(r,INK,x,y,.299,.02,.009)
-        c(a,col,x,y,.307,.018,.007)
+        c(r,col,x,y,.307,.018,.007)
     for x in [-.271,.271]:
         b(s,STEEL,x,1.747,.231,.063,.02,.086,.007)
     # Exposed condenser lines on the rear service panel.
