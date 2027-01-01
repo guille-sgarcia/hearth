@@ -65,12 +65,26 @@ public sealed class InteriorProbes
         probe.GlobalPosition = centre;
     }
 
-    /// <summary>The house whose roof is off. Its walls are seen up to their tops, over the ceiling, and take the room's light as far: without it there was a black band along them.</summary>
+    string? _asked;
+    int _since;
+
+    /// <summary>
+    /// The house whose roof is off (every frame). Its walls are seen up to their tops, over the ceiling, and take the room's light
+    /// as far: without it there was a black band along them. A box that changes is drawn anew, so it waits until the frames in
+    /// which the walls and the roof come and go are past.
+    /// </summary>
     public void Open(string? viewed)
     {
-        if (viewed == _open) return;
-        if (_open != null && _tops.TryGetValue(_open, out var shut)) Fit(shut.Probe, shut.Of, shut.Ceiling);
-        if (viewed != null && _tops.TryGetValue(viewed, out var open)) Fit(open.Probe, open.Of, open.Of.FloorTop + 2.72f);
+        if (viewed != _asked) (_asked, _since) = (viewed, 0);
+        if (viewed == _open || ++_since < (_open == null ? 15 : 6)) return;
+        if (_open != null)
+        {
+            if (_tops.TryGetValue(_open, out var shut)) Fit(shut.Probe, shut.Of, shut.Ceiling);
+            _open = null;
+            return;
+        }
+        if (viewed == null) return;
+        if (_tops.TryGetValue(viewed, out var open)) Fit(open.Probe, open.Of, open.Of.FloorTop + 2.72f);
         _open = viewed;
     }
 
