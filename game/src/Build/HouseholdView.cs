@@ -881,11 +881,11 @@ void fragment() {
         var dx = (float)(roof.B.X - roof.A.X);
         var dz = (float)(roof.B.Z - roof.A.Z);
         var length = Mathf.Max(0.01f, Mathf.Sqrt(dx * dx + dz * dz));
-        var hip = roof.Form == "hip" && Kit.Has("hip");
+        var hip = roof.Form == "hip";
         var shed = roof.Form == "shed";
-        var stem = hip ? "hip" : shed ? "roof-shed" : "roof";
+        var stem = shed ? "roof-shed" : "roof";
         var slate = roof.Form is null or "gable" && roof.Covering == "slate" && roof.Color == "slate-dark";
-        var node = slate ? new Node3D() : Kit.Make(stem) ?? new Node3D();
+        var node = slate || hip ? new Node3D() : Kit.Make(stem) ?? new Node3D();
         node.Name = $"Roof_{roof.Id}";
         // (The model puts the ground story's eaves at 2.4 m; the lane's own houses have walls of 2.7 m, which came up through the roof.)
         var eave = Stories.StoryOf(roof.Story) > 0 ? (float)roof.Eave : Mathf.Max((float)roof.Eave, groundTop);
@@ -894,17 +894,14 @@ void fragment() {
         var rise = roof.Form == "flat" ? Mathf.Min((float)roof.Rise, 0.22f) : (float)roof.Rise;
         node.Scale = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         Tag(node, "roof", Stories.StoryOf(roof.Story), roof.Id);
-        // (The kit's hip was saved with its depth up and its rise forward: lay it down, or it stands on edge through the room.)
-        if (hip)
-            foreach (var part in node.GetChildren().OfType<Node3D>())
-                part.Transform = new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2), Vector3.Zero) * part.Transform;
-        if (slate) SlateGable(node, length, (float)roof.Depth, rise);
+        if (hip) HipRoof(node, length, (float)roof.Depth, rise, HipColor(roof));
+        else if (slate) SlateGable(node, length, (float)roof.Depth, rise);
         else
         {
             DressRoof(node, roof);
-            if (!hip) RoofSlopes.CutFeet(node);
-            if (!hip && !shed) Underlay(node);
-            if (!hip) TileSlope(node, length);
+            RoofSlopes.CutFeet(node);
+            if (!shed) Underlay(node);
+            TileSlope(node, length);
         }
         var parent = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         if (roof.Dormer == true) node.AddChild(Ornament("dormer", roof, length, parent, "#efe6d8"));
@@ -959,6 +956,75 @@ void fragment() {
         }
         shapes.Box(new(left, rise - .045f, -.107f), new(right, rise + .061f, .107f), _ => bed);
         roof.AddChild(new MeshInstance3D { Mesh = shapes.Commit(), Scale = Vector3.One / roof.Scale });
+    }
+
+    Color HipColor(RoofSpan roof)
+    {
+        var color = roof.Color ?? roof.Covering;
+        if (color == "slate-dark") return Color.FromHtml("#566174");
+        return RoofMaterial.TryGetValue(color, out var source) && Kit.MaterialNamed(source.Stem, source.Material) is BaseMaterial3D paint
+            ? paint.AlbedoColor : Color.FromHtml("#9a6a52");
+    }
+
+    /// <summary>
+    /// Four slopes that meet in a ridge (in a point over a square plan), tiled in metres. The kit's piece for it is no hip roof but a
+    /// slab with two blocks on it, saved standing on edge.
+    /// </summary>
+    public static void HipRoof(Node3D roof, float length, float depth, float rise, Color color)
+    {
+        var shapes = new Shapes();
+        var trim = Plain("barge", Color.FromHtml("#765344"));
+        var bed = Plain("hip-bed:" + color.ToHtml(), color.Darkened(.45f));
+        var cap = Plain("hip-cap:" + color.ToHtml(), color.Darkened(.18f));
+        var tiles = new[] { 0f, .05f, -.04f, .09f, -.07f }.Select((by, i) => shapes.On(Plain($"hip-{i}:{color.ToHtml()}", by < 0 ? color.Lightened(-by) : color.Darkened(by)))).ToArray();
+        // As the gable: past both wall caps, and a little further for the eaves.
+        const float Clear = .15f, Over = .16f;
+        float half = depth / 2 + Clear, ends = Mathf.Min(half, length / 2 + Clear), west = ends - Clear, east = length - west;
+        // The way down from the ridge, 0 there and 1 over the walls. Each slope reaches to where its neighbours begin.
+        var foot = 1 + Over / Mathf.Min(half, ends);
+        Vector3 Corner(int x, int z, float down) => new((x < 0 ? west : east) + x * ends * down, rise * (1 - down), z * half * down);
+        void Slope(Vector3 a0, Vector3 b0, Vector3 a1, Vector3 b1)
+        {
+            // From the top edge a0-b0 to the eave a1-b1, tiles in rows along the eave.
+            var along = (b1 - a1).Normalized();
+            var fall = (a1 - a0) - along * (a1 - a0).Dot(along);
+            var normal = along.Cross(fall).Normalized();
+            if (normal.Y < 0) normal = -normal;
+            Shapes.Tri(shapes.On(bed), a0, b1, a1, normal, Vector2.Zero, Vector2.One, Vector2.Down);
+            if (a0.DistanceTo(b0) > .001f) Shapes.Tri(shapes.On(bed), a0, b0, b1, normal, Vector2.Zero, Vector2.Right, Vector2.One);
+            var run = fall.Length();
+            fall /= run;
+            float width = a1.DistanceTo(b1), from = (a0 - a1).Dot(along), to = (b0 - a1).Dot(along);
+            Vector3 At(float u, float v) => a0 + fall * v + along * (u - from);
+            (float Left, float Right) Edge(float v) => (Mathf.Lerp(from, 0, v / run), Mathf.Lerp(to, width, v / run));
+            var rows = Mathf.CeilToInt(run / .32f);
+            for (var row = 0; row < rows; row++)
+            {
+                float top = run * row / rows, end = run * (row + 1) / rows - .008f;
+                var (above, below) = (Edge(top), Edge(end));
+                for (var j = 0; ; j++)
+                {
+                    var start = j * .44f - row % 2 * .22f;
+                    if (start >= width) break;
+                    float l0 = Mathf.Clamp(start, above.Left, above.Right), r0 = Mathf.Clamp(start + .432f, above.Left, above.Right);
+                    float l1 = Mathf.Clamp(start, below.Left, below.Right), r1 = Mathf.Clamp(start + .432f, below.Left, below.Right);
+                    if (r1 - l1 < .004f) continue;
+                    Vector3 a = At(l0, top) + normal * .006f, b = At(r0, top) + normal * .006f, c = At(r1, end) + normal * .029f, d = At(l1, end) + normal * .029f;
+                    var tile = tiles[(row * 3 + j * 7 + j * row) % tiles.Length];
+                    Shapes.Tri(tile, a, c, d, normal, Vector2.Zero, Vector2.One, Vector2.Down);
+                    if (r0 - l0 > .001f) Shapes.Tri(tile, a, b, c, normal, Vector2.Zero, Vector2.Right, Vector2.One);
+                }
+            }
+            // A board under the eave, and the ridge tiles down both its hips.
+            Shapes.Quad(shapes.On(trim), a1, b1, b1 + Vector3.Down * .1f, a1 + Vector3.Down * .1f, new Vector3(normal.X, 0, normal.Z).Normalized());
+            var lift = normal * .034f;
+            foreach (var (top, low, inward) in new[] { (a0, a1, along), (b0, b1, -along) })
+                Shapes.Quad(shapes.On(cap), top + lift, low + lift, low + inward * .13f + lift, top + inward * .13f + lift, normal);
+        }
+        foreach (var z in new[] { -1, 1 }) Slope(Corner(-1, z, 0), Corner(1, z, 0), Corner(-1, z, foot), Corner(1, z, foot));
+        foreach (var x in new[] { -1, 1 }) Slope(Corner(x, -1, 0), Corner(x, 1, 0), Corner(x, -1, foot), Corner(x, 1, foot));
+        shapes.Box(new(west - .05f, rise - .05f, -.1f), new(east + .05f, rise + .055f, .1f), _ => cap);
+        roof.AddChild(new MeshInstance3D { Name = "Hip", Mesh = shapes.Commit(), Scale = Vector3.One / roof.Scale });
     }
 
     // The kit contains slates with open joints, fascia and gutters but no deck. The deck
@@ -1040,8 +1106,9 @@ void fragment() {
         };
         node.Name = $"Roof_{roof.Id}_{kind}";
         node.Scale = new Vector3(1 / parentScale.X, 1 / parentScale.Y, 1 / parentScale.Z);
+        // (A hip's ridge is short, or only a point: in the middle it always stands on it.)
         if (kind == "chimney" && made != null)
-            node.Position = new Vector3(BuildKit.RoofLength * 0.68f, BuildKit.RoofRise - 0.16f / parentScale.Y, 0);
+            node.Position = new Vector3(BuildKit.RoofLength * (roof.Form == "hip" ? 0.5f : 0.68f), BuildKit.RoofRise - 0.16f / parentScale.Y, 0);
         else
             node.Position = new Vector3(BuildKit.RoofLength * (kind == "dormer" ? 0.42f : 0.68f), kind == "dormer" ? 0.35f : 0.7f, kind == "dormer" ? 0.35f : 0);
         return node;
