@@ -1,11 +1,11 @@
 name: terrain-sheets
 on:
   push:
-    branches: [sheets/terrain-2]
+    branches: [sheets/stone]
 permissions:
   contents: read
 env:
-  TREE: 30482d0ba18b939c70363cbd34b13b70e4d76f73
+  TREE: b04ad3891a1ec6d7ad0c41e318570b7f5913d3e4
   BASE: 19c70bb02336caaafb7f756b475c699dfb3ed784
 jobs:
   stone:
@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      matrix: {side: [BASE, TREE]}
+      matrix: {side: [TREE]}
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
@@ -34,21 +34,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: 'terrain-stone-${{ matrix.side }}', path: '${{ runner.temp }}/shots'}
-  mac:
-    runs-on: macos-26
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with: {fetch-depth: 0}
-      - uses: actions/setup-dotnet@v4
-        with: {dotnet-version: '8.0.x'}
-      - shell: bash
-        run: |
-          set -euo pipefail
-          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_mono_macos.universal.zip -o "$RUNNER_TEMP/godot.zip"; ditto -x -k "$RUNNER_TEMP/godot.zip" "$RUNNER_TEMP"
-          export GODOT="$RUNNER_TEMP/Godot_mono.app/Contents/MacOS/Godot"
-          QUIET=200 bash .github/probe/air.sh $TREE $BASE "$RUNNER_TEMP/air" || echo "SCRIPT FAILED $?"
-          mkdir -p "$RUNNER_TEMP/shots"; cp "$RUNNER_TEMP"/air/*.{log,txt,png} "$RUNNER_TEMP/shots" || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: terrain-mac, path: '${{ runner.temp }}/shots'}
