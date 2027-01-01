@@ -113,12 +113,11 @@ public sealed partial class Warm : Control
     }
 
     /// <summary>
-    /// Has the code of these types compiled on a thread of its own, a little at a time and after everything else, so that its first use on
-    /// a frame does not wait for it.
+    /// Has the code of these types compiled on a thread of its own, a little at a time, so that its first use on
+    /// a frame does not wait for it. (Not on a thread that gives way to all others: a frame that wants what it is in the middle of would wait as long.)
     /// </summary>
     public static void Compile(params Type[] types) => new System.Threading.Thread(() =>
     {
-        Hearth.People.Quiet.Here();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly;
         foreach (var type in types.SelectMany((t) => t.GetNestedTypes(all).Prepend(t)).Where((t) => !t.ContainsGenericParameters))
@@ -130,6 +129,7 @@ public sealed partial class Warm : Control
                 System.Threading.Thread.Sleep(8);
                 clock.Restart();
             }
+        if (OS.IsDebugBuild()) GD.Print($"Kit: the code of {types.Length} parts ready {Time.GetTicksMsec() / 1000.0:0.0} s after the start");
     }) { IsBackground = true, Name = "Hearth code ahead" }.Start();
 
     public override void _Draw()
