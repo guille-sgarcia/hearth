@@ -144,13 +144,17 @@ public sealed partial class DuvetView : MeshInstance3D
                 {
                     if (gone.Contains(s)) continue;
                     using var arrays = mesh.Mesh.SurfaceGetArrays(s);
+                    var stripped = false;
                     foreach (var strip in _made.Strips)
                         if (strip.Mesh == mesh && strip.Surface == s)
                         {
                             var index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
                             if (index.Length == 0) index = Enumerable.Range(0, arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length).ToArray();
                             arrays[(int)Mesh.ArrayType.Index] = index.Where((_, i) => Array.BinarySearch(strip.Triangles, i / 3) < 0).ToArray();
+                            stripped = true;
                         }
+                    // (A throw that lies on the cover from edge to edge goes whole.)
+                    if (stripped && arrays[(int)Mesh.ArrayType.Index].AsInt32Array().Length == 0) continue;
                     rest.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
                     looks.Add(mesh.GetActiveMaterial(s));
                 }

@@ -194,7 +194,7 @@ public partial class ModelAudit
                         worst = Math.Max(worst, CheckPainted(stem, swatch, before, Drawn(piece)) ?? 0);
                         if (!HomeCopies.Has(stem)) continue;
                         // And what is drawn from afar is painted the same.
-                        var near = BuildKit.Meshes(piece).Where((m) => m.Mesh != null).ToList();
+                        var near = BuildKit.Meshes(piece).Where((m) => m.Mesh != null && !HomeCopies.Comes(m)).ToList();
                         HomeCopies.Add(piece, stem, swatch.Id, prop);
                         if (piece.GetNodeOrNull<MeshInstance3D>("Far") is not { } far) { errors.Add($"{stem} in {swatch.Label}: no copy for afar"); continue; }
                         Compare($"{stem} in {swatch.Label}", piece, near, far);

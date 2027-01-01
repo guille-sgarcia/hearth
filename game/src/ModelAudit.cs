@@ -64,6 +64,9 @@ public partial class ModelAudit : Node
                         var far = model.GetNodeOrNull<MeshInstance3D>("Far");
                         if (far == null)
                             throw new InvalidDataException("missing distant mesh");
+                        if (near.Any(m => HomeCopies.Comes(m) && !m.VisibilityParent.IsEmpty))
+                            throw new InvalidDataException("a part that comes and goes must not hang on the distant mesh");
+                        near.RemoveAll(HomeCopies.Comes);
                         foreach (var m in near)
                             if (m.GetNodeOrNull<Node>(m.VisibilityParent) != far || m.VisibilityRangeEnd != 0)
                                 throw new InvalidDataException("independent visibility ranges can leave a gap");
