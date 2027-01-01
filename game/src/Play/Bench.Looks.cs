@@ -106,7 +106,11 @@ public partial class Bench
     {
         if (finish == _own) return;
         _own = finish;
-        var shells = new[] { "ash-house", "cedar-house" }.Select((house) => Hearth.Core.Sim.BuildLife.AdoptStructure(Hearth.Core.Building.Sample.CreateHousehold("trial", house), house)).ToList();
+        // The running game's own houses, as it last drew them.
+        var shells = (System.Collections.Generic.List<Hearth.Core.Building.HouseholdModel>)typeof(Hearth.View.BuiltinDrawing).GetField("_models", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        GD.Print($"Own houses {string.Join(" ", shells.Select((m) => m.AdoptedStructureId))}");
+        foreach (var piece in shells.SelectMany((shell) => shell.Furniture).Where((p) => p.Builtin != null)) piece.Finish = finish;
+        Hearth.View.BuiltinDrawing.ApplyAll(_game.View.Lane, shells.ToList());
         foreach (var piece in shells.SelectMany((shell) => shell.Furniture)) piece.Finish = finish;
         if (finish == null) Hearth.View.BuiltinDrawing.Apply(_game.View.Lane, null); else Hearth.View.BuiltinDrawing.ApplyAll(_game.View.Lane, shells);
         foreach (var piece in shells.SelectMany((shell) => shell.Furniture).Where((p) => p.Builtin is "ash-lamp" or "ash-sofa"))
@@ -121,6 +125,19 @@ public partial class Bench
             GD.Print($"Own node {node.GetPath()} {node.IsVisibleInTree()} {node.GlobalPosition}");
     }
 
+    /// <summary>Everything drawn by Ash's bed side.</summary>
+    void Near()
+    {
+        var at = new Vector3(12.42f, 1, 5.24f);
+        foreach (var mesh in Hearth.Build.BuildKit.Walk(GetTree().Root).OfType<MeshInstance3D>())
+        {
+            if (mesh.Mesh == null || !mesh.IsVisibleInTree()) continue;
+            var box = LaneIndex.WorldBox(mesh);
+            if (box.Size.Length() > 3 || !box.Grow(.1f).HasPoint(at)) continue;
+            GD.Print($"Near {mesh.GetPath()} layers {mesh.Layers} {string.Join(" ", Enumerable.Range(0, mesh.Mesh.GetSurfaceCount()).Select((i) => $"{mesh.GetActiveMaterial(i)?.ResourceName}{Tone(mesh, i)}"))}");
+        }
+    }
+
     Node3D? _row;
 
     /// <summary>The pieces a row stop names, side by side, all turned to the camera.</summary>
@@ -128,6 +145,7 @@ public partial class Bench
     {
         Own(s.Name.StartsWith("own-") ? s.Name.Split('-')[1] : null);
         _row?.Free();
+        if (s.Name.StartsWith("own-")) Near();
         _row = null;
         if (!s.Name.StartsWith("row-")) return;
         AddChild(_row = new Node3D { Position = new Vector3(s.At.X, s.Name.StartsWith("row-in-") ? .34f : 0, s.At.Z), Rotation = new Vector3(0, s.Yaw, 0) });
