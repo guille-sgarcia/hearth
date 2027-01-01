@@ -293,6 +293,8 @@ public sealed class SimThread : IDisposable
     long frame;
     long substeps;
     long worldVersion;
+    /// <summary>Which world a command is looking at (<see cref="SimSnapshot.WorldVersion"/> once it is published). Only for use inside one.</summary>
+    public long CommandWorldVersion => worldVersion;
     double owed;
     double pace = 1;
     double publishedPace = 1;
