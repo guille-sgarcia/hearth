@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from kit import ROOT, cross
+from paint import UNPAINTED, WORDS
 
 HERE = Path(__file__).resolve().parent
 LEGACY = 'art/fittings/legacy.json'
@@ -149,6 +150,12 @@ def inspect(path, contract):
     mats = doc['materials']
     review(1<=len(mats)<=cap, f'{len(mats)} materials, limit {cap}')
     review(all(m.get('name','').strip() for m in mats),'name every material')
+    if size not in UNPAINTED:
+        for m in mats:
+            part = m.get('extras',{}).get('hearth_paint')
+            review(part in WORDS, f'{m.get("name")}: say what a swatch does with it: Piece.part in kit.py')
+            review(part in (None,'none') or m.get('pbrMetallicRoughness',{}).get('metallicFactor',1) < .3,
+                   f'{m.get("name")} is metal: a swatch must leave it alone')
     review(all(not img.get('uri') and 'bufferView' in img for img in doc.get('images',[])), 'embed images')
     used,meshes,nodes,colors = set(),set(),set(),set()
     points,faces = [],[]

@@ -134,8 +134,8 @@ def park_bench(stem):
         p.sweep(iron, IRON, back, .034, .030)
         front = [(x, .022, .198), (x, .11, .180), (x, .24, .172), (x, .37, .184), (x, .50, .208), (x, .600, .203), (x, .645, .165), (x, .652, .09), (x, .640, -.02), (x, .632, -.10), (x, .628, -.166)]
         p.sweep(iron, IRON, front, .032, .026)
-        p.sweep(iron, IRON, [(x, .438, -.150), (x, .444, -.06), (x, .447, .05), (x, .441, .185)], .030, .024)
-        p.sweep(iron, IRON, [(x, .400, -.146), (x, .30, -.085), (x, .25, .01), (x, .30, .105), (x, .400, .180)], .020, .016, count=6)
+        p.sweep(iron, IRON, [(x, .406, -.147), (x, .412, -.06), (x, .415, .05), (x, .410, .180)], .030, .024)
+        p.sweep(iron, IRON, [(x, .368, -.148), (x, .29, -.085), (x, .25, .01), (x, .29, .105), (x, .368, .180)], .020, .016, count=6)
         # A scroll fills the arm.
         p.sweep(iron, IRON, [(x, .555 + .046 * cos(t) * (1 - k * .05), .108 + .046 * sin(t) * (1 - k * .05)) for k, t in ((k, k * tau / 8 + .6) for k in range(10))], .016, .012, count=6)
         for z in (-.215, .198):
@@ -143,13 +143,13 @@ def park_bench(stem):
         for y, z in ((.555, -.143), (.640, -.156), (.725, -.170), (.810, -.187)):
             p.bolt(iron, x, y, z + .011, 1, .010)
     p.tube(iron, IRON, [(-.50, .25, .01), (.50, .25, .01)], .009, 6)
-    # Seat slats follow a shallow dip, the front one rounded over for the back of the knee.
-    for i, (z, y, tip) in enumerate(((.190, .455, .32), (.122, .4685, .08), (.052, .4685, .0), (-.018, .4655, -.05), (-.088, .4615, -.07))):
+    # People sit at .44 (Placing.ContactHeight), so the slats' tops are at .45. They follow a shallow dip, the front one rounded over for the back of the knee.
+    for i, (z, y, tip) in enumerate(((.190, .4235, .32), (.122, .437, .08), (.052, .437, .0), (-.018, .434, -.05), (-.088, .430, -.07))):
         board(wood, mix(TIMBER, TIMBER_PALE, .25 + .15 * (i % 3)), (-.60, y, z), (.60, y, z), .061, .026, .007, (0, 1, tip), .14, .10)
     for i, (z, y) in enumerate(((-.143, .555), (-.156, .640), (-.170, .725), (-.187, .810))):
         board(wood, mix(TIMBER, TIMBER_PALE, .25 + .15 * ((i + 1) % 3)), (-.60, y, z), (.60, y, z), .064, .024, .007, (0, .18, 1), .14, .10)
     p.first(iron)
-    finish(p, stem, {'floor': [0, 0, 0], 'seat': [0, .46, .03]})
+    finish(p, stem, {'floor': [0, 0, 0], 'seat': [0, .45, .03]})
 
 
 def slat_seat(stem, name, half, back, front, high, tone, finish_name, arch, seed):

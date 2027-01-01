@@ -22,6 +22,8 @@ public static class BuiltinDrawing
     static readonly Dictionary<string, Node3D> ByName = new();
     /// <summary>The surface materials a tint replaced, so taking the finish off (or undo) gives the authored ones back.</summary>
     static readonly List<(MeshInstance3D Mesh, int Surface, Material? Was)> Tinted = new();
+    /// <summary>The meshes a tint replaced (its corners gone grey, or the copy drawn from afar).</summary>
+    static readonly List<(MeshInstance3D Mesh, Mesh Was)> Greyed = new();
     /// <summary>The lane nodes drawing each build piece now, with the height each rests at.</summary>
     static readonly Dictionary<string, List<(Node3D Node, float Height)>> Placed = new();
     static Node3D? named;
@@ -50,9 +52,12 @@ public static class BuiltinDrawing
     {
         var before = BuildKit.Meshes(node).Where((mesh) => mesh.Mesh != null)
             .SelectMany((mesh) => Enumerable.Range(0, mesh.Mesh.GetSurfaceCount()).Select((i) => (mesh, i, mesh.GetSurfaceOverrideMaterial(i)))).ToList();
+        var meshes = before.Select((b) => b.mesh).Distinct().Select((mesh) => (mesh, mesh.Mesh)).ToList();
         HouseholdView.TintProp(node, finish);
         foreach (var (mesh, i, was) in before)
-            if (mesh.GetSurfaceOverrideMaterial(i) != was) Tinted.Add((mesh, i, was));
+            if (i < mesh.Mesh.GetSurfaceCount() && mesh.GetSurfaceOverrideMaterial(i) != was) Tinted.Add((mesh, i, was));
+        foreach (var (mesh, was) in meshes)
+            if (mesh.Mesh != was) Greyed.Add((mesh, was));
     }
 
     /// <summary>Whether the house last drawn carries this builtin itself (taken in and still standing).</summary>
@@ -116,6 +121,9 @@ public static class BuiltinDrawing
         _models = models.Where(m => m.Builtins != null).ToList();
         Drawn?.Invoke(_models.Select(m => m.AdoptedStructureId).OfType<string>().ToHashSet());
         Placed.Clear();
+        foreach (var (mesh, was) in Greyed)
+            if (GodotObject.IsInstanceValid(mesh)) HomeCopies.Change(mesh, was);
+        Greyed.Clear();
         foreach (var (mesh, surface, was) in Tinted)
             if (GodotObject.IsInstanceValid(mesh)) mesh.SetSurfaceOverrideMaterial(surface, was);
         Tinted.Clear();

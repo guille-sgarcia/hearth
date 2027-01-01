@@ -13,6 +13,7 @@ import zlib
 from math import cos, sin, exp, tau, sqrt, pi, copysign
 from pathlib import Path
 
+from paint import extras as swatch_word
 from kit import Piece, ROOT, cross, tile as kit_tile, unit
 
 BRASS = 'dfb065'
@@ -617,7 +618,7 @@ class FurnPiece(Piece):
             extra = self._mat_extra.get(name, {})
             bc = list(_hex_linear(extra['base_color'])) + [alpha] if extra.get('base_color') else [1.0, 1.0, 1.0, alpha]
             mat = dict(name=name, pbrMetallicRoughness=dict(
-                baseColorFactor=bc, metallicFactor=metal, roughnessFactor=rough))
+                baseColorFactor=bc, metallicFactor=metal, roughnessFactor=rough), **swatch_word(name, self.parts, model_class))
             if alpha < 1:
                 mat.update(alphaMode='BLEND', doubleSided=True)
             if extra.get('emissive'):

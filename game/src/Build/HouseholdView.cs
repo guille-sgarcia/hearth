@@ -552,79 +552,11 @@ void fragment() {
         _ => "table",
     };
 
-    static readonly Dictionary<(ulong, string), Material> Tinted = new();
+    /// <summary>A piece of the building kit in a swatch: everything on it that can be painted (<see cref="SwatchPaint"/>).</summary>
+    public static void TintPiece(Node3D root, string? finish) => SwatchPaint.Paint(root, finish, true);
 
-    /// <summary>Rubber whose dark is its base colour: a swatch mixed into that would turn it pale. Where the dark is in the corners it is tinted as the rest.</summary>
-    static bool DarkRubber(BaseMaterial3D material) => material.ResourceName is "Gasket" or "Seal" && !material.AlbedoColor.IsEqualApprox(Colors.White);
-
-    /// <summary>Lerp every surface (but glass) toward the finish colour, as tintPiece does.</summary>
-    public static void TintPiece(Node3D root, string? finish)
-    {
-        if (finish == null || !PieceColor.TryGetValue(finish, out var hex)) return;
-        var color = Color.FromHtml(hex);
-        foreach (var mesh in BuildKit.Meshes(root))
-        {
-            if (mesh.Mesh == null || mesh.Name.ToString().Contains("glass")) continue;
-            for (var i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
-            {
-                if (mesh.Mesh.SurfaceGetMaterial(i) is not BaseMaterial3D source) continue;
-                if (source.ResourceName is "Nickel" or "Paper" or "OvenWindow" or "Smoked port" or "Porthole" || DarkRubber(source)) continue;
-                var key = (source.GetInstanceId(), finish);
-                if (!Tinted.TryGetValue(key, out var copy))
-                {
-                    var made = (BaseMaterial3D)source.Duplicate();
-                    made.AlbedoColor = source.AlbedoColor.Lerp(color, 0.72f);
-                    Tinted[key] = copy = made;
-                }
-                mesh.SetSurfaceOverrideMaterial(i, copy);
-            }
-        }
-    }
-
-    static readonly string[] WoodWords = { "wood", "oak", "walnut", "mahogany", "frame", "timber", "shelf", "plank", "board", "spruce", "cherry", "console", "side_", "coffee_" };
-    static readonly string[] FabricWords = { "cloth", "linen", "fabric", "rug", "runner", "fringe", "cushion", "shade", "welt", "upholst", "throw", "pillow", "blanket", "duvet", "sage", "sofa_", "loveseat_" };
-    static readonly string[] KeepWords = { "glass", "glow", "bulb", "brass", "metal", "nickel", "paper", "leaf", "soil", "stem", "page", "cover", "screen", "bezel", "print", "paint", "terracotta", "pot", "marble", "ceramic", "liner", "book", "dish", "bowl", "window", "smoked", "porthole" };
-
-    static bool NameHas(string name, string[] words)
-    {
-        var lower = name.ToLowerInvariant();
-        foreach (var word in words) if (lower.Contains(word)) return true;
-        return false;
-    }
-
-    /// <summary>
-    /// A Sculta prop in a swatch: only the surfaces the swatch is about change (a wood tone the wood, a
-    /// fabric the cloth and shades, a paint the painted wood), so brass, glass, leaves and pages stay as
-    /// authored. A prop with no surface of that sort takes it on everything but those.
-    /// </summary>
-    public static void TintProp(Node3D root, string? finish)
-    {
-        if (Swatches.Of(finish) is not { } swatch) return;
-        var color = Color.FromHtml(swatch.Hex);
-        var words = swatch.Group == Swatches.FABRIC ? FabricWords : WoodWords;
-        var meshes = BuildKit.Meshes(root).Where((m) => m.Mesh != null).ToList();
-        string Name(Material? m) => m?.ResourceName ?? "";
-        var any = meshes.Any((m) => Enumerable.Range(0, m.Mesh.GetSurfaceCount()).Any((i) => NameHas(Name(m.Mesh.SurfaceGetMaterial(i)), words)));
-        var strength = swatch.Group == Swatches.PAINT ? 0.88f : 0.78f;
-        foreach (var mesh in meshes)
-        {
-            for (var i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
-            {
-                if (mesh.Mesh.SurfaceGetMaterial(i) is not BaseMaterial3D source) continue;
-                var name = Name(source);
-                var hit = any ? NameHas(name, words) : !NameHas(name, KeepWords);
-                if (!hit || DarkRubber(source)) continue;
-                var key = (source.GetInstanceId(), "prop:" + swatch.Id);
-                if (!Tinted.TryGetValue(key, out var copy))
-                {
-                    var made = (BaseMaterial3D)source.Duplicate();
-                    made.AlbedoColor = source.AlbedoColor.Lerp(color, strength);
-                    Tinted[key] = copy = made;
-                }
-                mesh.SetSurfaceOverrideMaterial(i, copy);
-            }
-        }
-    }
+    /// <summary>A prop in a swatch: only the parts the swatch is for, so brass, glass, leaves and pages stay as authored.</summary>
+    public static void TintProp(Node3D root, string? finish) => SwatchPaint.Paint(root, finish, false);
 
     /// <summary>
     /// Where a piece's node stands (its origin, in the house's frame): on the finished floor of its story,

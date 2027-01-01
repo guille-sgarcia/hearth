@@ -546,7 +546,7 @@ Building now changes how people live. The details are in the README's Build sect
 - Baked furniture can't be moved or cleared, and built pieces don't block walking.
 - Baked houses' windows for scoring are estimated from the lane layout.
 - Plants don't get thirsty. Watering and dancing have no animations of their own.
-- Finishes tint props by material name, so a new prop needs wood or fabric in its material names.
+- ~~Finishes tint props by material name, so a new prop needs wood or fabric in its material names.~~ Since 1 January 2027 each model says which of its materials a swatch paints (`docs/MODEL-STANDARD.md`); only older models are still read by name.
 
 ## Living world in `game/`, 19 Dec 2026
 

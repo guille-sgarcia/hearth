@@ -4,6 +4,7 @@ import struct
 import zlib
 from math import cos, sin, tau, sqrt
 from pathlib import Path
+from paint import extras as swatch_word
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -57,12 +58,17 @@ class Piece:
         self.materials = {}
         self.base_colors = {}
         self.diffuse = {}
+        self.parts = {}
         self.group = self.groups[name]
 
     def material(self, name, roughness, metal=0, opacity=1, relief=None, base=None):
         if base: self.base_colors[name] = tuple((v/255)**2.2 for v in bytes.fromhex(base))
         self.materials[name] = (roughness,metal,opacity,relief)
         return name
+
+    def part(self, m, word):
+        """What a swatch does with m: wood, cloth, body or none (paint.py, where the usual materials are listed)."""
+        self.parts[m] = word
 
     def first(self, m):
         """Make m its mesh's first surface, its corners white: Godot's importer drops the corner colours there, so
@@ -223,7 +229,7 @@ class Piece:
         textures = {}
         for name,(rough,metal,alpha,kind) in self.materials.items():
             mat = dict(name=name,pbrMetallicRoughness=dict(baseColorFactor=[*self.base_colors.get(name,(1,1,1)),alpha],
-                       metallicFactor=metal,roughnessFactor=rough))
+                       metallicFactor=metal,roughnessFactor=rough),**swatch_word(name,self.parts,model_class))
             if alpha<1:
                 mat.update(alphaMode='BLEND',doubleSided=True)
             if kind:

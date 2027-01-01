@@ -167,6 +167,7 @@ public static class WayOut
     {
         if (Full <= 0) return;
         Play.DrawnHouse.Drop();
+        Build.SwatchPaint.Drop();
         View.Grain.Drop();
         View.TelevisionView.Drop();
         View.LampView.Drop();

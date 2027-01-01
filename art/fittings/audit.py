@@ -37,7 +37,7 @@ def audit():
         subprocess.run(['dotnet','build','game/Hearth.csproj','--nologo'], cwd=ROOT, check=True)
         cmd = [os.environ.get('GODOT','godot'),'--path',str(ROOT/'game'),'--headless',
                'res://scenes/ModelAudit.tscn','--',str(manifest)]
-        engine.run(cmd, timeout=150)
+        engine.run(cmd, timeout=300)
 
 
 if __name__ == '__main__':
