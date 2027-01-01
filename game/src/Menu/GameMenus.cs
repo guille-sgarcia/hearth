@@ -49,7 +49,8 @@ public sealed partial class GameMenus : Node, IMenuHost
     readonly Hooks on = null!;
     readonly MenuLayer menu = null!;
     readonly AutosaveClock clock = new();
-    readonly List<(Node Node, ProcessModeEnum Mode, bool Visible)> resting = new();
+    /// <summary>What puts the parts at rest as they were.</summary>
+    readonly List<Action> resting = new();
     (float Yaw, float Pitch, float Distance) view;
     Vector3 _titleBaseFocus = new(7.9f, 1.42f, 0.65f);
     float _titleBaseYaw = -2.18f, _titleBasePitch = TitlePitch, _titleBaseDist = TitleDistance;
@@ -277,33 +278,24 @@ public sealed partial class GameMenus : Node, IMenuHost
         return (focus, yaw, TitlePitch, TitleDistance);
     }
 
-    static ulong mark; static void Mark(string at) { var now = Godot.Time.GetTicksUsec(); GD.Print($"[up] pause {at} {(now - mark) / 1000.0:0.0} ms, frame {Engine.GetProcessFrames()}"); mark = now; } //TMP
     /// <summary>Hold the day and open the pause menu.</summary>
     public async void Pause()
     {
         if (opening || menu.Active || Elsewhere) return;
         opening = true;
-        Mark("start"); //TMP
         pace = Session.Sim.Pace;
         Session.Sim.Pace = 0;
         on.Hud.ClosePopups();
-        Mark("popups"); //TMP
         Rest(true);
-        Mark("rest"); //TMP
         menu.Ahead();
-        Mark("ahead"); //TMP
         // (The picture for a save: the street without the HUD, once it has been drawn so.)
         for (var i = 0; i < 2; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (!IsInsideTree()) return;
-        Mark("two frames"); //TMP
         picture = Thumb();
-        Mark("thumb"); //TMP
         try { Day = await Session.Sim.Ask((world) => SaveSlots.Describe(world)); }
         catch (Exception) { Day = null; }
-        Mark("asked"); //TMP
         opening = false;
         menu.OpenPause();
-        Mark("opened"); //TMP
     }
 
     public void Resume()
@@ -354,24 +346,10 @@ public sealed partial class GameMenus : Node, IMenuHost
         on.Hud.Muted = rest;
         if (rest)
         {
-            foreach (var node in new Node?[] { on.Input, on.Hud, on.Build })
-            {
-                if (node == null) continue;
-                resting.Add((node, node.ProcessMode, node is not CanvasLayer layer || layer.Visible));
-                Mark("before"); //TMP
-                node.ProcessMode = ProcessModeEnum.Disabled;
-                Mark($"{node.Name} disabled, {node.FindChildren("*", "", true, false).Count} parts"); //TMP
-                if (node is CanvasLayer canvas) canvas.Visible = false;
-                Mark($"{node.Name} hidden"); //TMP
-            }
+            foreach (var node in new Node?[] { on.Input, on.Hud, on.Build }) if (node != null) resting.Add(Hearth.Hud.AtRest.Put(node));
             return;
         }
-        foreach (var (node, mode, visible) in resting)
-        {
-            if (!IsInstanceValid(node)) continue;
-            node.ProcessMode = mode;
-            if (node is CanvasLayer canvas) canvas.Visible = visible;
-        }
+        foreach (var back in resting) back();
         resting.Clear();
     }
 

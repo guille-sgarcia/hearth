@@ -25,7 +25,7 @@ public partial class PlayBuild : Node
     readonly LaneView _view;
     readonly Camera3D _camera;
     readonly Func<IEnumerable<Node>> _quiet;
-    readonly List<(Node Node, ProcessModeEnum Mode, bool Visible)> _quieted = new();
+    readonly List<System.Action> _quieted = new();
     World? _world;
     double _pace = 1;
     bool _opening;
@@ -470,21 +470,10 @@ public partial class PlayBuild : Node
         if (on)
         {
             _quieted.Clear();
-            foreach (var node in _quiet())
-            {
-                var visible = node is CanvasLayer layer ? layer.Visible : true;
-                _quieted.Add((node, node.ProcessMode, visible));
-                node.ProcessMode = ProcessModeEnum.Disabled;
-                if (node is CanvasLayer canvas) canvas.Visible = false;
-            }
+            foreach (var node in _quiet()) _quieted.Add(Hearth.Hud.AtRest.Put(node));
             return;
         }
-        foreach (var (node, mode, visible) in _quieted)
-        {
-            if (!GodotObject.IsInstanceValid(node)) continue;
-            node.ProcessMode = mode;
-            if (node is CanvasLayer canvas) canvas.Visible = visible;
-        }
+        foreach (var back in _quieted) back();
         _quieted.Clear();
     }
 }

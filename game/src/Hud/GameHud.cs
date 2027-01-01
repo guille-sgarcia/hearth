@@ -66,6 +66,23 @@ public partial class GameHud : CanvasLayer
 
     /// <summary>What happens now is not for the player (the title screen, a menu): no lines, no pop-ups.</summary>
     internal bool Muted;
+    bool asleep;
+    /// <summary>
+    /// Its own steps and keys rest. It is hidden then, so nothing reaches its parts either. (Not by its process mode: that is told to every one
+    /// of its two thousand parts, hidden ones too, and took 12 ms of the frame a menu opens in.)
+    /// </summary>
+    internal bool Asleep
+    {
+        get => asleep;
+        set
+        {
+            asleep = value;
+            SetProcess(!value);
+            SetProcessInput(!value);
+            SetProcessUnhandledInput(!value);
+            SetProcessUnhandledKeyInput(!value);
+        }
+    }
 
     // The workplace board and the queue stand in these, and are put away while a pop-up lies over it.
     readonly Control queuePlace = new() { Name = "QueuePlace", MouseFilter = Control.MouseFilterEnum.Ignore };
