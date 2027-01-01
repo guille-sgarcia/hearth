@@ -54,7 +54,7 @@ public static partial class Actions
         if (item.State == "planned" && item.Kind == "school") return;
         var minutes = LINGER_MIN + (h + (uint)Math.Floor(world.Clock.Minute)) % 100 / 100.0 * LINGER_SPREAD;
         Take(agent, new Action { Type = "linger", EventId = item.Id, Remaining = minutes, Label = label });
-        agent.Yaw = JsTrig.Atan2(item.X - agent.X, item.Z - agent.Z);
+        agent.Yaw = OnTheGreen.Turned(item, agent.X, agent.Z);
         if (!item.Came.Contains(agent.Id))
         {
             item.Came.Add(agent.Id);
@@ -155,7 +155,7 @@ public static partial class Actions
                 agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + 0.7 * simMinutes);
             if (Channels.LiveTalk(agent) == null)
             {
-                agent.Yaw = JsTrig.Atan2(item.X - agent.X, item.Z - agent.Z);
+                agent.Yaw = OnTheGreen.Turned(item, agent.X, agent.Z);
                 if (on && item.Kind != "wedding") MaybeTurnToTalk(world, agent, item);
             }
         }

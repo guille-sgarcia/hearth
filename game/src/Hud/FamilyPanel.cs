@@ -5,18 +5,14 @@ using Godot;
 using Hearth.Core.Sim;
 using Hearth.Hud.Glass;
 using Control = Godot.Control;
-using static Hearth.Hud.HudParts;
 
 namespace Hearth.Hud;
 
 /// <summary>One generation per row. The tree can be centred on anyone, care always belongs to the played home.</summary>
 public sealed class FamilyPanel : InfoPanel
 {
-    public PanelContainer Ask { get; } = Make<PanelContainer>("Card", "ChildAsk");
-    readonly VBoxContainer askBody = Column(6);
+    public GlassPanel Ask { get; } = new("A child?", 430) { Name = "ChildAsk", Stays = true, Visible = false };
     HudAsk? asked;
-    /// <summary>The partner's question waits for its answer, also while there is no place for its card.</summary>
-    internal bool Asking => asked != null;
     readonly Heading home = new(Kit.Icon("house", 34, Kit.IconInk));
     readonly Segments tabs;
     const int CareGap = 8;
@@ -40,9 +36,6 @@ public sealed class FamilyPanel : InfoPanel
 
     public FamilyPanel(GameHud hud) : base(hud, "Family", "Family")
     {
-        Ask.Visible = false;
-        Ask.MouseForcePassScrollEvents = false;
-        Ask.AddChild(askBody);
         Root.Top.AddChild(home.Row);
         tabs = new Segments(["At home", "Family tree"], "At home", tab =>
         {
@@ -414,21 +407,32 @@ public sealed class FamilyPanel : InfoPanel
     {
         if (ask == asked) return;
         asked = ask;
-        if (ask == null) { Show(Ask, false); return; }
-        Clear(askBody);
-        askBody.AddChild(Text("CardTitle", "A child?"));
-        askBody.AddChild(Text("BodyLabel", ask.Text, wrap: true));
-        if (!ask.Room) askBody.AddChild(Text("NoteLabel", "There is no room for another bed at home yet.", wrap: true));
-        void Reply(string text, string answer, string tip, HBoxContainer row) => row.AddChild(Button("MenuPill", text, () => hud.Post(new HudCommand.ChildReply(answer)), tip));
-        var yes = Row(6);
-        Reply("Have a baby", "pregnancy", "A baby in about three days", yes);
+        if (ask == null) { Kit.Show(Ask, false); return; }
+        HudParts.Clear(Ask.Body);
+        Ask.Body.AddChild(Kit.Words(ask.Text, 19, 560, wrap: true, most: Ask.Inner));
+        if (!ask.Room) Ask.Body.AddChild(Kit.Words("There is no room for another bed at home yet.", 18, 560, Kit.Soft, wrap: true, most: Ask.Inner));
+        void Reply(string text, string answer, string tip, Container row, bool main = false)
+        {
+            var pill = new Pill(text, main ? Kit.Green : Kit.Clear, 20, 680) { High = 44, Pad = 16, Tip = tip };
+            pill.Pressed += () => hud.Post(new HudCommand.ChildReply(answer));
+            row.AddChild(pill);
+        }
+        // (With large letters the answers go on to another line.)
+        HFlowContainer Answers()
+        {
+            var row = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            row.AddThemeConstantOverride("h_separation", 8);
+            row.AddThemeConstantOverride("v_separation", 8);
+            Ask.Body.AddChild(row);
+            return row;
+        }
+        var yes = Answers();
+        Reply("Have a baby", "pregnancy", "A baby in about three days", yes, main: true);
         Reply("Adopt", "adoption", "A child comes home in about two days", yes);
-        askBody.AddChild(yes);
-        var no = Row(6);
+        var no = Answers();
         Reply("Not yet", "later", "They may ask again in a few days", no);
         Reply("No", "no", "It will sting", no);
-        askBody.AddChild(no);
-        Show(Ask, true);
+        Kit.Show(Ask, true);
         Callable.From(hud.LayoutFixed).CallDeferred();
     }
 
@@ -437,12 +441,13 @@ public sealed class FamilyPanel : InfoPanel
         if (Open && !Root.GetGlobalRect().HasPoint(point) && !hud.FamilyButton.GetGlobalRect().HasPoint(point)) Toggle(false);
     }
 
-    public void Layout(Vector2 size)
+    public void Layout()
     {
         Fit();
         if (!Ask.Visible) return;
-        var w = Mathf.Min(340, size.X - 32);
-        Ask.Size = new Vector2(w, 0);
-        Ask.Size = new Vector2(w, Ask.GetCombinedMinimumSize().Y);
+        // (Only how high it is: where it stands is GameHud.SeatQuestions.)
+        var at = Ask.Position;
+        Ask.Fit(at, 440);
+        Ask.Position = at;
     }
 }
