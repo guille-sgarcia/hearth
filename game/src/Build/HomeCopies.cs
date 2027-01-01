@@ -78,6 +78,8 @@ public static class HomeCopies
         // One culling decision for the entire assembly, including independently pivoted doors.
         node.SetMeta(Stem, stem);
         var far = new MeshInstance3D { Name = "Far", GIMode = GeometryInstance3D.GIModeEnum.Dynamic, Mesh = made.Few, VisibilityRangeBegin = Far, VisibilityRangeBeginMargin = Margin };
+        // At 152 triangles the swab is already small. A coarser automatic LOD collapses the cotton tip.
+        if (stem == "acts/swab") far.LodBias = 64;
         node.AddChild(far);
         foreach (var mesh in meshes)
         {
@@ -180,7 +182,7 @@ public static class HomeCopies
     /// Pieces known by something small or thin that goes when close corners are made one: a bright arm, the hanging ends of a
     /// cloth, the hearts of flowers, the mortar between bricks. Their copy keeps every corner and is thinned by its size on the screen alone.
     /// </summary>
-    static readonly HashSet<string> Whole = new() { "town-cab", "town-patrol", "home/record-player", "home/table-good", "home/vase-flowers", "home/brick-grill", "acts/handcuffs" };
+    static readonly HashSet<string> Whole = new() { "town-cab", "town-patrol", "home/record-player", "home/table-good", "home/vase-flowers", "home/brick-grill", "acts/handcuffs", "acts/swab", "acts/toothbrush" };
 
     /// <summary>Clear glass at least this dense is kept as a pane far off. A thinner one shows what is behind it.</summary>
     public const float Smoked = .35f;
