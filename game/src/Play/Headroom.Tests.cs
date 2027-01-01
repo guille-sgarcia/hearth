@@ -97,7 +97,7 @@ static class Headroom
         void Shut(string house, List<Vec2> polygon, float floor, List<MeshInstance3D> still)
         {
             float x0 = (float)polygon.Min(p => p.X), x1 = (float)polygon.Max(p => p.X), z0 = (float)polygon.Min(p => p.Z), z1 = (float)polygon.Max(p => p.Z);
-            var above = new Aabb(new Vector3(x0, floor + HIGH, z0), new Vector3(x1 - x0, 12, z1 - z0));
+            var above = new Godot.Aabb(new Vector3(x0, floor + HIGH, z0), new Vector3(x1 - x0, 12, z1 - z0));
             var lids = still.Where(mesh => (mesh.GlobalTransform * mesh.GetAabb()).Intersects(above)).SelectMany(mesh => Lids(mesh, false)).Where(lid => Top(lid) > floor + HIGH).ToList();
             int points = 0, under = 0;
             var names = new Dictionary<string, int>();
