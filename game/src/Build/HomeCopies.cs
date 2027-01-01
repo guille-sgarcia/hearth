@@ -98,7 +98,13 @@ public static class HomeCopies
     public static bool IsCopy(MeshInstance3D mesh) => mesh.Name.ToString() is "Far" or "Shade" && mesh.GetParent() is { } piece && piece.HasMeta(Stem);
 
     /// <summary>A piece that has its copy already was painted in another finish: its copy in that finish.</summary>
-    public static void Repaint(Node3D node, string? finish, bool propTint)
+    public static void Repaint(Node3D root, string? finish, bool propTint)
+    {
+        // (A house's own sofa has its model, and so its copy, under the node the house knows it by.)
+        foreach (var piece in BuildKit.Walk(root).OfType<Node3D>().Where((node) => node.HasMeta(Stem)).ToList()) RepaintOne(piece, finish, propTint);
+    }
+
+    static void RepaintOne(Node3D node, string? finish, bool propTint)
     {
         if (node.GetNodeOrNull<MeshInstance3D>("Far") is not { } far || node.GetNodeOrNull<MeshInstance3D>("Shade") is not { } shade || !node.HasMeta(Stem)) return;
         var stem = node.GetMeta(Stem).AsString();

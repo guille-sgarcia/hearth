@@ -151,6 +151,29 @@ public partial class ModelAudit
             catch (Exception error) { errors.Add($"{stem}: {error.Message}"); }
             finally { model.Free(); }
         }
+        // The houses' own sofa, fridge, benches and bedside lamp hang their model under the node that is painted: the copy
+        // drawn from afar has to take the swatch there too.
+        foreach (var stem in new[] { "sofa", "fridge", "bench", "bedroom/bedside-lamp" })
+        {
+            using var doc = new GltfDocument();
+            using var state = new GltfState();
+            if (!files.TryGetValue(stem, out var file) || doc.AppendFromFile(file, state) != Error.Ok) { errors.Add($"{stem}: cannot read GLB"); continue; }
+            var own = new Node3D();
+            var model = (Node3D)doc.GenerateScene(state);
+            own.AddChild(model);
+            try
+            {
+                var near = BuildKit.Meshes(model).Where((m) => m.Mesh != null).ToList();
+                HomeCopies.Add(model, stem, null);
+                foreach (var finish in new[] { "navy", "chalk", "walnut" })
+                {
+                    HouseholdView.TintProp(own, finish);
+                    Compare($"a house's own {stem} in {finish}", model, near, model.GetNode<MeshInstance3D>("Far"));
+                }
+            }
+            catch (Exception error) { errors.Add($"a house's own {stem}: {error.Message}"); }
+            finally { own.Free(); }
+        }
         GD.Print($"Painted {pieces} pieces in {tried} swatches, the main part at most {worst:0} levels off");
     }
 }
