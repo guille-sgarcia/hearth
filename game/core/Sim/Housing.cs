@@ -134,9 +134,13 @@ public static partial class HomeHousing
         if (next == null) return TenureResult.Refused($"{home.Name} is empty");
         if (next.Role != "player")
         {
+            var told = Consent.Told(next);
             Consent.Control(world, next);
-            Actions.CancelAction(world, next);
-            next.Queue = null;
+            if (!told)
+            {
+                Actions.CancelAction(world, next);
+                next.Queue = null;
+            }
         }
         Streams.ApplyStream(world);
         return TenureResult.Done($"Playing {home.Name}");

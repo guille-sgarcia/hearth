@@ -265,7 +265,17 @@ public static class Furnish
                 agent.Channels?.Paused.RemoveAll((paused) => paused.Action.ObjectId == cot.Id);
             }
             // (One stood there by build mode is a piece of the house, and stays.)
-            if (cot.Id.StartsWith("raised-", StringComparison.Ordinal)) continue;
+            if (cot.Id.StartsWith("raised-", StringComparison.Ordinal))
+            {
+                // (Unless it came with the family, which nobody paid for.)
+                if (world.Buildings.TryGetValue(house, out var fitted) && fitted.Furniture.FirstOrDefault((item) => item.Id.StartsWith("newcomer-cot", StringComparison.Ordinal) && item.Paid == 0 && cot.Id.EndsWith(item.Id, StringComparison.Ordinal)) is { } brought)
+                {
+                    world.Buildings[house] = fitted with { Furniture = fitted.Furniture.Where((item) => item != brought).ToList() };
+                    world.BuildRevision += 1;
+                    BuildLife.PublishHousehold(world);
+                }
+                continue;
+            }
             world.Objects = world.Objects.Where((obj) => obj.Id != cot.Id).ToList();
             // (And out of the plan of an edited house, or it stood there again as soon as the house was next put up: but not in a loaded game.)
             if (!world.Buildings.TryGetValue(house, out var model) || Builtins.Of(model.AdoptedStructureId).FirstOrDefault((def) => def.ObjectId == cot.Id) is not { } own || !model.Furniture.Any((item) => item.Builtin == own.Id)) continue;
@@ -328,13 +338,14 @@ public static class Furnish
     }
 
     /// <summary>What a newcomer brings to a shell: (piece kind, catalogue, footprint).</summary>
-    static (string Kind, string? Catalog, double Width, double Depth) Brought(string kind) => kind switch
-    {
-        "bed" => ("bed", "bed", 1.15, 1.85),
-        "cupboard" => ("cupboard", "cupboard", 0.7, 0.55),
-        "cot" => ("prop", "bedroom/cot", 1.26, 0.74),
-        _ => ("prop", "sink", 1.3, 0.58),
-    };
+    public static readonly IReadOnlyDictionary<string, (string Kind, string Catalog, double Width, double Depth)> Brought =
+        new Dictionary<string, (string, string, double, double)>
+        {
+            ["bed"] = ("bed", "bed", 1.15, 1.85),
+            ["cupboard"] = ("cupboard", "cupboard", 0.7, 0.55),
+            ["cot"] = ("prop", "bedroom/cot", 1.26, 0.74),
+            ["sink"] = ("prop", "sink", 1.3, 0.58),
+        };
 
     /// <summary>
     /// The shell with the piece set down: against a wall if it can be, else out in the room, the ground floor before the ones above, wherever build mode's own rules let it stand
@@ -342,7 +353,7 @@ public static class Furnish
     /// </summary>
     internal static HouseholdModel? FreePlace(HouseholdModel model, string house, string kind)
     {
-        var (piece, catalog, width, depth) = Brought(kind);
+        var (piece, catalog, width, depth) = Brought.GetValueOrDefault(kind, Brought["sink"]);
         var serial = 1;
         string Id() => $"newcomer-{kind}-{serial}";
         while (model.Furniture.Any((item) => item.Id == Id())) serial++;

@@ -75,6 +75,8 @@ public sealed class Infant : JsObject
     /// <summary>With a relative or a friend for a day, and until when.</summary>
     public string? StaysWith { get; set; }
     public double? StaysUntil { get; set; }
+    /// <summary>That is only while everybody at home is at work (<see cref="Minding"/>): they are back as soon as somebody is.</summary>
+    public bool? Day { get; set; }
     public Traits Traits { get; set; } = new();
     public LookV2? Look { get; set; }
     /// <summary>What each carer has come to mean to them: it becomes how they feel about them.</summary>
@@ -123,6 +125,10 @@ public sealed class FamilyState : JsObject
     public string? Span { get; set; }
     public List<Keepsake> Keepsakes { get; set; } = new();
     public List<Occasion> Occasions { get; set; } = new();
+    /// <summary>Household → who is with its little ones on a working day; the last day that was seen to; and who has been told that one was left alone.</summary>
+    public Dictionary<string, Minding>? Minding { get; set; }
+    public double? MindedDay { get; set; }
+    public Dictionary<string, Neglect>? Neglect { get; set; }
     /// <summary>House id → the day it was seen to stand empty.</summary>
     public OrderedMap<double> Empty { get; set; } = new();
     /// <summary>Counts for the tree panel and the tests: born, adopted, died, came, founded.</summary>

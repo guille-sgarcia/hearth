@@ -139,6 +139,7 @@ public static partial class Situations
             A("letter", "Write them a letter", "You can choose your words. They may not answer", (v) => 0.3 + Dil(v) * 0.25 - Soc(v) * 0.1, (v) => $"{v.M} has written to {v.O}, and is taking the letter over").Goes("letter").Then(2, 4, (v) =>
             {
                 if (BadBlood(v, v.Me, v.Other!)) return Soured(v);
+                if (Unasked(v)) return $"{v.M} has had no answer to the letter yet";
                 var glad = Luck(v, "letter", 0.5 + Skills.Level(v.Me, "writing") * 0.1 + Fond(v, v.Other) * 0.2);
                 if (glad) Both(v, v.Me, v.Other!, ("friendship", 9), ("closeness", 6));
                 Recall(v, v.Me, "story", glad ? $"{v.O} answered my letter" : $"{v.O} never answered my letter", v.Other, glad ? 0.5 : -0.3, 50);
@@ -186,7 +187,7 @@ public static partial class Situations
                 Feel(v, v.Other!, v.Me, ("respect", 7));
                 return $"{v.M} thinks the lesson with {v.O} was worth the eight marks";
             }),
-            A("alone", "Practise alone", "An evening at home, and you may learn less", (v) => 0.4 - Soc(v) * 0.25 + Dil(v) * 0.1, (v) => $"{v.M} is going to practise {Craft(v)} at home {EveningWord(v)}").Goes("practise").Then(3, 5, (v) =>
+            A("alone", "Practise alone", "An evening at home, and you may learn less", (v) => 0.4 - Soc(v) * 0.25 + Dil(v) * 0.1, (v) => $"{v.M} is going to practise {Craft(v)} at home {EveningWord(v)}").Goes("practise").Alone().Then(3, 5, (v) =>
             {
                 var kept = Dil(v) > 0.5;
                 if (kept) Learn(v, v.Me, v.What!, 5);

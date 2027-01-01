@@ -20,7 +20,8 @@ public sealed class StoryCardView
     public PanelContainer Root { get; }
     public Button Folded { get; }
     readonly VBoxContainer body;
-    string drawn = "", putBy = "";
+    string drawn = "", putBy = "", up = "";
+    ulong shown;
     Vector2 frame;
 
     public StoryCardView(GameHud hud)
@@ -57,6 +58,7 @@ public sealed class StoryCardView
             return;
         }
         Folded.Visible = false;
+        if (up != card.Id) (up, shown) = (card.Id, Godot.Time.GetTicksMsec());
         Clear(body);
         var top = Row(8);
         top.AddChild(HudIcons.Tile(card.Kind == "goal" ? "target" : "chat-circle-dots", 18, HudTheme.Green));
@@ -73,7 +75,12 @@ public sealed class StoryCardView
             var face = Column(1);
             face.AddChild(Wrapped("GoalTitle", choice.Label, Width - 76));
             face.AddChild(Wrapped("NoteLabel", choice.Hint, Width - 76));
-            var button = Composed("GoalCard", face, () => hud.Post(new HudCommand.StoryReply(card.Id, choice.Id)), choice.Hint);
+            var button = Composed("GoalCard", face, () =>
+            {
+                // (The second click of two in one place is not an answer to whatever has come up there since.)
+                if (Godot.Time.GetTicksMsec() - shown < 450) return;
+                hud.Post(new HudCommand.StoryReply(card.Id, choice.Id));
+            }, choice.Hint);
             button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             body.AddChild(button);
         }

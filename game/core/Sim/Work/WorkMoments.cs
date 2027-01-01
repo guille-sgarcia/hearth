@@ -188,14 +188,14 @@ public static partial class WorkMoments
         if (agent.Life.Work is not { } book || Careers.JobOf(world, agent.Id)?.CareerId != careerId)
         {
             var gone = $"Whatever came of that at the {Life.WorkName(careerId)}, {Life.First(agent)} was not there to hear it";
-            Life.Tell(world, gone, new List<string> { agent.Id }, false, "story", 34);
+            if (LifeGoals.Played(world, agent)) Life.Tell(world, gone, new List<string> { agent.Id }, false, "story", 34);
             return;
         }
         if (echo.Else != null && !Roll(world, agent, "echo-" + id, echo.Chance)) echo = echo.Else;
         Take(world, agent, book, careerId, echo.Gain);
         Life.Remember(world, agent, "work_story", Say(echo.Memory, careerId, agent), null, echo.Slant, 56);
-        var played = LifeGoals.Played(world, agent);
-        Life.Tell(world, Say(echo.Line, careerId, agent), new List<string> { agent.Id }, played, "story", played ? 60 : 42);
+        // (A neighbour's day at work is told to nobody: the player never heard how it began.)
+        if (LifeGoals.Played(world, agent)) Life.Tell(world, Say(echo.Line, careerId, agent), new List<string> { agent.Id }, true, "story", 60);
     }
 
     static string Do(World world, Agent agent, WorkBook book, Moment moment, bool first)

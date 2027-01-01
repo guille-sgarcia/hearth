@@ -8,8 +8,9 @@ namespace Hearth;
 /// <summary>
 /// The game closing. Work on other threads (a figure being cut, one being read back) makes meshes and textures through the
 /// renderer, which answers other threads only while the main one keeps it going: once the main loop is over such a thread
-/// waits for ever, and the engine's own end waits for it. So the main thread keeps answering a moment while they finish; and
-/// if the end still hangs, with every save written, the process is ended from outside.
+/// waits for ever, and the engine's own end waits for it. So the main thread keeps answering a moment while they finish. Then,
+/// with everything of the player's written, the game ends its own process and leaves the memory to the system: the engine would hand thousands of shaders back
+/// to the driver one by one, which on Windows held the window for longer than four seconds. (<see cref="Full"/>: the engine's whole end, for a test.)
 /// </summary>
 public static class WayOut
 {
@@ -42,12 +43,30 @@ public static class WayOut
         _closing = true;
         if (OS.IsStdOutVerbose()) GD.Print("Way out");
         People.Figure.Closing = true;
-        EndIn(20);
+        EndIn(Math.Max(20, Full + 20));
     }
     /// <summary>The code of a game whose end hung and was cut short. Nothing of the player's is lost by it, but it is no good end, and nobody who counts ends may take it for one.</summary>
     public const int CUT_SHORT = 86;
+    /// <summary>The code of a game the system told to end and whose day could not be saved: nobody could be asked, and nobody may think that all went well.</summary>
+    public const int NOT_SAVED = 87;
+    /// <summary>The save the game was told to go with: null once it is on the disk, else what went wrong.</summary>
+    public static System.Threading.Tasks.Task<string?>? LastSave;
+
     /// <summary>A test's: the end hangs, as an engine that waits for ever (<c>--hang-at-end</c>).</summary>
     public static bool Hang;
+
+    /// <summary>A test's: the engine takes everything down itself, and may take so many seconds for it (<c>--full-end</c>, or <c>--full-end=60</c>). What it says of things left over, and how it falls, is only seen so.</summary>
+    public static int Full;
+
+    static int _code;
+    /// <summary>
+    /// End the game, and with this code. (Whoever ends it with another code than 0 does it here: the engine keeps the code to itself, and <see cref="Still"/> has to end with the same.)
+    /// </summary>
+    public static void Quit(SceneTree tree, int code)
+    {
+        _code = code;
+        tree.Quit(code);
+    }
 
     /// <summary>
     /// If the engine is still here after so many seconds, the process ends without it: with <see cref="CUT_SHORT"/>, a line that says so, and with nothing run on the way.
@@ -55,22 +74,29 @@ public static class WayOut
     /// </summary>
     public static void EndIn(int seconds)
     {
-        var note = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "way-out.txt");
-        var game = AppVersion.Full;
+        var (note, game) = (Note, AppVersion.Full);
         new Thread(() =>
         {
             Thread.Sleep(seconds * 1000);
-            var line = $"Way out: cut short. The game had nothing left to do and was still there after {seconds} s; exit {CUT_SHORT}";
-            // (Not by the engine's own printing, which may be what hangs; and not for ever.)
-            var tell = new Thread(() =>
-            {
-                try { Console.Error.WriteLine(line); Console.Error.Flush(); } catch (Exception) { /* (Nobody listens.) */ }
-                try { System.IO.File.AppendAllText(note, FormattableString.Invariant($"{DateTime.UtcNow:u} {game}: {line}\n")); } catch (Exception) { /* (Nor is there a place for it.) */ }
-            }) { IsBackground = true };
-            tell.Start();
-            tell.Join(1000);
-            End(CUT_SHORT);
+            CutShort($"The game had nothing left to do and was still there after {seconds} s", note, game);
         }) { IsBackground = true, Name = "Hearth way out" }.Start();
+    }
+
+    static string Note => System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "way-out.txt");
+
+    /// <summary>End the process without the engine, with <see cref="CUT_SHORT"/> and a line of why.</summary>
+    static void CutShort(string why, string note, string game)
+    {
+        var line = $"Way out: cut short. {why}; exit {CUT_SHORT}";
+        // (Not by the engine's own printing, which may be what hangs; and not for ever.)
+        var tell = new Thread(() =>
+        {
+            try { Console.Error.WriteLine(line); Console.Error.Flush(); } catch (Exception) { /* (Nobody listens.) */ }
+            try { System.IO.File.AppendAllText(note, FormattableString.Invariant($"{DateTime.UtcNow:u} {game}: {line}\n")); } catch (Exception) { /* (Nor is there a place for it.) */ }
+        }) { IsBackground = true };
+        tell.Start();
+        tell.Join(1000);
+        End(CUT_SHORT);
     }
 
     /// <summary>End the process now, with nothing run on the way.</summary>
@@ -100,35 +126,78 @@ public static class WayOut
             Thread.Sleep(2);
         }
         if (!(done() && Beside.Resting)) GD.Print("Way out: something was still being made");
+        if (Full > 0) Drain();
     }
+
+    /// <summary>
+    /// The engine's workers must have an empty queue before the engine ends them. It asks each to say when there is nothing left to do; one that looks
+    /// while something is still queued says nothing, goes to sleep, and is not woken when the queue has run empty, and the engine waits for its word for
+    /// ever (Godot 4.7.2, <c>WorkerThreadPool::exit_languages_threads</c>). After a build's first start that was so every time: the finer forms of the shaders in the
+    /// picture are still being made then, a few at once and the rest in the queue. They are let through here; the queue is first come, first served,
+    /// so when one of ours has had its turn, nothing from before is left in it. Where the shaders did not come ready-made that can take a minute: nobody waits so long
+    /// for a window to close, and the engine's own end would never come, so after four seconds (or as many as <see cref="Full"/> gives) the process is ended here and says why.
+    /// </summary>
+    static void Drain()
+    {
+        var clock = Stopwatch.StartNew();
+        var turn = false;
+        var ours = WorkerThreadPool.AddTask(Callable.From(() => Volatile.Write(ref turn, true)), false, "Hearth is the last in the queue");
+        while (!Volatile.Read(ref turn) && clock.ElapsedMilliseconds < Full * 1000)
+        {
+            RenderingServer.ForceSync();
+            Thread.Sleep(2);
+        }
+        if (!Volatile.Read(ref turn)) CutShort($"Shaders were still in the making after {Full} s, and the engine cannot end before they are done", Note, AppVersion.Full);
+        WorkerThreadPool.WaitForTaskCompletion(ours);
+        if (clock.ElapsedMilliseconds > 250) GD.Print($"Way out: waited {clock.ElapsedMilliseconds / 1000.0:0.0} s for shaders in the making");
+    }
+
+    /// <summary>The player has closed the game and everything is saved: the window goes now, whatever is still tidied up behind it.</summary>
+    public static void Hide()
+    {
+        if (Full > 0 || DisplayServer.GetName() == "headless") return;
+        if (OperatingSystem.IsWindows()) ShowWindow((nint)DisplayServer.WindowGetNativeHandle(DisplayServer.HandleType.WindowHandle), 0);
+        // (No other system gives Godot's main window a way to vanish. On a Mac nothing is waited for after this but our own last figures.)
+        else if (OperatingSystem.IsLinux()) DisplayServer.WindowSetMode(DisplayServer.WindowMode.Minimized);
+    }
+    [System.Runtime.InteropServices.DllImport("user32")] static extern bool ShowWindow(nint window, int how);
 
     /// <summary>The textures all surfaces share are kept by the code, not by the scene: hand them back before the renderer counts what is left.</summary>
     public static void HandBack()
     {
+        if (Full <= 0) return;
+        Play.DrawnHouse.Drop();
         View.Grain.Drop();
         View.TelevisionView.Drop();
         View.LampView.Drop();
         People.Surfaces.SurfaceMaps.Drop();
         People.SkinRelief.Drop();
         People.Parts.Drop();
+        View.ShaderKeep.Drop();
         // (What C# has let go of but not yet collected still holds its own textures.)
         GC.Collect();
         GC.WaitForPendingFinalizers();
     }
 
     /// <summary>
-    /// The very last: the engine now closes the C# side by freeing every object still held, and the finalizer must not be freeing others beside it
+    /// The very last. Everything of the player's is written, and nothing of ours runs any more: the process ends here, with the code it was to end with.
+    /// For the engine's own end: it now closes the C# side by freeing every object still held, and the finalizer must not be freeing others beside it
     /// (the engine looks at an object once more after giving it up). So everything let go of goes now, and nothing is collected after.
     /// </summary>
     public static void Still()
     {
+        if (Full <= 0)
+        {
+            EndIn(4);
+            if (Hang) Thread.Sleep(Timeout.Infinite);
+            End(_code);
+        }
         GC.Collect();
         GC.WaitForPendingFinalizers();
         try { GC.TryStartNoGCRegion(64L << 20); } catch (Exception error) when (error is InvalidOperationException or ArgumentOutOfRangeException) { }
         GC.WaitForPendingFinalizers();
-        // Everything of the player's is written. What the engine may still wait for is a shader the card's driver is making: on a first start, closed
-        // soon, that was twenty seconds with a dead window, and a crash after it.
-        EndIn(4);
+        // Everything of the player's is written, and the engine's workers have nothing left to do (Drain). Should it wait for something all the same, not for ever.
+        EndIn(Full);
         if (Hang) Thread.Sleep(Timeout.Infinite);
     }
 }

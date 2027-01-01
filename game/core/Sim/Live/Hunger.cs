@@ -150,7 +150,7 @@ public static class Hunger
             var at = running.Any((action) => action.Type == "use" && action.ObjectId == obj.Id);
             var coming = running.Any((action) => action.Type == "go" && action.Next?.ObjectId == obj.Id);
             if (!at && !coming && other.Queue?.Any((item) => item.ObjectId == obj.Id) != true) continue;
-            if (at || one != null || other.Role == "player" || other.Needs.Hunger < agent.Needs.Hunger + 8 || running.Any((action) => action.Type is "shift" or "ride")) return null;
+            if (at || one != null || other.Role == "player" || !Consent.Yields(other, Consent.Breaks.Wish) || other.Needs.Hunger < agent.Needs.Hunger + 8 || running.Any((action) => action.Type is "shift" or "ride")) return null;
             one = other;
         }
         return one;
@@ -189,7 +189,7 @@ public static class Hunger
             // All but empty, only having it in front of them is eating. (On the way to it, with it further down a list of things to do, or
             // asleep on that list, one counted as seen to and went without for hours.)
             if (agent.Needs.Hunger < 5 && !running.Any((action) => action.Type == "use" && Meal(world, action) || action.Type == "ride")) Ask(world, agent);
-            if (Eating(world, agent)) continue;
+            if (Eating(world, agent) || !Consent.Yields(agent, Consent.Breaks.Need)) continue;
             if (running.Any(Bound)) continue;
             var asleep = SocialModel.PostureOf(agent) == "sleep";
             if (asleep && agent.Needs.Hunger >= WAKES) continue;

@@ -66,11 +66,15 @@ public static class Casts
     };
 
     /// <summary>A lane from this seed, played by its first household's first grown person until somebody is chosen.</summary>
-    public static World CreateLane(double seed)
+    public static World CreateLane(double seed) => CreateLane(seed, Array.Empty<string>());
+
+    /// <inheritdoc cref="CreateLane(double)"/>
+    /// <param name="not">First names that are spoken for, by a household of the player's own: whoever would have had one has another, and the lane is else the seed's.</param>
+    public static World CreateLane(double seed, IReadOnlyCollection<string> not)
     {
         var world = Casting.Empty(seed);
         var next = new RngStream(Salt(seed, "cast")).Next;
-        var homes = Draw(world, next);
+        var homes = Draw(world, next, not);
         var ids = homes.Select((home) => Casting.Place(world, home)).ToList();
         Between(world, next, homes, ids);
         Casting.Open(world);
@@ -91,7 +95,7 @@ public static class Casts
     static double Between(double from, double to, Func<double> next) => Math.Floor(from + next() * (to - from + 1));
 
     /// <summary>The households: five or six houses lived in, a mix that has children, somebody old and enough hands for the work.</summary>
-    static List<CastHousehold> Draw(World world, Func<double> next)
+    static List<CastHousehold> Draw(World world, Func<double> next, IReadOnlyCollection<string> not)
     {
         // (Ash House, in the middle of everything, is always lived in; one or two others stand empty, and may not for long.)
         var houses = Lodging.HOUSES.Where((house) => house != "ash-house").OrderBy((_) => next()).Prepend("ash-house").Take(next() < 0.55 ? 6 : 5).ToList();
@@ -130,7 +134,11 @@ public static class Casts
                     skills.Add((crew.Second, Math.Floor(next() * 22)));
                 }
                 if (years[k] >= 12 && next() < 0.7) skills.Add((Pick(Skills.IDS.Where((id) => skills.All((had) => had.Item1 != id)).ToList(), next), Math.Floor(6 + next() * (14 + been * 34))));
-                people.Add(new CastPerson(Taken(frame == "feminine" ? fem : masc), last, years[k], frame) { Nature = nature, Career = career, Rung = career != null && been > 0.4 && next() < 0.45 ? 1 : 0, Skills = skills, Story = Past(years[k], next) });
+                var pool = frame == "feminine" ? fem : masc;
+                var first = Taken(pool);
+                // (The last of the list, or everybody after them would be called something else.)
+                if (not.Contains(first) && pool.FindLastIndex((name) => !not.Contains(name)) is >= 0 and var spare) { first = pool[spare]; pool.RemoveAt(spare); }
+                people.Add(new CastPerson(first, last, years[k], frame) { Nature = nature, Career = career, Rung = career != null && been > 0.4 && next() < 0.45 ? 1 : 0, Skills = skills, Story = Past(years[k], next) });
             }
             var grown = years.Count((age) => age >= Grown.YEARS);
             var own = years.Max() >= 40 ? next() < 0.7 : next() < 0.2;
@@ -202,6 +210,8 @@ public static class Casts
     static void Between(World world, Func<double> next, List<CastHousehold> homes, List<List<string>> ids)
     {
         var people = homes.SelectMany((home, h) => home.People.Select((person, p) => (Home: h, Person: person, Id: ids[h][p]))).Where((row) => row.Person.Years >= 13).ToList();
+        var close = new HashSet<(int, int)>();
+        static (int, int) Houses(int a, int b) => a < b ? (a, b) : (b, a);
         var made = new HashSet<string>();
         var wanted = Between(4, 7, next);
         for (var tries = 0; tries < 200 && made.Count < wanted; tries++)
@@ -214,11 +224,15 @@ public static class Casts
             var (one, two) = (world.Agents.First((agent) => agent.Id == a.Id), world.Agents.First((agent) => agent.Id == b.Id));
             var romantic = kind is "exes" or "secret_crush" or "dating";
             if (romantic && (!LifeStages.RomanceFits(world, one, two) || kind != "exes" && (Life.Taken(world, one.Id, two.Id) || Life.Taken(world, two.Id, one.Id)))) continue;
+            if (romantic && (SocialModel.IsKin(world, one.Id, two.Id) || Family.Relation(world, one.Id, two.Id) != "")) continue;
             if (kind == "siblings" && (gap > 14 || a.Person.Years < 18 || b.Person.Years < 18 || Life.PartnerOf(world, one.Id) == two.Id || SocialModel.IsKin(world, one.Id, two.Id))) continue;
+            // (A brother in the one house makes an aunt or an uncle of somebody in the other: not where two of the same houses have been close.)
+            if (kind == "siblings" && close.Contains(Houses(a.Home, b.Home))) continue;
             if (kind is "rivals" or "enemies" && (gap > 20 || !Grown.Is(one) || !Grown.Is(two))) continue;
             if (!Grown.Is(one) != !Grown.Is(two) && kind is not ("neighbours" or "acquaintances")) continue;
             Casting.Tie(world, one.Id, two.Id, kind);
             made.Add(a.Id + b.Id);
+            if (romantic) close.Add(Houses(a.Home, b.Home));
         }
         // Everyone else has at least nodded over a hedge, some more than others: nobody starts among strangers only.
         foreach (var a in people)

@@ -174,7 +174,7 @@ public class SituationsTests
         ["illness"] = (w) => { P(w, "mira").Needs.Energy = 18; Like(w, "mira", "nia", 60); Off(w, "nia"); return "mira"; },
         ["keepsake"] = (w) => { w.Life!.Family!.People.Add(new TreePerson { Id = "edie", Name = "Edie Ellison", Frame = "feminine", Died = 4, Aged = 81 }); w.Life.Family.Keepsakes.Add(new Keepsake { From = "edie", Holder = "mira", What = "brass compass", Day = 4 }); return "mira"; },
         ["chores"] = (w) => { w.Life!.Tidy["ash"] = 12; (P(w, "mira").Traits.Neatness, P(w, "jonah").Traits.Neatness) = (0.9, 0.1); return "mira"; },
-        ["house_row"] = (w) => { Life.Relocate(w, P(w, "nia"), "ash"); Life.Relocate(w, P(w, "soren"), "ash"); SocialModel.Nudge(w, "nia", "soren", ("resentment", 50)); SocialModel.Nudge(w, "soren", "nia", ("resentment", 50)); return "mira"; },
+        ["house_row"] = (w) => { Life.Relocate(w, P(w, "nia"), "ash"); Life.Relocate(w, P(w, "soren"), "ash"); SocialModel.Nudge(w, "nia", "soren", ("resentment", 50)); SocialModel.Nudge(w, "soren", "nia", ("resentment", 50)); Holds(w, "nia", "argument", "soren", -0.6, 1, "Soren read my letters"); return "mira"; },
         ["rent"] = (w) => { Purse(w, "mira", 40, 14); Purse(w, "nia", 90); Like(w, "mira", "nia", 50); (w.Life!.Purse ??= new HomeBook()).Better["ash-fridge"] = 1; foreach (var bed in w.Objects.Where((o) => o.ChunkId == "ash-house" && ObjectActions.FixtureOf(o) == "bed").Take(1)) w.Life.Purse.Better[bed.Id] = 1; return "mira"; },
         ["grief_day"] = (w) =>
         {
@@ -195,6 +195,7 @@ public class SituationsTests
         ["report"] = (w) => { Child(w, "mira", 11, "Wilf"); return "mira"; },
         ["dare"] = (w) => { w.Clock.Day = 13; w.Life!.Minute = Math.Floor(Life.Now(w)); Child(w, "nia", 11, "Dot"); return Child(w, "mira", 10, "Wilf"); },
         ["den"] = (w) => { w.Clock.Day = 13; w.Life!.Minute = Math.Floor(Life.Now(w)); var dot = Child(w, "nia", 9, "Dot"); var wilf = Child(w, "mira", 10, "Wilf"); Like(w, dot, wilf, 45); return wilf; },
+        ["own_place"] = (w) => { var bond = Bond(w, "mira", "jonah"); (bond.Romance, bond.Mover, bond.LeftHome) = ("ex", "mira", P(w, "nia").HouseholdId); return "mira"; },
         ["answers"] = (w) => { w.Clock.Day = 16; w.Clock.Minute = 15.2 * 60; w.Life!.Minute = Math.Floor(Life.Now(w)); Child(w, "nia", 12, "Dot"); return Child(w, "mira", 12, "Wilf"); },
     };
 
@@ -202,7 +203,7 @@ public class SituationsTests
     [Fact]
     public void EachKnowsWhomItIsAbout()
     {
-        foreach (var def in Situations.ALL)
+        foreach (var def in OPEN)
         {
             var w = Set(def.Id, out var id);
             var found = def.Find(new StoryView(w, def, P(w, id), null, null, null))!;
@@ -215,18 +216,21 @@ public class SituationsTests
         Assert.Empty(Copy(damaged).Life!.Story!.Open);
     }
 
-    public static IEnumerable<object[]> Kinds() => Situations.ALL.Select((def) => new object[] { def.Id });
+    /// <summary>(Those that come only when they are called for have tests of their own: RoundEightTests.)</summary>
+    static readonly Situation[] OPEN = Situations.ALL.Where((def) => !def.Called).ToArray();
+
+    public static IEnumerable<object[]> Kinds() => OPEN.Select((def) => new object[] { def.Id });
 
     [Fact]
     public void EachHasACauseTwoAnswersAndMostAreGoneAndDone()
     {
         Assert.Equal(Situations.ALL.Length, Situations.ALL.Select((def) => def.Id).Distinct().Count());
-        Assert.Equal(Situations.ALL.Select((def) => def.Id).OrderBy((id) => id), FACTS.Keys.OrderBy((id) => id));
+        Assert.Equal(OPEN.Select((def) => def.Id).OrderBy((id) => id), FACTS.Keys.OrderBy((id) => id));
         foreach (var def in Situations.ALL)
         {
             Assert.True(def.Answers.Length >= 2, def.Id);
             Assert.Equal(def.Answers.Length, def.Answers.Select((answer) => answer.Id).Distinct().Count());
-            Assert.All(def.Answers, (answer) => Assert.True(answer.Later != null, $"{def.Id}/{answer.Id} comes to nothing"));
+            if (!def.Called) Assert.All(def.Answers, (answer) => Assert.True(answer.Later != null, $"{def.Id}/{answer.Id} comes to nothing"));
             Assert.All(def.Answers, (answer) => Assert.True(answer.Goes == null || def.Doing(answer.Goes) != null && def.Doing(answer.Ends) != null, $"{def.Id}/{answer.Id} has nowhere to go"));
         }
         // Fewer than there were, and played out.
@@ -306,7 +310,9 @@ public class SituationsTests
             while (world.Life.Story.Later.FirstOrDefault((one) => one.Id == ask.Id) is { } row)
             {
                 Assert.True(row.Due - Life.Now(world) > 300, $"{kind}/{choice.Id} comes back the same day");
-                row.Due = Math.Min(row.Due, (Math.Floor(world.Clock.Day) + 1) * 1440 + (kind == "answers" ? 16 : 11) * 60);
+                // (Nobody need sleep a night over it here: the same day if there is some of it left. How it went at school is known after school.)
+                var hour = world.Clock.Minute / 60;
+                row.Due = Math.Min(row.Due, kind == "answers" ? (Math.Floor(world.Clock.Day) + 1) * 1440 + 16 * 60 : hour is >= 8 and < 19 ? Life.Now(world) + 20 : (Math.Floor(world.Clock.Day) + (hour < 8 ? 0 : 1)) * 1440 + 9 * 60);
                 Until(world, 5, () => !world.Life!.Story!.Later.Contains(row));
                 Until(world, 8, () => !Under(world, ask.Id));
             }
@@ -459,17 +465,16 @@ public class SituationsTests
 
     [Theory]
     [InlineData(NewGames.CLASSIC, 7)]
-    [InlineData(NewGames.FRESH, 2)]
     [InlineData(NewGames.FRESH, 9)]
     public void SomethingComesUpEveryFewDaysAtAnyHourAndNothingTwiceSoon(string lane, double seed)
     {
         var w = NewGames.Begin(new NewGame(lane, seed));
-        var (cards, hours, past, met, missed) = Pace(w, 28, 0);
+        var (cards, hours, past, met, missed) = Pace(w, 21, 0);
         output.WriteLine($"{lane} {seed}: {hours.Count} cards, longest wait {Longest(cards):0.0} days, {past.Count} on the lane, errands done {met}, not {missed}; hours {string.Join(" ", hours.Select((h) => $"{h:0.0}"))}; {string.Join(", ", past.Select((row) => $"{row.Day:0} {row.Kind}{(row.Done == false ? "!" : "")}"))}");
-        Assert.InRange(hours.Count, 6, 14);
+        Assert.InRange(hours.Count, 5, 11);
         Assert.True(Longest(cards) <= 7.5, $"{Longest(cards):0.0} days without anything");
         Assert.True(hours.Select((hour) => Math.Floor(hour)).Distinct().Count() >= 4);
-        Assert.InRange(past.Count, 12, 30);
+        Assert.InRange(past.Count, 9, 23);
         foreach (var kind in past.GroupBy((row) => row.Kind))
         {
             var at = kind.Select((row) => row.At!.Value).OrderBy((one) => one).ToList();

@@ -154,6 +154,8 @@ public sealed class PlaySession : IHudSession, IDisposable
             Sim.Post((world) =>
             {
                 foreach (var line in Actions.TakeNotices(world)) _notices.Enqueue(line);
+                // (Something to answer that will not wait long: the clock goes at its ordinary pace until it is answered.)
+                if (Director.Pace(Director.Pressing(world), world.Clock.TimeScale, ref _hurry, ref _pressing) is { } pace) world.Clock.TimeScale = pace;
                 foreach (var pop in Feedback.Take(world, Godot.Time.GetTicksMsec() / 1000.0)) _pops.Enqueue(pop);
                 world.Watch = new Watch { X = cameraX, Z = cameraZ };
                 return world;
@@ -171,6 +173,9 @@ public sealed class PlaySession : IHudSession, IDisposable
     bool _failed;
 
     /// <summary>Build the HUD's state on the sim thread (now, before the next substep).</summary>
+    double? _hurry;
+    bool _pressing;
+
     public void CaptureHud()
     {
         _capturing = true;
@@ -238,8 +243,10 @@ public sealed class PlaySession : IHudSession, IDisposable
                 break;
             }
         }
-        Controlled = found;
         var id = found?.Id;
+        // (The lane has not heard yet of the one just chosen by Tab: until it has, it is still them, or the next Tab set out from the one before.)
+        if (_wanted != null && id != _wanted && Agent(_wanted) is { } coming && Godot.Time.GetTicksMsec() - _wantedAt < 2000) (Controlled, id) = (coming, _wanted);
+        else (Controlled, _wanted) = (found, null);
         if (id != ControlledId)
         {
             ControlledId = id;
@@ -317,23 +324,30 @@ public sealed class PlaySession : IHudSession, IDisposable
     public void Duty(DutyOrder order) => OnPlayer((world, agent) => Actions.PerformDuty(world, agent, order));
 
     /// <summary>Control this person instead (their household's member, or anyone's): roles move as switchHousehold moves them.</summary>
-    public void Control(string agentId) => Sim.Post((world) =>
+    public void Control(string agentId)
     {
-        var next = world.Agents.FirstOrDefault((item) => item.Id == agentId);
-        if (next != null) Consent.Control(world, next);
-        return world;
-    });
+        _wanted = null;
+        Sim.Post((world) =>
+        {
+            var next = world.Agents.FirstOrDefault((item) => item.Id == agentId);
+            if (next != null) Consent.Control(world, next);
+            return world;
+        });
+    }
 
     /// <summary>The next person in a household (Tab): the controlled household's members first, then the other households'.</summary>
+    string? _round, _tabbed, _wanted;
+    ulong _wantedAt;
+
     public void ControlNext(int step = 1)
     {
-        var people = Snapshot.Agents.Where((agent) => agent.HouseholdId != "").OrderBy((agent) => agent.HouseholdId == Controlled?.HouseholdId ? 0 : 1).ThenBy((agent) => agent.HouseholdId, StringComparer.Ordinal).ToList();
-        if (people.Count == 0) return;
-        var at = people.FindIndex((agent) => agent.Id == ControlledId);
-        var next = people[((at < 0 ? 0 : at + step) % people.Count + people.Count) % people.Count];
-        Control(next.Id);
-        ControlledId = next.Id;
-        ControlledChanged?.Invoke(next.Id);
+        // (Come to by Tab, they are still on the round that began at the last household chosen some other way.)
+        if (_tabbed == null || _tabbed != ControlledId) _round = Controlled?.HouseholdId;
+        if (Consent.Next(Snapshot.Agents.Select((agent) => (agent.Id, agent.HouseholdId)), ControlledId, _round, step) is not { } next) return;
+        Control(next);
+        _tabbed = ControlledId = _wanted = next;
+        _wantedAt = Godot.Time.GetTicksMsec();
+        ControlledChanged?.Invoke(next);
     }
 
     /// <summary>The click's default: the first offer of a piece, or a walk to the floor point.</summary>

@@ -36,7 +36,7 @@ internal static class Workday
     {
         if (a.Role != "resident" || act.Stage != "hold" || act.Verb is "sleep" or "care" ||
             act.Clip is not ("sit" or "recline" or "work" or "dance" or "listen" or "watch" or "read" or "tidy" or "strum" or "admire" or "exercise") ||
-            a.Queue is { Count: > 0 } || a.Channels?.Hands != null || Commute.Today(w, a) is not { } job ||
+            a.Queue is { Count: > 0 } || !Consent.Yields(a, Consent.Breaks.Wish) || a.Channels?.Hands != null || Commute.Today(w, a) is not { } job ||
             w.Clock.Minute < job.Start - 120 || w.Clock.Minute >= job.Start ||
             SocialModel.GroupOf(w, a.Id) != null || Channels.LiveTalk(a) != null ||
             w.Agents.Any(other => Channels.LiveTalk(other)?.PartnerId == a.Id) ||
@@ -60,23 +60,18 @@ internal static class Workday
     }
 
     // When a whole walk didn't fit, use spare time for a stretch on foot
-    // instead of sitting in the break room. Only change the final straight leg.
-    internal static void LastStop(World w, Agent a, CommuteAim aim, System.Collections.Generic.List<Spot> stops)
+    // instead of sitting in the break room: the car stops that much sooner.
+    internal static double LastStop(World w, Agent a, CommuteAim aim, double from, double to, double seconds)
     {
         if (aim.Place != "work" || a.Role != "resident" || a.Commute?.Status != "going" ||
             !Autonomy.Full(a) || a.Needs.Hunger < 25 || Weathers.WeatherOf(w).Wet ||
-            Commute.Today(w, a) is not { } job || stops.Count == 0) return;
-        var left = job.Start - w.Clock.Minute;
-        var last = new Spot(a.X, a.Z);
-        foreach (var stop in stops)
-        {
-            left -= double.Hypot(stop.X - last.X, stop.Z - last.Z) * Time.DEFAULT_TIMESCALE / Actions.RIDE_SPEED;
-            last = stop;
-        }
-        var from = stops.Count > 1 ? stops[^2].X : a.X;
-        var extra = Math.Min(Math.Abs(last.X - from) - 1, (left - 11) / (Time.DEFAULT_TIMESCALE *
+            Commute.Today(w, a) is not { } job) return to;
+        // (From the stop by the door they still go in, round a corner or two, and sit down to it.)
+        var inside = Math.Abs(job.Site.UseX - to) + Math.Abs(job.Site.UseZ - Road.WaitZ(Road.North(job.Site.UseZ)));
+        var left = job.Start - w.Clock.Minute - (seconds + inside / Actions.WALK_SPEED) * Time.DEFAULT_TIMESCALE;
+        var extra = Math.Min(Math.Abs(to - from) - 2 * Road.SwerveX - 1, (left - 6) / (Time.DEFAULT_TIMESCALE *
             (1 / Actions.WALK_SPEED - 1 / Actions.RIDE_SPEED)));
-        if (extra > 5) stops[^1] = new Spot(last.X + Math.Sign(from - last.X) * extra, last.Z);
+        return extra > 5 ? to + Math.Sign(from - to) * extra : to;
     }
 
     internal static void Minute(World w, Agent a, double minute)

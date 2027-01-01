@@ -50,7 +50,7 @@ public partial class BakeFigures : Node
         catch (Exception error) { wrong++; GD.PrintErr($"Bake: no skin relief: {error}"); }
         var files = new DirectoryInfo(to).GetFiles().Where((f) => f.Extension is ".figure" or ".near").ToList();
         GD.Print($"Bake: {people} people, {files.Count} files, {files.Sum((f) => f.Length) >> 20} MB");
-        GetTree().Quit(wrong == 0 && files.Count >= people * 2 ? 0 : 1);
+        WayOut.Quit(GetTree(), wrong == 0 && files.Count >= people * 2 ? 0 : 1);
     }
 
     static string EngineNotices()

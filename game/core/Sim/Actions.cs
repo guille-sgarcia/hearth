@@ -142,6 +142,7 @@ public static partial class Actions
             if (channels.Get(channel) == finished) channels.Set(channel, null);
             channels.Paused = channels.Paused.Where(item => item.Action != finished).ToList();
             if (finished.Type == "use") ReleaseUse(world, agent, finished);
+            StepOut(world, agent, finished);
             if (next == null && finished.Type == "go" && finished.Next!.Type == "use") ReleaseFollowup(world, agent, finished.Next);
         }
         if (next != null) Channels.Place(channels, next, next.Type == "go");
@@ -167,6 +168,7 @@ public static partial class Actions
             {
                 if (action.Type == "use") ReleaseUse(world, agent, action);
             });
+        if (lived && channels.Posture is { Type: "ride", Along: null, Aim: { } aim }) channels.Set("posture", AnotherCar(aim));
         if (wake)
         {
             var posture = channels.Posture;
@@ -250,6 +252,7 @@ public static partial class Actions
 
     public static void CancelAction(World world, Agent agent)
     {
+        Consent.SetAside(agent);
         if (agent.Life != null) agent.Life.SelfDirected = null;
         var talk = Channels.LiveTalk(agent);
         var running = Channels.RunningActivities(agent);
@@ -259,6 +262,7 @@ public static partial class Actions
         if (talk != null) EndPartnerTalk(world, agent, talk);
         ReleaseObject(world, agent);
         agent.Queue = new List<QueuedUse>();
+        StepOut(world, agent, PostureOf(agent));
         Channels.ClearChannels(agent);
         if (calling?.Type == "use") EndAnswers(world, calling.ObjectId!);
         if (slept) Dress.ChangeInto(world, agent, "everyday", "wake");
@@ -309,6 +313,7 @@ public static partial class Actions
     /// </summary>
     public static void StopAction(World world, Agent agent)
     {
+        Consent.SetAside(agent);
         if (agent.Role == "player" && agent.Life != null)
         {
             agent.Life.IdleSince = null;
@@ -448,6 +453,7 @@ public static partial class Actions
         BuildLife.PublishHousehold(world);
         if (OnTheWay(world, agent, x, z, next, story)) return;
         ReleaseSupersededWalk(world, agent, next);
+        StepOut(world, agent, PostureOf(agent));
         var answering = next.Type == "use" && next.Clip == "answer";
         if (next.Type == "use" && !answering)
         {
@@ -515,6 +521,7 @@ public static partial class Actions
             var around = open ?? FloorPath(world, agent, agent.X, agent.Z, x, z, story);
             if (around == null && story == 0 && Rhythm.On(world) && Layout.InsideClosedHouse(agent.X, agent.Z) == null)
                 around = StepBackToStreet(world, agent, x, z);
+            if (around == null && Rhythm.On(world)) around = ThreadOut(world, agent, x, z, story);
             waypoints = around != null ? AtStory(around, story) : null;
         }
         if (waypoints != null && waypoints.Count == 1 && JsMath.Hypot(waypoints[0].X - agent.X, waypoints[0].Z - agent.Z) > 1.2)
@@ -549,7 +556,7 @@ public static partial class Actions
             climbed.AddRange(onward.Select(point => new Waypoint(point.X, point.Z, story)));
             waypoints = climbed;
         }
-        return waypoints is { Count: > 0 } ? SmoothWaypoints(waypoints, world, agent) : null;
+        return waypoints is { Count: > 0 } ? SmoothWaypoints(world, agent, waypoints) : null;
     }
 
     // A pedestrian can squeeze between a tree and a hedge, then find no
@@ -569,6 +576,60 @@ public static partial class Actions
             if (rest == null) return null;
             rest.Insert(0, new PathPoint(px, pz));
             return rest;
+        }
+        return null;
+    }
+
+    // Between the yard bench and the hedge at Ash there is a gap a person can edge
+    // through, round a corner and off the grid, so no route and no straight step led
+    // out of it. From a pocket like that, look for the way by the decimetre.
+    static List<PathPoint>? ThreadOut(World world, Agent a, double x, double z, double story)
+    {
+        if (Grid.PocketAt(a.X, a.Z, story) is not { } pocket) return null;
+        const int reach = 25;
+        Spot At((int X, int Z) at) => new(a.X + at.X * .1, a.Z + at.Z * .1);
+        bool Open(Spot from, Spot to) => SegmentClear(from.X, from.Z, to.X, to.Z, story, Grid.PINCH_RADIUS);
+        // (Pressed against something, the first step may be as tight as they already stand.)
+        var tight = Math.Min(Grid.PINCH_RADIUS, ClearRadius(a.X, a.Z, story));
+        var parent = new Dictionary<(int X, int Z), (int X, int Z)>();
+        var queue = new Queue<(int X, int Z)>();
+        for (var dx = -2; dx <= 2; dx++)
+        for (var dz = -2; dz <= 2; dz++)
+        {
+            var p = At((dx, dz));
+            if (!GapFits(p.X, p.Z, story) || Bodies.BlockedByBody(world, a, p.X, p.Z) || !SegmentClear(a.X, a.Z, p.X, p.Z, story, tight)) continue;
+            parent[(dx, dz)] = (dx, dz);
+            queue.Enqueue((dx, dz));
+        }
+        while (queue.TryDequeue(out var cell))
+        {
+            var here = At(cell);
+            if (!pocket.Contains(Grid.CellOf(here.X, here.Z)) && !Grid.BodyBlocked(here.X, here.Z, Grid.BODY_RADIUS, story) && Grid.PocketAt(here.X, here.Z, story) == null)
+            {
+                var rest = FloorPath(world, a, here.X, here.Z, x, z, story);
+                if (rest == null) return null;
+                var last = here;
+                rest.Insert(0, new PathPoint(here.X, here.Z));
+                for (var at = cell; at != parent[at]; at = parent[at])
+                {
+                    if (Open(At(parent[at]), last)) continue;
+                    last = At(at);
+                    rest.Insert(0, new PathPoint(last.X, last.Z));
+                }
+                var first = cell;
+                while (first != parent[first]) first = parent[first];
+                rest.Insert(0, new PathPoint(At(first).X, At(first).Z));
+                return rest;
+            }
+            foreach (var (dx, dz) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
+            {
+                var next = (X: cell.X + dx, Z: cell.Z + dz);
+                if (Math.Abs(next.X) > reach || Math.Abs(next.Z) > reach || parent.ContainsKey(next)) continue;
+                var p = At(next);
+                if (!GapFits(p.X, p.Z, story) || Bodies.BlockedByBody(world, a, p.X, p.Z)) continue;
+                parent[next] = cell;
+                queue.Enqueue(next);
+            }
         }
         return null;
     }
@@ -619,7 +680,7 @@ public static partial class Actions
         return false;
     }
 
-    static List<Waypoint> SmoothWaypoints(List<Waypoint> points, World? world = null, Agent? agent = null)
+    static List<Waypoint> SmoothWaypoints(World world, Agent agent, List<Waypoint> points)
     {
         var output = new List<Waypoint>();
         var run = new List<Waypoint>();
@@ -627,7 +688,7 @@ public static partial class Actions
         void Flush()
         {
             if (run.Count == 0) return;
-            output.AddRange(SmoothRun(run, story ?? 0, Standing(world, agent, story ?? 0, points[^1], run)));
+            output.AddRange(SmoothRun(world, agent, run, story ?? 0, Standing(world, agent, story ?? 0, points[^1], run)));
             run = new List<Waypoint>();
         }
         foreach (var point in points)
@@ -645,7 +706,7 @@ public static partial class Actions
 
     // (The way round somebody is a corner like any other, and was cut off like any other: straight through them, again each
     // time a new way was looked for. One stood an evening against a neighbour, with the whole lane free on the other side of a tree.)
-    static List<Waypoint> SmoothRun(List<Waypoint> points, double story, List<Avoid>? bodies = null)
+    static List<Waypoint> SmoothRun(World world, Agent agent, List<Waypoint> points, double story, List<Avoid>? bodies)
     {
         if (points.Count <= 2) return points;
         var pulled = new List<Waypoint> { points[0] };
@@ -653,7 +714,9 @@ public static partial class Actions
         while (i < points.Count - 1)
         {
             var j = points.Count - 1;
-            while (j > i + 1 && (Through(bodies, points[i], points[j]) || !SegmentClear(points[i].X, points[i].Z, points[j].X, points[j].Z, story, Grid.BODY_RADIUS))) j -= 1;
+            while (j > i + 1 && (Through(bodies, points[i], points[j]) || !SegmentClear(points[i].X, points[i].Z, points[j].X, points[j].Z, story, Grid.BODY_RADIUS) ||
+                // (The way round a car that stands is not pulled straight again, through it.)
+                CarBetween(world, agent, points[i].X, points[i].Z, points[j].X, points[j].Z, story))) j -= 1;
             pulled.Add(points[j]);
             i = j;
         }
@@ -808,6 +871,7 @@ public static partial class Actions
             if (JsMath.Hypot(other.X - goalX, other.Z - goalZ) < 0.35) continue;
             avoid.Add(new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.06));
         }
+        AvoidCars(world, agent, story, goalX, goalZ, avoid);
         return avoid;
     }
 
@@ -824,6 +888,12 @@ public static partial class Actions
     static bool RouteCrowded(World world, Agent agent, List<PathPoint> points, double story)
     {
         var goal = points.Count > 0 ? points[^1] : null;
+        var (fromX, fromZ) = (agent.X, agent.Z);
+        foreach (var point in points)
+        {
+            if (CarBetween(world, agent, fromX, fromZ, point.X, point.Z, story)) return true;
+            (fromX, fromZ) = (point.X, point.Z);
+        }
         foreach (var other in world.Agents)
         {
             if (other.Id == agent.Id || StoryOf(other) != story) continue;

@@ -267,7 +267,8 @@ public class RoundTwoTests
         SocialModel.FormGroup(world, three.Select((agent) => agent.Id).ToList(), "stand", "chat", three[0].Id, three[1].Id, 60);
         var rider = three[2];
         rider.Action = new SimAction { Type = "ride", Waypoints = new() { new Waypoint(60, -4.2) }, Aim = new CommuteAim { Place = "work", WorkplaceId = "reading-room" } };
-        for (var i = 0; i < 16; i++) SimLoop.Simulate(world, 0.5);
+        // (A cab gives way to whoever is in the road, and sets off gently.)
+        for (var i = 0; i < 60 && rider.X <= 10; i++) SimLoop.Simulate(world, 0.5);
         Assert.Null(SocialModel.GroupOf(world, rider.Id));
         Assert.True(rider.X > 10, $"got as far as {rider.X:0.0}");
     }

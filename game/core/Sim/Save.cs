@@ -258,6 +258,7 @@ public static class SaveFormat
         if (Broken(world) is { } broken) throw new InvalidDataException($"Save is damaged ({broken})");
         Upkeep.Labels(world);
         RunNote.Restore(world);
+        Actions.JoinRoads(world);
         // (Their mood is worked out once a sim minute and not saved: worked out again now, not nought until the next.)
         foreach (var agent in world.Agents)
         {
@@ -402,7 +403,7 @@ public static class SaveFormat
     static bool Whole(Action? action) => action == null || (action.Type switch
     {
         "go" => action.Next is { } next && Whole(next) && Walkable(action.Waypoints),
-        "ride" => Whole(action.Aim) && Walkable(action.Waypoints),
+        "ride" => Whole(action.Aim) && Walkable(action.Waypoints) && Actions.OnItsWay(action),
         "use" => action.ObjectId != null && action.Verb != null && (action.Clip == null || ObjectActions.ENTER_SECONDS.ContainsKey(action.Clip)) && Finite(action.Remaining) && (action.StageTime == null || Finite(action.StageTime)),
         "talk" => action.PartnerId != null && Finite(action.Remaining),
         "shift" => action.WorkplaceId != null && Finite(action.Banked),

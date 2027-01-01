@@ -46,6 +46,8 @@ public sealed record StoryAnswer(string Id, Func<StoryView, string> Label, strin
     public double Price { get; init; }
     /// <summary>Whether it can be done at all as things are (null: always).</summary>
     public Func<StoryView, bool>? If { get; init; }
+    /// <summary>It is done without the others the card names: what is begun goes on whatever becomes of them.</summary>
+    public bool Alone { get; init; }
     /// <summary>
     /// It asks something of the other one that is theirs to give: their marks, their child, their heart. Not what a neighbour settles on
     /// when the other one is of the player's household, who has not been asked.
@@ -62,11 +64,16 @@ public sealed record Situation(string Id, string Title, double Weight, Func<Stor
     /// <summary>For those from eight to seventeen, and only them. Everything else is for grown people only.</summary>
     public bool Young { get; init; }
 
+    /// <summary>It does not come up by itself: what it is about puts it to the player when it is so (<see cref="Care"/>), and never to a neighbour.</summary>
+    public bool Called { get; init; }
+
     /// <summary>Whether what it came of is still so, and what is said when it is not (an answer came too late, or things moved on).</summary>
     public Func<StoryView, bool> Still { get; init; } = (_) => true;
     public Func<StoryView, string> Past { get; init; } = (v) => $"By the time {v.M} had made up their mind there was nothing left to decide";
     /// <summary>What is said when the player gave no answer. Nothing was done: a card changes nothing by being there, only by being answered.</summary>
-    public Func<StoryView, string> Unanswered { get; init; } = (v) => $"{v.M} did nothing about it, and it came to nothing";
+    public Func<StoryView, string> Unanswered { get; init; } = (v) => $"{v.M} did nothing about it";
+    /// <summary>What becomes of it when nobody says anything, as the card tells it beforehand.</summary>
+    public string Else { get; init; } = "nothing is done";
     /// <summary>What there is to go and do.</summary>
     public StoryDoing[] Errands { get; init; } = Array.Empty<StoryDoing>();
     /// <summary>The hours of the day it can come up, and the minutes there are to answer.</summary>
@@ -84,16 +91,17 @@ public sealed record Situation(string Id, string Title, double Weight, Func<Stor
 /// </summary>
 public static partial class Situations
 {
-    public static readonly Situation[] ALL = Lane().Concat(Neighbourly()).Concat(Everyday()).Concat(Home()).Concat(Heart()).Concat(Children()).ToArray();
+    public static readonly Situation[] ALL = Lane().Concat(Neighbourly()).Concat(Everyday()).Concat(Home()).Concat(Heart()).Concat(Children()).Concat(Care_()).ToArray();
 
     static readonly Dictionary<string, Situation> BY = ALL.ToDictionary((def) => def.Id);
 
     /// <summary>Those that can be about nobody else, and those that are about two others. Every other one is about one.</summary>
-    static readonly HashSet<string> NOBODY = new() { "relative", "illness", "keepsake", "rent", "grief_day", "poach", "savings", "messy_house" };
+    static readonly HashSet<string> NOBODY = new() { "relative", "illness", "keepsake", "rent", "grief_day", "poach", "savings", "messy_house", "minding" };
     static readonly HashSet<string> TWO = new() { "confidence", "peacemaker", "rumour", "house_row", "introduce", "host", "jealous", "orchard" };
 
     /// <summary>Everybody it is about is there: a save with one of them missing has nothing to tell it by.</summary>
-    internal static bool Complete(string kind, string? other, string? third) => (other != null || NOBODY.Contains(kind)) && (third != null || !TWO.Contains(kind));
+    /// <param name="by">The answer given or the errand under way, where there is one: some of them need nobody else.</param>
+    internal static bool Complete(string kind, string? other, string? third, string? by = null) => by != null && Def(kind)?.Answers.Any((answer) => answer.Alone && (answer.Id == by || answer.Goes == by)) == true || (other != null || NOBODY.Contains(kind)) && (third != null || !TWO.Contains(kind));
 
     public static Situation? Def(string? id) => id != null && BY.TryGetValue(id, out var def) ? def : null;
 
@@ -105,6 +113,7 @@ public static partial class Situations
     static StoryAnswer Goes(this StoryAnswer answer, string key, string? ends = null) => answer with { Goes = key, Ends = ends ?? key };
     static StoryAnswer Between(this StoryAnswer answer, double from, double to) => answer with { Hours = (from, to) };
     static StoryAnswer Costs(this StoryAnswer answer, double marks) => answer with { Price = marks };
+    static StoryAnswer Alone(this StoryAnswer answer) => answer with { Alone = true };
     static StoryAnswer Asking(this StoryAnswer answer) => answer with { Asks = true };
     static StoryAnswer When(this StoryAnswer answer, Func<StoryView, bool> can) => answer with { If = can };
 
@@ -158,6 +167,13 @@ public static partial class Situations
     static void Owe(StoryView v, Agent who, double arrears) =>
         v.World.Economy = v.World.Economy with { Households = v.World.Economy.Households.Select((home) => home.Id == who.HouseholdId ? home with { Arrears = Math.Max(0, arrears) } : home).ToList() };
 
+    /// <summary>The other one is of the household being played, and this is somebody else's story: nobody has asked them, so nothing is said of what they did or wrote.</summary>
+    static bool Unasked(StoryView v) => v.Other != null && LifeGoals.Played(v.World, v.Other) && !LifeGoals.Played(v.World, v.Me);
+
+    /// <summary>What two of them fell out over, as the one it hurt more remembers it. Null: there is nothing anybody could say it was.</summary>
+    static Memory? Over(StoryView v, Agent a, Agent b) => a.Memory.Where((m) => m.About == b.Id).Concat(b.Memory.Where((m) => m.About == a.Id)).Where((m) => m.Heard == null && (m.Slant ?? 0) < 0 && m.Kind is not ("story" or "drifted") && Life.Settles(m) && m.Text.Length > 0)
+        .OrderByDescending((m) => -(m.Slant ?? 0) * (m.Weight ?? 0)).ThenByDescending((m) => m.Day).FirstOrDefault();
+
     static string HomeName(StoryView v, Agent who) => v.World.Households.FirstOrDefault((home) => home.Id == who.HouseholdId)?.Name ?? "home";
     static bool Alone(StoryView v, Agent who) => v.World.Households.FirstOrDefault((home) => home.Id == who.HouseholdId)?.MemberIds.Count == 1 && !Family.InfantsAt(v.World, who.HouseholdId).Any();
     static string? Career(StoryView v, Agent who) => Careers.JobOf(v.World, who.Id)?.CareerId;
@@ -200,7 +216,7 @@ public static partial class Situations
     static bool Couple(StoryView v, Agent? a, Agent? b) => a != null && b != null && Life.PartnerOf(v.World, a.Id) == b.Id;
     static bool Together(Agent a, Agent? b) => a.HouseholdId == b?.HouseholdId;
     /// <summary>"reading glasses", "garden gloves": more than one of it, in a sentence.</summary>
-    static bool Many(string? what) => what != null && what.EndsWith('s') && !what.EndsWith("ss", StringComparison.Ordinal);
+    static bool Many(string? what) => what?.Split(" of ")[0] is { } head && head.EndsWith('s') && !head.EndsWith("ss", StringComparison.Ordinal);
 
     static double Now(StoryView v) => Life.Now(v.World);
     static double Evening(StoryView v) => (Today(v) + (v.World.Clock.Minute < 17.6 * 60 ? 0 : 1)) * 1440 + 18.2 * 60;

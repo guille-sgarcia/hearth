@@ -21,6 +21,7 @@ public static class Live
         Stamina(world);
         Autonomy.Interrupts(world);
         Hunger.Tick(world);
+        Consent.Tick(world);
         Headway.Tick(world);
         LiveOffers.Tidy(world);
         Plants.Tick(world);

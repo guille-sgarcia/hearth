@@ -470,7 +470,11 @@ public static class BuildLife
             OpenLawn = Rhythm.On(world),
         };
         var last = PUBLISHED;
-        if (last != null && last.Same(key)) return;
+        if (last != null && last.Same(key))
+        {
+            OnTheGreen.Publish(world);
+            return;
+        }
         PUBLISHED = key;
         var models = world.Buildings.Values.Where(Occupy.Placed).ToList();
         Occupy.PublishModels(models, AshBathOn(world), Rhythm.On(world));
@@ -480,6 +484,7 @@ public static class BuildLife
         foreach (var lot in models) AddObjects(lot, built);
         RestoreObjects(world, before, built);
         SyncBuiltins(world);
+        OnTheGreen.Publish(world);
     }
 
     static void AddObjects(HouseholdModel model, List<SimObject> built)
@@ -654,10 +659,8 @@ public static class BuildLife
             var action = agent.Action;
             if (action?.Type == "use" && ids.Contains(action.ObjectId!))
             {
-                var queue = agent.Queue;
                 before.TryGetValue(action.ObjectId!, out var was);
-                Actions.StopAction(world, agent);
-                agent.Queue = queue;
+                Consent.Ended(world, agent);
                 Actions.ReleaseObject(world, agent);
                 if (agent.Action?.Type == "use" && was != null)
                 {

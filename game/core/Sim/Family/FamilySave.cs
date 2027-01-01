@@ -82,8 +82,8 @@ public static class FamilySave
             infant.CaredAt = Finite(infant.CaredAt, 0);
             infant.Missed = Math.Max(0, Finite(infant.Missed, 0));
             if (infant.Held != null && world.Agents.FirstOrDefault((agent) => agent.Id == infant.Held)?.Life?.Carry != "baby") infant.Held = null;
-            if (infant.StaysWith != null && (!agents.Contains(infant.StaysWith) || infant.StaysUntil is not double until || !double.IsFinite(until))) infant.StaysWith = null;
-            if (infant.StaysWith == null) infant.StaysUntil = null;
+            if (infant.StaysWith != null && (!agents.Contains(infant.StaysWith) && infant.StaysWith != Care.MINDER || infant.StaysUntil is not double until || !double.IsFinite(until))) infant.StaysWith = null;
+            if (infant.StaysWith == null) (infant.StaysUntil, infant.Day) = (null, null);
             infant.Dear = Numbers(infant.Dear);
             infant.Traits ??= new Traits { Sociability = 0.5, Diligence = 0.5 };
             // (A home that is gone from the save is found again by Care, which asks the parents first.)
@@ -98,6 +98,12 @@ public static class FamilySave
         if (state.Span != null && (state.Span == "normal" || Array.IndexOf(Lifespan.SPANS, state.Span) < 0)) state.Span = null;
         state.Keepsakes = (state.Keepsakes ?? new()).Where((item) => item != null && tree.Contains(item.From ?? "") && !string.IsNullOrEmpty(item.What) && item.Holder != null).ToList();
         state.Occasions = (state.Occasions ?? new()).Where((item) => item != null && item.EventId != null && item.Kind is "birthday" or "farewell" && world.Town?.Events.Any((row) => row.Id == item.EventId) == true).ToList();
+        state.Minding = state.Minding?.Where((row) => row.Value != null && homes.Contains(row.Key) && row.Value.Kind is "" or "home" or "kin" or "paid" && double.IsFinite(row.Value.At) && double.IsFinite(row.Value.Days) && double.IsFinite(row.Value.Paid ?? 0)).ToDictionary((row) => row.Key, (row) => row.Value);
+        if (state.Minding?.Count == 0) state.Minding = null;
+        state.Neglect = state.Neglect?.Where((row) => row.Value != null && homes.Contains(row.Key) && double.IsFinite(row.Value.At) && double.IsFinite(row.Value.Stage) && double.IsFinite(row.Value.Due ?? 0)).ToDictionary((row) => row.Key, (row) => row.Value);
+        foreach (var row in state.Neglect?.Values.ToList() ?? new()) row.Who ??= "";
+        if (state.Neglect?.Count == 0) state.Neglect = null;
+        if (state.MindedDay is double minded && !double.IsFinite(minded)) state.MindedDay = null;
         state.Empty = Numbers(state.Empty);
         state.Counts = Numbers(state.Counts);
     }

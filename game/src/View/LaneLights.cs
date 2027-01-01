@@ -20,6 +20,9 @@ public sealed class LaneLights
         public required string Structure;
         public string Switch = "";
         public float Full;
+        /// <summary>People come right up to it: after dark it falls off gently, and gives what it did this far off (0: left as it is). See <see cref="LampView.Soft"/>.</summary>
+        public float Same;
+        public float Falloff = 1, Gentlest = LampView.Beside;
     }
 
     readonly List<Lamp> _lamps = new();
@@ -68,17 +71,17 @@ public sealed class LaneLights
                         omni.LightColor = new Color("#ffb060");
                         omni.OmniRange = 3.6f;
                         omni.OmniAttenuation = 1.2f;
-                        lamp = new Lamp { Light = omni, Kind = "bed", Structure = structure, Switch = "ash-lamp", Full = 1.6f };
+                        lamp = new Lamp { Light = omni, Kind = "bed", Structure = structure, Switch = "ash-lamp", Full = 1.6f, Same = 1.5f, Falloff = 1.2f };
                         break;
                     case "work":
                         omni.LightColor = new Color("#ffe6c4");
                         omni.OmniRange = 7.5f;
-                        lamp = new Lamp { Light = omni, Kind = "work", Structure = structure, Full = 1.2f };
+                        lamp = new Lamp { Light = omni, Kind = "work", Structure = structure, Full = 1.2f, Same = 2.5f, Falloff = 1.4f, Gentlest = LampView.Overhead };
                         break;
                     default:
                         omni.LightColor = new Color("#ffd2a8");
                         omni.OmniRange = 9f;
-                        lamp = new Lamp { Light = omni, Kind = "", Structure = structure, Full = 2.2f };
+                        lamp = new Lamp { Light = omni, Kind = "", Structure = structure, Full = 2.2f, Same = 3f, Falloff = 1.4f, Gentlest = LampView.Overhead };
                         break;
                 }
                 light = omni;
@@ -212,6 +215,11 @@ public sealed class LaneLights
                 _ => Mathf.Clamp((dark - 0.15f) / 0.6f, 0f, 1f),
             };
             var energy = on ? lamp.Full * level : 0f;
+            if (lamp.Same > 0)
+            {
+                (energy, float falloff) = LampView.Soft(energy, lamp.Falloff, lamp.Same, dark, lamp.Gentlest);
+                if (lamp.Light is OmniLight3D omni && omni.OmniAttenuation != falloff) omni.OmniAttenuation = falloff;
+            }
             lamp.Light.LightEnergy = energy;
             lamp.Light.Visible = energy > 0.01f;
             if (lamp.Kind is "" or "bed")

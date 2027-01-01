@@ -53,7 +53,7 @@ public class StoryTruthTests
         // (Out of the lane: across the water, to the rent agent, or for a present. Into it: the shop, by name.)
         var leaves = new Dictionary<string, double> { ["relative/money"] = -15, ["rent/pay"] = -14, ["savings/treat"] = -15 };
         var moved = 0;
-        foreach (var def in Situations.ALL)
+        foreach (var def in Situations.ALL.Where((def) => !def.Called))
         {
             var start = Card(def.Id, out var id);
             var ask = start.Life!.Story!.Open[0];
