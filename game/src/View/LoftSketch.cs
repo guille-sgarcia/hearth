@@ -15,7 +15,7 @@ public static class LoftSketch
     public static void Apply(Node3D city)
     {
         var which = OS.GetEnvironment("LOFT");
-        if (which is not ("a" or "b")) return;
+        if (which is not ("a" or "a2" or "b")) return;
         var all = new Dictionary<string, MeshInstance3D>();
         void Walk(Node n) { if (n is MeshInstance3D m && m.Name.ToString().StartsWith("ash-house_")) all[m.Name.ToString()] = m; foreach (var c in n.GetChildren()) Walk(c); }
         Walk(city);
@@ -23,7 +23,66 @@ public static class LoftSketch
         Material lap = Of("ash-house_wall_w_3_solid"), trim = Of("ash-house_wall_w_3_trim"), glass = Of("ash-house_wall_w_3_glass"), inside = Of("ash-house_wall_w_3_inside"),
             roof = Of("ash-house_roof"), scales = Of(all.Keys.First((k) => k.StartsWith("ash-house_gable_w") && k != "ash-house_gable_w")), gutter = Of("ash-house_gutter");
         var host = all["ash-house_roof"].GetParent();
-        if (which == "a")
+        if (which == "a2")
+        {
+            const float D = 2.58f, TOP = 5.28f, BAY0 = 8.5f, BAY1 = 11.5f, BAYZ = 2.35f;
+            var door = Of("ash-house_door_panel");
+            var second = (StandardMaterial3D)((StandardMaterial3D)lap).Duplicate(); second.ResourceName = "AshLapUpper"; second.AlbedoColor = new Color("#a7b39a");
+            foreach (var (name, m) in all)
+                if (new[] { "roof", "ridge", "eave", "gable", "gutter", "chimney" }.Any((k) => name.StartsWith("ash-house_" + k))) m.Position += new Vector3(0, D, 0);
+            float[] south = { 5.415f, 7.535f, 12.465f, 14.585f }, north = { 5.77f, 8.59f, 11.41f, 14.23f }, side = { 4.52f, 6.84f, 9.16f, 11.48f };
+            void Shutters(float at, bool onX, int sign, float c, float half, float y0, float y1)
+            {
+                _m = door;
+                foreach (var s in new[] { -1, 1 })
+                {
+                    var mid = c + s * (half + .17f);
+                    Bar(at + sign * .17f, onX, mid - .15f, mid + .15f, y0, y1, .022f);
+                    foreach (var y in new[] { y0 + .06f, (y0 + y1) / 2, y1 - .06f }) Bar(at + sign * .2f, onX, mid - .15f, mid + .15f, y - .035f, y + .035f, .015f);
+                }
+            }
+            foreach (var (fixedAt, onX, sign, a0, a1, at) in new[] { (Z0, true, -1, X0, X1, south), (Z1, true, 1, X0, X1, north), (X0, false, -1, Z0, Z1, side), (X1, false, 1, Z0, Z1, side) })
+            {
+                var holes = at.Select((c) => (c - .42f, c + .42f, SLAB + .9f, SLAB + 2f)).ToArray();
+                _m = second; Boards(fixedAt, onX, sign, 2.70f, TOP, (_) => a0, (_) => a1, holes, .2f);
+                _m = inside; Liner(fixedAt - sign * .11f, onX, -sign, SLAB, TOP, a0 + .1f, a1 - .1f, holes);
+                for (var i = 0; i < holes.Length; i++)
+                {
+                    Window(fixedAt, onX, sign, holes[i], trim, glass);
+                    Shutters(fixedAt, onX, sign, at[i], .52f, SLAB + .85f, SLAB + 2.05f);
+                    if (fixedAt == Z0) Shutters(fixedAt - .02f, onX, sign, at[i], .58f, .85f, 2.0f);
+                }
+                _m = trim; Bar(fixedAt + sign * .12f, onX, a0 - .12f, a1 + .12f, 2.64f, 2.88f, .07f); Bar(fixedAt + sign * .16f, onX, a0 - .18f, a1 + .18f, 2.86f, 2.91f, .08f);
+            }
+            _m = trim;
+            foreach (var x in new[] { X0, X1 }) foreach (var z in new[] { Z0, Z1 }) Box(new(x - .15f, 2.7f, z - .15f), new(x + .15f, TOP, z + .15f));
+            _m = gutter; Box(new(16.08f, 2.5f, 2.4f), new(16.2f, 5.1f, 2.52f));
+            _m = inside; Box(new(X0 + .1f, SLAB - .05f, Z0 + .1f), new(X1 - .1f, SLAB, Z1 - .1f)); Box(new(X0 + .1f, TOP - .02f, Z0 + .1f), new(X1 - .1f, TOP, Z1 - .1f));
+            // A bay over the door, out as far as the eaves, with a gable of its own: it shelters the step and stands on brackets.
+            const float PITCH = .68f, HALF = 1.82f, LOW = 5.17f, PEAK = LOW + PITCH * HALF, CX = 10f;
+            var back = EZ + (PEAK - EAVE - D) / .2463f;
+            var pair = new[] { (CX - 1.0f, CX - .16f, SLAB + .9f, SLAB + 2f), (CX + .16f, CX + 1.0f, SLAB + .9f, SLAB + 2f) };
+            _m = second; Boards(BAYZ, true, -1, 2.78f, TOP, (_) => BAY0, (_) => BAY1, pair, .2f);
+            foreach (var h in pair) Window(BAYZ, true, -1, h, trim, glass);
+            foreach (var (x, sign) in new[] { (BAY0, -1), (BAY1, 1) }) { _m = second; Boards(x, false, sign, 2.78f, TOP, (_) => BAYZ, (_) => Z0, Array.Empty<(float, float, float, float)>(), .2f); }
+            _m = scales; Boards(BAYZ, true, -1, TOP, PEAK - .1f, (y) => CX - (PEAK - y) / PITCH + .12f, (y) => CX + (PEAK - y) / PITCH - .12f, Array.Empty<(float, float, float, float)>(), .15f, BAY0, BAY1);
+            _m = inside; Bar(BAYZ + .35f, true, BAY0 + .1f, BAY1 - .1f, SLAB + .8f, TOP - .1f, .01f);
+            _m = trim;
+            Box(new(BAY0 - .12f, 2.68f, BAYZ - .16f), new(BAY1 + .12f, 2.8f, Z0 - .1f));
+            Bar(BAYZ - .15f, true, BAY0 - .1f, BAY1 + .1f, TOP - .06f, TOP + .1f, .05f);
+            foreach (var x in new[] { BAY0, BAY1 })
+            {
+                Box(new(x - .13f, 2.78f, BAYZ - .15f), new(x + .13f, TOP, BAYZ + .1f));
+                var b = x < CX ? x + .05f : x - .05f;
+                Box(new(b - .05f, 1.95f, 2.76f), new(b + .05f, 2.68f, 2.86f)); Slab(new(b - .045f, 2.06f, 2.8f), new(b + .045f, 2.06f, 2.8f), new(b + .045f, 2.7f, BAYZ - .02f), new(b - .045f, 2.7f, BAYZ - .02f), .1f);
+            }
+            foreach (var s in new[] { -1, 1 })
+            {
+                _m = roof; Slab(new(CX + s * HALF, LOW, BAYZ - .32f), new(CX + s * HALF, LOW, EZ + (LOW - EAVE - D) / .2463f + .02f), new(CX, PEAK, back), new(CX, PEAK, BAYZ - .32f), .08f);
+                _m = trim; Slab(new(CX + s * HALF, LOW - .03f, BAYZ - .36f), new(CX + s * HALF, LOW - .03f, BAYZ - .3f), new(CX, PEAK - .03f, BAYZ - .3f), new(CX, PEAK - .03f, BAYZ - .36f), .2f);
+            }
+        }
+        else if (which == "a")
         {
             const float D = 2.58f, TOP = 5.28f;
             foreach (var (name, m) in all)
@@ -162,7 +221,8 @@ public static class LoftSketch
             var cuts = new List<float> { row, end };
             foreach (var h in holes) foreach (var y in new[] { h.Y0, h.Y1 }) if (y > row + .001f && y < end - .001f) cuts.Add(y);
             cuts.Sort();
-            float Out(float y) => at + sign * (.13f - .022f * (y - row) / course);
+            float Out(float y) => at + sign * (.145f - .037f * (y - row) / course);
+            var lean = (n + new Vector3(0, .037f / course, 0)).Normalized();
             for (var i = 0; i + 1 < cuts.Count; i++)
             {
                 float b = cuts[i], t = cuts[i + 1], m = (b + t) / 2;
@@ -173,8 +233,8 @@ public static class LoftSketch
                 spans.Add((fromB, hb, fromT, ht));
                 foreach (var (ab, bb, a2, b2) in spans)
                 {
-                    Quad(On(Out(b), onX, ab, b), On(Out(b), onX, bb, b), On(Out(t), onX, b2, t), On(Out(t), onX, a2, t), n);
-                    if (i == 0) Quad(On(at + sign * .108f, onX, ab, b), On(at + sign * .108f, onX, bb, b), On(at + sign * .13f, onX, bb, b), On(at + sign * .13f, onX, ab, b), Vector3.Down);
+                    Quad(On(Out(b), onX, ab, b), On(Out(b), onX, bb, b), On(Out(t), onX, b2, t), On(Out(t), onX, a2, t), lean);
+                    if (i == 0) Quad(On(at + sign * .108f, onX, ab, b), On(at + sign * .108f, onX, bb, b), On(at + sign * .145f, onX, bb, b), On(at + sign * .145f, onX, ab, b), Vector3.Down);
                 }
             }
         }

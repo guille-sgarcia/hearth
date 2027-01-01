@@ -11,31 +11,17 @@ shot NAME-west-day.png
 see 10,8,0.5,0.3,21
 wait 40
 shot NAME-garden-day.png
+see 10,3.5,3.05,0.16,11.5
+wait 40
+shot NAME-door-day.png
 given hour 18.2
 wait 60
 see 10,6,2.72,0.3,21
 wait 40
 shot NAME-street-dusk.png
-see 10,6,3.6,0.42,20
-wait 40
-shot NAME-front-dusk.png
 see 10,8,-1.15,0.5,20
 wait 40
 shot NAME-west-dusk.png
-see 10,8,0.5,0.3,21
+see 10,3.5,3.05,0.16,11.5
 wait 40
-shot NAME-garden-dusk.png
-given hour 22
-wait 60
-see 10,6,2.72,0.3,21
-wait 40
-shot NAME-street-night.png
-see 10,6,3.6,0.42,20
-wait 40
-shot NAME-front-night.png
-see 10,8,-1.15,0.5,20
-wait 40
-shot NAME-west-night.png
-see 10,8,0.5,0.3,21
-wait 40
-shot NAME-garden-night.png
+shot NAME-door-dusk.png
