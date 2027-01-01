@@ -39,6 +39,58 @@ public class AfterTheThirdLookTests : IDisposable
         return w;
     }
 
+    // ---- 1: what happens in a house while the player plays another is not the player's doing
+
+    /// <summary>
+    /// Both cards seen, then twenty hours at another house with the only parent left out on the Green and told to do nothing by themselves: they go home and look after the
+    /// little one, and nobody is fetched when the player comes back.
+    /// </summary>
+    [Fact]
+    public void APlayerAwayAtAnotherHouseDoesNotHaveTheirLittleOneFetched()
+    {
+        var w = NewGames.Begin(new NewGame(NewGames.FRESH, 3) { Own = HouseholdPlan.Fresh(2).Add(2, 1).Relate(0, 1, "parent") }, 0.37);
+        Quiet(w);
+        w.Clock.TimeScale = Hearth.Core.Sim.Time.PACE_SCALE[3];
+        var (me, home) = (Me(w), Me(w).HouseholdId);
+        Autonomy.Set(w, me, "off");
+        Life.SetEmployment(w, me.Id, (had, _) => (null, had != null));
+        var small = w.Life!.Family!.Infants.Single((i) => i.HouseholdId == home);
+        void Step(double step = 0.3) { SimLoop.Simulate(w, step); S(w).Open.RemoveAll((ask) => ask.Kind is not ("left_alone" or "last_word")); small.Years = Math.Min(small.Years, 2); }
+        var end = Life.Now(w) + 8 * 1440;
+        while (!(Director.Waiting(w) is { Kind: "last_word" }) && Life.Now(w) < end)
+        {
+            (me.X, me.Z, me.Story, me.Action, me.Channels, me.Needs.Hunger, me.Needs.Energy) = (25.2, 8.6, 0, null, null, 80, 80);
+            Step();
+        }
+        Step();
+        var row = w.Life.Family.Neglect![home];
+        Assert.Equal((2, 2, true), (row.Stage, row.Shown, row.Due != null));
+        (me.X, me.Z, me.Story, me.Action, me.Channels) = (25.2, 8.6, 0, null, null);
+        Consent.Control(w, w.Agents.First((a) => a.HouseholdId != home && Grown.Is(a)));
+        var (left, alone, cared) = (Life.Now(w), 0.0, small.CaredAt);
+        var seen = 0;
+        while (Life.Now(w) < left + 1200)
+        {
+            var was = Life.Now(w);
+            Step(0.2);
+            if (!Commute.AtHome(me)) alone += Life.Now(w) - was;
+            if (small.CaredAt != cared) { cared = small.CaredAt; if (small.Carer == me.Id) seen++; }
+        }
+        _out.WriteLine($"away from home {alone:0} of 1200 min, seen to by their own parent {seen} times; level still {Autonomy.LevelOf(me)}, hunger {me.Needs.Hunger:0}");
+        Assert.True(alone < 90, $"the little one was alone for {alone:0} min");
+        Assert.True(seen > 2, $"seen to {seen} times");
+        Assert.Equal("off", Autonomy.LevelOf(me));
+        Assert.NotEqual(true, row.Again);
+        Consent.Control(w, me);
+        for (var until = Life.Now(w) + 3 * 1440; Life.Now(w) < until;)
+        {
+            var door = Commute.HomeDoor(me);
+            (me.X, me.Z, me.Story, me.Action, me.Channels, me.Needs.Hunger, me.Needs.Energy, small.Fed, small.Comfort, small.Clean) = (door.X, door.Z, 0, null, null, 80, 80, 90, 90, 90);
+            Step();
+            Assert.Null(small.StaysWith);
+        }
+    }
+
     // ---- 3: somebody stood in the way of what a housemate had been told, and it was dropped without a word
 
     /// <summary>The played one is told at once that somebody is in the way. Of a housemate nobody hears: they try again.</summary>

@@ -349,12 +349,19 @@ public static partial class Care
         var house = Households.HouseholdById(world, home)?.HomeChunkId;
         if (house == null || (CotOf(world, home) is { } cot ? (cot.UseX, cot.UseZ, cot.Story ?? 0) : Hearth.Core.Building.Occupy.WalkField().Entries.TryGetValue(house, out var door) ? (door.Inside.X, door.Inside.Z, 0.0) : ((double, double, double)?)null) is not { } to) return;
         bool Bound(Agent agent) => Channels.RunningActivities(agent).Any((action) => action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board" or "arrive") || SocialModel.PostureOf(agent) is "work" or "wash" || Hunger.Eating(world, agent) || Errands.Holds(world, agent);
-        var comes = grown.Where((agent) => (agent.Role != "player" || Autonomy.PlayingSelf(agent)) && Autonomy.Acts(agent) && Consent.Yields(agent, left.Any((one) => one.Crying is { } since && now - since > HELP / 2) ? Consent.Breaks.Danger : Consent.Breaks.Wish) && !Bound(agent))
+        var comes = grown.Where((agent) => (agent.Role != "player" || Autonomy.PlayingSelf(agent)) && (Autonomy.Acts(agent) || Unasked(world, agent)) && Consent.Yields(agent, left.Any((one) => one.Crying is { } since && now - since > HELP / 2) ? Consent.Breaks.Danger : Consent.Breaks.Wish) && !Bound(agent))
             .OrderBy((agent) => Director.Engaged(world, agent) ? 1 : 0).ThenBy((agent) => Math.Abs(agent.X - to.Item1) + Math.Abs(agent.Z - to.Item2)).ThenBy((agent) => agent.Id, StringComparer.Ordinal).FirstOrDefault();
         if (comes == null) return;
         Actions.SendAbout(world, comes, to.Item1, to.Item2, to.Item3, label);
         comes.ThinkAt = now + 5;
     }
+
+    /// <summary>
+    /// They have been set to do nothing by themselves, and the player has gone on to another house: with a little one at home they see to it all the same, as anybody does in
+    /// a house that nobody plays, and to what they need themselves for it. Nobody is there to tell them.
+    /// </summary>
+    internal static bool Unasked(World world, Agent agent) => world.Life?.Family is { Infants.Count: > 0 } state && !world.LifeOff && agent.Role != "player" && !Autonomy.Acts(agent) && Grown.Is(agent)
+        && state.Infants.Exists((infant) => infant.HouseholdId == agent.HouseholdId) && !Family.Played(world, agent.HouseholdId);
 
     // ---- what comes of leaving them alone
 
@@ -376,6 +383,8 @@ public static partial class Care
         var row = state.Neglect?.GetValueOrDefault(home);
         // (What was said to neighbours, or on a card nobody had before them, was not said to the player.)
         if (row != null && (now - row.At > FORGOTTEN * 1440 || played && row.Shown < row.Stage && Director.StateOf(world).Open.All((ask) => ask.Kind is not ("left_alone" or "last_word")))) row = null;
+        // (Only what happens while the player plays this house is the player's doing: what was said to them stands as it is meanwhile, and nothing is added to it.)
+        if (!played && row is { Shown: > 0 }) { infant.Missed = 0; return; }
         if (row is { Due: not null }) { row.Again = true; return; }
         if (infant.Missed < (row == null ? TOO_OFTEN : TOO_OFTEN / 2)) return;
         if (row != null && now - row.At < 720) return;

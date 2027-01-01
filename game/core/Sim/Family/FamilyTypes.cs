@@ -72,6 +72,8 @@ public sealed class Infant : JsObject
     public string? Held { get; set; }
     /// <summary>How often lately someone from outside had to step in. Fades.</summary>
     public double Missed { get; set; }
+    /// <summary>That was while the player was playing another house.</summary>
+    public bool? Elsewhere { get; set; }
     /// <summary>With a relative or a friend for a day, and until when.</summary>
     public string? StaysWith { get; set; }
     public double? StaysUntil { get; set; }

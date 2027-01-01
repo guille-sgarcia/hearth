@@ -51,7 +51,7 @@ public static class SimLoop
         if (running > 0 && !(stroll != null && (due || pulled))) return;
         // Live mode: a person whose autonomy is off chooses nothing; low takes only pressing needs.
         if (!world.LifeOff && running == 0 && NowMinutes(world) < agent.ThinkAt && Autonomy.LevelOf(agent) == "low") return;
-        if (!Autonomy.MayThink(world, agent))
+        if (!Autonomy.MayThink(world, agent) && !Care.Unasked(world, agent))
         {
             agent.ThinkAt = NowMinutes(world) + 5;
             return;

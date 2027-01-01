@@ -131,7 +131,8 @@ public static class Autonomy
     {
         if (world.LifeOff) return true;
         var level = LevelOf(agent);
-        if (level == "off") return false;
+        // (With a little one, in a house nobody plays: that, and what they need themselves to be able to.)
+        if (level == "off" && (!Care.Unasked(world, agent) || intent.Type is not ("care" or "eat" or "sleep" or "wash"))) return false;
         if (level == "full") return true;
         var motives = Needs.MotiveLevelsOf(agent);
         var night = Time.IsNight(world.Clock.Minute);
