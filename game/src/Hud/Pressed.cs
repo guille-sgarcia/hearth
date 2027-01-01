@@ -26,11 +26,29 @@ public static class Pressed
         return now.Count == 0 ? null : channel.Length == 0 || now.Contains(channel) ? channel : now[0];
     }
 
-    /// <summary>What runs now is what was pressed: the same, what that walk was for, the next stretch of the same trip, or a talk with the same person.</summary>
+    /// <summary>
+    /// The player's Stop on what was pressed (<see cref="On"/>). It may have been put aside meanwhile for something short, a walk for a hug: then it is
+    /// stopped there, or they would go on with it afterwards. Over already: nothing is stopped in its place.
+    /// </summary>
+    public static void Stop(World world, Agent agent, string channel, object? what)
+    {
+        if (On(agent, channel, what) is { } now) Consent.Stop(world, agent, now);
+        else if (what is SimAction pressed && agent.Channels?.Paused.Find((item) => Same(pressed, item.Action)) is { } aside) Consent.StopPaused(world, agent, aside.Action, channel);
+    }
+
+    /// <summary>The way to work, on foot or by cab and whoever sent them, the wait for the shift there and the shift itself are one thing; so is the way home.</summary>
+    static string? Bound(SimAction action)
+    {
+        var aim = action.Type == "ride" ? action.Aim : action is { Type: "go", Next: { Type: "board" or "arrive" } next } ? next.Aim : null;
+        if (aim != null) return aim.Place == "work" ? aim.WorkplaceId : aim.Place;
+        return action.Type == "shift" || action is { Type: "linger", EventId: null } ? action.WorkplaceId : action is { Type: "go", Next.Type: "shift" } ? action.Next.WorkplaceId : null;
+    }
+
+    /// <summary>What runs now is what was pressed: the same, what that walk was for, a later part of the same trip, or a talk with the same person.</summary>
     static bool Same(SimAction was, SimAction now)
     {
         if (ReferenceEquals(was, now)) return true;
-        if (Commute.CommuteLabel(was) != null && Commute.CommuteLabel(now) != null) return true;
+        if (Bound(was) is { } there) return there == Bound(now);
         static (string, string?, string?, string?, string?) For(SimAction a) =>
             a is { Type: "go", Next: { } next } ? (next.Type, next.ObjectId, next.Verb, next.PartnerId, next.WorkplaceId) : (a.Type, a.ObjectId, a.Verb, a.PartnerId, a.WorkplaceId);
         // (Two walks to nowhere in particular have nothing that tells them apart.)

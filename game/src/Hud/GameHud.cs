@@ -136,6 +136,7 @@ public partial class GameHud : CanvasLayer
     internal FamilyPanel family = null!;
     internal JusticePanel justice = null!;
     internal WorkPanel work = null!;
+    internal StoryCardView story = null!;
 
     /// <summary>Pace to go back to when Space lets the day run again (main.ts paceMemory).</summary>
     double paceMemory = SimTime.DEFAULT_TIMESCALE;
@@ -251,6 +252,8 @@ public partial class GameHud : CanvasLayer
         // (Questions over all that opens: the day goes on, and one that is not seen is lost. Where they stand: SeatQuestions.)
         frame.AddChild(work.Ask);
         frame.AddChild(family.Ask);
+        story = new StoryCardView(this);
+        frame.AddChild(story.Root);
         frame.MoveChild(aside, -1);
         prepare = [life, needs, goals, menus, pages, family, Week, work];
 
@@ -275,7 +278,7 @@ public partial class GameHud : CanvasLayer
         duty.Root.AddToGroup(Kit.KeepOff);
         Tips();
         trail = new Nav.Trail((held) => popups.Of(held) is { } open ? (open, true) : (Array.Find([aside.World, dutyPlace, .. standing], (p) => p == held || p.IsAncestorOf(held)), false), Portrait, bar.Needs);
-        standing = [who, clock, bar, top, guide, aside, duty.Root, queue, family.Ask, work.Ask, pages.Recap];
+        standing = [who, clock, bar, top, guide, aside, duty.Root, queue, family.Ask, work.Ask, story.Root, pages.Recap];
 
         GetViewport().SizeChanged += Relayout;
         Prefs.Changed += Preferred;
@@ -410,7 +413,7 @@ public partial class GameHud : CanvasLayer
             foreach (var child in parent.GetChildren().OfType<Control>())
                 foreach (var stop in Stops(child)) yield return stop;
         }
-        Nav.Order([.. popups.Open().SelectMany(Stops), .. Stops(work.Ask), .. Stops(family.Ask), .. Stops(aside), .. Stops(pages.Recap), .. Stops(queue), .. guide.Stops, .. who.Stops, .. clock.Stops, .. bar.Stops, .. top.Stops, .. Stops(aside.World)]);
+        Nav.Order([.. popups.Open().SelectMany(Stops), .. Stops(work.Ask), .. Stops(family.Ask), .. Stops(story.Root), .. Stops(aside), .. Stops(pages.Recap), .. Stops(queue), .. guide.Stops, .. who.Stops, .. clock.Stops, .. bar.Stops, .. top.Stops, .. Stops(aside.World)]);
     }
 
     /// <summary>Where the lower right corner of a panel goes: over the row that opens it.</summary>
@@ -457,6 +460,7 @@ public partial class GameHud : CanvasLayer
         duty.Place(new Vector2(Edge, leftBottom), leftBottom - Foot);
         pages.Layout();
         family.Layout();
+        story.Layout();
 
         // The notices stand under the house bar, or beside a panel that reaches up to them.
         var from = new Vector2(size.X - Edge, top.Position.Y + top.Size.Y + 14);
@@ -480,6 +484,7 @@ public partial class GameHud : CanvasLayer
         if (aside.Asks && aside.IsVisibleInTree()) yield return aside;
         if (Kit.Shown(work.Ask)) yield return work.Ask;
         if (Kit.Shown(family.Ask)) yield return family.Ask;
+        if (Kit.Shown(story.Root)) yield return story.Root;
     }
 
     int told;
@@ -500,7 +505,7 @@ public partial class GameHud : CanvasLayer
         List<ChoiceRing.Box> Air(IEnumerable<Rect2> those) => those.Select((r) => BoxOf(r.Grow(air))).ToList();
         // (The ring goes round them, not they round the ring.)
         var open = Air(popups.Open().Where((p) => p != card.Root).Select((p) => p.GetGlobalRect()));
-        var stands = Air(Standing(work.Ask, family.Ask, guide, aside).Select((r) => new Rect2(r.Position * by, r.Size * by)));
+        var stands = Air(Standing(work.Ask, family.Ask, story.Root, guide, aside).Select((r) => new Rect2(r.Position * by, r.Size * by)));
         if (queuePlace.Visible && queue.Visible) stands.Add(BoxOf(queue.GetGlobalRect().Grow(air)));
         // (Its corner is free as long as no panel reaches into it.)
         var corner = BoxOf(new Rect2(aside.Position, aside.Size));
@@ -570,6 +575,9 @@ public partial class GameHud : CanvasLayer
         foreach (var part in standing) Of(part);
         foreach (var p in popups.Open()) { shape.Add(p.GetInstanceId()); shape.Add(p.Position); Of(p); }
         shape.Add(pages.RecapTaken);
+        // (Wrapped words know their height only once they have been laid out, and what scrolls does not tell it to the panel. Looked at once a frame,
+        // never answered from within the layout itself: that can go round for ever in one frame.)
+        foreach (var ask in new[] { work.Ask, story.Root }) if (ask.Visible) shape.Add(ask.Body.GetCombinedMinimumSize());
         return shape.ToHashCode();
     }
 
@@ -618,6 +626,7 @@ public partial class GameHud : CanvasLayer
         if (family.Ask.Visible && !but.Contains(family.Ask)) yield return new Rect2(family.Ask.GetGlobalRect().Position * by, family.Ask.GetGlobalRect().Size * by);
         if (pages.Recap.Visible) yield return new Rect2(pages.Recap.GetGlobalRect().Position * by, pages.Recap.GetGlobalRect().Size * by);
         if (work.Ask.Visible && !but.Contains(work.Ask)) yield return new Rect2(work.Ask.GetGlobalRect().Position * by, work.Ask.GetGlobalRect().Size * by);
+        if (story.Root.Visible && !but.Contains(story.Root)) yield return new Rect2(story.Root.GetGlobalRect().Position * by, story.Root.GetGlobalRect().Size * by);
         foreach (var p in popups.Open()) if (p != card.Root) yield return new Rect2(p.GetGlobalRect().Position * by, p.GetGlobalRect().Size * by);
     }
 
@@ -698,8 +707,8 @@ public partial class GameHud : CanvasLayer
         if (next != card.Target) OpenCard(next);
     }
 
-    /// <summary>What the played person's own tile and the orange pill say already.</summary>
-    bool Known(string line) => State is { } s && s.Name.Split(' ')[0] is { Length: > 0 } me && (line == $"{me} is starving" || line == $"{me} is exhausted");
+    /// <summary>What the played person's own tile and the orange pill say already, and what comes up as a card (<see cref="StoryCardView"/>).</summary>
+    bool Known(string line) => line.EndsWith(" has something to decide") && (State?.Story is not { } up || line.StartsWith(up.Title + ": ")) || State is { } s && s.Name.Split(' ')[0] is { Length: > 0 } me && (line == $"{me} is starving" || line == $"{me} is exhausted");
 
     // ---- Toasts
 
@@ -863,7 +872,7 @@ public partial class GameHud : CanvasLayer
         compiled = true;
         Warm.Compile(typeof(Hearth.Menu.MenuLayer), typeof(Hearth.Menu.GameMenus), typeof(ActionCard), typeof(RingOffers), typeof(ChoiceRing), typeof(KitRules), typeof(Dimmer), typeof(Nav), typeof(Kit),
             typeof(Pill), typeof(RoundButton), typeof(HeadRound), typeof(Likeness), typeof(GlassPanel), typeof(GlassCard), typeof(Snap),
-            typeof(InfoPanel), typeof(HouseholdMenus), typeof(NeedsPanel), typeof(LifePanel), typeof(GoalsPanel), typeof(JournalPanel), typeof(FamilyPanel),
+            typeof(InfoPanel), typeof(HouseholdMenus), typeof(NeedsPanel), typeof(LifePanel), typeof(GoalsPanel), typeof(JournalPanel), typeof(FamilyPanel), typeof(StoryCardView),
             typeof(Hearth.Build.BuildHud), typeof(Hearth.Build.BuildMode), typeof(Hearth.Build.Thumbs));
     }
 
@@ -881,6 +890,7 @@ public partial class GameHud : CanvasLayer
         foreach (var child in toasts.GetChildren()) { toasts.RemoveChild(child); child.QueueFree(); }
         pages.Forget();
         family.Forget();
+        story.Forget();
         aside.Forget();
     }
 
@@ -917,7 +927,7 @@ public partial class GameHud : CanvasLayer
         var (name, paint) = painters[ahead++];
         var from = Godot.Time.GetTicksUsec();
         // (The evening's card and a question come up by themselves: when somebody is there to see them.)
-        if (name is not ("pages.CheckRecap" or "family.CheckQuestion")) paint(next);
+        if (name is not ("pages.CheckRecap" or "family.CheckQuestion" or "story.Paint")) paint(next);
         Hearth.View.LongFrames.Did($"{name} ahead", from);
         if (ahead < painters.Length) return;
         Painted++;
@@ -1007,6 +1017,7 @@ public partial class GameHud : CanvasLayer
             ("talk.Paint", (s) => talk.Paint(s)),
             ("goals.Paint", (s) => goals.Paint(s)),
             ("purse.Paint", (s) => purse.Paint(s)),
+            ("story.Paint", (s) => story.Paint(s)),
             ("aside.Paint", (s) => aside.Paint(s)),
             ("family.CheckQuestion", (s) => family.CheckQuestion(s.Family?.Ask)),
             ("family.Paint", (s) => family.Paint(s)),

@@ -80,7 +80,8 @@ public static class Decisions
     {
         if (obj.Unreachable == true || ObjectActions.ReservedBy(world, obj.Id, agent.Id)) return false;
         if (obj.Servings != null && obj.Servings <= 0 && agent.Carried?.Kind != "food") return false;
-        return true;
+        // (A shut counter turned them away, and they chose it again, all night. The parity world keeps to what the base sim did.)
+        return !Rhythm.On(world) || !Actions.CafeShut(world, obj);
     }
 
     static bool MayUse(World world, Agent agent, SimObject obj) => Households.MayEnter(world, agent, obj);
@@ -350,6 +351,12 @@ public static class Decisions
     {
         var played = agent.Role == "player";
         if (played && (world.LifeOff || !Autonomy.Acts(agent))) return Intent.Wander();
+        // Before a promise, a lesson or anything else.
+        if (Hunger.Seek(world, agent) is { } food)
+        {
+            Autonomy.Note(world, agent, food, "Starving");
+            return food;
+        }
         if (SocialStories.Appointment(world, agent) is { } appointment)
         {
             var going = new Intent { Type = "event", EventId = appointment.Id };
@@ -359,7 +366,7 @@ public static class Decisions
                 return going;
             }
         }
-        if (Upbringing.InClass(world, agent) is { } lesson && !Headway.Avoids(world, agent, lesson)) return lesson;
+        if (Upbringing.InClass(world, agent) is { } lesson) return lesson;
         var plan = Calendar.DayPlanOf(world.Clock.Day, world.Clock.Minute);
         var weather = Weathers.WeatherOf(world);
         var night = Time.IsNight(world.Clock.Minute);
@@ -414,8 +421,11 @@ public static class Decisions
         double? leaveIn = null;
         CommuteJob? morning = null;
         var hungerBeforeWork = 25.0;
+        var keeps = Care.Keeps(world, agent);
         void Consider(double score, Intent intent)
         {
+            // (The only one at home with a little one stays in.)
+            if (keeps && Care.LeavesHome(world, agent, intent)) return;
             if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent) || Leisure.Spent(world, agent, intent)) return;
             // Keep the morning free of errands that would run past departure.
             // Care and pressing needs can still make someone late.

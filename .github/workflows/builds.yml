@@ -136,6 +136,10 @@ jobs:
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/menu-rows" timeout 120 "$GODOT" --headless --path game res://scenes/HudPreview.tscn -- --menu-rows | tee "$RUNNER_TEMP/rows.log"
           grep -qx 'PASS menu rows' "$RUNNER_TEMP/rows.log"
+      - name: Leaves on a wall that was down as they were planted
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/climbers" timeout 150 "$GODOT" --headless --path game -- --new --hour=11 --picture=low --max-people=1 --passers=off --hud=off --check-climbers "--script=wait 900" | tee "$RUNNER_TEMP/climbers.log"
+          grep -a '^PASS climbers: ' "$RUNNER_TEMP/climbers.log"
       - name: The binding tool takes only what it knows
         run: |
           game/tools/keep-alive/check.sh "$(dotnet nuget locals global-packages --list | sed 's/^[^:]*: *//')/godotsharp/4.7.2/lib/net8.0/GodotSharp.dll"

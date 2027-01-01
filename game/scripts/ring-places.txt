@@ -3,6 +3,8 @@
 given autonomy mira off
 given autonomy jonah off
 given still jonah
+# (A card of the day's stories would lie over the fridge.)
+given story none
 given still mira
 given at mira 10.6,5.4
 given at jonah 9.4,4.6

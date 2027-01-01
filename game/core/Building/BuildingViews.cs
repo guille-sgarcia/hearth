@@ -27,7 +27,7 @@ public sealed class BuildingViews<T> where T : class
         foreach (var model in models)
         {
             var place = model.ResidencePlaceId;
-            var drawing = BuildingIndex.SerializeBuilding(model);
+            var drawing = BuildingIndex.SerializeBuilding(model) + YardGround.Others(models, model);
             var bath = model.AdoptedStructureId == AshBath.HOUSE && ashBath;
             if (_lots.TryGetValue(place, out var current) && current.Drawing == drawing && current.Bath == bath) continue;
             changed |= current.View == null;

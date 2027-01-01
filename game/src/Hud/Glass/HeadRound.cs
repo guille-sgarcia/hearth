@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace Hearth.Hud.Glass;
@@ -19,6 +20,16 @@ public static class Faces
     }
 
     public static ISource? Source { get; set; }
+
+    /// <summary>Somebody who is not in the lane that is open: the people of a game that could be begun.</summary>
+    /// <param name="Id">Who they are on their own lane, where somebody here may have the same name.</param>
+    public sealed record Guest(string Id, Hearth.Core.Sim.Appearance Look, string Stage);
+    /// <summary>What all those begin with.</summary>
+    public const string GUEST = "guest:";
+    static Dictionary<string, Guest> guests = new();
+    /// <summary>These, by what their pictures are asked for by, and none of those before.</summary>
+    public static void Guests(Dictionary<string, Guest> those) => guests = those;
+    public static Guest? GuestOf(string id) => guests.GetValueOrDefault(id);
     /// <summary>A person's picture was made (their id).</summary>
     public static event Action<string>? Ready;
     public static void Tell(string id) => Ready?.Invoke(id);

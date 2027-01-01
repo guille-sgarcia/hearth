@@ -521,11 +521,12 @@ public sealed partial class LaneBatches : Node3D
     /// <summary>
     /// After the cutaway has had its say this frame: each batch stands in for its nodes, or steps aside for them.
     /// <paramref name="near"/> and <paramref name="viewed"/> are the structures the cutaway may be working on.
+    /// A call also takes the merging one step on, unless <paramref name="merge"/> is off (a frame with enough to do already).
     /// </summary>
-    public void Update(Vector3 eye, string? viewed, string? near)
+    public void Update(Vector3 eye, string? viewed, string? near, bool merge = true)
     {
         if (!_begun && Frames() > 1) Begin();
-        if (_waiting.Count > 0 || _flying > 0)
+        if (merge && (_waiting.Count > 0 || _flying > 0))
         {
             // Merged only as the file has it: a house whose walls are down waits until they are up again.
             if (_waiting.FindIndex(Whole) is >= 0 and var next)

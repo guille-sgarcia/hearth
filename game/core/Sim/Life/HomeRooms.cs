@@ -35,7 +35,8 @@ public static class HomeRooms
     }
 
     static readonly ConditionalWeakTable<World, Cache> CACHES = new();
-    static readonly Dictionary<(string House, bool Bath), HouseholdModel?> BAKED = new();
+    // (Read for everybody each minute, and written seven times in all: a new table takes the old one's place, and reading waits for nobody.)
+    static volatile Dictionary<(string House, bool Bath), HouseholdModel?> BAKED = new();
     static readonly object BAKED_LOCK = new();
 
     /// <summary>What a piece the house came with adds to a room (the shelf's decor for the same kind of piece).</summary>
@@ -52,13 +53,14 @@ public static class HomeRooms
     static HouseholdModel? Baked(World world, string structureId)
     {
         var bath = structureId == AshBath.HOUSE && BuildLife.AshBathOn(world);
+        if (BAKED.TryGetValue((structureId, bath), out var made)) return made;
         lock (BAKED_LOCK)
         {
             if (BAKED.TryGetValue((structureId, bath), out var known)) return known;
             HouseholdModel? model = null;
             if (Layout.StructureById(structureId) is { Kind: "house" })
                 model = BuildLife.AdoptStructure(Sample.CreateHousehold($"rooms-{structureId}", structureId), structureId, bath);
-            BAKED[(structureId, bath)] = model;
+            BAKED = new(BAKED) { [(structureId, bath)] = model };
             return model;
         }
     }

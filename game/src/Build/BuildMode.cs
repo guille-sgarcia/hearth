@@ -185,6 +185,7 @@ public partial class BuildMode : Node3D
         _entryRevision = world.BuildRevision;
         _entryPurse = new EconomySnapshot(world.Economy, world.Agents.ToDictionary((a) => a.Id, (a) => a.Money));
         _session = new BuildingSession("cinder-lane", opened);
+        _whole = null;
         _hand = "move";
         _tool = null;
         _previewFinish = null;
@@ -254,7 +255,11 @@ public partial class BuildMode : Node3D
         }
         var changed = keep && _world.BuildRevision != _entryRevision && !SameModel(_entryModel, _world.Building);
         ReleaseLane();
-        if (_lane != null) _lane.ProcessMode = _laneProcess;
+        if (_lane != null)
+        {
+            _lane.Materials.Land?.Shape(FieldTerrain.All(_world.Buildings.Values), _lane.Materials.Tufts, _lane.Materials.Flora);
+            _lane.ProcessMode = _laneProcess;
+        }
         ClearTags();
         ClearMark();
         // A settle stopped part way leaves nothing hanging over its floor.
@@ -383,12 +388,36 @@ public partial class BuildMode : Node3D
         {
             Household.RefreshPiece(_session.Model, pieceId);
             RebuildCutCache();
-            FinishSync(message);
+            if (_whole is { } all) _whole = all with { Model = _session.Model };
+            // (The lane's own furniture is drawn again only if some of it was dragged, or carried along.)
+            FinishSync(message, !_laneDrawn.SequenceEqual(_session.Model.Furniture.Where(piece => piece.Builtin != null)));
+            return;
+        }
+        if (_lane != null && _whole is var (drawn, onGround, wallsDown) && onGround == (_level == 0) && wallsDown == (_walls == "down") && Model.OnlyGroundDiffers(drawn, _session.Model))
+        {
+            DrawGround();
             return;
         }
         DrawHouse();
         FinishSync(message);
+
+        void DrawGround()
+        {
+            var was = _patches;
+            _patches = FieldTerrain.All(_world.Buildings.Values);
+            _lane!.Materials.Land?.Shape(_patches, _lane.Materials.Tufts, _lane.Materials.Flora);
+            Household.Lawn = _patches;
+            Household.SyncGround(_session.Model);
+            _whole = (_session.Model, _level == 0, _walls == "down");
+            // (The lane's own furniture stays as it is, unless some of it is out on the ground that changed.)
+            FinishSync(message, _world.Buildings.Values.Any(house => YardGround.MovesBuiltins(house, was, _patches)));
+        }
     }
+
+    /// <summary>What <see cref="DrawHouse"/> last drew, and how: after an edit to the ground alone the house need not be drawn again.</summary>
+    (HouseholdModel Model, bool OnGround, bool WallsDown)? _whole;
+    /// <summary>The lane's own furniture this house carries, as <see cref="BuiltinDrawing"/> last drew it.</summary>
+    List<FurniturePiece> _laneDrawn = new();
 
     void ReleaseLane()
     {
@@ -408,6 +437,11 @@ public partial class BuildMode : Node3D
 
     void DrawHouse()
     {
+        if (_lane != null)
+        {
+            _patches = FieldTerrain.All(_world.Buildings.Values);
+            _lane.Materials.Land?.Shape(_patches, _lane.Materials.Tufts, _lane.Materials.Flora);
+        }
         ReleaseLane();
         Household.ClearLane();
         var keepRoof = false;
@@ -423,6 +457,7 @@ public partial class BuildMode : Node3D
         }
         var covered = _session.Model.FloorFinishes.Count > 0;
         Household.SkipGroundFloors = _session.Model.AdoptedStructureId != null && HomePlots.Find(_session.Model.AdoptedStructureId) == null && !covered;
+        Household.Lawn = _patches;
         Household.SyncEdit(model);
         SyncPlotOutline();
         if (Household.LastSyncOnlyRoofs && _cutNodes.Count > 0)
@@ -447,13 +482,22 @@ public partial class BuildMode : Node3D
                 node.Visible = false;
             }
         }
+        _whole = (model, _level == 0, _walls == "down");
         // The lane is paused. Retire any batch containing a wall the editor just hid.
-        _lane?.Batches.Update(Camera.GlobalPosition, _session.Model.AdoptedStructureId, null);
+        _lane?.Batches.Update(Camera.GlobalPosition, _session.Model.AdoptedStructureId, null, merge: false);
     }
 
-    void FinishSync(string? message)
+    /// <summary>The frame that last drew an edit.</summary>
+    ulong _drew;
+
+    void FinishSync(string? message, bool lanePieces = true)
     {
-        if (_lane != null) BuiltinDrawing.ApplyAll(_lane.Lane, _world.Buildings.Values);
+        if (_lane != null && lanePieces)
+        {
+            BuiltinDrawing.ApplyAll(_lane.Lane, _world.Buildings.Values);
+            _laneDrawn = _session.Model.Furniture.Where(piece => piece.Builtin != null).Select(piece => piece.DeepCopy()).ToList();
+        }
+        _drew = Engine.GetProcessFrames();
         ResumeSettles();
         _marked = null;
         _checkCacheKey = "";
@@ -536,6 +580,9 @@ public partial class BuildMode : Node3D
         MarkSelected();
         UpdateCursorRing();
         ApplyCut(delta: (float)delta);
+        // (The lane is paused, so what of it still waits to be merged is merged from here, but not in a frame that drew an edit. And it draws whole
+        // shells merged, roof and all: a merged one steps aside as soon as a part of it is cut.)
+        _lane?.Batches.Update(Camera.GlobalPosition, _session.Model.AdoptedStructureId, null, merge: _drew != Engine.GetProcessFrames());
         UpdateSelectedSlip();
         _hud.Track(_mouse);
         PlaceTags();
@@ -598,8 +645,6 @@ public partial class BuildMode : Node3D
         {
             _lane!.Cutaway.Update(EffectiveWalls() == "cut" ? _originalCenter : null, Camera.GlobalPosition, WallMode.Cut, delta);
             foreach (var (node, _) in _laneHidden) if (node.Visible) node.Visible = false;
-            // (The lane draws whole shells merged, roof and all: a merged one steps aside as soon as a part of it is cut.)
-            _lane.Batches.Update(Camera.GlobalPosition, _session.Model.AdoptedStructureId, null);
         }
         var eye = Camera.GlobalPosition;
         var focus = Camera.Focus;
@@ -845,12 +890,12 @@ public partial class BuildMode : Node3D
         if (_usingCursor && _cursor is { } c && Region == BuildRegion.World)
         {
             var r = RayAt(ScreenOf(c));
-            Erase(c, r is { } ray ? Edit.HitWall(model, ray, _level) : null);
+            Erase(c, r is { } ray ? WallUnder(ray, _level) : null);
             return;
         }
         if (!_usingCursor && _hand == "clear" && RayAt(_mouse) is { } mr && FloorPoint(mr) is { } mp)
         {
-            Erase(mp, Edit.HitWall(model, mr, _level));
+            Erase(mp, WallUnder(mr, _level));
             return;
         }
     }
@@ -1336,15 +1381,47 @@ public partial class BuildMode : Node3D
             new Vec3(d.X * c + d.Z * s, d.Y, -d.X * s + d.Z * c));
     }
 
+    List<FieldTerrain> _patches = new();
+
     /// <summary>Where the ray meets the floor being edited, unsnapped.</summary>
-    static Vec2? RawFloor(BuildRay? ray, int level)
+    Vec2? RawFloor(BuildRay? ray, int level)
     {
-        if (ray is not { } r || Math.Abs(r.Direction.Y) < 1e-8) return null;
+        if (ray is not { } r) return null;
         var plane = level > 0 ? Stories.CanonicalFloorY(level) : 0;
-        var t = (plane - r.Origin.Y) / r.Direction.Y;
-        if (t < 0) return null;
-        return new Vec2(r.Origin.X + r.Direction.X * t, r.Origin.Z + r.Direction.Z * t);
+        var t = Math.Abs(r.Direction.Y) < 1e-8 ? -1 : (plane - r.Origin.Y) / r.Direction.Y;
+        Vec2? flat = t < 0 ? null : new Vec2(r.Origin.X + r.Direction.X * t, r.Origin.Z + r.Direction.Z * t);
+        if (level != 0 || _patches.Count == 0) return flat;
+        var indoors = flat is { } floor && Stories.OnWalkableFloor(_session.Model, 0, floor);
+        // A floor is seen only if no hill is before it; over a hollow there is none.
+        if (HillUnder(r) is { } met)
+        {
+            var at = Geom.CityToLocal(_session.Model.CityAnchor, new Vec2(met.At.X, met.At.Z));
+            return indoors && met.Far > t || met.Far > t && UnderHouse(at) ? flat : at;
+        }
+        if (indoors || flat == null) return flat;
+        // Level grass lies lower than the floor of a house on a raised foundation.
+        var grass = (Stories.EXTERIOR_GROUND - (_session.Model.Foundation?.Height ?? 0) - r.Origin.Y) / r.Direction.Y;
+        var lawn = new Vec2(r.Origin.X + r.Direction.X * grass, r.Origin.Z + r.Direction.Z * grass);
+        return grass < 0 || UnderHouse(lawn) ? flat : lawn;
+
+        // Below the floor's height the ray may go in through the foundation: nothing behind that is pointed at.
+        bool UnderHouse(Vec2 p) => flat is { } from && (Stories.OnWalkableFloor(_session.Model, 0, p) ||
+            _session.Model.Walls.Any(wall => Stories.StoryOf(wall.Story) == 0 && Geom.SegmentsCross(from, p, wall.A, wall.B)));
     }
+
+    /// <summary>The hill or hollow the ray meets first, in city metres (<see cref="TerrainGrid.Meet"/>).</summary>
+    (Vec3 At, double Far)? HillUnder(BuildRay r)
+    {
+        if (_patches.Count == 0) return null;
+        var anchor = _session.Model.CityAnchor;
+        var origin = Geom.LocalToCity(anchor, new Vec2(r.Origin.X, r.Origin.Z));
+        var ahead = Geom.LocalToCity(anchor, new Vec2(r.Origin.X + r.Direction.X, r.Origin.Z + r.Direction.Z));
+        return TerrainGrid.Meet(_patches, new(origin.X, r.Origin.Y + (_session.Model.Foundation?.Height ?? 0), origin.Z), new(ahead.X - origin.X, r.Direction.Y, ahead.Z - origin.Z));
+    }
+
+    /// <summary>The wall the ray meets, if no hill of the yard is before it.</summary>
+    WallHit? WallUnder(BuildRay ray, double? story = null) =>
+        Edit.HitWall(_session.Model, ray, story) is { } hit && !(HillUnder(ray) is { } met && met.Far < hit.T - .02) ? hit : null;
 
     Vec2? FloorPoint(BuildRay? ray) => RawFloor(ray, _level) is { } p ? Edit.Snap(p) : null;
 
@@ -1353,6 +1430,8 @@ public partial class BuildMode : Node3D
     {
         var city = Geom.LocalToCity(_session.Model.CityAnchor, local);
         var height = (y ?? (_level > 0 ? Stories.CanonicalFloorY(_level) : 0)) + (_session.Model.Foundation?.Height ?? 0);
+        if (y == null && _level == 0 && _patches.Count > 0 && !Stories.OnWalkableFloor(_session.Model, 0, local))
+            height = Occupy.TerrainHeight(_patches, city.X, city.Z);
         return Camera.UnprojectPosition(new Vector3((float)city.X, (float)height, (float)city.Z));
     }
 }

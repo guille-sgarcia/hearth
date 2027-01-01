@@ -89,6 +89,7 @@ public static class LiveOffers
         new("cot", new("baby-change", Care.CHANGE, "care", "work", 7), Little),
         new("cot", new("baby-bed", Care.BED, "care", "admire", 6), Little),
         new("cot", new("baby-play", Care.PLAY, "care", "admire", 12), Little),
+        new("cot", new("baby-days", Care.ARRANGE, "care", "admire", 2), (world, agent, obj) => Little(world, agent, obj) && Grown.Is(agent) && LifeGoals.Played(world, agent)),
         new("desk", new("homework", Upbringing.HOMEWORK, "work", "work", 35), Schoolwork),
         new("table", new("homework", Upbringing.HOMEWORK, "work", "sit", 35), Schoolwork),
         new("bed", new("homework", Upbringing.HOMEWORK, "work", "recline", 35), Schoolwork),
@@ -157,6 +158,9 @@ public static class LiveOffers
         {
             case "baby-feed" or "baby-comfort" or "baby-change" or "baby-bed" or "baby-play":
                 Care.Finished(world, agent, id);
+                break;
+            case "baby-days":
+                Care.Arrange(world, agent);
                 break;
             case "homework":
                 Upbringing.HomeworkDone(world, agent);

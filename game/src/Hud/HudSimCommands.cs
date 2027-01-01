@@ -50,9 +50,7 @@ public static class HudSimCommands
                 if (NeedOrder.Send(world, agent, see.Need, see.Now) is { Ok: false, Reason: { } no }) notice?.Invoke(no);
                 break;
             case HudCommand.Stop stop when Find(stop.AgentId) is { } agent && (Player() is not { } me || HouseholdSay.Shares(me, agent)):
-                if (Pressed.On(agent, stop.Channel, stop.What) is not { } channel) break;
-                if (channel.Length > 0) Actions.StopOne(world, agent, channel);
-                else Actions.StopAction(world, agent, asked: true);
+                Pressed.Stop(world, agent, stop.Channel, stop.What);
                 break;
             case HudCommand.Drop drop when Find(drop.AgentId) is { } agent:
                 Actions.DropQueued(agent, Pressed.Place(agent, drop.Index, drop.What));
@@ -117,6 +115,9 @@ public static class HudSimCommands
                 break;
             case HudCommand.Duty duty when Player() is { } player:
                 Actions.PerformDuty(world, player, duty.Order);
+                break;
+            case HudCommand.StoryReply story:
+                notice?.Invoke(Director.Answer(world, story.AskId, story.AnswerId).Line);
                 break;
             case HudCommand.ChildReply reply:
                 if (!Expect.Reply(world, reply.Answer)) notice?.Invoke("Not just now");

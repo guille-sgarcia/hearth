@@ -33,6 +33,11 @@ jobs:
           - { name: ring-places, args: "--new --hour=17 --max-people=4 --faces=mira,jonah --passers=off" }
           - { name: hud-question, args: "--new --hour=7 --max-people=3 --faces=mira,jonah --passers=off" }
           - { name: hud-creator, args: "--new --hour=11 --max-people=3 --faces=mira --passers=off" }
+          - { name: story-cards, args: "--new --hour=11 --max-people=4 --passers=off" }
+          - { name: own-household, args: "--title --passers=off" }
+          - { name: typed-name, args: "--title --passers=off" }
+          - { name: keep-order, args: "--new --play=mira --passers=off" }
+          - { name: work-at-home, args: "--passers=off" }
           - { name: causes, args: "--new --hour=11 --max-people=6 --faces=jonah,adele --passers=off" }
     env:
       GODOT_VERSION: 4.7.2-stable

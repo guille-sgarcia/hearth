@@ -254,7 +254,7 @@ public static class Cards
             "walls" => WallHeights.Concat(WallSkins).ToList(),
             "openings" => Shelf.Where((c) => c.Tool is "door" or "window").ToList(),
             "cover" => Pick("roof").Concat(Roofs).ToList(),
-            "yard" => Pick("path", "rail", "picket", "wood-fence", "hedge", "plant", "garden-bench"),
+            "yard" => Pick(Catalog.YARD_SHELF.ToArray()),
             "lane" => Pick("address"),
             "furnish" => HomeShelf.DECOR.Select((e) => e.Id).Concat(Catalog.FURNISH_SHELF.Where((e) => e.Catalog?.StartsWith("home/") != true).Select((e) => e.Id))
                 .Select((id) => Shelf.First((c) => c.Id == id)).ToList(),
@@ -364,6 +364,7 @@ public static class Cards
     public static Image? Chip(string id)
     {
         if (id == "slab") return FloorChip();
+        if (id == "terrain") return GroundChip();
         var rise = id switch { "wall-low" => 0.42f, "wall-story" => 0.66f, "wall-tall" => 0.78f, "wall-high" => 0.92f, _ => 0f };
         if (rise > 0) return RiseChip(rise);
         var exterior = NamedExterior(id);
@@ -431,6 +432,20 @@ public static class Cards
         Fill(image, 28, 52, 200, 128, Godot.Color.FromHtml("#c4a574"));
         for (var x = 28; x <= 228; x += 25) Fill(image, x, 52, 2, 128, Line);
         Border(image, 28, 52, 200, 128, Rim);
+        return image;
+    }
+
+    /// <summary>Ground cut through: a hill, and a dip beside it.</summary>
+    static Image GroundChip()
+    {
+        var image = Blank();
+        for (var x = 28; x < 228; x++)
+        {
+            var along = (x - 28) / 200f;
+            var top = 92 - Mathf.RoundToInt(34 * Mathf.Sin(along * Mathf.Tau) * (along < .5f ? 1.3f : .8f));
+            Fill(image, x, top, 1, 148 - top, Godot.Color.FromHtml("#9c7b55"));
+            Fill(image, x, top, 1, 12, Godot.Color.FromHtml("#7fa650"));
+        }
         return image;
     }
 

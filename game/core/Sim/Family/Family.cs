@@ -108,6 +108,7 @@ public static partial class Family
     {
         if (a == b) return false;
         if (ParentsOf(state, a).Overlaps(ParentsOf(state, b))) return true;
+        if (PersonOf(state, a)?.Siblings?.Contains(b) == true) return true;
         return world.Society?.Kin.Any((link) => link.Kind == "sibling" && ((link.A == a && link.B == b) || (link.A == b && link.B == a))) == true;
     }
 
@@ -118,7 +119,7 @@ public static partial class Family
 
     /// <summary>
     /// What <paramref name="other"/> is to <paramref name="of"/>: "daughter", "father", "sister", "aunt",
-    /// "grandson", "cousin", "partner"; empty when they are nothing to each other by family.
+    /// "grandson", "cousin", "partner", "relative"; empty when they are nothing to each other by family.
     /// </summary>
     public static string Relation(World world, string of, string other)
     {
@@ -142,6 +143,8 @@ public static partial class Family
         if (Life.RomanceOf(world, of, other) is "partners" or "living") return "partner";
         // (Someone gone was theirs to the end.)
         if (them.Died != null && me.Partners?.Contains(other) == true || me.Died != null && them.Partners?.Contains(of) == true) return "partner";
+        // Family, and which sort nobody has said.
+        if (me.Kin?.Contains(other) == true || world.Society?.Kin.Any((link) => link.A == of && link.B == other || link.A == other && link.B == of) == true) return "relative";
         return "";
     }
 

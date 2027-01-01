@@ -305,7 +305,7 @@ public static partial class Actions
         while (end + 1 < points.Count && (points[end + 1].Story ?? story) == story) end += 1;
         var goal = points[end];
         var avoid = world.Agents
-            .Where(other => other.Id != agent.Id && StoryOf(other) == story && JsMath.Hypot(other.X - agent.X, other.Z - agent.Z) < 5)
+            .Where(other => other.Id != agent.Id && StoryOf(other) == story && other.Life?.Abed != true && JsMath.Hypot(other.X - agent.X, other.Z - agent.Z) < 5)
             .Where(other => JsMath.Hypot(other.X - goal.X, other.Z - goal.Z) > 0.3)
             .Select(other => new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.05))
             .ToList();
@@ -662,6 +662,12 @@ public static partial class Actions
         {
             var agent = FindAgent(world, move.AgentId);
             if (agent == null || move.Hold || agent.Role == "player") continue;
+            // (Off to work or home, they have taken their leave: called back into the ring at every step, somebody rode on the spot all morning.)
+            if (agent.Action?.Type == "ride" || agent.Action?.Next?.Type is "board" or "arrive" or "shift")
+            {
+                SocialModel.DropMember(world, agent.Id);
+                continue;
+            }
             if (agent.Action?.Type == "use" || agent.Action?.Type == "shift") continue;
             if (agent.Action?.Type == "go" && agent.Action.Next!.Type == "use") continue;
             var partner = FindAgent(world, move.PartnerId);
@@ -687,6 +693,9 @@ public static partial class Actions
                 continue;
             }
             if (ShiftedAt(agent, move.Revision) && HeadingTo(agent, move.X, move.Z)) continue;
+            // (In somebody's arms nobody walks: told to at every step, the walks were put by one behind the other, and he went to the same
+            // spot and back thirty-seven times when it was over.)
+            if (TouchPause.Active(agent) && Rhythm.On(world)) continue;
             var crowded = world.Agents.Any(other => other.Id != agent.Id && StoryOf(other) == move.Story && JsMath.Hypot(other.X - move.X, other.Z - move.Z) < 0.9);
             if (crowded) continue;
             SHIFTED.AddOrUpdate(agent, new StrongBox<double>(move.Revision));
@@ -704,6 +713,22 @@ public static partial class Actions
     {
         var target = FindAgent(world, targetId);
         if (target == null || target.Id == actor.Id) return "They aren't here";
+        // (They have just given each other up, for want of a way to stand together: not again for a while, whoever thinks of it. An order is an order.)
+        if (!ordered && Rhythm.On(world) && (Headway.Avoids(world, actor, target.Id) || Headway.Avoids(world, target, actor.Id)))
+        {
+            actor.SocialCooldown = Math.Max(actor.SocialCooldown, 30);
+            foreach (var action in Channels.RunningActivities(actor).Where((one) => one is { Type: "go", Next.Type: "talk" }).ToList()) Commit(world, actor, action, null);
+            PromoteQueue(world, actor);
+            return $"{FirstName(target)} is not to be had just now";
+        }
+        // (On their way to what the player told them, or at it, they do not stop for a neighbour's chat. In a chair or at a meal they can have both.)
+        if (!ordered && !Consent.Yields(target, Consent.Breaks.Wish) && target.Role != "player" && SocialModel.PostureOf(target) is not ("sit" or "eat"))
+        {
+            actor.SocialCooldown = Math.Max(actor.SocialCooldown, 15);
+            foreach (var action in Channels.RunningActivities(actor).Where((one) => one is { Type: "go", Next.Type: "talk" }).ToList()) Commit(world, actor, action, null);
+            PromoteQueue(world, actor);
+            return $"{FirstName(target)} has something to do first";
+        }
         var result = SocialOffers.PerformSocial(world, actor, target, offerId, ordered);
         if (ordered && result.Refused && Autonomy.PlayingSelf(actor)) return result.Line;
         if (result.Refused)
@@ -715,6 +740,9 @@ public static partial class Actions
             }
             PromoteQueue(world, actor);
         }
+        // (Whoever gets up, or stops on the way, to talk: what they had been told is kept for after, and is no longer on their list meanwhile, or it stood there twice.)
+        foreach (var id in result.ReleaseIds.Concat(result.Moves.Select((move) => move.AgentId)).Distinct())
+            if (FindAgent(world, id) is { } told && Consent.Told(told) && (result.ReleaseIds.Contains(id) || PostureOf(told) is not { Type: "use" })) CancelAction(world, told);
         foreach (var id in result.ReleaseIds)
         {
             var person = FindAgent(world, id);
@@ -740,7 +768,8 @@ public static partial class Actions
                 Go(world, person, move.X, move.Z, new Followup { Type = "talk", PartnerId = move.PartnerId }, null, move.Story);
             }
         }
-        if (result.Tell && !string.IsNullOrEmpty(result.Line)) Notify(world, result.Line);
+        // (What they say to each other left to themselves is heard, and no notice.)
+        if (result.Tell && (ordered || !Autonomy.PlayingSelf(actor)) && !string.IsNullOrEmpty(result.Line)) Notify(world, result.Line);
         return result.Line;
     }
 
@@ -760,6 +789,8 @@ public static partial class Actions
         {
             var person = FindAgent(world, id);
             if (person == null) continue;
+            // (A walk to this talk that was put by for the talk itself: it would only begin it again.)
+            if (Rhythm.On(world)) person.Channels?.Paused.RemoveAll((paused) => paused.Action is { Type: "go", Next: { Type: "talk" } next } && closed.MemberIds.Contains(next.PartnerId ?? ""));
             var others = closed.MemberIds.Where(item => item != id).Select(item => names.TryGetValue(item, out var name) ? name : "them");
             var withWhom = string.Join(" and ", others);
             var talk = Channels.LiveTalk(person);

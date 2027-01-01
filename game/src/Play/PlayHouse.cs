@@ -149,6 +149,7 @@ public partial class PlayHouse : Node3D
         _view.Unretire();
         _detached = false;
         BuiltinDrawing.ApplyAll(_view.Lane, models);
+        var lawn = FieldTerrain.All(models);
 
         void ClearPaint(DrawnHouse shell)
         {
@@ -170,10 +171,13 @@ public partial class PlayHouse : Node3D
 
         void Rebuild(DrawnHouse shell, HouseholdModel model)
         {
-            if (shell.TryFurniture(model, ashBath)) return;
+            var others = YardGround.Others(models, model);
+            if (shell.Others == others && shell.TryFurniture(model, ashBath)) return;
+            shell.Others = others;
             shell.Bath = ashBath;
             ClearPaint(shell);
             shell.Retired.Clear();
+            shell.House.Lawn = lawn;
             var covered = model.FloorFinishes.Count > 0;
             shell.House.SkipGroundFloors = model.AdoptedStructureId != null && Hearth.Core.Sim.HomePlots.Find(model.AdoptedStructureId) == null && !covered;
             var (walls, roof) = shell.House.UseOriginal(_view, model, ashBath, (paint, outside) => _paint.Add((shell, paint, outside)));

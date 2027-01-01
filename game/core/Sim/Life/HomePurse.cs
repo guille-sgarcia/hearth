@@ -22,6 +22,9 @@ public sealed record HomeCost(string Id, string Label, double Marks);
 /// <summary>Something the purse can buy now: a better piece, a supper sent in, a treat. <paramref name="Why"/>: why not, when it cannot.</summary>
 public sealed record HomeBuy(string Kind, string Target, string Label, string Effect, double Marks, string Why);
 
+/// <summary>A better piece the shop would take back, and for how much.</summary>
+public sealed record HomeSale(string ObjectId, string Label, double Marks);
+
 /// <summary>
 /// What a home costs and what its marks are good for. Each morning at six the food, the upkeep of a home that is
 /// owned and of its better pieces, and the lane's dues on a good day's pay come out of the purse. Nothing here is
@@ -244,6 +247,23 @@ public static class HomePurse
         return (true, $"{buy.Label}: {char.ToLowerInvariant(buy.Effect[0])}{buy.Effect[1..]}");
     }
 
+    /// <summary>The dearest thing the household bought better, and what the shop gives for it back: half.</summary>
+    internal static HomeSale? Sellable(World world, Agent agent)
+    {
+        if (world.Life?.Purse is not { } book) return null;
+        return world.Objects.Where((obj) => obj.ChunkId == agent.HomeChunkId && book.Better.TryGetValue(obj.Id, out var grade) && grade >= 1 && LINES.ContainsKey(ObjectActions.FixtureOf(obj)))
+            .Select((obj) => new HomeSale(obj.Id, $"{(book.Better[obj.Id] >= 2 ? "fine" : "good")} {LINES[ObjectActions.FixtureOf(obj)].Name}", Math.Floor(Price(LINES[ObjectActions.FixtureOf(obj)], (int)book.Better[obj.Id]) / 2)))
+            .OrderByDescending((sale) => sale.Marks).ThenBy((sale) => sale.ObjectId, StringComparer.Ordinal).FirstOrDefault();
+    }
+
+    /// <summary>It goes back to the shop, and the one before it comes home. (The marks are for whoever asked to pay out.)</summary>
+    internal static bool SellBack(World world, HomeSale sale)
+    {
+        if (world.Life?.Purse is not { } book || !book.Better.TryGetValue(sale.ObjectId, out var grade) || grade < 1) return false;
+        if (grade <= 1) book.Better.Remove(sale.ObjectId); else book.Better[sale.ObjectId] = grade - 1;
+        HomeRooms.Forget(world);
+        return true;
+    }
     internal const double HygieneBonus = .35;
 
     /// <summary>What a better piece adds to its use this step, over what it gave before.</summary>

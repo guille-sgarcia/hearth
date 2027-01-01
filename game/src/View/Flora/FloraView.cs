@@ -64,6 +64,16 @@ public sealed partial class FloraView : Node3D
     readonly List<(GeometryInstance3D Node, bool Shadow, bool Tree)> _plants = new();
     readonly List<(MultiMeshInstance3D Node, List<Sprig> Flowers, Aabb Box)> _beds = new();
     FloraPalette? _palette;
+    LawnHeights? _lawn;
+
+    public void Shape(LawnHeights? lawn)
+    {
+        _lawn = lawn;
+        if (_palette == null) return;
+        foreach (var material in new[] { _palette.Leaf, _palette.Bark, _palette.Flower, _palette.Fallen })
+            LawnHeights.Bind(material, lawn);
+    }
+
     MultiMeshInstance3D? _falling;
     Critters? _critters;
     PictureQuality? _quality;
@@ -74,10 +84,13 @@ public sealed partial class FloraView : Node3D
     /// <summary>All of it stands.</summary>
     public bool Done => Off || (_palette != null && _planting.Count == 0);
 
-    public FloraView(LaneIndex lane)
+    readonly Tufts? _grass;
+
+    public FloraView(LaneIndex lane, Tufts? grass = null)
     {
         Name = "Flora";
         _lane = lane;
+        _grass = grass;
         if (Off) return;
         foreach (var (mesh, kind) in lane.Meshes)
         {
@@ -109,7 +122,7 @@ public sealed partial class FloraView : Node3D
         {
             if (t.Backdrop)
             {
-                if (heights[t.Index] > -0.3f) afar.Add(trees[((int)t.Kind, 0)].Far, Stood(t, heights[t.Index] - 0.1f), (float)(t.Yaw / Math.Tau), Vector4.Zero);
+                if (heights[t.Index] > -0.3f) afar.Add(trees[((int)t.Kind, 0)].Far, Stood(t, heights[t.Index] - 0.1f), (float)(t.Yaw / Math.Tau), new Vector4((float)t.X, 0, (float)t.Z, .25f));
                 continue;
             }
             var shape = trees[Shape(t)];
@@ -245,9 +258,21 @@ public sealed partial class FloraView : Node3D
 
     // ---- Standing it all ------------------------------------------------------------------------------------------------
 
+    /// <summary>On the wall itself, so it comes down with it and goes when the wall does. The leaves were grown against the wall as it stood when it was measured
+    /// (<see cref="Climber.Rest"/>). By now it may be down to its stub, a fiftieth of its height: hung by that, they stood fifty times too tall once it was up again.</summary>
+    static MeshInstance3D Hang(Climber spec, FoliageMesh mesh, FloraPalette palette)
+    {
+        var node = new MeshInstance3D { Name = "Climber", Mesh = FoliageMesh.Join((mesh, palette.Leaf)), GIMode = GeometryInstance3D.GIModeEnum.Dynamic, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 45 };
+        spec.Wall.AddChild(node);
+        node.Transform = spec.Rest.AffineInverse();
+        return node;
+    }
+
     void Lay(Grown grown)
     {
         var palette = _palette = new FloraPalette(ImageTexture.CreateFromImage(grown.Leaves), ImageTexture.CreateFromImage(grown.Ground));
+        Shape(_lawn);
+        _grass?.Lend(palette.Flower);
         palette.Season(_year, _snow);
         palette.Wet(_wet);
         var plan = grown.Plan;
@@ -275,11 +300,10 @@ public sealed partial class FloraView : Node3D
             _planting.Enqueue(() =>
             {
                 if (!IsInstanceValid(spec.Wall)) return;
-                // On the wall itself, so it comes down with it and goes when the wall does.
-                // Use the wall's resting transform captured before cutaway, never its current squashed scale.
-                var node = new MeshInstance3D { Name = "Climber", Mesh = FoliageMesh.Join((mesh, palette.Leaf)), GIMode = GeometryInstance3D.GIModeEnum.Dynamic, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 45 };
-                spec.Wall.AddChild(node);
-                node.Transform = spec.Rest.AffineInverse();
+#if DEBUG || HOUSEHOLD_TESTS
+                if (Checking) { Check(spec, mesh, palette); return; }
+#endif
+                Hang(spec, mesh, palette);
             });
         }
         _planting.Enqueue(() => LayBeds(plan, palette));
