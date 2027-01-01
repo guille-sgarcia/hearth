@@ -1,0 +1,523 @@
+   REPORT lanes lanes:1-6: shifts 2560, late 176, absent 3; go arrive 123 (mean 11, most 20); ride  25 (mean 22, most 30); use Sleep 23 (mean 150, most 180); go board 3 (mean 40, most 50); talk  1 (mean 20, most 20)
+fresh-1.txt DAY 60: people 14 grown 11 infants 0 homes 7 died 4 counts founded=3,died=4,came=3,adopted=3 marks 0/186/868 sum 1787 arrears 0 couples 2 feuds 0 friendship 45.3 resentment 2.7 employed 10 missedkids 0.0 save 1062 KB CARE babies' hours 273, with nobody grown at home 10; taken in 0; moved 4; praise for the houses in five days 4; hired and retired within five days 0
+LATE aisha resident  day 33 by 170 min at the bakery; at opening: use Sleep at 
+LATE aisha resident  day 37 by 160 min at the bakery; at opening: use Sleep at 
+LATE aisha resident  day 38 by 150 min at the bakery; at opening: use Sleep at 
+LATE aisha resident  day 40 by 140 min at the bakery; at opening: use Sleep at 
+LATE aisha resident  day 44 by 150 min at the bakery; at opening: use Sleep at 
+LATE aisha resident  day 47 by 150 min at the bakery; at opening: use Sleep at 
+LATE aisha resident  day 53 by 150 min at the bakery; at opening: use Sleep at 
+LATE aisha resident  day 54 by 140 min at the bakery; at opening: use Sleep at 
+LATE aisha resident  day 55 by 140 min at the bakery; at opening: use Sleep at 
+LATE aisha resident  day 57 by 140 min at the bakery; at opening: use Sleep at 
+LATE aisha resident  day 58 by 140 min at the bakery; at opening: use Sleep at 
+LATE aisha resident  day 59 by 140 min at the bakery; at opening: use Sleep at 
+LATE aisha resident  day 60 by 140 min at the bakery; at opening: use Sleep at 
+LATE aisha resident  day 61 by 130 min at the bakery; at opening: use Sleep at 
+fresh-2.txt ABSENT otis resident  day 15 from the dye-works; at opening: 
+fresh-2.txt DAY 60: people 15 grown 14 infants 0 homes 7 died 3 counts came=3,adopted=2,founded=3,born=2,died=3 marks 0/113/788 sum 1552 arrears 0 couples 4 feuds 0 friendship 47.2 resentment 2.6 employed 12 missedkids 0.0 save 1265 KB CARE babies' hours 637, with nobody grown at home 12; taken in 0; moved 4; praise for the houses in five days 4; hired and retired within five days 0
+LATE hal resident  day 31 by 170 min at the bakery; at opening: use Sleep at 
+LATE hal resident  day 43 by 80 min at the bakery; at opening: use Sleep at 
+fresh-3.txt ABSENT hal resident  day 22 from the bakery; at opening: 
+fresh-3.txt DAY 60: people 17 grown 16 infants 1 homes 7 died 2 counts came=2,adopted=3,born=2,died=2,founded=2 marks 66/187/720 sum 1701 arrears 0 couples 4 feuds 0 friendship 48.6 resentment 0.5 employed 10 missedkids 0.0 save 1562 KB CARE babies' hours 613, with nobody grown at home 17; taken in 0; moved 3; praise for the houses in five days 5; hired and retired within five days 0
+LATE idris resident  day 33 by 170 min at the bakery; at opening: use Sleep at 
+LATE idris resident  day 51 by 160 min at the bakery; at opening: use Sleep at 
+LATE idris resident  day 53 by 170 min at the bakery; at opening: use Sleep at 
+LATE idris resident  day 59 by 170 min at the bakery; at opening: use Sleep at 
+LATE idris resident  day 60 by 140 min at the bakery; at opening: use Sleep at 
+fresh-4.txt ABSENT idris resident  day 8 from the bakery; at opening: 
+fresh-4.txt FAULT in the road for hours vincent day 41 12.2: at 17.9,-7.2, go 
+fresh-4.txt DAY 60: people 18 grown 16 infants 0 homes 7 died 2 counts came=3,born=2,died=2,founded=1,adopted=1 marks 0/183/742 sum 1688 arrears 0 couples 3 feuds 0 friendship 46.0 resentment 1.3 employed 11 missedkids 0.0 save 1555 KB CARE babies' hours 437, with nobody grown at home 7; taken in 0; moved 2; praise for the houses in five days 5; hired and retired within five days 0
+fresh-5.txt DAY 60: people 15 grown 15 infants 0 homes 7 died 3 counts adopted=4,founded=2,died=3,came=1 marks 0/90/765 sum 1305 arrears 0 couples 2 feuds 0 friendship 51.6 resentment 0.9 employed 10 missedkids 0.0 save 1344 KB CARE babies' hours 339, with nobody grown at home 2; taken in 0; moved 2; praise for the houses in five days 5; hired and retired within five days 0
+LATE jonas resident  day 46 by 180 min at the bakery; at opening: use Sleep at 
+LATE jonas resident  day 59 by 180 min at the bakery; at opening: use Sleep at 
+fresh-6.txt DAY 60: people 13 grown 13 infants 0 homes 7 died 4 counts founded=4,born=2,died=4 marks 0/120/792 sum 1456 arrears 196 couples 1 feuds 0 friendship 54.9 resentment 0.5 employed 11 missedkids 0.0 save 1167 KB CARE babies' hours 384, with nobody grown at home 21; taken in 0; moved 4; praise for the houses in five days 6; hired and retired within five days 0
+   REPORT lanes lanes:7-12: shifts 2723, late 164, absent 5; go arrive 101 (mean 11, most 20); use Sleep 47 (mean 142, most 180); ride  12 (mean 23, most 30); talk  3 (mean 27, most 60); go board 1 (mean 40, most 40)
+LATE casimir resident  day 50 by 130 min at the bakery; at opening: use Sleep at 
+LATE casimir resident  day 52 by 130 min at the bakery; at opening: use Sleep at 
+LATE casimir resident  day 53 by 130 min at the bakery; at opening: use Sleep at 
+LATE casimir resident  day 54 by 130 min at the bakery; at opening: use Sleep at 
+LATE casimir resident  day 55 by 130 min at the bakery; at opening: use Sleep at 
+LATE casimir resident  day 57 by 130 min at the bakery; at opening: use Sleep at 
+LATE casimir resident  day 58 by 130 min at the bakery; at opening: use Sleep at 
+LATE casimir resident  day 59 by 130 min at the bakery; at opening: use Sleep at 
+LATE casimir resident  day 60 by 140 min at the bakery; at opening: use Sleep at 
+LATE casimir resident  day 61 by 130 min at the bakery; at opening: use Sleep at 
+fresh-7.txt ABSENT jessamy resident  day 11 from the ellison-stall; at opening: 
+fresh-7.txt ABSENT jessamy resident  day 24 from the ellison-stall; at opening: 
+fresh-7.txt DAY 60: people 15 grown 14 infants 0 homes 7 died 4 counts came=1,adopted=2,born=2,founded=2,died=4 marks 24/107/969 sum 1699 arrears 0 couples 2 feuds 0 friendship 51.6 resentment 0.6 employed 12 missedkids 0.0 save 1341 KB CARE babies' hours 555, with nobody grown at home 5; taken in 0; moved 2; praise for the houses in five days 6; hired and retired within five days 0
+LATE alma resident  day 36 by 160 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 37 by 150 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 40 by 160 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 41 by 150 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 43 by 150 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 44 by 150 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 46 by 160 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 47 by 150 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 50 by 160 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 51 by 160 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 53 by 160 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 57 by 160 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 58 by 150 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 59 by 170 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 60 by 150 min at the bakery; at opening: use Sleep at 
+LATE alma resident  day 61 by 170 min at the bakery; at opening: use Sleep at 
+fresh-8.txt FAULT in the road for hours alma day 12 17.0: at 25.8,-3.9,  
+fresh-8.txt DAY 60: people 18 grown 18 infants 0 homes 7 died 1 counts founded=2,came=1,adopted=2,born=1,died=1 marks 0/190/914 sum 1600 arrears 205 couples 3 feuds 0 friendship 56.9 resentment 0.5 employed 11 missedkids 0.0 save 1811 KB CARE babies' hours 348, with nobody grown at home 3; taken in 0; moved 2; praise for the houses in five days 6; hired and retired within five days 0
+fresh-9.txt ABSENT yasmin resident  day 43 from the reading-room; at opening: 
+fresh-9.txt ABSENT yasmin resident  day 60 from the reading-room; at opening: 
+fresh-9.txt DAY 60: people 17 grown 16 infants 1 homes 7 died 2 counts came=3,adopted=2,died=2,born=2,founded=1 marks 0/113/797 sum 1541 arrears 11 couples 3 feuds 0 friendship 44.5 resentment 0.6 employed 11 missedkids 0.0 save 1531 KB CARE babies' hours 339, with nobody grown at home 4; taken in 0; moved 2; praise for the houses in five days 6; hired and retired within five days 0
+LATE vesna resident  day 8 by 60 min at the orchard-rows; at opening: use Sleep at 
+LATE vesna resident  day 22 by 70 min at the orchard-rows; at opening: use Sleep at 
+LATE benedikt resident  day 25 by 150 min at the bakery; at opening: use Sleep at 
+LATE benedikt resident  day 27 by 150 min at the bakery; at opening: use Sleep at 
+LATE benedikt resident  day 30 by 150 min at the bakery; at opening: use Sleep at 
+LATE benedikt resident  day 31 by 150 min at the bakery; at opening: use Sleep at 
+LATE benedikt resident  day 32 by 160 min at the bakery; at opening: use Sleep at 
+LATE benedikt resident  day 36 by 150 min at the bakery; at opening: use Sleep at 
+LATE benedikt resident  day 37 by 160 min at the bakery; at opening: use Sleep at 
+LATE benedikt resident  day 44 by 140 min at the bakery; at opening: use Sleep at 
+LATE benedikt resident  day 46 by 170 min at the bakery; at opening: use Sleep at 
+LATE benedikt resident  day 59 by 150 min at the bakery; at opening: use Sleep at 
+LATE benedikt resident  day 60 by 150 min at the bakery; at opening: use Sleep at 
+fresh-10.txt DAY 60: people 16 grown 12 infants 0 homes 7 died 3 counts came=1,founded=4,born=4,died=3,adopted=2 marks 78/232/813 sum 1954 arrears 0 couples 2 feuds 0 friendship 48.7 resentment 1.1 employed 11 missedkids 0.0 save 1354 KB CARE babies' hours 963, with nobody grown at home 8; taken in 0; moved 3; praise for the houses in five days 5; hired and retired within five days 0
+LATE honor resident  day 30 by 60 min at the bakery; at opening: use Sleep at 
+LATE anders resident  day 52 by 160 min at the bakery; at opening: use Sleep at 
+LATE anders resident  day 53 by 180 min at the bakery; at opening: use Sleep at 
+LATE anders resident  day 57 by 150 min at the bakery; at opening: use Sleep at 
+LATE anders resident  day 58 by 160 min at the bakery; at opening: use Sleep at 
+LATE anders resident  day 59 by 150 min at the bakery; at opening: use Sleep at 
+LATE anders resident  day 61 by 150 min at the bakery; at opening: use Sleep at 
+fresh-11.txt DAY 60: people 17 grown 16 infants 0 homes 7 died 3 counts came=4,born=1,died=3,adopted=1,founded=1 marks 0/216/526 sum 1468 arrears 33 couples 3 feuds 0 friendship 44.4 resentment 2.0 employed 10 missedkids 0.0 save 1502 KB CARE babies' hours 249, with nobody grown at home 10; taken in 0; moved 1; praise for the houses in five days 6; hired and retired within five days 0
+LATE hettie resident  day 9 by 50 min at the harbor; at opening: use Sleep at 
+fresh-12.txt ABSENT bastian resident  day 44 from the orchard-rows; at opening: 
+fresh-12.txt DAY 60: people 18 grown 16 infants 0 homes 7 died 1 counts came=1,adopted=4,founded=1,born=2,died=1 marks 0/149/261 sum 1130 arrears 26 couples 3 feuds 0 friendship 47.6 resentment 0.8 employed 10 missedkids 0.0 save 1680 KB CARE babies' hours 858, with nobody grown at home 17; taken in 0; moved 0; praise for the houses in five days 6; hired and retired within five days 0
+   REPORT saves
+SUM me seed 1: asked 1, "Gwen stays at home with Wilfred on working days", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 147, gone , 14 saves, 0 parted
+SUM me seed 2: asked 1, "Gwen stays at home with Wilfred on working days", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 124, gone , 14 saves, 0 parted
+SUM me seed 3: asked 1, "Gwen stays at home with Wilfred on working days", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 117, gone , 14 saves, 0 parted
+SUM other seed 1: asked 1, "Ulla stays at home with Wilfred on working days", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 137, gone , 14 saves, 0 parted
+SUM other seed 2: asked 1, "Ulla stays at home with Wilfred on working days", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 104, gone , 14 saves, 0 parted
+SUM other seed 3: asked 1, "Ulla stays at home with Wilfred on working days", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 105, gone , 14 saves, 0 parted
+SUM kin seed 1: asked 1, "Benedikt has Wilfred while everybody is at work", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 217, gone , 14 saves, 0 parted
+SUM kin seed 2: asked 1, "Patrick has Wilfred while everybody is at work", alone by day 0/0/0/3/0/0/0 min, fetched False, purse 186, gone , 14 saves, 0 parted
+SUM kin seed 3: asked 1, "Quentin has Wilfred while everybody is at work", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 189, gone , 14 saves, 0 parted
+SUM paid seed 1: asked 1, "Wilfred goes to a childminder while everybody is at work", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 211, gone , 14 saves, 0 parted
+SUM paid seed 2: asked 1, "Wilfred goes to a childminder while everybody is at work", alone by day 0/0/0/3/0/0/0 min, fetched False, purse 191, gone , 14 saves, 0 parted
+SUM paid seed 3: asked 1, "Wilfred goes to a childminder while everybody is at work", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 186, gone , 14 saves, 0 parted
+SUM none seed 1: asked 413, "", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 137, gone , 14 saves, 0 parted
+SUM none seed 2: asked 413, "", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 104, gone , 14 saves, 0 parted
+SUM none seed 3: asked 413, "", alone by day 0/0/0/0/0/0/0 min, fetched False, purse 105, gone , 14 saves, 0 parted
+KEPT 85 saves with something kept for after
+FAMILY a couple, their two little ones, a brother and a friend, seed 1 birch-house: alone 0/0/0/3/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d3 late_lamp, d5 rent, d7 birthday, d9 records, d10 report; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 10 maple-house: alone 0/0/8/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d2 house_row, d4 rent, d6 confidence, d8 learn, d11 orchard; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 2 orchard-house: alone 3/5/0/0/3/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d4 rent, d6 confidence, d8 found_purse, d11 orchard; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 3 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d3 birthday, d5 rent, d7 house_row, d9 poach, d11 old_neighbour; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 4 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d4 rent, d6 house_row, d8 birthday, d10 answers; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 5 maple-house: alone 0/0/0/0/46/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d2 learn, d4 rent, d5 records, d6 hardly_known, d8 house_row, d10 old_neighbour; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 6 birch-house: alone 0/3/8/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d2 birthday, d5 rent, d7 old_neighbour, d10 house_row; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 7 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d3 birthday, d5 rent, d7 old_neighbour, d9 report, d11 records; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 8 moss-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d1 house_row, d3 good_news, d5 rent, d7 storm, d7 hardly_known, d10 report; 
+FAMILY a couple, their two little ones, a brother and a friend, seed 9 birch-house: alone 0/0/0/0/5/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d2 late_lamp, d3 confidence, d5 rent, d8 birthday, d10 hardly_known; 
+FAMILY grown children, and no bed free, seed 1 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d4 rent, d7 learn, d9 mend_theirs, d11 late_lamp; 
+FAMILY grown children, and no bed free, seed 10 maple-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d3 fine_day, d3 birthday, d6 hardly_known, d8 late_lamp, d8 mend_theirs, d10 learn; 
+FAMILY grown children, and no bed free, seed 2 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 relative, d3 own_place, d4 old_neighbour, d6 house_row, d8 good_news, d11 own_place; 
+FAMILY grown children, and no bed free, seed 3 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d3 good_news, d5 house_row, d8 hardly_known, d10 savings; 
+FAMILY grown children, and no bed free, seed 4 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d3 house_row, d5 hardly_known, d7 learn, d10 good_news; 
+FAMILY grown children, and no bed free, seed 5 maple-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d3 good_news, d5 rent, d8 hardly_known, d10 mend_theirs; 
+FAMILY grown children, and no bed free, seed 6 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d3 good_news, d5 rent, d7 hardly_known, d10 old_neighbour; 
+FAMILY grown children, and no bed free, seed 7 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d3 birthday, d5 hardly_known, d7 old_neighbour, d10 mend_theirs; 
+FAMILY grown children, and no bed free, seed 8 moss-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d1 house_row, d3 birthday, d5 hardly_known, d8 mend_theirs, d10 old_neighbour; 
+FAMILY grown children, and no bed free, seed 9 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 house_row, d3 learn, d6 old_neighbour, d9 good_news; 
+FAMILY one parent in work, a baby, seed 1 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 relative, d3 late_lamp, d3 good_news, d7 orchard, d10 mend_theirs; 
+FAMILY one parent in work, a baby, seed 10 maple-house: alone 5/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 relative, d3 old_neighbour, d6 found_purse, d8 late_lamp, d8 orchard, d10 mend_theirs; 
+FAMILY one parent in work, a baby, seed 2 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 relative, d4 old_neighbour, d7 two_cooks, d10 birthday; 
+FAMILY one parent in work, a baby, seed 3 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 relative, d3 good_news, d5 late_lamp, d7 learn, d9 old_neighbour, d11 report; 
+FAMILY one parent in work, a baby, seed 4 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d4 hardly_known, d6 savings, d8 house_row, d11 answers; 
+FAMILY one parent in work, a baby, seed 5 maple-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 relative, d3 good_news, d6 old_neighbour, d9 savings, d11 two_cooks; 
+FAMILY one parent in work, a baby, seed 6 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d2 birthday, d5 loan, d7 house_row, d9 good_news; 
+FAMILY one parent in work, a baby, seed 7 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d3 storm, d3 hardly_known, d5 birthday, d7 house_row, d9 orchard; 
+FAMILY one parent in work, a baby, seed 8 moss-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 late_lamp, d2 records, d3 hardly_known, d6 poach, d8 old_neighbour, d10 learn; 
+FAMILY one parent in work, a baby, seed 9 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 relative, d3 good_news, d6 birthday, d9 hardly_known, d11 old_neighbour; 
+FAMILY two parents in work, a child and a baby, seed 1 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d3 relative, d5 orchard, d8 dare, d10 birthday; 
+FAMILY two parents in work, a child and a baby, seed 10 maple-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d3 relative, d5 records, d6 dare, d8 house_row, d10 late_lamp, d10 savings; 
+FAMILY two parents in work, a child and a baby, seed 2 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d3 relative, d5 hardly_known, d7 house_row, d9 den; 
+FAMILY two parents in work, a child and a baby, seed 3 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d3 late_lamp, d6 house_row, d8 poach, d10 den; 
+FAMILY two parents in work, a child and a baby, seed 4 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d3 late_lamp, d5 hardly_known, d7 dare, d10 birthday; 
+FAMILY two parents in work, a child and a baby, seed 5 maple-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d2 dare, d4 good_news, d6 house_row, d8 old_neighbour, d10 savings; 
+FAMILY two parents in work, a child and a baby, seed 6 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d2 dare, d4 birthday, d6 orchard, d8 house_row, d11 good_news; 
+FAMILY two parents in work, a child and a baby, seed 7 orchard-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d3 storm, d3 hardly_known, d5 old_neighbour, d9 savings; 
+FAMILY two parents in work, a child and a baby, seed 8 moss-house: alone 0/0/3/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d3 good_news, d6 dare, d8 house_row, d11 hardly_known; 
+FAMILY two parents in work, a child and a baby, seed 9 birch-house: alone 0/0/0/0/0/0/0 min, neighbours looked in 0, taken away never; left by themselves: nobody; cards: d1 minding, d2 dare, d4 records, d5 birthday, d8 savings, d10 learn; 
+LOST tab seed 10 d3 21.8 bastian raised-maple-house/home-34-room-dining-dining-chair (Sit): never begun, now go Sit resident, hunger 86 energy 22, 140 min after
+LOST tab seed 10 d3 22.3 ivor raised-maple-house/home-23-loveseat (Sit): never begun, now go Shake out resident, hunger 78 energy 93, 554 min after
+LOST tab seed 12 d3 17.7 rufus raised-birch-house/home-27-room-dining-large-table (Eat): never begun, now   resident, hunger 36 energy 64, 308 min after
+LOST tab seed 8 d2 16.8 johan raised-moss-house/home-34-rug-woven (Shake out): never begun, now go Sit resident, hunger 13 energy 96, 140 min after
+ORDERS tab=home, never passed by Tab: 131 given; never begun and gone 0; begun and left for good 5; of these after a need at its worst 2; gone for a while and taken up again 0
+ORDERS tab=home, passed by Tab: 363 given; never begun and gone 2; begun and left for good 53; of these after a need at its worst 21; gone for a while and taken up again 29
+ORDERS tab=lane, never passed by Tab: 56 given; never begun and gone 0; begun and left for good 1; of these after a need at its worst 0; gone for a while and taken up again 0
+ORDERS tab=lane, passed by Tab: 228 given; never begun and gone 2; begun and left for good 45; of these after a need at its worst 16; gone for a while and taken up again 23
+trace a
+TRACE 18.00 -8.1,-9.9 go Grab a dish way 5 stuck 0.0 replans  hunger 50 energy 61 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 18.17 2.6,-8.1 go Grab a dish way 5 stuck 0.0 replans  hunger 49 energy 60 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 18.34 13.9,-6.2 go Grab a dish way 5 stuck 0.0 replans  hunger 48 energy 60 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 18.51 24.6,-4.4 go Grab a dish way 5 stuck 0.0 replans  hunger 46 energy 59 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 18.67 26.0,-13.7 go Grab a dish way 3 stuck 0.0 replans  hunger 45 energy 58 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 18.84 23.2,-20.5 use Grab a dish way  stuck  replans  hunger 48 energy 58 sleep left 4 till rested  at orchard-cupboard job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 19.00 24.5,-15.5 go talk way 5 stuck 0.0 replans  hunger 78 energy 57 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 19.17 19.6,-10.0 go talk way 2 stuck 0.0 replans  hunger 76 energy 57 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 19.34 9.9,-7.7 go talk way 1 stuck 0.0 replans  hunger 75 energy 56 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 19.50 6.3,-5.8 talk comfort way  stuck  replans  hunger 74 energy 56 sleep left 3 till rested  at  job bakery wake today 9.1 tomorrow 3.5 near delphine talk 7.6,-4.5
+TRACE 19.67 13.0,-7.8 go Sleep way 3 stuck 0.0 replans  hunger 73 energy 55 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 19.84 24.1,-10.5 go Sleep way 3 stuck 0.0 replans  hunger 72 energy 54 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 20.01 29.4,-18.3 use Sleep way  stuck  replans  hunger 70 energy 54 sleep left 36 till rested True at orchard-bed job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 20.17 29.4,-18.3 use Sleep way  stuck  replans  hunger 69 energy 70 sleep left 31 till rested True at orchard-bed job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 20.34 29.4,-18.3 use Sleep way  stuck  replans  hunger 67 energy 96 sleep left 23 till rested True at orchard-bed job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 20.50 25.7,-12.1 go talk way 7 stuck 0.0 replans  hunger 66 energy 95 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 20.67 16.8,-9.3 go talk way 1 stuck 0.0 replans  hunger 65 energy 95 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 20.84 6.8,-10.0 go talk way 7 stuck 0.0 replans  hunger 63 energy 94 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 21.00 -4.1,-10.4 go talk way 7 stuck 0.0 replans  hunger 62 energy 94 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 21.17 -12.3,-12.8 go talk way 1 stuck 0.0 replans  hunger 61 energy 93 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 21.34 -15.6,-14.9 go Sleep way 10 stuck 0.0 replans  hunger 60 energy 93 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 21.51 -9.1,-10.7 go Sleep way 3 stuck 0.0 replans  hunger 59 energy 92 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 21.67 1.8,-10.7 go Sleep way 3 stuck 0.0 replans  hunger 57 energy 91 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 21.84 12.7,-10.7 go Sleep way 3 stuck 0.0 replans  hunger 56 energy 91 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 22.00 23.6,-10.7 go Sleep way 3 stuck 0.0 replans  hunger 55 energy 90 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 22.17 26.9,-19.9 go Sleep way 1 stuck 0.0 replans  hunger 54 energy 90 sleep left  till rested  at  job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 22.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 54 energy 100 sleep left 245 till rested False at orchard-spare-bed-1 job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 22.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 53 energy 100 sleep left 235 till rested False at orchard-spare-bed-1 job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 22.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 53 energy 100 sleep left 225 till rested False at orchard-spare-bed-1 job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 22.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 53 energy 100 sleep left 215 till rested False at orchard-spare-bed-1 job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 23.01 26.9,-20.0 use Sleep way  stuck  replans  hunger 53 energy 100 sleep left 205 till rested False at orchard-spare-bed-1 job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 23.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 53 energy 100 sleep left 195 till rested False at orchard-spare-bed-1 job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 23.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 53 energy 100 sleep left 185 till rested False at orchard-spare-bed-1 job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 23.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 53 energy 100 sleep left 175 till rested False at orchard-spare-bed-1 job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 23.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 52 energy 100 sleep left 165 till rested False at orchard-spare-bed-1 job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 23.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 52 energy 100 sleep left 155 till rested False at orchard-spare-bed-1 job bakery wake today 9.1 tomorrow 3.5 near 
+TRACE 0.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 52 energy 100 sleep left 145 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 52 energy 100 sleep left 135 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 52 energy 100 sleep left 125 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.51 26.9,-20.0 use Sleep way  stuck  replans  hunger 52 energy 100 sleep left 115 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 52 energy 100 sleep left 105 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 51 energy 100 sleep left 95 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 51 energy 100 sleep left 85 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 51 energy 100 sleep left 75 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 51 energy 100 sleep left 65 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 51 energy 100 sleep left 55 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 51 energy 100 sleep left 45 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 50 energy 100 sleep left 35 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.01 26.9,-20.0 use Sleep way  stuck  replans  hunger 50 energy 100 sleep left 25 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 50 energy 100 sleep left 15 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 50 energy 100 sleep left 5 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 50 energy 99 sleep left 36 till rested True at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 50 energy 100 sleep left 235 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 50 energy 100 sleep left 225 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 49 energy 100 sleep left 215 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 49 energy 100 sleep left 205 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 49 energy 100 sleep left 195 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.51 26.9,-20.0 use Sleep way  stuck  replans  hunger 49 energy 100 sleep left 185 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 49 energy 100 sleep left 175 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 49 energy 100 sleep left 165 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 48 energy 100 sleep left 155 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 48 energy 100 sleep left 145 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 48 energy 100 sleep left 135 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 48 energy 100 sleep left 125 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 48 energy 100 sleep left 115 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 48 energy 100 sleep left 105 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.01 26.9,-20.0 use Sleep way  stuck  replans  hunger 48 energy 100 sleep left 95 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 47 energy 100 sleep left 85 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 47 energy 100 sleep left 75 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 47 energy 100 sleep left 65 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 47 energy 100 sleep left 55 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 47 energy 100 sleep left 45 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 47 energy 100 sleep left 35 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 47 energy 100 sleep left 25 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 46 energy 100 sleep left 15 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.51 26.9,-20.0 use Sleep way  stuck  replans  hunger 46 energy 100 sleep left 5 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.67 26.9,-20.0   way  stuck  replans  hunger 46 energy 100 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.84 26.0,-8.7 ride  way 2 stuck 0.0 replans  hunger 45 energy 99 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.00 51.1,-5.5 ride  way 2 stuck 0.0 replans  hunger 44 energy 98 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.17 61.3,3.4 go arrive way 1 stuck 0.0 replans  hunger 42 energy 98 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.34 61.6,6.2 shift  way  stuck  replans  hunger 41 energy 97 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.50 61.6,6.2 shift  way  stuck  replans  hunger 40 energy 97 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.67 61.6,6.2 shift  way  stuck  replans  hunger 46 energy 96 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.84 61.6,6.2 shift  way  stuck  replans  hunger 67 energy 95 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.01 61.6,6.2 shift  way  stuck  replans  hunger 66 energy 95 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.17 61.6,6.2 shift  way  stuck  replans  hunger 65 energy 94 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.34 61.6,6.2 shift  way  stuck  replans  hunger 63 energy 93 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.50 61.6,6.2 shift  way  stuck  replans  hunger 62 energy 93 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.67 61.6,6.2 shift  way  stuck  replans  hunger 61 energy 92 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.84 61.6,6.2 shift  way  stuck  replans  hunger 60 energy 91 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+trace b
+TRACE 18.00 15.8,-10.7 talk  way  stuck  replans  hunger 76 energy 64 sleep left 12 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near agnes talk 17.2,-10.2,patrick talk 14.3,-10.7,ingrid talk 16.9,-11.3
+TRACE 18.17 15.8,-10.7 talk  way  stuck  replans  hunger 75 energy 64 sleep left 2 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near agnes talk 17.2,-10.2,patrick talk 14.3,-10.7,ingrid talk 16.9,-11.3
+TRACE 18.34 15.8,-10.7 talk  way  stuck  replans  hunger 73 energy 63 sleep left 10 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near agnes talk 17.2,-10.2,ingrid talk 16.9,-11.3
+TRACE 18.51 15.8,-10.7 talk  way  stuck  replans  hunger 72 energy 63 sleep left 0 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near agnes go 14.3,-9.8,ingrid talk 16.9,-11.3
+TRACE 18.67 24.2,-10.8 go To supper at Orchard House way 3 stuck 0.0 replans  hunger 71 energy 62 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 18.84 26.8,-16.5 linger Supper at Orchard House way  stuck  replans  hunger 70 energy 61 sleep left 37 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near patrick talk 25.3,-16.2,greta linger 24.8,-16.2
+TRACE 19.00 26.8,-16.5 linger Supper at Orchard House way  stuck  replans  hunger 69 energy 61 sleep left 27 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near patrick talk 25.3,-16.2,greta talk 24.8,-16.2
+TRACE 19.17 26.8,-16.5 linger Supper at Orchard House way  stuck  replans  hunger 67 energy 60 sleep left 17 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near patrick talk 25.3,-16.2,greta talk 24.8,-16.2
+TRACE 19.34 26.8,-16.5 linger Supper at Orchard House way  stuck  replans  hunger 66 energy 60 sleep left 7 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near patrick talk 25.3,-16.2,greta talk 24.8,-16.2
+TRACE 19.50 26.5,-14.6 go talk way 2 stuck 0.0 replans  hunger 65 energy 59 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near patrick talk 25.3,-16.2
+TRACE 19.67 19.9,-10.7 go talk way 2 stuck 0.0 replans  hunger 64 energy 59 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 19.84 9.4,-10.5 go talk way 1 stuck 0.0 replans  hunger 63 energy 58 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near delphine go 8.2,-10.3
+TRACE 20.01 5.2,-10.3 talk  way  stuck  replans  hunger 61 energy 57 sleep left 17 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 20.17 5.2,-10.3 talk  way  stuck  replans  hunger 60 energy 57 sleep left 11 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 20.34 5.2,-10.3 talk  way  stuck  replans  hunger 59 energy 56 sleep left 4 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 20.50 9.7,-9.8 go Sleep way 5 stuck 0.0 replans  hunger 58 energy 56 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 20.67 20.8,-10.2 go Sleep way 3 stuck 0.0 replans  hunger 57 energy 55 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 20.84 26.3,-16.4 go Sleep way 1 stuck 0.0 replans  hunger 55 energy 55 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near delphine go 26.0,-13.7
+TRACE 21.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 54 energy 56 sleep left 354 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 21.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 54 energy 84 sleep left 344 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near delphine go 27.0,-17.7
+TRACE 21.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 54 energy 100 sleep left 334 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 21.51 26.9,-20.0 use Sleep way  stuck  replans  hunger 54 energy 100 sleep left 324 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 21.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 53 energy 100 sleep left 314 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 21.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 53 energy 100 sleep left 304 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 22.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 53 energy 100 sleep left 295 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 22.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 53 energy 100 sleep left 284 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 22.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 53 energy 100 sleep left 274 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 22.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 53 energy 100 sleep left 264 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 22.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 52 energy 100 sleep left 254 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 22.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 52 energy 100 sleep left 244 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 23.01 26.9,-20.0 use Sleep way  stuck  replans  hunger 52 energy 100 sleep left 234 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 23.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 52 energy 100 sleep left 224 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 23.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 52 energy 100 sleep left 214 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 23.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 52 energy 100 sleep left 205 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 23.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 52 energy 100 sleep left 194 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 23.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 51 energy 100 sleep left 184 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 51 energy 100 sleep left 174 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 51 energy 100 sleep left 164 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 51 energy 100 sleep left 154 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.51 26.9,-20.0 use Sleep way  stuck  replans  hunger 51 energy 100 sleep left 144 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 51 energy 100 sleep left 134 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 51 energy 100 sleep left 124 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 50 energy 100 sleep left 115 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 50 energy 100 sleep left 104 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 50 energy 100 sleep left 94 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 50 energy 100 sleep left 84 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 50 energy 100 sleep left 74 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 50 energy 100 sleep left 64 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.01 26.9,-20.0 use Sleep way  stuck  replans  hunger 49 energy 100 sleep left 54 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 49 energy 100 sleep left 44 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 49 energy 100 sleep left 34 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 49 energy 100 sleep left 25 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 49 energy 100 sleep left 14 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 49 energy 100 sleep left 4 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 49 energy 99 sleep left 240 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 48 energy 100 sleep left 235 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 48 energy 100 sleep left 225 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.51 26.9,-20.0 use Sleep way  stuck  replans  hunger 48 energy 100 sleep left 215 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 48 energy 100 sleep left 205 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 48 energy 100 sleep left 195 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 48 energy 100 sleep left 185 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 47 energy 100 sleep left 175 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 47 energy 100 sleep left 165 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 47 energy 100 sleep left 155 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 47 energy 100 sleep left 145 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 47 energy 100 sleep left 135 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.01 26.9,-20.0 use Sleep way  stuck  replans  hunger 47 energy 100 sleep left 125 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 47 energy 100 sleep left 115 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 46 energy 100 sleep left 105 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 46 energy 100 sleep left 95 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 46 energy 100 sleep left 85 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 46 energy 100 sleep left 75 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 46 energy 100 sleep left 65 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 46 energy 100 sleep left 55 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 46 energy 100 sleep left 45 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.51 26.9,-20.0 use Sleep way  stuck  replans  hunger 45 energy 100 sleep left 35 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 45 energy 100 sleep left 25 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 45 energy 100 sleep left 15 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 45 energy 100 sleep left 5 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.17 26.4,-19.8 go board way 2 stuck 0.0 replans  hunger 45 energy 99 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.34 25.8,-8.6 ride  way 2 stuck 0.0 replans  hunger 44 energy 99 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.50 52.7,-5.5 ride  way 2 stuck 0.0 replans  hunger 42 energy 98 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.67 61.7,-1.8 go arrive way 3 stuck 0.0 replans  hunger 41 energy 98 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.84 61.6,6.2 shift  way  stuck  replans  hunger 40 energy 97 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.01 61.6,6.2 shift  way  stuck  replans  hunger 58 energy 96 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.17 61.6,6.2 shift  way  stuck  replans  hunger 67 energy 96 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.34 61.6,6.2 shift  way  stuck  replans  hunger 66 energy 95 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.50 61.6,6.2 shift  way  stuck  replans  hunger 65 energy 94 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.67 61.6,6.2 shift  way  stuck  replans  hunger 63 energy 94 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.84 61.6,6.2 shift  way  stuck  replans  hunger 62 energy 93 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+trace c
+TRACE 18.00 27.1,-20.8 go talk way 1 stuck 0.0 replans  hunger 80 energy 77 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 18.17 23.0,-16.0 use Relax way  stuck  replans  hunger 79 energy 77 sleep left 10 till rested  at orchard-spare-bed-3 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 18.34 23.0,-16.0 use Relax way  stuck  replans  hunger 78 energy 79 sleep left 2 till rested  at orchard-spare-bed-3 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 18.51 24.7,-14.1 talk  way  stuck  replans  hunger 77 energy 80 sleep left 11 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near marta talk 25.0,-14.5
+TRACE 18.67 24.7,-14.1 talk  way  stuck  replans  hunger 76 energy 79 sleep left 5 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near silas go 26.2,-15.2,marta talk 25.0,-14.5
+TRACE 18.84 24.7,-14.1 talk  way  stuck  replans  hunger 74 energy 78 sleep left 10 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near honor talk 25.6,-13.0,silas talk 25.3,-14.1,tilda talk 24.6,-13.6,marta talk 25.0,-14.5
+TRACE 19.00 24.7,-14.1 talk  way  stuck  replans  hunger 73 energy 78 sleep left 5 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near honor talk 25.6,-13.0,silas talk 25.3,-14.1,tilda talk 24.6,-13.6,marta talk 25.0,-14.5
+TRACE 19.17 24.7,-14.1 talk  way  stuck  replans  hunger 72 energy 77 sleep left 10 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near honor talk 25.6,-13.0,marta talk 25.0,-14.5
+TRACE 19.34 24.7,-14.1 talk  way  stuck  replans  hunger 71 energy 77 sleep left 0 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near honor talk 25.6,-13.0,silas go 25.6,-14.6,marta talk 25.0,-14.5
+TRACE 19.50 24.7,-14.1 talk  way  stuck  replans  hunger 70 energy 76 sleep left 8 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near honor talk 25.6,-13.0,silas talk 25.3,-14.1,marta talk 25.0,-14.5
+TRACE 19.67 24.7,-14.1 talk  way  stuck  replans  hunger 68 energy 75 sleep left 1 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near silas talk 25.3,-14.1,marta talk 25.0,-14.5
+TRACE 19.84 23.8,-16.8 go Sleep way 1 stuck 0.0 replans  hunger 67 energy 75 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near marta go 24.5,-15.7
+TRACE 20.01 26.9,-20.0 use Sleep way  stuck  replans  hunger 66 energy 74 sleep left 36 till rested True at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 20.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 64 energy 96 sleep left 29 till rested True at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 20.34 25.8,-12.3 go talk way 5 stuck 0.0 replans  hunger 63 energy 95 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 20.50 17.1,-10.7 go talk way 8 stuck 0.0 replans  hunger 62 energy 95 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 20.67 10.2,-11.0 talk  way  stuck  replans  hunger 61 energy 94 sleep left 7 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near noor go 9.4,-11.4,silas talk 10.0,-11.5,tilda talk 9.9,-12.7
+TRACE 20.84 10.2,-11.0 talk  way  stuck  replans  hunger 59 energy 94 sleep left 1 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near silas talk 9.5,-12.9,tilda go 7.9,-10.8
+TRACE 21.00 19.2,-10.8 go Wash way 5 stuck 0.0 replans  hunger 58 energy 93 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 21.17 28.0,-13.9 go Wash way 3 stuck 0.0 replans  hunger 57 energy 92 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 21.34 30.9,-15.5 use Wash way  stuck  replans  hunger 56 energy 92 sleep left 0 till rested  at orchard-sink job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 21.51 24.7,-10.5 go talk way 6 stuck 0.0 replans  hunger 55 energy 91 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 21.67 16.9,-10.6 talk  way  stuck  replans  hunger 53 energy 91 sleep left 12 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near silas go 17.9,-10.8,marta go 16.9,-11.1
+TRACE 21.84 24.6,-10.5 go talk way 3 stuck 0.0 replans  hunger 52 energy 90 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near marta go 25.4,-11.0
+TRACE 22.00 24.0,-18.7 go talk way 1 stuck 0.0 replans  hunger 51 energy 90 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near silas use 23.2,-20.5
+TRACE 22.17 23.8,-20.4 talk  way  stuck  replans  hunger 50 energy 89 sleep left 10 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near silas talk 23.2,-20.5
+TRACE 22.34 23.8,-20.4 talk  way  stuck  replans  hunger 49 energy 88 sleep left 3 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near silas talk 23.2,-20.5
+TRACE 22.50 23.8,-20.4 talk  way  stuck  replans  hunger 47 energy 88 sleep left 8 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near marta talk 24.2,-20.0
+TRACE 22.67 23.8,-20.4 talk  way  stuck  replans  hunger 46 energy 87 sleep left 4 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 22.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 45 energy 87 sleep left 240 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 23.01 26.9,-20.0 use Sleep way  stuck  replans  hunger 45 energy 100 sleep left 232 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 23.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 45 energy 100 sleep left 222 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near tilda go 27.1,-18.1,marta use 25.2,-20.0
+TRACE 23.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 45 energy 100 sleep left 213 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 23.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 45 energy 100 sleep left 203 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 23.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 45 energy 100 sleep left 192 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 23.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 44 energy 100 sleep left 182 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 0.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 44 energy 100 sleep left 173 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 0.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 44 energy 100 sleep left 163 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 0.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 44 energy 100 sleep left 152 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 0.51 26.9,-20.0 use Sleep way  stuck  replans  hunger 44 energy 100 sleep left 142 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 0.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 44 energy 100 sleep left 132 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 0.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 43 energy 100 sleep left 123 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 1.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 43 energy 100 sleep left 113 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 1.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 43 energy 100 sleep left 102 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 1.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 43 energy 100 sleep left 92 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 1.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 43 energy 100 sleep left 83 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 1.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 43 energy 100 sleep left 73 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 1.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 43 energy 100 sleep left 62 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 2.01 26.9,-20.0 use Sleep way  stuck  replans  hunger 42 energy 100 sleep left 52 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 2.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 42 energy 100 sleep left 42 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 2.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 42 energy 100 sleep left 33 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 2.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 42 energy 100 sleep left 23 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 2.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 42 energy 100 sleep left 12 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 2.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 42 energy 100 sleep left 2 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 3.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 41 energy 99 sleep left 240 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 3.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 41 energy 100 sleep left 233 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 3.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 41 energy 100 sleep left 223 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 3.51 26.9,-20.0 use Sleep way  stuck  replans  hunger 41 energy 100 sleep left 213 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 3.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 41 energy 100 sleep left 203 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 3.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 41 energy 100 sleep left 193 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 4.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 41 energy 100 sleep left 183 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 4.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 40 energy 100 sleep left 173 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 4.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 40 energy 100 sleep left 163 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 4.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 40 energy 100 sleep left 153 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 4.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 40 energy 100 sleep left 143 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 4.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 40 energy 100 sleep left 133 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 5.01 26.9,-20.0 use Sleep way  stuck  replans  hunger 40 energy 100 sleep left 123 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 5.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 40 energy 100 sleep left 113 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 5.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 39 energy 100 sleep left 103 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 5.50 26.9,-20.0 use Sleep way  stuck  replans  hunger 39 energy 100 sleep left 93 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 5.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 39 energy 100 sleep left 83 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 5.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 39 energy 100 sleep left 73 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 6.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 39 energy 100 sleep left 63 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 6.17 26.9,-20.0 use Sleep way  stuck  replans  hunger 39 energy 100 sleep left 53 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 6.34 26.9,-20.0 use Sleep way  stuck  replans  hunger 38 energy 100 sleep left 43 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 6.51 26.9,-20.0 use Sleep way  stuck  replans  hunger 38 energy 100 sleep left 33 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta use 25.2,-20.0
+TRACE 6.67 26.9,-20.0 use Sleep way  stuck  replans  hunger 38 energy 100 sleep left 23 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near marta go 27.3,-18.5
+TRACE 6.84 26.9,-20.0 use Sleep way  stuck  replans  hunger 38 energy 100 sleep left 13 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.00 26.9,-20.0 use Sleep way  stuck  replans  hunger 38 energy 100 sleep left 3 till rested False at orchard-spare-bed-1 job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.17 26.8,-19.3 talk  way  stuck  replans  hunger 37 energy 99 sleep left 4 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near marta talk 25.5,-18.8
+TRACE 7.34 26.2,-12.8 go board way 1 stuck 0.0 replans  hunger 36 energy 99 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.50 41.4,-5.5 ride  way 2 stuck 0.0 replans  hunger 35 energy 98 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.67 61.5,0.2 go arrive way 3 stuck 0.0 replans  hunger 34 energy 98 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.84 61.6,6.2 shift  way  stuck  replans  hunger 62 energy 97 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.01 61.6,6.2 shift  way  stuck  replans  hunger 61 energy 97 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.17 61.6,6.2 shift  way  stuck  replans  hunger 60 energy 96 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.34 61.6,6.2 shift  way  stuck  replans  hunger 59 energy 96 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.50 61.6,6.2 shift  way  stuck  replans  hunger 57 energy 96 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.67 61.6,6.2 shift  way  stuck  replans  hunger 56 energy 95 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.84 61.6,6.2 shift  way  stuck  replans  hunger 55 energy 95 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+trace d
+TRACE 18.00 30.9,-15.5 use Wash way  stuck  replans  hunger 97 energy 95 sleep left 5 till rested  at orchard-sink job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 18.17 30.9,-15.5 use Wash way  stuck  replans  hunger 96 energy 94 sleep left 4 till rested  at orchard-sink job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 18.34 30.9,-15.5 use Wash way  stuck  replans  hunger 95 energy 94 sleep left 2 till rested  at orchard-sink job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 18.51 30.9,-15.5 use Wash way  stuck  replans  hunger 94 energy 93 sleep left 1 till rested  at orchard-sink job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 18.67 30.9,-15.5 use Wash way  stuck  replans  hunger 93 energy 93 sleep left -0 till rested  at orchard-sink job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 18.84 30.7,-20.2 use Feed the baby way  stuck  replans  hunger 91 energy 92 sleep left 11 till rested  at orchard-cot job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 19.00 30.7,-20.2 use Feed the baby way  stuck  replans  hunger 90 energy 92 sleep left 1 till rested  at orchard-cot job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 19.17 30.7,-20.2 use Play with the little one way  stuck  replans  hunger 89 energy 91 sleep left 5 till rested  at orchard-cot job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 19.34 30.7,-20.2 use Play with the little one way  stuck  replans  hunger 88 energy 90 sleep left 10 till rested  at orchard-cot job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 19.50 30.7,-20.2 use Play with the little one way  stuck  replans  hunger 87 energy 90 sleep left -0 till rested  at orchard-cot job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 19.67 30.9,-15.5 use Wash way  stuck  replans  hunger 85 energy 89 sleep left 2 till rested  at orchard-sink job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 19.84 25.7,-11.4 go talk way 1 stuck 0.0 replans  hunger 84 energy 89 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 20.01 18.4,-4.9 go talk way 1 stuck 0.0 replans  hunger 83 energy 88 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 20.17 11.3,0.8   way  stuck  replans  hunger 82 energy 88 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near rafi go 12.4,-0.3
+TRACE 20.34 11.3,0.8 talk  way  stuck  replans  hunger 81 energy 87 sleep left 1 till rested  at  job bakery wake today 3.5 tomorrow 3.5 near rafi talk 12.3,-0.4
+TRACE 20.50 15.1,-2.3 go Sleep way 5 stuck 0.0 replans  hunger 79 energy 86 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 20.67 24.2,-9.2 go Sleep way 5 stuck 0.0 replans  hunger 78 energy 86 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 20.84 27.1,-17.8 go Sleep way 1 stuck 0.0 replans  hunger 77 energy 85 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near rafi use 26.9,-20.0
+TRACE 21.00 29.4,-18.3 use Sleep way  stuck  replans  hunger 76 energy 91 sleep left 354 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 21.17 29.4,-18.3 use Sleep way  stuck  replans  hunger 75 energy 100 sleep left 344 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 21.34 29.4,-18.3 use Sleep way  stuck  replans  hunger 75 energy 100 sleep left 334 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 21.51 29.4,-18.3 use Sleep way  stuck  replans  hunger 75 energy 100 sleep left 324 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 21.67 29.4,-18.3 use Sleep way  stuck  replans  hunger 75 energy 100 sleep left 314 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 21.84 29.4,-18.3 use Sleep way  stuck  replans  hunger 75 energy 100 sleep left 304 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 22.00 29.4,-18.3 use Sleep way  stuck  replans  hunger 75 energy 100 sleep left 295 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 22.17 29.4,-18.3 use Sleep way  stuck  replans  hunger 74 energy 100 sleep left 284 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 22.34 29.4,-18.3 use Sleep way  stuck  replans  hunger 74 energy 100 sleep left 274 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 22.50 29.4,-18.3 use Sleep way  stuck  replans  hunger 74 energy 100 sleep left 264 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 22.67 29.4,-18.3 use Sleep way  stuck  replans  hunger 74 energy 100 sleep left 254 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 22.84 29.4,-18.3 use Sleep way  stuck  replans  hunger 74 energy 100 sleep left 244 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 23.01 29.4,-18.3 use Sleep way  stuck  replans  hunger 74 energy 100 sleep left 234 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 23.17 29.4,-18.3 use Sleep way  stuck  replans  hunger 74 energy 100 sleep left 224 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 23.34 29.4,-18.3 use Sleep way  stuck  replans  hunger 73 energy 100 sleep left 214 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 23.50 29.4,-18.3 use Sleep way  stuck  replans  hunger 73 energy 100 sleep left 205 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 23.67 29.4,-18.3 use Sleep way  stuck  replans  hunger 73 energy 100 sleep left 194 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 23.84 29.4,-18.3 use Sleep way  stuck  replans  hunger 73 energy 100 sleep left 184 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.00 29.4,-18.3 use Sleep way  stuck  replans  hunger 73 energy 100 sleep left 174 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.17 29.4,-18.3 use Sleep way  stuck  replans  hunger 73 energy 100 sleep left 164 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.34 29.4,-18.3 use Sleep way  stuck  replans  hunger 73 energy 100 sleep left 154 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.51 29.4,-18.3 use Sleep way  stuck  replans  hunger 72 energy 100 sleep left 144 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.67 29.4,-18.3 use Sleep way  stuck  replans  hunger 72 energy 100 sleep left 134 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 0.84 29.4,-18.3 use Sleep way  stuck  replans  hunger 72 energy 100 sleep left 124 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.00 29.4,-18.3 use Sleep way  stuck  replans  hunger 72 energy 100 sleep left 115 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.17 29.4,-18.3 use Sleep way  stuck  replans  hunger 72 energy 100 sleep left 104 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.34 29.4,-18.3 use Sleep way  stuck  replans  hunger 72 energy 100 sleep left 94 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.50 29.4,-18.3 use Sleep way  stuck  replans  hunger 71 energy 100 sleep left 84 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.67 29.4,-18.3 use Sleep way  stuck  replans  hunger 71 energy 100 sleep left 74 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 1.84 29.4,-18.3 use Sleep way  stuck  replans  hunger 71 energy 100 sleep left 64 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.01 29.4,-18.3 use Sleep way  stuck  replans  hunger 71 energy 100 sleep left 54 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.17 29.4,-18.3 use Sleep way  stuck  replans  hunger 71 energy 100 sleep left 44 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.34 29.4,-18.3 use Sleep way  stuck  replans  hunger 71 energy 100 sleep left 34 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.50 29.4,-18.3 use Sleep way  stuck  replans  hunger 71 energy 100 sleep left 25 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.67 29.4,-18.3 use Sleep way  stuck  replans  hunger 70 energy 100 sleep left 14 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 2.84 29.4,-18.3 use Sleep way  stuck  replans  hunger 70 energy 100 sleep left 4 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.00 29.4,-18.3 use Sleep way  stuck  replans  hunger 70 energy 99 sleep left 240 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.17 29.4,-18.3 use Sleep way  stuck  replans  hunger 70 energy 100 sleep left 235 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.34 29.4,-18.3 use Sleep way  stuck  replans  hunger 70 energy 100 sleep left 225 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.51 29.4,-18.3 use Sleep way  stuck  replans  hunger 70 energy 100 sleep left 215 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.67 29.4,-18.3 use Sleep way  stuck  replans  hunger 69 energy 100 sleep left 205 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 3.84 29.4,-18.3 use Sleep way  stuck  replans  hunger 69 energy 100 sleep left 195 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.00 29.4,-18.3 use Sleep way  stuck  replans  hunger 69 energy 100 sleep left 185 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.17 29.4,-18.3 use Sleep way  stuck  replans  hunger 69 energy 100 sleep left 175 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.34 29.4,-18.3 use Sleep way  stuck  replans  hunger 69 energy 100 sleep left 165 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.50 29.4,-18.3 use Sleep way  stuck  replans  hunger 69 energy 100 sleep left 155 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.67 29.4,-18.3 use Sleep way  stuck  replans  hunger 69 energy 100 sleep left 145 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 4.84 29.4,-18.3 use Sleep way  stuck  replans  hunger 68 energy 100 sleep left 135 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.01 29.4,-18.3 use Sleep way  stuck  replans  hunger 68 energy 100 sleep left 125 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.17 29.4,-18.3 use Sleep way  stuck  replans  hunger 68 energy 100 sleep left 115 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.34 29.4,-18.3 use Sleep way  stuck  replans  hunger 68 energy 100 sleep left 105 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.50 29.4,-18.3 use Sleep way  stuck  replans  hunger 68 energy 100 sleep left 95 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.67 29.4,-18.3 use Sleep way  stuck  replans  hunger 68 energy 100 sleep left 85 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 5.84 29.4,-18.3 use Sleep way  stuck  replans  hunger 68 energy 100 sleep left 75 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.00 29.4,-18.3 use Sleep way  stuck  replans  hunger 67 energy 100 sleep left 65 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.17 29.4,-18.3 use Sleep way  stuck  replans  hunger 67 energy 100 sleep left 55 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.34 29.4,-18.3 use Sleep way  stuck  replans  hunger 67 energy 100 sleep left 45 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.51 29.4,-18.3 use Sleep way  stuck  replans  hunger 67 energy 100 sleep left 35 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.67 29.4,-18.3 use Sleep way  stuck  replans  hunger 67 energy 100 sleep left 25 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 6.84 29.4,-18.3 use Sleep way  stuck  replans  hunger 67 energy 100 sleep left 15 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.00 29.4,-18.3 use Sleep way  stuck  replans  hunger 67 energy 100 sleep left 5 till rested False at orchard-bed job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.17 28.9,-18.3 go board way 4 stuck 0.0 replans  hunger 66 energy 99 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.34 25.4,-8.3 ride  way 2 stuck 0.0 replans  hunger 65 energy 99 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.50 54.3,-5.5 ride  way 2 stuck 0.0 replans  hunger 64 energy 98 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 7.67 62.1,-2.3 go arrive way 3 stuck 0.0 replans  hunger 63 energy 98 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near kasper go 62.9,-2.0
+TRACE 7.84 61.6,6.2 shift  way  stuck  replans  hunger 61 energy 97 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.01 61.6,6.2 shift  way  stuck  replans  hunger 60 energy 97 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.17 61.6,6.2 shift  way  stuck  replans  hunger 59 energy 96 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.34 61.6,6.2 shift  way  stuck  replans  hunger 58 energy 96 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.50 61.6,6.2 shift  way  stuck  replans  hunger 57 energy 95 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.67 61.6,6.2 shift  way  stuck  replans  hunger 55 energy 95 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
+TRACE 8.84 61.6,6.2 shift  way  stuck  replans  hunger 54 energy 94 sleep left  till rested  at  job bakery wake today 3.5 tomorrow 3.5 near 
