@@ -338,6 +338,7 @@ public partial class CreatorShell : Control
             placing = false;
         }
         bottom.Resized += Again;
+        bottom.MinimumSizeChanged += Again;
         stageArea.Resized += Again;
 
         var fitRow = Kit.Row(10);
