@@ -64,6 +64,9 @@ public static class Casework
             if ((Ask(agent.Id, "saw") ?? Ask(agent.Id, "heard")) is { } lead) return lead;
         }
         foreach (var row in ranked.Take(3)) if (Ask(row.Who, "where") is { } lead) return lead;
+        // (What they said does not hold: they may think better of it, once.)
+        foreach (var row in ranked.Take(3))
+            if (file.Statements.Count((said) => said.Who == row.Who && said.Topic == "where") == 1 && file.Clashes.Any((clash) => file.Statements.Any((said) => said.Id == clash.StatementId && said.Who == row.Who)) && Ask(row.Who, "where", null, "clever") is { } lead) return lead;
         if (style.Further)
         {
             // What was bought or thrown away is not at the scene.

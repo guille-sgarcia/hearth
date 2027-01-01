@@ -295,16 +295,53 @@ public static class Detecting
     static void Where(World world, Case item, Agent me, Statement said)
     {
         var truly = item.Stays.FirstOrDefault((stay) => stay.Who == me.Id && stay.From <= item.At && stay.Until >= item.At)?.Place;
+        var before = item.Statements.FindLast((row) => row.Who == me.Id && row.Topic == "where");
         // (Not everybody uses the place they have seen to: "at home" is the easiest thing to say, for them as for anybody, and as hard to check. And some are
         // as much at a loss as somebody who truly was between two places.)
         var nerve = me.Role != "player" && (item.PlanId != null || !Crime.IsDark(item.Kind)) ? Life.Hash(world, (item.PlanId ?? item.Id) + me.Id, "what to say") : 1;
         var claim = me.Id != item.Doer ? truly : nerve < 0.12 ? null : nerve < 0.5 ? me.HomeChunkId : item.Alibi ?? me.HomeChunkId;
-        // Somebody who had it in for the victim, or was about there that evening, and did nothing, may be frightened into a lie:
-        // "at home" is what one says. It is as false as the other one, and it will look as bad.
-        if (me.Id != item.Doer && truly != null && truly != me.HomeChunkId && Afraid(world, item, me)) (claim, item.Afraid) = (me.HomeChunkId, (item.Afraid ?? new()).Append(me.Id).Distinct().ToList());
-        if (claim != null && claim != truly && (me.Id == item.Doer || item.Afraid?.Contains(me.Id) == true)) said.False = true;
+        if (me.Id != item.Doer)
+        {
+            // Somebody who had it in for the victim, or was about there that evening, and did nothing, may be frightened into a lie:
+            // "at home" is what one says. It is as false as the other one, and it will look as bad. And some have another thing to keep to
+            // themselves, and name somewhere they were not.
+            if (Hides(world, item, me, truly) is { } elsewhere) (claim, item.Ashamed) = (elsewhere, (item.Ashamed ?? new()).Append(me.Id).Distinct().ToList());
+            else if (truly != null && truly != me.HomeChunkId && Afraid(world, item, me)) (claim, item.Afraid) = (me.HomeChunkId, (item.Afraid ?? new()).Append(me.Id).Distinct().ToList());
+        }
+        // Asked again, somebody who named a place they were not at may think better of it: the innocent with what is so, and the one who did it with the
+        // next best thing. It sounds the same. Which of the two it is only somebody who was there can say.
+        var again = before?.Claims != null && before.False == true && before.Claims != me.HomeChunkId;
+        if (again && (me.Id != item.Doer || me.Role != "player" && Life.Hash(world, item.Id + me.Id, "think better") < 0.5)) claim = me.Id == item.Doer ? me.HomeChunkId : truly;
+        if (claim != null && claim != truly) said.False = true;
         said.Claims = claim;
-        said.Text = claim == null ? "I could not tell you where I was, not to the minute" : claim == me.HomeChunkId ? "I was at home" : $"I was {At(claim)}";
+        said.Text = (claim == null ? "I could not tell you where I was, not to the minute" : claim == me.HomeChunkId ? "I was at home" : $"I was {At(claim)}") + (again && claim != before!.Claims ? ". I did not want to say so before" : "");
+    }
+
+    /// <summary>
+    /// Somebody who did nothing of the kind, and has something else to hide: a visit that is nobody's business, one more so if there is somebody at home who
+    /// must not know; a row of their own that day; marks they owe. Or they were by themselves, had it in for the victim, and would rather have company. Where
+    /// they say they were instead: with a friend, or on the Green, as the one who did it says. Null: they say what is so.
+    /// </summary>
+    static string? Hides(World world, Case item, Agent me, string? truly)
+    {
+        if (!Crime.IsDark(item.Kind) || me.Role == "player" || me.Id == item.Victim || truly == item.Place) return null;
+        double cause = 0;
+        if (truly != null && truly != me.HomeChunkId && Layout.ChunkById(truly)?.Kind == "house")
+        {
+            var theirs = world.Agents.Where((other) => other.Id != me.Id && other.HomeChunkId == truly && Grown.Is(other)).ToList();
+            var partner = Life.PartnerOf(world, me.Id);
+            cause += partner != null && theirs.Exists((other) => other.Id != partner && Life.RomanceOf(world, me.Id, other.Id) is "flirting" or "dating") ? 0.5 : 0.2;
+        }
+        var day = Math.Floor(item.At / 1440);
+        if (me.Memory.Exists((memory) => memory.Heard == null && memory.Day >= day - 1 && memory.Kind is "argument" or "insult" or "fight" or "breakup" or "betrayed_secret")) cause += 0.2;
+        if (world.Economy?.Households.FirstOrDefault((home) => home.Id == me.HouseholdId)?.Arrears > 0) cause += 0.12;
+        if (item.Victim != null && (Life.FeudOf(world, me.Id, item.Victim) != "" || item.Rows?.Contains(me.Id) == true)) cause += 0.35;
+        if (Disposition.Has(me, "anxious")) cause += 0.08;
+        if (cause <= 0 || Life.Hash(world, item.Id + me.Id, "something else") >= cause) return null;
+        var friend = Crime.Find(world, item.Victim)?.HouseholdId;
+        var with = world.Agents.Where((other) => Grown.Is(other) && other.HouseholdId != me.HouseholdId && other.HouseholdId != friend && other.HomeChunkId != truly && other.HomeChunkId != item.Place && Family.Fondness(world, me, other.Id) >= 40)
+            .OrderByDescending((other) => Family.Fondness(world, me, other.Id)).ThenBy((other) => other.Id, StringComparer.Ordinal).FirstOrDefault()?.HomeChunkId ?? "cinder-green";
+        return with == truly ? null : with;
     }
 
     static bool Afraid(World world, Case item, Agent me)
@@ -357,7 +394,8 @@ public static class Detecting
         var clues = InHand(world, item).Where((clue) => clue.Shows == "chance" && !Waits(clue) && Math.Abs(clue.At - item.At) <= NEAR).ToList();
         foreach (var said in item.Statements)
         {
-            if (said.Claims == null) continue;
+            // (What somebody has taken back is not held against them: the last they said of it is.)
+            if (said.Claims == null || item.Statements.FindLast((row) => row.Who == said.Who && row.Topic == "where") is { } last && last != said) continue;
             foreach (var clue in clues)
                 if (clue.Points == said.Who && clue.Place != said.Claims)
                     list.Add(new Clash(said.Id, clue.Id, $"{Family.NameOf(world, said.Who)} says: “{said.Text}”. But: {clue.Reading ?? clue.Text}"));

@@ -97,7 +97,7 @@ public static class Crime
         state.Signs.Clear();
         state.Bodies.Clear();
         state.Locks = new();
-        (state.SeenBy, state.LastSeen) = (null, new());
+        (state.SeenBy, state.LastSeen, state.LastSpot) = (null, new(), new());
         (state.Looked, state.Calm, state.Brooded) = (0, 0, 0);
         foreach (var bond in world.Life!.Bonds) (bond.Sworn, bond.SwornOver, bond.EnemiesSince) = (null, null, null);
         foreach (var agent in world.Agents)

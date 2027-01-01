@@ -474,7 +474,7 @@ public partial class Main : Node3D
                     // A journal entry pressed: watch that person until told otherwise.
                     _follow = false;
                     _hud.SetFollow(false);
-                    _watch = focus.AgentId;
+                    _ = Seek(focus.AgentId);
                     break;
                 case HudCommand.Floor floor:
                     _watch = null;
@@ -509,6 +509,17 @@ public partial class Main : Node3D
     bool _follow = true;
     /// <summary>Someone the camera stays with instead of the played person (<see cref="HudCommand.Focus"/>).</summary>
     string? _watch;
+
+    /// <summary>To them, where they are before somebody's eyes; else to where the house would look for them, and it is said why there.</summary>
+    async System.Threading.Tasks.Task Seek(string id)
+    {
+        _watch = null;
+        if (await _session.Sim.Ask((world) => Hearth.Core.Sim.Believed.Seek(world, id)) is not { } at) return;
+        if (_follow) return;
+        if (at.Line == null) { _watch = id; return; }
+        _lookAt = new Vector3((float)at.X, at.Story > 0 ? 2.8f : 0, (float)at.Z);
+        _session.Say(at.Line);
+    }
 
     Vector3? Watched()
     {

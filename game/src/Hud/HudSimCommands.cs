@@ -161,14 +161,15 @@ public static class HudSimCommands
                 {
                     var other = world.Households.FirstOrDefault((h) => h.Id != player?.HouseholdId);
                     if (other == null) break;
+                    if (Believed.NobodyAnswers(world, other.Id) is { } shut) { notice?.Invoke(shut); break; }
                     var result = HomeHousing.SwitchHousehold(world, other.Id);
                     notice?.Invoke((result.Ok ? result.Detail : result.Reason) ?? "");
                     break;
                 }
+                if (Believed.NobodyAnswers(world, switchHome.HouseholdId) is { } quiet) { notice?.Invoke(quiet); break; }
                 var played = Households.SwitchHousehold(world, switchHome.HouseholdId);
                 var name = world.Households.FirstOrDefault((h) => h.Id == switchHome.HouseholdId)?.Name ?? "home";
                 if (played != null) notice?.Invoke($"Playing {played.Name.Split(' ')[0]} at {name}");
-                else notice?.Invoke("They cannot be played just now");
                 break;
             }
             case HudCommand.Money money:

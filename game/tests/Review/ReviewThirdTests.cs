@@ -55,13 +55,13 @@ public class ReviewThirdTests : IDisposable
         var gone = before.Where((row) => after.GetValueOrDefault(row.Key) < row.Value).Select((row) => "- " + row.Key).ToList();
         var come = after.Where((row) => before.GetValueOrDefault(row.Key) < row.Value).Select((row) => "+ " + row.Key).ToList();
         // (What nobody draws: their whereabouts in the list's own data. And the one line they may have.)
-        bool Fine(string line) => Regex.IsMatch(line, @"^[-+] Bonds\.(Activity|Place): |Not seen since|^- Members\.Occasion");
+        bool Fine(string line) => Regex.IsMatch(line, @"^[-+] Bonds\.(Activity|Place): |Last seen at|At work until|^- Members\.Occasion");
         var bad = gone.Concat(come).Where((line) => !Fine(line)).ToList();
         foreach (var line in bad) Kit.Out($"SCREEN {how} {seed} {Life.First(victim)} {line}");
         Assert.True(bad.Count == 0, string.Join("\n", bad.Take(25)));
     }
 
-    /// <summary>What "Not seen since" says, hour by hour, until they are found.</summary>
+    /// <summary>What "Last seen at" says, hour by hour, until they are found.</summary>
     [Fact]
     public void NotSeenSinceIsTrueAtEveryHour()
     {
@@ -75,9 +75,9 @@ public class ReviewThirdTests : IDisposable
         var item = Crime.Happened(world, "killing", victim.HomeChunkId, victim.X, victim.Z, 0, victim.Id, world.Agents.First((agent) => agent != me && agent != victim && Grown.Is(agent)).Id);
         Aftermath.Killed(world, Crime.StateOf(world), item, victim, Life.Now(world));
         string Says() { HudCapture.Invalidate(world); return HudCapture.Capture(world, me.Id)!.Bonds.Single((bond) => bond.AgentId == victim.Id).Activity; }
-        Assert.DoesNotContain("Not seen", Says());
+        Assert.DoesNotContain("Last seen", Says());
         (world.Clock.Day, world.Clock.Minute) = (world.Clock.Day + 1, 5 * 60 + 55);
-        Assert.Equal("Not seen since 23:30 yesterday", Says());
+        Assert.Equal("Last seen at 23:30 yesterday", Says());
     }
 
     /// <summary>29 points and the file stays, 30 and it goes; and one's own can never be arrested by oneself however little there is.</summary>
