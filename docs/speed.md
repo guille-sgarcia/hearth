@@ -184,7 +184,7 @@ From a clean data folder, seconds to the first frame and to the last of the 9 re
 
 These swing by several seconds with what else the machine does. In the last, reading the nine residents took 7.7 s in all and they were done
 about when the first frame came. **Known cost:** the first start of an exported game has no compiled shaders, and that is most of its 22 s
-(the project's own cache was warm). Godot's shader baker would help, but it needs a graphics card where the game is exported.
+(the project's own cache was warm). Since then the export translates them ahead: see "The first start" in `desktop.md`.
 
 ### Going out
 

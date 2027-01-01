@@ -126,6 +126,9 @@ jobs:
         env:
           SHA: ${{ github.sha }}
         run: HEARTH_BUILD="${SHA:0:8}" game/tools/export.sh "$RUNNER_TEMP/out" windows
+      # One that is not there is translated at every player's first start instead, while the window stands.
+      - name: Every shader the game draws with was there to be translated
+        run: game/tools/gather-shaders.sh --check
       - name: Compare furniture edits with a full redraw
         run: |
           set -euo pipefail
