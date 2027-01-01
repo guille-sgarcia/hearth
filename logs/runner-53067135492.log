@@ -1,0 +1,95 @@
+2027-01-01T01:49:34.6226950Z   LOADS_LIMIT: 1300
+2027-01-01T01:49:34.6227280Z ##[endgroup]
+2027-01-01T02:11:15.1055990Z Loaded in a running game: 0 of 30 rounds with the right money, 4 new games, 0 saves, save A opened 0 times, 7 of 90 stretches played; exit 137 after 1301 s
+2027-01-01T02:11:15.1170160Z Mesh errors: 0
+2027-01-01T02:11:15.1210680Z Clicks lost to a menu painted again: 0
+2027-01-01T02:11:15.1272660Z Ends that hung and were cut short: 0
+2027-01-01T02:11:15.1413350Z Exceptions nobody caught, and arrays gone too early: 0
+2027-01-01T02:11:15.1661810Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 12 click hud Page/Save  (no such control on screen)
+2027-01-01T02:11:15.1664280Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 13 expect text Saved.  (it is not there)
+2027-01-01T02:11:15.1665500Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 17 wait 1.5 minutes  (the clock has not got there)
+2027-01-01T02:11:15.1682560Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 19 expect purse 2001  (it is 1001)
+2027-01-01T02:11:15.1683410Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 21 click hud Savegame  (no such control on screen)
+2027-01-01T02:11:15.1684360Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 22 click hud Page/Save  (no such control on screen)
+2027-01-01T02:11:15.1686520Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 23 expect text Saved.  (it is not there)
+2027-01-01T02:11:15.1687790Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 25 click hud Titlescreen  (no such control on screen)
+2027-01-01T02:11:15.1688620Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 26 expect open Newgame  (it is not showing)
+2027-01-01T02:11:15.1689620Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 27 click hud Loadgame  (no such control on screen)
+2027-01-01T02:11:15.1690650Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 28 click hud Slot-save-1/Play  (no such control on screen)
+2027-01-01T02:11:15.1691420Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 30 expect purse 1001  (it is 2067)
+2027-01-01T02:11:15.1692140Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 45 click hud Slot-save-1/Save here  (no such control on screen)
+2027-01-01T02:11:15.1693190Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 46 click hud Question/Save here  (no such control on screen)
+2027-01-01T02:11:15.1694010Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 47 expect text Saved.  (it is not there)
+2027-01-01T02:11:15.1694790Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 56 click hud Slot-save-2/Save here  (no such control on screen)
+2027-01-01T02:11:15.1695670Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 57 click hud Question/Save here  (no such control on screen)
+2027-01-01T02:11:15.1696500Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 58 expect text Saved.  (it is not there)
+2027-01-01T02:11:15.1697250Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 63 click hud Slot-save-1/Play  (no such control on screen)
+2027-01-01T02:11:15.1698140Z /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.sIKP1M9Taz/log:FAIL 64 expect not open Choices  (it is so)
+2027-01-01T02:11:15.1726150Z PASS 62 click hud Loadgame
+2027-01-01T02:11:15.1727060Z People: nia kept from before: 131 ms, 57 MB allocated, managed heap 260 MB
+2027-01-01T02:11:15.1735500Z People: maren kept from before: 82 ms, 50 MB allocated, managed heap 313 MB
+2027-01-01T02:11:15.1736230Z People: soren kept from before: 87 ms, 57 MB allocated, managed heap 279 MB
+2027-01-01T02:11:15.1736830Z FAIL 63 click hud Slot-save-1/Play  (no such control on screen)
+2027-01-01T02:11:15.1737770Z People: ren kept from before: 79 ms, 55 MB allocated, managed heap 263 MB
+2027-01-01T02:11:15.1738810Z FAIL 64 expect not open Choices  (it is so)
+2027-01-01T02:11:15.1739210Z FAIL 65 expect purse 1002  (it is 2002)
+2027-01-01T02:11:15.1739990Z PASS 66 wait 1.5 minutes
+2027-01-01T02:11:15.1741460Z PASS 67 key Escape
+2027-01-01T02:11:15.1741760Z FAIL 68 click hud Titlescreen  (no such control on screen)
+2027-01-01T02:11:15.1742210Z PASS 69 expect open Newgame
+2027-01-01T02:11:15.1742540Z PASS 70 click hud Newgame
+2027-01-01T02:11:15.1742820Z PASS 71 click hud Person-jonah
+2027-01-01T02:11:15.1743090Z PASS 72 click hud Page/Begin
+2027-01-01T02:11:15.1743490Z Opened: a new game
+2027-01-01T02:11:15.1743820Z PASS 73 expect not open Choices
+2027-01-01T02:11:15.1744080Z PASS 74 expect playing jonah
+2027-01-01T02:11:15.1744460Z People: ren kept from before: 132 ms, 102 MB allocated, managed heap 343 MB
+2027-01-01T02:11:15.1745340Z People: nia kept from before: 114 ms, 77 MB allocated, managed heap 396 MB
+2027-01-01T02:11:15.1745780Z People: maren kept from before: 70 ms, 44 MB allocated, managed heap 417 MB
+2027-01-01T02:11:15.1746280Z People: soren kept from before: 77 ms, 27 MB allocated, managed heap 323 MB
+2027-01-01T02:11:15.1746620Z PASS 75 wait 1.5 minutes
+2027-01-01T02:11:15.1747050Z PASS 76 given purse 1003
+2027-01-01T02:11:15.1747360Z PASS 77 expect purse 1003
+2027-01-01T02:11:15.1747590Z PASS 78 key Escape
+2027-01-01T02:11:15.1747900Z PASS 79 click hud Savegame
+2027-01-01T02:11:15.1748260Z FAIL 80 click hud Slot-save-1/Save here  (no such control on screen)
+2027-01-01T02:11:15.1748800Z FAIL 81 click hud Question/Save here  (no such control on screen)
+2027-01-01T02:11:15.1749190Z FAIL 82 expect text Saved.  (it is not there)
+2027-01-01T02:11:15.1749460Z PASS 83 key Escape
+2027-01-01T02:11:15.1749690Z PASS 84 key Escape
+2027-01-01T02:11:15.1749950Z PASS 85 expect not open Choices
+2027-01-01T02:11:15.1750220Z PASS 86 wait 1.5 minutes
+2027-01-01T02:11:15.1750480Z PASS 87 given purse 2003
+2027-01-01T02:11:15.1750700Z PASS 88 expect purse 2003
+2027-01-01T02:11:15.1750970Z PASS 89 key Escape
+2027-01-01T02:11:15.1751210Z PASS 90 click hud Savegame
+2027-01-01T02:11:15.1751540Z FAIL 91 click hud Slot-save-2/Save here  (no such control on screen)
+2027-01-01T02:11:15.1751980Z FAIL 92 click hud Question/Save here  (no such control on screen)
+2027-01-01T02:11:15.1800270Z ##[error]Process completed with exit code 1.
+2027-01-01T02:11:15.1995910Z ##[group]Run code=0; LOGOFF_FLAGS=--full-end=60 game/tools/logoff.sh unpacked/Hearth.app/Contents/MacOS/Hearth > full.txt 2>&1 || code=$?
+2027-01-01T02:11:15.1996790Z [36;1mcode=0; LOGOFF_FLAGS=--full-end=60 game/tools/logoff.sh unpacked/Hearth.app/Contents/MacOS/Hearth > full.txt 2>&1 || code=$?[0m
+2027-01-01T02:11:15.1997380Z [36;1mgrep -aE '^(It |The |At |Something)' full.txt | head -5[0m
+2027-01-01T02:11:15.1998070Z [36;1mif [ "$code" = 0 ]; then echo "::notice::The engine's own end was good this time"; else echo "::notice::The engine's own end broke, as is known: $(head -1 full.txt)"; fi[0m
+2027-01-01T02:11:15.2232850Z shell: /bin/bash -e {0}
+2027-01-01T02:11:15.2233150Z ##[endgroup]
+2027-01-01T02:13:48.4115320Z ##[error]The operation was canceled.
+2027-01-01T02:13:48.4418370Z Post job cleanup.
+2027-01-01T02:13:48.9546740Z [command]/opt/homebrew/bin/git version
+2027-01-01T02:13:48.9948430Z git version 2.56.1
+2027-01-01T02:13:48.9989860Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/a428110a-c142-42fc-b10d-85aa3f9bb7d2/.gitconfig'
+2027-01-01T02:13:49.0005900Z Temporarily overriding HOME='/Users/runner/work/_temp/a428110a-c142-42fc-b10d-85aa3f9bb7d2' before making global git config changes
+2027-01-01T02:13:49.0009860Z Adding repository directory to the temporary git global config as a safe directory
+2027-01-01T02:13:49.0011920Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/hearth/hearth
+2027-01-01T02:13:49.0291010Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2027-01-01T02:13:49.1096650Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2027-01-01T02:13:49.3795440Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2027-01-01T02:13:49.3898540Z http.https://github.com/.extraheader
+2027-01-01T02:13:49.3918290Z [command]/opt/homebrew/bin/git config --local --unset-all http.https://github.com/.extraheader
+2027-01-01T02:13:49.4018390Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2027-01-01T02:13:49.5358090Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2027-01-01T02:13:49.5435430Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2027-01-01T02:13:49.6568000Z Cleaning up orphan processes
+2027-01-01T02:13:49.6998270Z Terminate orphan process: pid (65659) (sleep)
+2027-01-01T02:13:50.2430020Z Terminate orphan process: pid (63603) (Hearth)
+2027-01-01T02:13:50.4134360Z Terminate orphan process: pid (61158) (bash)
+2027-01-01T02:13:54.5876330Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/download-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

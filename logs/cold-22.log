@@ -1,0 +1,59 @@
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+Opened: a new game
+Lane furniture: 18 pieces stood on their floors
+Lane: 17 structures, 315 walls, 119 roofs, 15 doors, 28 sockets, 55 panes, 22 lanterns
+People: 8 shaders ready in 37 ms
+Binding: kept alive
+Sim: 9 agents, day 1, 9.40 h, playing Mira Ellison
+People: mira came with the game: 511 ms, 118 MB allocated, managed heap 171 MB
+People: figures cut; managed live 6 MB of a 215 MB heap (99 MB fragmented)
+House: 21 walls, 4 street walls, 1 doors drawn in play (ash-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (birch-house)
+House: 13 walls, 0 street walls, 1 doors drawn in play (maple-house)
+House: 11 walls, 0 street walls, 1 doors drawn in play (cedar-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (willow-house)
+House: 12 walls, 0 street walls, 1 doors drawn in play (moss-house)
+House: 13 walls, 0 street walls, 1 doors drawn in play (orchard-house)
+People: adele came with the game: 75 ms, 60 MB allocated, managed heap 116 MB
+People: the house is drawn 5.9 s after it was opened (10.4 s after the game was started), 2 of 9 people in it
+Lane batches: 1112 meshes into 45
+People: ren came with the game: 60 ms, 27 MB allocated, managed heap 127 MB
+People: jonah came with the game: 58 ms, 28 MB allocated, managed heap 130 MB
+People: nia came with the game: 77 ms, 33 MB allocated, managed heap 138 MB
+People: hugo came with the game: 48 ms, 53 MB allocated, managed heap 135 MB
+People: maren came with the game: 57 ms, 39 MB allocated, managed heap 139 MB
+People: soren came with the game: 62 ms, 31 MB allocated, managed heap 140 MB
+People: tess came with the game: 58 ms, 35 MB allocated, managed heap 142 MB
+People: all 9 are there 6.9 s after it was opened (11.3 s after the game was started): 9 came with the game, 0 kept from before, 0 cut here
+Script: no screen, the window is taken as (1280, 720)
+Script: 34 steps
+PASS 1 expect open Newgame
+PASS 2 click hud Newgame
+PASS 3 click hud Person-jonah
+PASS 4 click hud Page/Begin
+Opened: a new game
+Lane batches: ready; 8 waiting for their walls; 134 surfaces drawn, 37 shadows, 36 standing
+People: pool-1 cut here: 1497 ms, 465 MB allocated, managed heap 357 MB
+PASS 5 expect not open Choices
+PASS 6 expect playing jonah
+PASS 7 wait 1.5 minutes
+PASS 8 given purse 1001
+PASS 9 expect purse 1001
+People: pool-4 cut here: 1399 ms, 624 MB allocated, managed heap 440 MB
+PASS 10 key Escape
+PASS 11 click hud Savegame
+People: pool-0 cut here: 1647 ms, 576 MB allocated, managed heap 447 MB
+People: pool-2 cut here: 1126 ms, 357 MB allocated, managed heap 362 MB
+People: pool-3 cut here: 980 ms, 348 MB allocated, managed heap 415 MB
+People: pool-8 kept from before: 89 ms, 49 MB allocated, managed heap 344 MB
+People: pool-5 cut here: 1069 ms, 356 MB allocated, managed heap 369 MB
+People: pool-6 kept from before: 64 ms, 33 MB allocated, managed heap 356 MB
+People: pool-7 kept from before: 67 ms, 64 MB allocated, managed heap 400 MB
+People: figures cut; managed live 294 MB of a 482 MB heap (190 MB fragmented)
+People: pool-9 kept from before: 81 ms, 21 MB allocated, managed heap 287 MB
+FAIL 12 click hud Page/Save  (no such control on screen)
+FAIL 13 expect text Saved.  (it is not there)
+PASS 14 key Escape
+PASS 15 key Escape
+PASS 16 expect not open Choices

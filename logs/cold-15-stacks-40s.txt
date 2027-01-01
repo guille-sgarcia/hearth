@@ -1,0 +1,64 @@
+Thread (0x188CDC4):
+  [Native Frames]
+  GodotSharp!Godot.NativeInterop.InteropUtils.UnmanagedGetManaged(int)
+  Hearth!Hearth.Play.PlayScript+<Controls>d__41.MoveNext()
+  Hearth!Hearth.Play.PlayScript+<Controls>d__41.MoveNext()
+  Hearth!Hearth.Play.PlayScript+<Controls>d__41.MoveNext()
+  Hearth!Hearth.Play.PlayScript+<Controls>d__41.MoveNext()
+  Hearth!Hearth.Play.PlayScript+<Controls>d__41.MoveNext()
+  System.Linq!System.Linq.Enumerable.Any(class System.Collections.Generic.IEnumerable`1<!!0>,class System.Func`2<!!0,bool>)
+  Hearth!Hearth.Play.PlayScript.Holds(class System.String)
+  Hearth!Hearth.Play.PlayScript+<>c__DisplayClass29_2.<Do>b__6()
+  Hearth!Hearth.Play.PlayScript+<Until>d__33.MoveNext()
+  System.Private.CoreLib!System.Threading.ExecutionContext.RunInternal(class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+  System.Private.CoreLib!System.Runtime.CompilerServices.AsyncTaskMethodBuilder`1+AsyncStateMachineBox`1[System.__Canon,Hearth.Play.PlayScript+<Until>d__33].MoveNext(class System.Threading.Thread)
+  System.Private.CoreLib!System.Threading.Tasks.AwaitTaskContinuation.RunCallback(class System.Threading.ContextCallback,class System.Object,class System.Threading.Tasks.Task&)
+  System.Private.CoreLib!System.Threading.Tasks.Task.RunContinuations(class System.Object)
+  Hearth!Hearth.Play.PlayScript+<Frames>d__27.MoveNext()
+  System.Private.CoreLib!System.Threading.ExecutionContext.RunInternal(class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+  System.Private.CoreLib!System.Runtime.CompilerServices.AsyncTaskMethodBuilder`1+AsyncStateMachineBox`1[System.Threading.Tasks.VoidTaskResult,Hearth.Play.PlayScript+<Frames>d__27].MoveNext(class System.Threading.Thread)
+  GodotSharp!Godot.SignalAwaiter.SignalCallback(int,value class Godot.NativeInterop.godot_variant**,int32,value class Godot.NativeInterop.godot_bool*)
+
+Thread (0x188CEB7):
+  [Native Frames]
+  System.Private.CoreLib!System.Threading.WaitHandle.WaitOneNoCheck(int32)
+  System.Private.CoreLib!System.Threading.PortableThreadPool+GateThread.GateThreadStart()
+  System.Private.CoreLib!System.Threading.Thread.StartCallback()
+
+Thread (0x188CEFE):
+  [Native Frames]
+  System.Private.CoreLib!System.Threading.Monitor.Wait(class System.Object,int32)
+  System.Private.CoreLib!System.Threading.SemaphoreSlim.WaitUntilCountOrTimeout(int32,unsigned int32,value class System.Threading.CancellationToken)
+  System.Private.CoreLib!System.Threading.SemaphoreSlim.Wait(int32,value class System.Threading.CancellationToken)
+  System.Collections.Concurrent!System.Collections.Concurrent.BlockingCollection`1[System.ValueTuple`5[System.__Canon,System.__Canon,System.__Canon,System.Int32,System.Boolean]].TryTakeWithNoTimeValidation(!0&,int32,value class System.Threading.CancellationToken,class System.Threading.CancellationTokenSource)
+  System.Collections.Concurrent!System.Collections.Concurrent.BlockingCollection`1+<GetConsumingEnumerable>d__68[System.ValueTuple`5[System.__Canon,System.__Canon,System.__Canon,System.Int32,System.Boolean]].MoveNext()
+  Hearth!Hearth.Play.PeopleView.BuildLoop()
+  System.Private.CoreLib!System.Threading.Thread+StartHelper.Callback(class System.Object)
+  System.Private.CoreLib!System.Threading.ExecutionContext.RunInternal(class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+
+Thread (0x188CEFF):
+  [Native Frames]
+  System.Private.CoreLib!System.Threading.WaitHandle.WaitOneNoCheck(int32)
+  System.Private.CoreLib!System.Threading.WaitHandle.WaitOne(int32)
+  Hearth!Hearth.Audio.VoiceWorker.Loop()
+  System.Private.CoreLib!System.Threading.Thread+StartHelper.Callback(class System.Object)
+  System.Private.CoreLib!System.Threading.ExecutionContext.RunInternal(class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+
+Thread (0x188CF28):
+  [Native Frames]
+  System.Private.CoreLib!System.Threading.Monitor.Wait(class System.Object,int32)
+  System.Private.CoreLib!System.Threading.SemaphoreSlim.WaitUntilCountOrTimeout(int32,unsigned int32,value class System.Threading.CancellationToken)
+  System.Private.CoreLib!System.Threading.SemaphoreSlim.Wait(int32,value class System.Threading.CancellationToken)
+  System.Collections.Concurrent!System.Collections.Concurrent.BlockingCollection`1[System.ValueTuple`5[System.__Canon,System.__Canon,System.__Canon,System.Int32,System.Boolean]].TryTakeWithNoTimeValidation(!0&,int32,value class System.Threading.CancellationToken,class System.Threading.CancellationTokenSource)
+  System.Collections.Concurrent!System.Collections.Concurrent.BlockingCollection`1+<GetConsumingEnumerable>d__68[System.ValueTuple`5[System.__Canon,System.__Canon,System.__Canon,System.Int32,System.Boolean]].MoveNext()
+  Hearth!Hearth.Play.PeopleView.BuildLoop()
+  System.Private.CoreLib!System.Threading.Thread+StartHelper.Callback(class System.Object)
+  System.Private.CoreLib!System.Threading.ExecutionContext.RunInternal(class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+
+Thread (0x188CF29):
+  [Native Frames]
+  System.Private.CoreLib!System.Threading.WaitHandle.WaitOneNoCheck(int32)
+  Hearth.Core!Hearth.Core.Sim.SimThread.Run()
+  System.Private.CoreLib!System.Threading.Thread+StartHelper.Callback(class System.Object)
+  System.Private.CoreLib!System.Threading.ExecutionContext.RunInternal(class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+
