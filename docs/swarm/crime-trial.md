@@ -164,3 +164,17 @@ The cases are drawn anew: swarm/next 1305139c changes how people walk. Old seeds
 **Who tells of something** when asked, three hours after it: what they saw, the one who did it 45 %, others 47 % (0 and 48 % before). What they heard, 4 and 10 %: they can only speak of somebody else's quarrel, and there is not always one.
 
 **What a clue weighs** goes by what can be read of it, never by who left it: a hand print 0.5, a shoe print 0.38.
+
+## On the road (swarm/crime-road: 7faf01e9 with swarm/next 2188ef71)
+To repeat it: `game/tools/crime-trial.sh OUT FROM COUNT`, then `game/tools/crime-trial.py OUT [ANOTHER]`. Seeds: 981001 and 360 from there ("old"), 995001 and 540 from there ("fresh"). Officers walk until the patrol car is a ride like the others'. The cases are drawn anew again, since people walk differently.
+
+| Killings solved | old: 7faf01e9 | on the road | fresh: 7faf01e9 | on the road |
+|---|---|---|---|---|
+| resident officer, day 7 | 34 % | 32 % | 33 % | 25 % |
+| resident officer, **day 14** | 54 % | 48 % | 49 % | 45 % |
+| constable, day 7 | 24 % | 26 % | 28 % | 23 % |
+| constable, **day 14** | 47 % | 53 % | 49 % | 49 % |
+| patient player, ten days | 73 % | 65 % | 63 % | 62 % |
+| careful player, seven days | 70 % | 67 % | 59 % | 64 % |
+
+Attempts: the patient player 92 to 84 % (old) and 89 to 81 % (fresh), the careful one 90 to 85 and 88 to 85 %. Nobody innocent was arrested or convicted in either run.
