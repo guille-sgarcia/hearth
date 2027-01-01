@@ -93,7 +93,7 @@ jobs:
           sed 's/^steps=/sed -i "1i late $LATE" "$script"\nsteps=/' game/tools/loads.sh > game/tools/loads-late.sh
           for ms in $at; do for n in 1 2 3; do
             echo "== delay $ms, try $n"
-            LATE=$ms LOADS_LIMIT=420 LOADS_LOG="$PWD/round-$ms-$n.log" bash game/tools/loads-late.sh 1 "$GODOT" --path game > round.txt 2>&1; echo "exit $?"
+            LATE=$ms LOADS_LIMIT=420 LOADS_LOG="$PWD/round-$ms-$n.log" bash game/tools/loads-late.sh 1 "$GODOT" --path game > round.txt 2>&1 && echo "it passed" || echo "it failed"
             grep -aE '^(PASS|FAIL) ([0-9]|1[0-9]|2[0-9]) |PROOF (click|the saves)' "round-$ms-$n.log" | head -40
             ! grep -qa '^FAIL' "round-$ms-$n.log" || break
           done; done

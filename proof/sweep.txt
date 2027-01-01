@@ -1,0 +1,7 @@
+expect open Newgame
+click hud Newgame
+click hud Person-mira
+click hud Page/Begin
+expect not open Choices
+wait 1.5 minutes
+sweep 20 400 4
