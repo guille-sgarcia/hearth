@@ -21,8 +21,8 @@ public static partial class Actions
     const double BODY_GAP = Grid.BODY_RADIUS + 0.12;
     /// <summary>Steps small enough that a car drives as well at the fastest pace.</summary>
     const double DRIVE_STEP = 0.05;
-    /// <summary>Seconds of waiting: until it looks for another place at the kerb, until people are asked to step aside, until the passenger walks.</summary>
-    const double OTHER_PLACE = 2, AFTER_YOU = 5, STEP_ASIDE = 1.5, WALK_ON = 20;
+    /// <summary>Seconds of waiting: until it looks for another place at the kerb (the other one of two: a little longer), until the passenger walks.</summary>
+    const double OTHER_PLACE = 2, AFTER_YOU = 5, WALK_ON = 20;
     const double LOOK = 0.5;
     const int LOOKS = 100;
 
@@ -128,6 +128,23 @@ public static partial class Actions
         }
     }
 
+    /// <summary>A car that stands near them, across a straight piece of their way.</summary>
+    static bool CarBetween(World world, Agent agent, double ax, double az, double bx, double bz, double story)
+    {
+        if (story != 0) return false;
+        foreach (var other in world.Agents)
+        {
+            if (other == agent || RideOf(other) is not { } ride || ride.Speed > 0.5 || JsMath.Hypot(other.X - agent.X, other.Z - agent.Z) > 8) continue;
+            var car = new CarPose(other.X, other.Z, JsTrig.Sin(other.Yaw), JsTrig.Cos(other.Yaw));
+            // (Where they already are, or mean to end up, right beside it: that is not in the way.)
+            var room = Math.Min(Grid.BODY_RADIUS + 0.05, Math.Min(Road.Distance(car, ax, az), Road.Distance(car, bx, bz)) - 0.01);
+            var slices = Math.Max(1, Math.Ceiling(JsMath.Hypot(bx - ax, bz - az) / 0.2));
+            for (var i = 1; i < slices; i++)
+                if (Road.Distance(car, ax + (bx - ax) * i / slices, az + (bz - az) * i / slices) <= Math.Max(0, room)) return true;
+        }
+        return false;
+    }
+
     const double BRAKE_HARD = 2 * Road.BRAKE;
 
     /// <summary>Braking, down to a stand. (What rounding left of the speed was no stand: such a car neither drove nor lost its patience.)</summary>
@@ -162,12 +179,8 @@ public static partial class Actions
                 var slower = Slower(speed, BRAKE_HARD * dt);
                 at += (speed + slower) / 2 * dt;
                 speed = slower;
-                var aside = ToTheKerb(world, body);
-                if (speed == 0)
-                {
-                    action.Stuck = (action.Stuck ?? 0) + dt;
-                    if (!aside && action.Stuck > STEP_ASIDE) MakeWay(world, body, agent, body.X, body.Z);
-                }
+                ToTheKerb(world, body);
+                if (speed == 0) action.Stuck = (action.Stuck ?? 0) + dt;
             }
             else
             {
@@ -214,9 +227,9 @@ public static partial class Actions
     }
 
     /// <summary>Those who only stand in the road, in a chat or not, go over to the pavement when a car comes, and talk on there.</summary>
-    static bool ToTheKerb(World world, Agent body)
+    static void ToTheKerb(World world, Agent body)
     {
-        if (!Aside(body)) return false;
+        if (!Aside(body)) return;
         var north = Road.North(body.Z);
         var group = SocialModel.GroupOf(world, body.Id);
         var with = Channels.LiveTalk(body)?.PartnerId;
@@ -228,7 +241,6 @@ public static partial class Actions
         foreach (var other in world.Agents)
             if (other != body && (other.Id == with || group != null && group.MemberIds.Contains(other.Id)) &&
                 other.Z < Road.NORTH_KERB + BODY_GAP && other.Z > Road.SOUTH_KERB - BODY_GAP) Aside(other);
-        return true;
 
         bool Aside(Agent who)
         {

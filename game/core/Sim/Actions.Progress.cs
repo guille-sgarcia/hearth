@@ -314,7 +314,7 @@ public static partial class Actions
         action.Replans = (action.Replans ?? 0) + 1;
         if (path == null || path.Count == 0) return false;
         var joined = path.Select(point => new Waypoint(point.X, point.Z, goal.Story)).Concat(points.Skip(end + 1)).ToList();
-        action.Waypoints = SmoothWaypoints(joined);
+        action.Waypoints = SmoothWaypoints(world, agent, joined);
         action.Stuck = 0;
         return true;
     }

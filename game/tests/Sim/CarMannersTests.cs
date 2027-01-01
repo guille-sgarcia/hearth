@@ -260,6 +260,129 @@ public class CarMannersTests : IDisposable
         }
     }
 
+    static double Deep(CarPose car, Agent who)
+    {
+        double dx = who.X - car.X, dz = who.Z - car.Z;
+        return Math.Min(Road.HALF_LENGTH - Math.Abs(dx * car.Hx + dz * car.Hz), Road.HALF_WIDTH - Math.Abs(dx * car.Hz - dz * car.Hx));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACarWhosePlaceIsTakenPullsInFurtherAlong(bool from)
+    {
+        var w = Lane();
+        var (rider, other) = (w.Agents[0], w.Agents[1]);
+        var site = Workplaces.WorkSiteById("harbor")!;
+        Hail(w, rider, from ? 10 : 100, from, CommuteAim.Work("harbor"));
+        for (var t = 0.0; t < 3 && !Rides(rider); t += .05) Actions.ProgressAction(w, rider, .05, .075);
+        Assert.True(Rides(rider));
+        // Somebody's car stands where this one is to stop, and stays there.
+        var stop = rider.Action!.Waypoints![1];
+        Ride(other, stop.X, Road.North(stop.Z), Road.North(stop.Z) ? 110 : -30);
+        double stood = 0, longest = 0;
+        for (var t = 0.0; t < 90 && Rides(rider); t += .05)
+        {
+            var (x, z) = (rider.X, rider.Z);
+            Actions.ProgressAction(w, rider, .05, .075);
+            if (!Rides(rider)) break;
+            stood = Apart(rider, x, z) < 1e-4 ? stood + .05 : 0;
+            longest = Math.Max(longest, stood);
+            Assert.False(Road.TooNear(Car(rider), Car(other), .1, .05), $"into the one that stands, at {rider.X:0.0}");
+        }
+        _log.WriteLine($"meant to stop at {stop.X:0.0}, stood {longest:0.0} s, out at {rider.X:0.0}, {rider.Z:0.0}");
+        Assert.False(Rides(rider));
+        Assert.True(longest < 6, $"stood {longest:0.0} s behind it");
+        Assert.True(Math.Abs(rider.X - stop.X) > 2 * Road.HALF_LENGTH, $"out at {rider.X:0.0}, where the other stands");
+        for (var t = 0.0; t < 60 && !Commute.AtWorkplace(rider, site); t += .05) Actions.ProgressAction(w, rider, .05, .075);
+        Assert.True(Commute.AtWorkplace(rider, site), $"at {rider.X:0.0}, {rider.Z:0.0}");
+    }
+
+    [Theory]
+    [InlineData(26, -4.0, 38, -4.0)]
+    [InlineData(38, -4.4, 26, -4.0)]
+    [InlineData(32, -2.4, 32, -7.0)]
+    [InlineData(31.4, -6.4, 32.3, -2.4)]
+    public void AWayOnFootGoesRoundACarThatStands(double x, double z, double toX, double toZ)
+    {
+        var w = Lane();
+        var (walker, other) = (w.Agents[0], w.Agents[1]);
+        Ride(other, 32, true, 100);
+        (walker.X, walker.Z, walker.Story) = (x, z, 0);
+        _log.WriteLine($"{Actions.QueueWalk(w, walker, toX, toZ)}");
+        // It is planned round it, not found out by walking into it.
+        Assert.Equal("go", walker.Action?.Type);
+        var (fx, fz, near) = (walker.X, walker.Z, 99.0);
+        foreach (var p in walker.Action!.Waypoints!)
+        {
+            for (var k = 0; k <= 40; k++) near = Math.Min(near, Road.Distance(Car(other), fx + (p.X - fx) * k / 40, fz + (p.Z - fz) * k / 40));
+            (fx, fz) = (p.X, p.Z);
+        }
+        double deepest = -9, took = 0;
+        for (; took < 40 && Apart(walker, toX, toZ) > .5; took += .05)
+        {
+            Actions.ProgressAction(w, walker, .05, .075);
+            deepest = Math.Max(deepest, Deep(Car(other), walker));
+        }
+        _log.WriteLine($"planned {near:0.00} m from it, {took:0.0} s, deepest {deepest:0.00}");
+        Assert.True(near > .15, $"the way goes {near:0.00} m from the car");
+        Assert.True(deepest < .02, $"{deepest:0.00} m into it");
+        Assert.True(Apart(walker, toX, toZ) <= .5, $"only got to {walker.X:0.0}, {walker.Z:0.0}");
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    public void WhoeverGetsOutWalksOffRoundTheOthersCars(int count)
+    {
+        // All to one door, one behind the other, with two cars standing by it already.
+        var w = Lane();
+        var site = Workplaces.WorkSiteById("harbor")!;
+        var riders = w.Agents.Take(count).ToArray();
+        for (var i = 0; i < count; i++) Hail(w, riders[i], 24 - i * 4.5, true, CommuteAim.Work("harbor"));
+        var stands = w.Agents.Skip(count).Take(2).ToArray();
+        Ride(stands[0], site.DoorX + 3.6, true, 110);
+        Ride(stands[1], site.DoorX - 3.6, true, 110);
+        var all = riders.Concat(stands).ToArray();
+        var got = new HashSet<Agent>();
+        for (var t = 0.0; t < 150 && got.Count < count; t += .05)
+        {
+            foreach (var a in riders) if (a.Action != null) Actions.ProgressAction(w, a, .05, .075);
+            foreach (var a in riders) if (Commute.AtWorkplace(a, site)) got.Add(a);
+            foreach (var a in riders.Where(a => !Rides(a)))
+                foreach (var car in all.Where(Rides)) Assert.True(Deep(Car(car), a) < .05, $"{t:0.0} s: {a.Id} is {Deep(Car(car), a):0.00} m in {car.Id}'s car at {a.X:0.0}, {a.Z:0.0}");
+        }
+        Assert.True(got.Count == count, $"{got.Count} of {count} came; not {string.Join(", ", riders.Where(a => !got.Contains(a)).Select(a => $"{a.Id} at {a.X:0.0}, {a.Z:0.0} {a.Action?.Type}/{a.Action?.Next?.Type}"))}");
+    }
+
+    [Theory]
+    [InlineData(.05)]
+    [InlineData(.3)]
+    public void WhoeverOnlyStandsInTheRoadIsAskedAside(double dt)
+    {
+        foreach (var north in new[] { true, false })
+        {
+            var w = Lane();
+            var (rider, body) = (w.Agents[0], w.Agents.Last(a => a.Role != "player"));
+            Hail(w, rider, north ? 10 : 100, north, CommuteAim.Work("harbor"));
+            (body.X, body.Z, body.Story) = (north ? 32 : 80, Road.DriveZ(north), 0);
+            Actions.CancelAction(w, body);
+            double stood = 0, t = 0;
+            var on = false;
+            for (; t < 60 && !(on && !Rides(rider)); t += dt)
+            {
+                Actions.ProgressAction(w, rider, dt, dt * 1.5);
+                Actions.ProgressAction(w, body, dt, dt * 1.5);
+                on |= Rides(rider);
+                if (Rides(rider) && rider.Action!.Along > 1 && rider.Action.Speed < .1) stood += dt;
+                if (Rides(rider)) Assert.True(Deep(Car(rider), body) < .02, $"through them at {body.X:0.0}, {body.Z:0.0}");
+            }
+            Assert.True(on && !Rides(rider), "never came there");
+            Assert.True(stood < 4, $"the car stood {stood:0.0} s");
+            Assert.True(body.Z > Road.NORTH_KERB || body.Z < Road.SOUTH_KERB, $"still in the road at {body.Z:0.0}");
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

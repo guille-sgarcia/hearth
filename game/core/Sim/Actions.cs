@@ -545,7 +545,7 @@ public static partial class Actions
             climbed.AddRange(onward.Select(point => new Waypoint(point.X, point.Z, story)));
             waypoints = climbed;
         }
-        return waypoints is { Count: > 0 } ? SmoothWaypoints(waypoints) : null;
+        return waypoints is { Count: > 0 } ? SmoothWaypoints(world, agent, waypoints) : null;
     }
 
     // A pedestrian can squeeze between a tree and a hedge, then find no
@@ -638,7 +638,7 @@ public static partial class Actions
         return turn;
     }
 
-    static List<Waypoint> SmoothWaypoints(List<Waypoint> points)
+    static List<Waypoint> SmoothWaypoints(World world, Agent agent, List<Waypoint> points)
     {
         var output = new List<Waypoint>();
         var run = new List<Waypoint>();
@@ -646,7 +646,7 @@ public static partial class Actions
         void Flush()
         {
             if (run.Count == 0) return;
-            output.AddRange(SmoothRun(run, story ?? 0));
+            output.AddRange(SmoothRun(world, agent, run, story ?? 0));
             run = new List<Waypoint>();
         }
         foreach (var point in points)
@@ -662,7 +662,7 @@ public static partial class Actions
         return output;
     }
 
-    static List<Waypoint> SmoothRun(List<Waypoint> points, double story)
+    static List<Waypoint> SmoothRun(World world, Agent agent, List<Waypoint> points, double story)
     {
         if (points.Count <= 2) return points;
         var pulled = new List<Waypoint> { points[0] };
@@ -670,7 +670,9 @@ public static partial class Actions
         while (i < points.Count - 1)
         {
             var j = points.Count - 1;
-            while (j > i + 1 && !SegmentClear(points[i].X, points[i].Z, points[j].X, points[j].Z, story, Grid.BODY_RADIUS)) j -= 1;
+            while (j > i + 1 && (!SegmentClear(points[i].X, points[i].Z, points[j].X, points[j].Z, story, Grid.BODY_RADIUS) ||
+                // (The way round a car that stands is not pulled straight again, through it.)
+                CarBetween(world, agent, points[i].X, points[i].Z, points[j].X, points[j].Z, story))) j -= 1;
             pulled.Add(points[j]);
             i = j;
         }
@@ -841,6 +843,12 @@ public static partial class Actions
     static bool RouteCrowded(World world, Agent agent, List<PathPoint> points, double story)
     {
         var goal = points.Count > 0 ? points[^1] : null;
+        var (fromX, fromZ) = (agent.X, agent.Z);
+        foreach (var point in points)
+        {
+            if (CarBetween(world, agent, fromX, fromZ, point.X, point.Z, story)) return true;
+            (fromX, fromZ) = (point.X, point.Z);
+        }
         foreach (var other in world.Agents)
         {
             if (other.Id == agent.Id || StoryOf(other) != story) continue;
