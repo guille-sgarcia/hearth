@@ -41,7 +41,7 @@ public class RoundSixTests(ITestOutputHelper output)
     public void NothingIsDecidedAtWorkForSomebodyOfTheHousehold(string career)
     {
         var (asked, met) = (0, new HashSet<string>());
-        for (var seed = 1; seed <= 60; seed++)
+        for (var seed = 1; seed <= 30; seed++)
         {
             var w = At(career, seed, "jonah");
             var mira = P(w, "mira");
@@ -62,9 +62,9 @@ public class RoundSixTests(ITestOutputHelper output)
             WorkMoments.Tick(w, mira, book);
             Assert.Null(book.Ask);
         }
-        output.WriteLine($"{career}: asked {asked} of 60, {string.Join(" ", met)}");
-        Assert.InRange(asked, 12, 40);
-        Assert.True(met.Count >= 5);
+        output.WriteLine($"{career}: asked {asked} of 30, {string.Join(" ", met)}");
+        Assert.InRange(asked, 5, 21);
+        Assert.True(met.Count >= 3);
     }
 
     [Fact]

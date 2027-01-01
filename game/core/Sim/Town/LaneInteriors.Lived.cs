@@ -24,7 +24,7 @@ internal sealed partial class LaneInteriors
         ["maple-house"] = (1, new(new (double, double, double, double)[] { (5.97, 3.03, Left, 0), (10.34, 1.1, 0, 0), (10.48, 3.73, Up, 0), (10.91, 5.6, Left, 0), (10.91, 7.85, Left, 0), (4.18, 10.91, Up, 0), (2.93, 10.91, Up, 0) }, (6.52, 0.83, Left, 0), (5.17, 0.37, 0, 0))),
         ["moss-house"] = (1, new(new (double, double, double, double)[] { (6.56, 1.53, Right, 0), (8.24, 1.1, 0, 0), (8.91, 2.78, Left, 0), (8.65, 8.79, 0, 0), (1.1, 6.48, Right, 0), (1.1, 5.23, Right, 0), (2.5, 1.5, Right, 0) }, (3.83, 0.54, 0, 0), (4.92, 0.37, 0, 0))),
         ["orchard-house"] = (1, new(new (double, double, double, double)[] { (10.91, 1.53, Left, 0), (10.48, 3.79, Up, 0), (8.1, 1.61, Right, 0), (4.03, 1.1, 0, 0), (5.28, 1.1, 0, 0), (1.1, 5.73, Right, 0), (2.5, 8.5, Right, 0) }, (10.08, 0.54, 0, 0), (1.17, 0.37, 0, 0))),
-        ["willow-house"] = (1, new(new (double, double, double, double)[] { (5.47, 2.28, Left, 0), (7.66, 1.53, Right, 0), (9.34, 1.1, 0, 0), (9.91, 2.78, Left, 0), (9.91, 4.03, Left, 0), (8.86, 9.39, 0, 0), (1.68, 10.91, Up, 0) }, (5.08, 0.54, 0, 0), (6.19, 0.42, Left, 0))),
+        ["willow-house"] = (1, new(new (double, double, double, double)[] { (5.47, 2.28, Left, 0), (7.66, 1.53, Right, 0), (9.34, 1.1, 0, 0), (9.91, 2.78, Left, 0), (9.91, 4.03, Left, 0), (8.86, 9.39, 0, 0), (1.1, 7.2, Right, 0) }, (5.08, 0.54, 0, 0), (6.19, 0.42, Left, 0))),
     };
 
     /// <summary>How many the house sleeps once it is fitted out for them.</summary>
