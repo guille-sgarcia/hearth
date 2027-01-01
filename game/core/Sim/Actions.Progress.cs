@@ -740,7 +740,9 @@ public static partial class Actions
             }
             PromoteQueue(world, actor);
         }
-        foreach (var id in result.ReleaseIds.Concat(result.Moves.Select((move) => move.AgentId)).Distinct()) if (FindAgent(world, id) is { } told) Consent.SetAside(told);
+        // (Whoever gets up, or stops on the way, to talk: what they had been told is kept for after, and is no longer on their list meanwhile, or it stood there twice.)
+        foreach (var id in result.ReleaseIds.Concat(result.Moves.Select((move) => move.AgentId)).Distinct())
+            if (FindAgent(world, id) is { } told && Consent.Told(told) && (result.ReleaseIds.Contains(id) || PostureOf(told) is not { Type: "use" })) CancelAction(world, told);
         foreach (var id in result.ReleaseIds)
         {
             var person = FindAgent(world, id);

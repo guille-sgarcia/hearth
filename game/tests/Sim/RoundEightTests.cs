@@ -322,6 +322,106 @@ public class RoundEightTests : IDisposable
         Assert.Equal(stops, small.StaysWith == null);
     }
 
+    /// <summary>A relative or a friend asked to have them: on a day both are at work the little one is with them, back as soon as somebody is home, for nothing; and when they cannot, somebody stays.</summary>
+    [Fact]
+    public void AFriendWhoIsAskedHasThemAndWhenTheyCannotSomebodyStays()
+    {
+        var w = NewGames.Begin(new NewGame(NewGames.FRESH, 3) { Own = Parents() }, 0.37);
+        w.Clock.TimeScale = Time.PACE_SCALE[3];
+        var me = Me(w);
+        var friend = w.Agents.First((a) => a.HouseholdId != me.HouseholdId && Grown.Is(a) && !Family.InfantsAt(w, a.HouseholdId).Any());
+        Life.SetEmployment(w, friend.Id, (had, _) => (null, had != null));
+        // (Too old to be taken on by anybody.)
+        friend.AgeYears = 68;
+        SocialModel.Nudge(w, friend.Id, me.Id, ("friendship", 70), ("familiarity", 70), ("closeness", 50));
+        Hearth.Core.Sim.Relationships.ShiftAffinity(w, friend.Id, me.Id, 70);
+        S(w).Open.Clear();
+        Assert.True(Care.Arrange(w, me));
+        var card = Director.Waiting(w)!;
+        Assert.Contains(card.Choices, (one) => one.Id == "kin" && one.Label.Contains(Life.First(friend)));
+        Assert.True(Director.Answer(w, card.Id, "kin").Ok);
+        var marks = w.Economy.Households.Single((h) => h.Id == me.HouseholdId).Marks;
+        var (with, alone) = (0.0, 0.0);
+        var trace = new List<string>();
+        while (w.Clock.Day < 3)
+        {
+            var was = Life.Now(w);
+            SimLoop.Simulate(w, 0.3);
+            var small = Family.InfantsAt(w, me.HouseholdId).Single();
+            var home = Family.GrownAt(w, me.HouseholdId).Any(Commute.AtHome);
+            if (!home && Life.Now(w) % 60 < 1) trace.Add($"d{w.Clock.Day} {w.Clock.Minute / 60:0.0} {small.StaysWith} {small.Day} friend job {Commute.Schedule(w, friend)?.Site.CareerId} {string.Join(",", Family.GrownAt(w, me.HouseholdId).Select((a) => $"{a.Id} {Commute.Schedule(w, a)?.Site.CareerId} off {a.Life!.OffDay} {a.Action?.Type}"))} row {w.Life!.Family!.Minding![me.HouseholdId].Kind} {w.Life.Family.Minding[me.HouseholdId].Who}");
+            if (small.StaysWith == friend.Id && small.Day == true) with += Life.Now(w) - was;
+            else if (!home && small.StaysWith == null) alone += Life.Now(w) - was;
+        }
+        Assert.True(with > 120 && alone < 20, $"with them {with:0} min, alone {alone:0}; {string.Join(" | ", trace.Take(30))}");
+        Assert.DoesNotContain(w.Economy.Ledger.TakeLast(60), (row) => row.ToString().Contains(Care.MINDER));
+        // They find work of their own: from the next day one of the two stays at home.
+        Life.SetEmployment(w, friend.Id, (_, _) => (new Hearth.Core.Economy.Employment { CharacterId = friend.Id, CareerId = "orchard", WorkplacePlaceId = "orchard", StepIndex = 0, BlocksOnStep = 0, BankedSimSeconds = 0 }, true));
+        while (w.Clock.Day < 4) SimLoop.Simulate(w, 0.3);
+        SimLoop.Simulate(w, 1);
+        if (Family.GrownAt(w, me.HouseholdId).All((a) => Commute.Schedule(w, a) is { } job && Town.WorkDay(job.Site.CareerId, w.Clock.Day))) Assert.Contains(Family.GrownAt(w, me.HouseholdId), (a) => a.Life!.OffDay == w.Clock.Day);
+        Assert.True(marks > 0);
+    }
+
+    /// <summary>Somebody who brings a little one up alone is taken off for days: whoever stands in has them from that hour, where they live, and it is nobody's neglect; also over a save.</summary>
+    [Fact]
+    public void SomebodyStandsInForAnOnlyParentWhoIsAway()
+    {
+        var w = NewGames.Begin(new NewGame(NewGames.FRESH, 3) { Own = HouseholdPlan.Fresh(2).Add(2, 1).Relate(0, 1, "parent") }, 0.37);
+        (S(w).NextAt, S(w).NextOwn) = (1e9, 1e9);
+        w.Clock.TimeScale = Time.PACE_SCALE[3];
+        var me = Me(w);
+        var home = me.HouseholdId;
+        var friend = w.Agents.First((a) => a.HouseholdId != home && Grown.Is(a));
+        Care.StandIn(w, home, friend.Id);
+        for (var i = 0; i < 500; i++)
+        {
+            if (i == 250) { w = Copy(w); me = Me(w); }
+            (me.X, me.Z, me.Story, me.Action, me.Channels, me.Needs.Hunger, me.Needs.Energy) = (90, 4, 0, null, null, 80, 80);
+            SimLoop.Simulate(w, 1);
+            var small = Family.InfantsAt(w, home).Single();
+            if (i > 2) Assert.Equal((friend.Id, true), (small.StaysWith, small.Day));
+            Assert.Equal((0, home), (small.Missed, small.HouseholdId));
+        }
+        Assert.Null(w.Life!.Family!.Neglect);
+        Care.StandIn(w, home, null);
+        var door = Commute.HomeDoor(me);
+        (me.X, me.Z, me.Story) = (door.X, door.Z, 0);
+        SimLoop.Simulate(w, 1);
+        Assert.Null(Family.InfantsAt(w, home).Single().StaysWith);
+    }
+
+    /// <summary>Somebody taken on in their sleep gets up for the first day of it.</summary>
+    [Fact]
+    public void WhoIsTakenOnInTheNightIsUpForWork()
+    {
+        var w = NewGames.Begin(new NewGame(NewGames.FRESH, 4), 0.5);
+        w.Clock.TimeScale = Time.PACE_SCALE[3];
+        while (w.Clock.Day < 6) SimLoop.Simulate(w, 0.2);
+        var who = w.Agents.First((a) => a.Id == "idris");
+        var job = Commute.Schedule(w, who);
+        Assert.Equal("bakery", job?.Site.CareerId);
+        while (w.Clock.Minute < job!.Start) SimLoop.Simulate(w, 0.2);
+        Assert.NotEqual("sleep", (who.Channels?.Posture ?? who.Action)?.Verb);
+    }
+
+    /// <summary>Saved in the middle of a market and loaded, the lane goes on as it would have: nobody on the way there is sent another way by the loading.</summary>
+    [Fact]
+    public void AGameLoadedInTheMiddleOfAMarketGoesOnTheSame()
+    {
+        var w = NewGames.Begin(new NewGame(NewGames.FRESH, 3) { Own = Parents() }, 0.37);
+        w.Clock.TimeScale = Time.PACE_SCALE[3];
+        while (!(w.Clock.Day == 6 && w.Clock.Minute >= 600)) SimLoop.Simulate(w, 0.3);
+        Assert.Contains(w.Town!.Events, (item) => item.State == "on" && item.Kind == "market");
+        for (var go = 0; go < 4; go++)
+        {
+            var copy = Copy(w);
+            copy.Clock.TimeScale = w.Clock.TimeScale;
+            foreach (var one in new[] { w, copy }) { BuildLife.PublishHousehold(one); for (var i = 0; i < 20; i++) SimLoop.Simulate(one, 0.3); }
+            Assert.Null(Soak.Difference(SaveFormat.SaveWorld(w, "x"), SaveFormat.SaveWorld(copy, "x")));
+        }
+    }
+
     // ---- the smaller ones
 
     [Fact]

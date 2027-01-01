@@ -162,7 +162,7 @@ public static class Upbringing
             agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + 50);
         }
         // (What the player has told them comes first, and school after it.)
-        if (ofDay < SET_OUT || ofDay > SCHOOL_END - 60 || !Autonomy.MayThink(world, agent) || !Consent.Yields(agent, Consent.Breaks.Wish)) return;
+        if (ofDay < SET_OUT || ofDay > SCHOOL_END - 60 || !Autonomy.MayThink(world, agent) || !Consent.Yields(agent, Consent.Breaks.Wish) && !Consent.Waits(world, agent)) return;
         if (AtSchool(agent)) Sit(world, agent, school);
         // (Late for breakfast is late for school: an hour on the ferry with nothing inside them is worse.)
         else if (agent.Needs.Hunger > 35 || ofDay > 9.5 * 60 && agent.Needs.Hunger > 18) Actions.Travel(world, agent, CommuteAim.Work(SCHOOL));

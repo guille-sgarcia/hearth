@@ -214,7 +214,7 @@ public static partial class Situations
             Errands = new[]
             {
                 // (Fetched from them where they are, and then the two of them go home with it.)
-                D("carry", (v) => To(v.Me, v.Other!, $"To carry {v.O}'s shopping", 5, "kind"), (v) => On(v, "home"), (v) => $"{v.M} did not get to help {v.O}"),
+                D("carry", (v) => To(v.Me, v.Other!, $"To carry {v.O}'s shopping", 5, "kind"), (v) => Commute.AtHome(v.Other!) ? Fell($"{v.M} came to carry {v.O}'s shopping, and {v.O} was at home with it already") : On(v, "home"), (v) => $"{v.M} did not get to help {v.O}"),
                 D("home", (v) => new Going("home:" + v.Other!.HomeChunkId, $"Carrying {v.O}'s shopping home", 8, v.Me, v.Other!) { Tone = "kind", Carry = true, Until = Now(v) + 480 }, (v) =>
                 {
                     Tire(v.Me, 6); v.Other!.Needs.Energy = Needs.ClampNeed(v.Other.Needs.Energy + 6);

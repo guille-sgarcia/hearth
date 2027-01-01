@@ -79,6 +79,9 @@ public static class Consent
     /// <summary>Does what they are at give way to this? Anything of their own choosing does; what the player told them only to a need at its worst, or a danger.</summary>
     internal static bool Yields(Agent agent, Breaks why) => !Told(agent) && !(agent.Role == "player" && !Autonomy.PlayingSelf(agent) && Busy(agent)) || why == Breaks.Danger || why == Breaks.Need && Critical(agent);
 
+    /// <summary>What they were told to do next is at a piece somebody else is using: until it is free there is time for work, or school.</summary>
+    internal static bool Waits(World world, Agent agent) => agent.Role != "player" && agent.Life is { Aside: { Count: > 0 } left } life && life.Told != true && left[0].To == null && ObjectActions.ReservedBy(world, left[0].ObjectId, agent.Id);
+
     /// <summary>They are being stopped, whoever by: what the player had told them, and is not done, is kept for after.</summary>
     internal static void SetAside(Agent agent)
     {
@@ -86,6 +89,13 @@ public static class Consent
         life.Told = null;
         var left = Channels.ActivitiesOf(agent).Select(Order).Where((one) => one != null).Select((one) => one!).Concat(agent.Queue ?? new()).Concat(life.Aside ?? new()).ToList();
         if (left.Count > 0) life.Aside = left;
+    }
+
+    /// <summary>The player's own Stop, on whoever's card it is: what they are at and all that was to come after it is done with, and nothing is kept for later.</summary>
+    public static void Stop(World world, Agent agent)
+    {
+        if (agent.Life is { } life) (life.Told, life.Aside) = (null, null);
+        Actions.StopAction(world, agent);
     }
 
     /// <summary>One thing they were at is over, and the rest of the list stands.</summary>
@@ -107,7 +117,7 @@ public static class Consent
         if (action.Type != "go" || action.Next is not { } next) return null;
         if (next.Type == "use" && next.ObjectId != null && next.Verb != null)
             return new() { ObjectId = next.ObjectId, Verb = next.Verb, Clip = next.Clip ?? "", Label = next.Label ?? "", Hold = next.Hold ?? 1, UntilRested = next.UntilRested, PantryId = next.PantryId };
-        return next is { Type: "idle", Label: "Go here" } && action.Waypoints is { Count: > 0 } way ? new() { ObjectId = "", Verb = "sit", Clip = "sit", Label = "Go here", To = new() { X = way[^1].X, Z = way[^1].Z, Story = way[^1].Story ?? 0 } } : null;
+        return next.Type == "idle" && next.Label != null && next.Label.StartsWith("Go ", StringComparison.Ordinal) && action.Waypoints is { Count: > 0 } way ? new() { ObjectId = "", Verb = "sit", Clip = "sit", Label = next.Label, To = new() { X = way[^1].X, Z = way[^1].Z, Story = way[^1].Story ?? 0 } } : null;
     }
 
     /// <summary>Each life minute: whoever had to leave what they were told, and has seen to what could not wait, goes back to it.</summary>

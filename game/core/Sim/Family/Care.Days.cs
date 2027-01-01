@@ -14,9 +14,18 @@ public sealed class Minding : JsObject
     public string? Who { get; set; }
     /// <summary>The sim minute it was last asked or settled (0: not yet).</summary>
     public double At { get; set; }
-    /// <summary>Days of part pay had, and the last day something was paid.</summary>
+    /// <summary>Days of part pay had, and the last day that was settled up.</summary>
     public double Days { get; set; }
     public double? Paid { get; set; }
+    /// <summary>The day this is being kept for, and what there has been of it: who stays at home and for how many minutes of their shift, and how many a childminder has had them.</summary>
+    public double? On { get; set; }
+    public string? Stays { get; set; }
+    public double Stayed { get; set; }
+    public double Minded { get; set; }
+    /// <summary>A childminder has been asked for this day, and comes.</summary>
+    public bool? Booked { get; set; }
+    /// <summary>Somebody who has them for as long as nobody grown of their own can be there, whatever else is settled, for nothing (somebody's only parent is away).</summary>
+    public string? Stand { get; set; }
 }
 
 /// <summary>A little one of the household was left alone, and somebody has said so: how many times, and when what was said comes to pass.</summary>
@@ -28,7 +37,9 @@ public sealed class Neglect : JsObject
     /// <summary>Who said it, and is to have them.</summary>
     public string Who { get; set; } = "";
     public double? Due { get; set; }
-    /// <summary>They have said somebody will be there; and it has happened again since.</summary>
+    /// <summary>How many of the cards about it the player has had before them, in this house.</summary>
+    public double Shown { get; set; }
+    /// <summary>They have said somebody will be there (false: that it may be for the best); and it has happened again since.</summary>
     public bool? Word { get; set; }
     public bool? Again { get; set; }
 }
@@ -46,6 +57,9 @@ public static partial class Care
 
     /// <summary>A day somebody has to be at work.</summary>
     static bool Works(World world, Agent agent, double day) => Commute.Schedule(world, agent) is { } job && Town.WorkDay(job.Site.CareerId, day);
+
+    /// <summary>Before the first of them has to leave for work.</summary>
+    const double DAWN = 3.5 * 60;
 
     static List<Agent> Raising(World world, string household) => Family.GrownAt(world, household).Where((agent) => agent.Life != null).ToList();
 
@@ -69,8 +83,9 @@ public static partial class Care
     static string? Minder(World world, string household, double day)
     {
         if (Arranged(world, household) is not { } row) return null;
-        if (row.Kind == "paid") return row.Paid == day || Purse(world, household) >= FEE ? MINDER : null;
-        return row.Kind == "kin" && Find(world, row.Who) is { Life: not null } kin && !Works(world, kin, day) ? kin.Id : null;
+        if (row.Stand != null && Find(world, row.Stand) is { Life: not null } stands) return stands.Id;
+        if (row.Kind == "paid") return row.On == day && row.Booked == true || Purse(world, household) >= FEE ? MINDER : null;
+        return row.Kind == "kin" && Find(world, row.Who) is { Life: not null } kin && (row.On == day && row.Booked == true || !Works(world, kin, day)) ? kin.Id : null;
     }
 
     static double Purse(World world, string household) => world.Economy?.Households.FirstOrDefault((home) => home.Id == household)?.Marks ?? 0;
@@ -84,7 +99,13 @@ public static partial class Care
             if (!Needed(world, grown, day)) continue;
             var played = Family.Played(world, home);
             var row = Arranged(world, home);
-            if (played && Minder(world, home, day) != null) continue;
+            if (played && Minder(world, home, day) is { } minder)
+            {
+                if (row!.On != day) Open(row, day);
+                // (Promised for today is for today, whatever comes up. The night itself does not count: work found at midnight is known by morning.)
+                row.Booked = world.Clock.Minute >= DAWN ? true : null;
+                continue;
+            }
             if (played && row is { Kind: "kin" or "paid" })
                 Actions.Notify(world, row.Kind == "paid" ? "There is not enough in the purse for the childminder" : $"{Family.NameOf(world, row.Who ?? "").Split(' ')[0]} cannot come today");
             // (Not the one the player has in hand, unless it was said so, nor one who does nothing unasked.)
@@ -95,16 +116,47 @@ public static partial class Care
             if (Commute.WorkTrip(stays.Action) && Consent.Yields(stays, Consent.Breaks.Wish)) { Actions.CancelAction(world, stays); stays.Commute = null; stays.ThinkAt = Life.Now(world); }
             if (!played) continue;
             row = Settle(state, home, row ?? new Minding());
-            var pay = row.Paid == day ? 0 : LeavePay(world, stays, row);
-            row.Paid = day;
+            if (row.On != day) Open(row, day);
+            row.Stays = stays.Id;
+            Actions.Notify(world, $"{Life.First(stays)} is at home with {Names(world, home)} today{(row.Days < PAID_DAYS ? ", on part pay" : "")}");
+        }
+    }
+
+    static void Open(Minding row, double day) => (row.On, row.Stays, row.Stayed, row.Minded, row.Booked) = (day, null, 0, 0, null);
+
+    /// <summary>Each minute of it counts, for whoever is at home instead of at work and for the childminder: changing it back and forth is paid and costs by what was used.</summary>
+    static void Keep(World world, FamilyState state, double day, double minutes)
+    {
+        if (state.Minding is not { } all) return;
+        foreach (var (home, row) in all)
+        {
+            if (row.On is { } on && on != day) { SettleUp(world, home, row); Open(row, day); }
+            if (row.On == null) Open(row, day);
+            if (row.Paid == day || !(minutes > 0)) continue;
+            if (Family.InfantsAt(world, home).Any((one) => one.Day == true && one.StaysWith == MINDER)) row.Minded += minutes;
+            if (row.Stays != null && Find(world, row.Stays) is { } stays && stays.HouseholdId == home && stays.Life?.OffDay == day && Commute.Schedule(world, stays) is { } job && world.Clock.Minute >= job.Start && world.Clock.Minute < job.End) row.Stayed += minutes;
+        }
+    }
+
+    /// <summary>The end of the day: part pay for the part of it somebody stayed at home, and the childminder's marks for the part of it they came.</summary>
+    static void SettleUp(World world, string home, Minding row)
+    {
+        if (row.Paid == row.On) return;
+        row.Paid = row.On;
+        if (row.Stayed > 0 && Find(world, row.Stays) is { } stays && Commute.Schedule(world, stays) is { } job)
+        {
+            var pay = Math.Floor(LeavePay(world, stays, row) * Math.Min(1, row.Stayed / Math.Max(1, job.End - job.Start)) + 0.05);
             if (pay > 0)
             {
                 row.Days += 1;
                 Link.DepositWage(world, stays, pay);
                 Feedback.Money(world, stays.Id, pay, "Part pay, at home with a little one");
+                Actions.Notify(world, $"{pay.Written()} marks of part pay for {Life.First(stays)}'s day at home");
             }
-            Actions.Notify(world, $"{Life.First(stays)} is at home with {Names(world, home)} today{(pay > 0 ? $", for {pay.Written()} marks of part pay" : "")}");
         }
+        if (row.Minded <= 0 || Raising(world, home).FirstOrDefault() is not { } parent) return;
+        var fee = Math.Min(Purse(world, home), Math.Min(FEE, Math.Ceiling(FEE * row.Minded / 360)));
+        if (fee > 0) Link.SpendPurse(world, parent, fee, parent.HomeChunkId, MINDER);
     }
 
     /// <summary>The first morning of a game: before anybody sets out.</summary>
@@ -152,10 +204,11 @@ public static partial class Care
     internal static void Settled(World world, Agent me, string kind, string? who)
     {
         var (state, day) = (Family.StateOf(world), Math.Floor(world.Clock.Day));
-        var was = Arranged(world, me.HouseholdId);
-        Settle(state, me.HouseholdId, new Minding { Kind = kind, Who = who, At = Life.Now(world), Days = was?.Days ?? 0, Paid = was?.Paid });
+        var row = Arranged(world, me.HouseholdId) ?? Settle(state, me.HouseholdId, new Minding());
+        // (What there has been of today stands: who stayed, and how long a childminder had them.)
+        (row.Kind, row.Who, row.At, row.Booked) = (kind, who, Life.Now(world), null);
         foreach (var agent in Raising(world, me.HouseholdId))
-            if (agent.Life!.OffDay == day && Commute.Schedule(world, agent) is { } job && world.Clock.Minute < job.Start - 30 && was is { Paid: { } paid } && paid == day) agent.Life.OffDay = null;
+            if (agent.Life!.OffDay == day && row.On == day && row.Stays == agent.Id && Commute.Schedule(world, agent) is { } job && world.Clock.Minute < job.Start - 30) (agent.Life.OffDay, row.Stays) = (null, null);
         Today(world, state, day);
     }
 
@@ -184,10 +237,13 @@ public static partial class Care
     }
 
     /// <summary>Each minute, for each home with little ones: with nobody grown in, whoever minds them has them, or one of their own comes home.</summary>
-    static void Mind(World world, FamilyState state, double now)
+    static void Mind(World world, FamilyState state, double now, double minutes)
     {
         var day = Math.Floor(world.Clock.Day);
+        Keep(world, state, day, minutes);
         if (state.MindedDay != day) { state.MindedDay = day; Today(world, state, day); }
+        // (Before anybody sets out it is looked at once more: somebody who was to have them has found work, or the purse is empty.)
+        else if (world.Clock.Minute >= DAWN && world.Clock.Minute - minutes < DAWN) Today(world, state, day);
         Ask(world, state, day);
         foreach (var home in state.Infants.Select((infant) => infant.HouseholdId).Distinct().ToList())
         {
@@ -200,7 +256,7 @@ public static partial class Care
             }
             var left = little.Where((infant) => infant.StaysWith == null).ToList();
             if (left.Count == 0) continue;
-            if (Family.Played(world, home) && grown.Count > 0 && grown.All((agent) => Works(world, agent, day)) && Minder(world, home, day) is { } minder)
+            if ((Arranged(world, home)?.Stand != null || Family.Played(world, home) && grown.Count > 0 && grown.All((agent) => Works(world, agent, day))) && Minder(world, home, day) is { } minder)
             {
                 Hand(world, home, left, minder, day, now);
                 continue;
@@ -212,18 +268,43 @@ public static partial class Care
     static void Hand(World world, string home, List<Infant> left, string minder, double day, double now)
     {
         var row = Arranged(world, home)!;
+        if (row.On != day) Open(row, day);
+        // (Once a day is enough to say so.)
+        var told = left.All((one) => one.CaredAt >= day * 1440 && one.Carer == minder);
         foreach (var infant in left)
         {
             if (infant.Held != null) PutDown(world, infant);
             (infant.StaysWith, infant.StaysUntil, infant.Day, infant.Asleep, infant.Crying, infant.Low) = (minder, now + 1440, true, false, null, null);
+            (infant.Carer, infant.CaredAt) = (minder, now);
             infant.Dear[minder] = (infant.Dear.TryGetValue(minder, out var dear) ? dear : 0) + 1;
         }
-        if (row.Paid == day) return;
-        row.Paid = day;
-        var parent = Raising(world, home)[0];
-        if (minder == MINDER) Link.SpendPurse(world, parent, FEE, parent.HomeChunkId, MINDER);
-        else foreach (var one in Raising(world, home)) SocialModel.Nudge(world, one.Id, minder, ("friendship", 1), ("trust", 2));
-        Actions.Notify(world, minder == MINDER ? $"{Journal.And(left.Select((one) => one.Name.Split(' ')[0]).ToList())} {(left.Count > 1 ? "are" : "is")} with the childminder, for {FEE.Written()} marks" : $"{Journal.And(left.Select((one) => one.Name.Split(' ')[0]).ToList())} {(left.Count > 1 ? "are" : "is")} with {Life.First(Find(world, minder)!)}");
+        if (told || !Family.Played(world, home)) return;
+        if (minder != MINDER) foreach (var one in Raising(world, home)) SocialModel.Nudge(world, one.Id, minder, ("friendship", 1), ("trust", 2));
+        Actions.Notify(world, minder == MINDER ? $"{Journal.And(left.Select((one) => one.Name.Split(' ')[0]).ToList())} {(left.Count > 1 ? "are" : "is")} with the childminder" : $"{Journal.And(left.Select((one) => one.Name.Split(' ')[0]).ToList())} {(left.Count > 1 ? "are" : "is")} with {Life.First(Find(world, minder)!)}");
+    }
+
+    /// <summary>A little one has come, and nobody is in: one of theirs leaves work for the rest of the day, or comes in from wherever they are.</summary>
+    internal static void Came(World world, string home)
+    {
+        var grown = Raising(world, home);
+        if (grown.Count == 0 || grown.Any(Commute.AtHome)) return;
+        var stays = grown.OrderBy((agent) => (agent.Role == "player" ? 1 : 0) + (Autonomy.Acts(agent) ? 0 : 2)).ThenBy((agent) => Channels.RunningActivities(agent).Any((action) => action.Type is "shift" or "ride") ? 1 : 0).ThenBy((agent) => agent.Id, StringComparer.Ordinal).First();
+        Actions.WalkOut(world, stays);
+        if (stays.Role != "player" || Autonomy.PlayingSelf(stays)) Actions.GoHome(world, stays);
+    }
+
+    /// <summary>
+    /// Whoever brought them up alone is away, and cannot be there: from this hour <paramref name="who"/> has the little ones of this household whenever nobody grown is in, in the
+    /// house they live in, for nothing, and for as long as it stands (null: no longer). It is no neglect, and moves nobody to another household.
+    /// </summary>
+    internal static void StandIn(World world, string household, string? who)
+    {
+        var state = Family.StateOf(world);
+        if (who == null && Arranged(world, household) is not { }) return;
+        var row = Arranged(world, household) ?? Settle(state, household, new Minding());
+        row.Stand = who;
+        if (who != null) state.Neglect?.Remove(household);
+        foreach (var infant in Family.InfantsAt(world, household)) infant.Missed = 0;
     }
 
     /// <summary>Home from the day with whoever minds them, which is nothing to tell.</summary>
@@ -264,13 +345,18 @@ public static partial class Care
     {
         var state = Family.StateOf(world);
         var (home, now, played) = (infant.HouseholdId, Life.Now(world), Family.Played(world, infant.HouseholdId));
+        // (Somebody has them while their own cannot be there: that is nobody's neglect.)
+        if (Arranged(world, home)?.Stand != null) { infant.Missed = 0; return; }
         var row = state.Neglect?.GetValueOrDefault(home);
-        if (row != null && now - row.At > FORGOTTEN * 1440) row = null;
+        // (What was said to neighbours, or on a card nobody had before them, was not said to the player.)
+        if (row != null && (now - row.At > FORGOTTEN * 1440 || played && row.Shown < row.Stage && Director.StateOf(world).Open.All((ask) => ask.Kind is not ("left_alone" or "last_word")))) row = null;
         if (row is { Due: not null }) { row.Again = true; return; }
         if (infant.Missed < (row == null ? TOO_OFTEN : TOO_OFTEN / 2)) return;
         if (row != null && now - row.At < 720) return;
         foreach (var other in Family.InfantsAt(world, home)) other.Missed = 0;
-        row = (state.Neglect ??= new())[home] = new Neglect { Stage = (row?.Stage ?? 0) + 1, At = now, Who = helper.Id };
+        row = (state.Neglect ??= new())[home] = new Neglect { Stage = (row?.Stage ?? 0) + 1, At = now, Who = helper.Id, Shown = row?.Shown ?? 0 };
+        // (A day is only ever set in the house the player plays.)
+        if (!played) row.Stage = 1;
         if (row.Stage >= 2) row.Due = (Math.Floor(world.Clock.Day) + 2) * 1440 + 600;
         if (played && parents.Count > 0)
         {
@@ -280,13 +366,14 @@ public static partial class Care
             return;
         }
         foreach (var parent in parents)
-            Life.Remember(world, parent, "helped", row.Stage >= 2 ? $"{Life.First(helper)} gave us two days to do better by {infant.Name.Split(' ')[0]}" : $"{Life.First(helper)} had a word with me about {infant.Name.Split(' ')[0]}", helper.Id, -0.15, 52);
+            Life.Remember(world, parent, "helped", $"{Life.First(helper)} had a word with me about {infant.Name.Split(' ')[0]}", helper.Id, -0.15, 52);
     }
 
     /// <summary>The day somebody was given has come.</summary>
     static void Given(World world, FamilyState state, double now)
     {
         if (state.Neglect is not { Count: > 0 } all) return;
+        if (Director.Waiting(world) is { Kind: "left_alone" or "last_word" } card && Find(world, card.Me) is { } whose && all.GetValueOrDefault(whose.HouseholdId) is { } about) about.Shown = Math.Max(about.Shown, card.Kind == "last_word" ? 2 : 1);
         foreach (var (home, row) in all.ToList())
         {
             if (row.Due is not { } due || now < due) { if (row.Due == null && now - row.At > FORGOTTEN * 1440) all.Remove(home); continue; }
@@ -296,10 +383,11 @@ public static partial class Care
             var parents = Family.GrownAt(world, home);
             var played = Family.Played(world, home);
             var helper = Find(world, row.Who) ?? Helper(world, infant);
-            // (They kept their word, or nothing more has happened at a neighbour's: that is the end of it.)
-            if (helper == null || row.Again != true && (row.Word == true || !played))
+            // (Nothing more has happened since, whatever was or was not answered; or the player has not had both cards before them, in this house: that is the end of it.
+            // Only who has said that it may be for the best has them fetched without more.)
+            if (helper == null || !played || row.Shown < 2 || row.Again != true && row.Word != false)
             {
-                if (played && helper != null) Life.Tell(world, $"{Life.First(helper)} has seen that somebody is always with {infant.Name.Split(' ')[0]} now, and has let it rest", parents.Select((one) => one.Id).Append(helper.Id).ToList(), true, "helped", 60);
+                if (played && row.Shown >= 2 && helper != null) Life.Tell(world, $"{Life.First(helper)} has seen that somebody is always with {infant.Name.Split(' ')[0]} now, and has let it rest", parents.Select((one) => one.Id).Append(helper.Id).ToList(), true, "helped", 60);
                 continue;
             }
             TakenIn(world, infant, helper, parents);
@@ -308,6 +396,8 @@ public static partial class Care
     }
 
     /// <summary>What they said when they were given a day: somebody will be there.</summary>
-    internal static void Promise(World world, string home, bool word) { if (world.Life?.Family?.Neglect?.GetValueOrDefault(home) is { } row) row.Word = word; }
+    internal static void Promise(World world, string home, bool word) { if (world.Life?.Family?.Neglect?.GetValueOrDefault(home) is { } row) (row.Word, row.Shown) = (word, 2); }
+    /// <summary>An answer to the first card: it has been before the player.</summary>
+    internal static void Heard(World world, string home) { if (world.Life?.Family?.Neglect?.GetValueOrDefault(home) is { Shown: < 1 } row) row.Shown = 1; }
     internal static double? Due(World world, string home) => world.Life?.Family?.Neglect?.GetValueOrDefault(home)?.Due;
 }

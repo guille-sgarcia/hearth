@@ -96,6 +96,8 @@ public static class Lodging
         var site = Workplaces.WORK_SITES.First((item) => item.CareerId == careerId);
         Life.SetEmployment(world, agent.Id, (_, _) => (new Employment { CharacterId = agent.Id, CareerId = careerId, WorkplacePlaceId = site.Id, StepIndex = 0, BlocksOnStep = 0, BankedSimSeconds = 0 }, true));
         agent.Life!.Step = 0;
+        // (Taken on at midnight, in their sleep: when to get up is worked out again, or they slept till their old hour, three hours into a baker's day.)
+        if ((agent.Channels?.Posture ?? agent.Action) is { Verb: "sleep", UntilRested: false } sleep) sleep.UntilRested = true;
         Life.Remember(world, agent, "hired", $"Started at the {Life.WorkName(careerId)}", null, 0.6, 58);
         Life.AddMoodlet(world, agent, "hired", "A new job", 7, "happy", 1440);
         Life.Tell(world, $"{Life.First(agent)} has started at the {Life.WorkName(careerId)}", new List<string> { agent.Id }, true, "work", 66);
