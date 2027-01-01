@@ -45,10 +45,11 @@ public static class MaterialVariants
     {
         if (!Seen.Add(mat.GetInstanceId()) && !force) return;
         var filter = Textured(mat) ? BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic : BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps;
-        if (mat.TextureFilter is BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps or BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic && mat.TextureFilter != filter)
-            mat.TextureFilter = filter;
-        if (mat.CullMode == BaseMaterial3D.CullModeEnum.Back && mat.Transparency == BaseMaterial3D.TransparencyEnum.Disabled && !mat.NoDepthTest)
-            mat.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+        var filtered = mat.TextureFilter is BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps or BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic && mat.TextureFilter != filter;
+        var faces = mat.CullMode == BaseMaterial3D.CullModeEnum.Back && mat.Transparency == BaseMaterial3D.TransparencyEnum.Disabled && !mat.NoDepthTest;
+        if (filtered || faces) Play.Preparing.Keep(mat);
+        if (filtered) mat.TextureFilter = filter;
+        if (faces) mat.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
     }
 
     static bool Textured(BaseMaterial3D m)

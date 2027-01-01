@@ -104,6 +104,8 @@ public sealed partial class Preparing : Node
         var eye = new Camera3D { Position = new Vector3(0, 1, 3), Current = true };
         var some = new MeshInstance3D { Mesh = new BoxMesh() };
         foreach (var node in new Node3D[] { lamp, probe, eye, some }) scene.AddChild(node);
+        // (Its own first picture too, as long as nobody is in the line before it.)
+        if (!Ahead) LookAside();
         _page.Alone(false);
         for (var i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         GD.Print($"Preparing: the first picture after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s");
@@ -115,13 +117,11 @@ public sealed partial class Preparing : Node
         if (!Needed)
         {
             // (Also what is kept has to be read and handed to the card: beside the building, as at a first start.)
-            if (!Ahead) LookAside();
             Build(0, 0.95, STEPS + LATER + 4);
             return;
         }
         if (!Ahead)
         {
-            LookAside();
             (_wanted, _before) = (SHADERS, Finished);
             Build(0, 0.8, STEPS + LATER);
             return;
@@ -309,6 +309,18 @@ public sealed partial class Preparing : Node
         if (ResourceLoader.LoadThreadedGet(file) is not { } one) { GD.PushWarning($"Preparing: {file} did not load"); return; }
         _kept.Add(one);
         if (one is ArrayMesh mesh && mesh.SurfaceGetMaterial(0) is ShaderMaterial { Shader: { } shader }) View.OneShader.Keep(shader);
+    }
+
+    /// <summary>
+    /// A loaded material is about to get other settings. The engine has one shader for all materials of the same settings, and the last of them to change takes it
+    /// away, which waits for all that is being made for it at that moment: five seconds and more in the middle of the street. So one of the old kind stays until the page goes.
+    /// </summary>
+    public static void Keep(BaseMaterial3D material)
+    {
+        if (_now is not { _building: true } bar || material.Duplicate() is not BaseMaterial3D like) return;
+        // (Asked for, so that it counts from now on.)
+        like.GetRid();
+        bar._kept.Add(like);
     }
 
     /// <summary>The house is there: go, and remember that this build has been here.</summary>

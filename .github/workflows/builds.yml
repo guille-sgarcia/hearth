@@ -72,14 +72,74 @@ jobs:
       # The shaders are translated here for every player's card: Godot does that only while it draws, which the processor does in a card's place.
       - name: A screen and something to draw on it
         run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends xvfb mesa-vulkan-drivers
+      - name: What is missing in game/warm, and all of it anew
+        timeout-minutes: 50
+        env: {GATHER_LIMIT: 900}
+        run: |
+          game/tools/sync-models.sh
+          dotnet build game/Hearth.csproj --nologo -v quiet -clp:ErrorsOnly
+          "$GODOT" --headless --path game --import > /dev/null 2>&1
+          time game/tools/gather-shaders.sh --check || echo "== as said"
+          cp -r game/warm "$RUNNER_TEMP/old"
+          time game/tools/gather-shaders.sh
+          diff -rq "$RUNNER_TEMP/old" game/warm || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: warm, path: game/warm, retention-days: 3}
       - name: Export, with the shaders translated
         env:
           SHA: ${{ github.sha }}
         run: HEARTH_BUILD="${SHA:0:8}" game/tools/export.sh "$RUNNER_TEMP/out" windows linux
-      - name: What it is made of
-        if: always()
-        run: du -sh "$RUNNER_TEMP"/out/*/* ; find game/.godot/exported -name "*.cache" | wc -l; find game/.godot/exported -maxdepth 5 | xargs -d '\n' du -s | sort -rn | head -20
       - uses: actions/upload-artifact@v4
         with: {name: linux-trial, path: "${{ runner.temp }}/out/linux", retention-days: 1}
       - uses: actions/upload-artifact@v4
         with: {name: windows-trial, path: "${{ runner.temp }}/out/windows", retention-days: 1}
+      - name: What the build still has to translate at a start
+        if: always()
+        timeout-minutes: 15
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/first" timeout 800 xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/out/linux/Hearth.x86_64" --verbose --resolution 640x360 --audio-driver Dummy -- --new --picture=medium "--script=wait 60;gathered" > "$RUNNER_TEMP/first.log" 2>&1 || echo "ended with $?"
+          grep -a 'Shader cache miss' "$RUNNER_TEMP/first.log" | sort | uniq -c
+          grep -aE '^(Shaders|Start|Preparing)' "$RUNNER_TEMP/first.log"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: first-log, path: "${{ runner.temp }}/first.log", retention-days: 3}
+
+  windows:
+    name: Cold and second starts on Windows
+    needs: exports
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: windows-trial, path: windows}
+      - name: A Vulkan that the processor plays
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/25.2.7/mesa3d-25.2.7-release-msvc.7z
+          7z x -y -omesa mesa.7z > /dev/null; ls mesa/x64 | head -40
+      # (The loader of a process with full rights looks in the registry only.)
+      - name: Make it known
+        shell: pwsh
+        run: |
+          $icd = (Get-ChildItem mesa/x64 -Recurse -Filter 'lvp_icd*.json' | Select-Object -First 1).FullName; $icd
+          New-Item -Path 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers' -Force | Out-Null
+          New-ItemProperty -Path 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers' -Name $icd -PropertyType DWord -Value 0 -Force | Out-Null
+          if (-not (Test-Path C:/Windows/System32/vulkan-1.dll)) {
+            Invoke-WebRequest https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-runtime-components.zip -OutFile rt.zip; Expand-Archive rt.zip rt
+            Copy-Item (Get-ChildItem rt -Recurse -Filter vulkan-1.dll | Where-Object FullName -match 'x64' | Select-Object -First 1).FullName windows/
+          }
+      - name: Starts
+        shell: bash
+        run: |
+          icd="$(cygpath -w "$(find "$PWD/mesa/x64" -name 'lvp_icd*.json' | head -1)")"; echo "$icd"
+          export VK_DRIVER_FILES="$icd" VK_ICD_FILENAMES="$icd"; export APPDATA="$(cygpath -w "$PWD/data")"; mkdir -p data
+          for n in cold second cold2 second2; do
+            [ $n != cold2 ] || rm -rf data/*
+            code=0; timeout 700 windows/Hearth.console.exe --verbose --rendering-driver vulkan --resolution 1280x720 --audio-driver Dummy -- --new --hour=12 --picture=low --passers=off "--script=wait 60;close" > $n.log 2>&1 || code=$?
+            echo "== $n: $code, $(grep -ac 'Shader cache miss' $n.log) translated here"; grep -aE '^(Godot|Vulkan|D3D12|Preparing|Start)|ERROR' $n.log | cut -c1-200 | head -20
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: windows-logs, path: "*.log", retention-days: 3}
