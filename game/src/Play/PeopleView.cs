@@ -282,6 +282,8 @@ public partial class PeopleView : Node3D
 
     /// <summary>Where a person is drawn (their smoothed feet), or null before they are built.</summary>
     public Vector3? DrawnAt(string id) => _rigs.TryGetValue(id, out var rig) && rig.Person is { } p && p.Visible ? p.Position : null;
+    /// <summary>They are built as they look now, seen or not (at work, say).</summary>
+    public bool Has(string id) => _rigs.TryGetValue(id, out var rig) && rig.Person != null && !rig.Stale;
     public Vector3? FaceAt(string id) => _rigs.TryGetValue(id, out var rig) && rig.Person is { Visible: true } p ? p.HeadWorld : null;
 
     public IEnumerable<(string Id, Person Person)> People()
@@ -536,7 +538,9 @@ public partial class PeopleView : Node3D
             rig.Morphing = null;
             rig.ShownFlat = _flats.GetValueOrDefault(done.Key);
             if (_flats.Count > 4 * Math.Max(8, _rigs.Count)) _flats.Clear();
+            var since = Godot.Time.GetTicksUsec();
             using (Prof.Lap("arrive")) AddChild(person);
+            LongFrames.Did($"{done.Id} came in", since);
             if (old != null)
             {
                 if (goesOn) { person.TakeFrom(old); rig.Took = true; }

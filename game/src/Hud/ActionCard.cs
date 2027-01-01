@@ -369,12 +369,6 @@ public sealed class ActionCard
         switch (readied++)
         {
             case 0:
-                // (What only a drawn ring runs is compiled beside the game.)
-                Warm.Compile(typeof(ActionCard), typeof(RingOffers), typeof(ChoiceRing), typeof(KitRules), typeof(Dimmer), typeof(Nav), typeof(Kit),
-                    typeof(Pill), typeof(RoundButton), typeof(HeadRound), typeof(Likeness), typeof(GlassPanel), typeof(GlassCard), typeof(Snap),
-                    // (And what opens for the first time later: the panels, the menu behind Escape, the building tools.)
-                    typeof(InfoPanel), typeof(HouseholdMenus), typeof(NeedsPanel), typeof(LifePanel), typeof(GoalsPanel), typeof(JournalPanel), typeof(FamilyPanel),
-                    typeof(Hearth.Menu.MenuLayer), typeof(Hearth.Menu.GameMenus), typeof(Hearth.Build.BuildHud), typeof(Hearth.Build.BuildMode), typeof(Hearth.Build.Thumbs));
                 new RingOffers(c).Ring("", 0);
                 break;
             case 1:

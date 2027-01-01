@@ -34,6 +34,10 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
 
     readonly Func<string, Sitter?> _who;
     readonly Func<bool> _busy;
+    /// <summary>Milliseconds after the last figure of the lane before anything is made that nobody waits for.</summary>
+    const ulong Settling = 10000;
+    bool _hurry;
+    ulong _calmSince = Godot.Time.GetTicksMsec();
     /// <summary>The played person: theirs is the first picture made, and it waits for nobody.</summary>
     public Func<string?>? First { get; init; }
     readonly Camera3D _eye = new() { Fov = Fov, Near = 0.05f, Far = 12 };
@@ -107,6 +111,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         _failed.Clear();
         _asked.Clear();
         _seeking.Clear();
+        _unnamed.Clear();
     }
 
     /// <summary>What is wrong with the picture shown of them, or null (the scripted player asks).</summary>
@@ -188,9 +193,18 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
         return $"{name.Name}-{mood}";
     }
 
+    /// <summary>Asked for with a look that has no name yet: named in the next frames, a few at a time. (A list of people asks for all of theirs at once.)</summary>
+    readonly Queue<string> _unnamed = new();
+
     public Texture2D? Of(string id, Cut cut = Cut.Head)
     {
         if (_who(id) is not { } sitter) return _last.GetValueOrDefault(id)?.Picture(cut);
+        if (!_names.ContainsKey(sitter.Look) && id != First?.Invoke())
+        {
+            if (!_unnamed.Contains(id)) _unnamed.Enqueue(id);
+            SetProcess(true);
+            return _last.GetValueOrDefault(id)?.Picture(cut);
+        }
         var mood = MoodOf(sitter.Emotion);
         var key = KeyOf(id, sitter, mood);
         if (_kept.TryGetValue(key, out var print))
@@ -212,6 +226,18 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
             }
         }
         return _last.GetValueOrDefault(id)?.Picture(cut);
+    }
+
+    void GiveNames()
+    {
+        var from = Godot.Time.GetTicksUsec();
+        while (Godot.Time.GetTicksUsec() - from < 1500 && _unnamed.TryDequeue(out var id))
+        {
+            if (_who(id) is not { } sitter) continue;
+            var key = KeyOf(id, sitter, MoodOf(sitter.Emotion));
+            Of(id);
+            if (_kept.ContainsKey(key)) Faces.Tell(id);
+        }
     }
 
     /// <summary>Those looked for on disk now, all at once and whatever else is being made; and those that were not there.</summary>
@@ -254,25 +280,32 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
 
     public override void _Process(double delta)
     {
-        if (_seeking.Count > 0) Found();
+        if (_unnamed.Count > 0) GiveNames();
+        if (_seeking.Count > 0) { var since = Godot.Time.GetTicksUsec(); Found(); Hearth.View.LongFrames.Did("portraits found", since); }
         if (_job == null)
         {
-            if (_asked.Count == 0) { SetProcess(_seeking.Count > 0); return; }
+            if (_asked.Count == 0) { SetProcess(_seeking.Count + _unnamed.Count > 0); return; }
             var first = First?.Invoke();
             var node = _asked.First!;
             for (var n = node; n != null; n = n.Next) if (n.Value.Id == first && !n.Value.Quiet) { node = n; break; }
-            if ((node.Value.Id != first || node.Value.Quiet) && _busy()) return;
+            var busy = _busy();
+            if (busy) _calmSince = Godot.Time.GetTicksMsec();
+            if ((node.Value.Id != first || node.Value.Quiet) && busy) return;
+            // (The moods nobody is in wait until the lane has settled too: it has enough to do until then.)
+            if (node.Value.Quiet && !_hurry && Godot.Time.GetTicksMsec() - _calmSince < Settling) return;
             _asked.Remove(node);
             Begin(node.Value);
             return;
         }
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        var (from, doing) = (Godot.Time.GetTicksUsec(), $"portrait of {_job.Id} step {_step}");
         try { Step(); }
         catch (Exception error)
         {
             GD.PushWarning($"No picture of {_job?.Id}: {error.Message}");
             Drop(failed: true);
         }
+        Hearth.View.LongFrames.Did(doing, from);
         Slowest = Math.Max(Slowest, clock.Elapsed.TotalMilliseconds);
     }
 
@@ -525,6 +558,7 @@ public sealed partial class FaceStudio : SubViewport, Faces.ISource
     /// </summary>
     public string? Ship(IReadOnlyCollection<string> ids)
     {
+        _hurry = true;
         var (own, to) = (ProjectSettings.GlobalizePath(Own), ProjectSettings.GlobalizePath(Shipped));
         var files = new List<string>();
         var missing = 0;

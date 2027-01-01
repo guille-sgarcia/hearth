@@ -18,6 +18,9 @@ public sealed partial class StartCover : CanvasLayer
     readonly ulong since = Godot.Time.GetTicksMsec();
     Control cloth = null!;
     bool lifting;
+    ulong opened;
+    int frames;
+    public bool Lifting => lifting;
 
     public StartCover() { }
     public StartCover(Func<bool> ready)
@@ -41,7 +44,11 @@ public sealed partial class StartCover : CanvasLayer
 
     public override void _Process(double delta)
     {
-        if (lifting || !ready() && Godot.Time.GetTicksMsec() - since < Most * 1000) return;
+        if (lifting) return;
+        var now = Godot.Time.GetTicksMsec();
+        // (Putting the lane together is one long frame, behind this: who is to come has a few seconds after it, however long that took.)
+        if (frames++ == 1) opened = now;
+        if (!ready() && (now - since < Most * 1000 || frames < 3 || now - opened < 5000)) return;
         lifting = true;
         GD.Print($"Start: the cover was up {(Godot.Time.GetTicksMsec() - since) / 1000.0:0.0} s");
         var motion = CreateTween();
