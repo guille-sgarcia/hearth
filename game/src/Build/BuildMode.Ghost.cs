@@ -124,6 +124,7 @@ public partial class BuildMode
             }
         }
         HideFootprintGuide();
+        HideGroundGhost();
         _previewStage = 0;
         _checkedPiece = null;
         _recheckAfter = null;
@@ -392,6 +393,7 @@ public partial class BuildMode
         _ghostScreen = _mouse;
         var card = _tool;
         var model = _session.Model;
+        if (card.Tool != "terrain") HideGroundGhost();
         if (card.Kind != null)
         {
             var stem = HouseholdView.StemOf(card.Kind, card.Catalog);
@@ -531,7 +533,7 @@ public partial class BuildMode
             var hit = WallUnder(r, _level);
             hitPart = hit != null ? $"{hit.WallId}@{Math.Round(hit.Along, 2)}" : "none";
         }
-        var cacheKey = $"{_world.BuildRevision}|{_tool.Id}|{_level}|{at.X:0.##},{at.Z:0.##}|{_yaw:0.###}|{_previewFinish ?? ""}|{_draft?.X:0.##},{_draft?.Z:0.##}|{_runHeight:0.##}|{Math.Round(Money)}|{hitPart}";
+        var cacheKey = $"{_world.BuildRevision}|{_tool.Id}|{_level}|{at.X:0.##},{at.Z:0.##}|{_yaw:0.###}|{_previewFinish ?? ""}|{(_tool.Tool == "terrain" ? _ground : "")}|{_draft?.X:0.##},{_draft?.Z:0.##}|{_runHeight:0.##}|{Math.Round(Money)}|{hitPart}";
         if (cacheKey == _checkCacheKey && Slip != null)
         {
             _hud.PlaceSlipOnly();
@@ -570,6 +572,7 @@ public partial class BuildMode
         if (_ghost != null && wasOk != _ghostOk) ApplyGhostLook();
         if (tool.Kind != null && tool.Footprint is { } fp) UpdateFootprintGuide(at, fp.Width, fp.Depth, _yaw, fits);
         else if (tool.Tool == "stairs") UpdateFootprintGuide(at, 1.0, 3.2, _yaw, fits);
+        else if (tool.Tool == "terrain") ShowGroundGhost(at, fits && canPay);
 
         var worldPos = _ghost != null && GodotObject.IsInstanceValid(_ghost) && _ghost.Visible
             ? _ghost.GlobalPosition + new Vector3(0, 0.55f, 0)

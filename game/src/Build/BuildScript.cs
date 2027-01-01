@@ -70,9 +70,10 @@ public sealed class BuildScript
 
     void Mouse(string text, bool? press) => Mouse(Point(text), press, false, Height(text));
 
-    void Mouse(Vec2 at, bool? press, bool shift = false, double? y = null)
+    void Mouse(Vec2 at, bool? press, bool shift = false, double? y = null) => Mouse(_build.ScreenOf(at, y), press, shift);
+
+    void Mouse(Vector2 screen, bool? press, bool shift = false)
     {
-        var screen = _build.ScreenOf(at, y);
         Input.WarpMouse(screen);
         if (press is { } down)
             Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = screen, GlobalPosition = screen, ShiftPressed = shift });
@@ -96,10 +97,14 @@ public sealed class BuildScript
             case "down": Mouse(value, true); break;
             case "up": Mouse(value, false); break;
             case "click":
-                Mouse(value, null);
-                Mouse(value, true);
-                Mouse(value, false);
+            {
+                // One place on the screen: a hill laid by the press would lift the point, and the pointer with it.
+                var screen = _build.ScreenOf(Point(value), Height(value));
+                Mouse(screen, null);
+                Mouse(screen, true);
+                Mouse(screen, false);
                 break;
+            }
             case "drag":
             {
                 var ends = value.Split('>');

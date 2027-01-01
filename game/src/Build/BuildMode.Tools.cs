@@ -97,7 +97,8 @@ public partial class BuildMode
         if (_suppressAt is { } placed)
         {
             var fp = FloorPoint(ray);
-            var movedFloor = fp is { } p && Geom.Dist(p, placed) >= 0.35;
+            // (A hill just laid comes to meet the pointer, which has not moved for that.)
+            var movedFloor = _tool?.Tool != "terrain" && fp is { } p && Geom.Dist(p, placed) >= 0.35;
             var movedScreen = _mouse.DistanceTo(_suppressScreen) >= 22f;
             if (!movedFloor && !movedScreen) return;
             _suppressAt = null;
@@ -332,9 +333,7 @@ public partial class BuildMode
             }
             case "terrain":
             {
-                var city = BuildLife.ToCity(model, point);
-                var height = _ground == "dip" ? -0.7 : _ground == "terrace" ? 0.28 : 1.1;
-                var result = Revise.TryAddTerrain(model, new TerrainPatch { Id = NextId("ground", peek), Kind = _ground, X = city.X, Z = city.Z, Radius = 3.2, Height = height, Paid = Cost.MARKS.terrain });
+                var result = Revise.TryAddTerrain(model, HeldGround(point, NextId("ground", peek)));
                 return Proposal.Quoted(model, result, Cost.MARKS.terrain, $"Ground {_ground}", $"Ground {_ground}");
             }
             case "address":
