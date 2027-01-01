@@ -135,6 +135,17 @@ They are off `world.Agents`, their household's `MemberIds` and the bonds at once
 - **Homes sheet** (`HudHome.Residents`) reads `world.Agents`, so a neighbour's head would vanish there. Add the bodies of that household at their `Seat`. (The house itself stays on the list.)
 - **Tab** goes past them without a word.
 
+## Who looks after a child
+Today: whoever grown lives in the same household. Crime asks it in these places; when the story side's card (who minds a baby on working days) changes the meaning, they all have to ask that instead, best through one call in `Family`:
+
+| Where | What it decides |
+|---|---|
+| `Plots.OnlyCarer` (beginning a plan, going through with it, `Flight`) | nobody is killed, and nobody leaves the lane, whom a child depends on alone |
+| `Law.Minded` (`MayArrest`, residents' plans) | no arrest while there is nobody to take the child in |
+| `Jail.Taken` → `Passing.TakeIn`; `Jail.Home` has them back | **today the child moves to somebody else at once.** In the played household this is where the card belongs |
+| `Passing.Depart` → `Passing.TakeIn` | the same after a death. For somebody killed it must wait until they are found: a card at once would give it away |
+| `Hearings` | who stays at home with a little one while others go to a hearing |
+
 ## Settings rows
 | Row | Values | Calls |
 |---|---|---|

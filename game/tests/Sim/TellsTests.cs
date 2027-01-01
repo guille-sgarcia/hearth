@@ -53,6 +53,9 @@ public class TellsTests : IDisposable
 
     readonly Dictionary<string, (int Doer, int Other)> _said = new(StringComparer.Ordinal);
 
+    /// <summary>What each sort of clue weighs, by what can be read of it, against the one who did it and against others.</summary>
+    readonly Dictionary<string, (SortedSet<double> Doer, SortedSet<double> Other)> _weighs = new(StringComparer.Ordinal);
+
     void Say(string shape, bool doer)
     {
         var had = _said.GetValueOrDefault(shape);
@@ -67,6 +70,11 @@ public class TellsTests : IDisposable
             // (A mistaken witness speaks of somebody else than they saw; "I took it for" is said of nobody but by mistake, and says so.)
             if (clue.Mistaken == true || clue.Points == null) continue;
             var seen = Crime.View(clue);
+            // (How far off in time it was may count where the sentence has the hour in it, and only there: of a print nobody can read when it was made.)
+            var when = !Regex.IsMatch(clue.Text, "[0-9]:[0-9]") ? "" : Math.Abs(clue.At - item.At) switch { <= 12 => ", then", <= 25 => ", about then", _ => ", another time" };
+            var heavy = $"{clue.Kind}{when}: {Shape(world, clue.Text, clue.Points, item.Victim)}";
+            if (!_weighs.TryGetValue(heavy, out var weighs)) _weighs[heavy] = weighs = (new(), new());
+            (clue.Points == item.Doer ? weighs.Doer : weighs.Other).Add(clue.Strength);
             if (seen.NeedsLab)
             {
                 // (And once the lab has had it: then it has a name to it, and must have it in the same words for everybody.)
@@ -141,6 +149,11 @@ public class TellsTests : IDisposable
         Assert.True(_said.Values.Sum((row) => row.Doer) > 500 && _said.Values.Sum((row) => row.Other) > 1000);
         var telling = Telling(_said).ToList();
         Assert.True(telling.Count == 0, "Said of one side alone:\n" + string.Join("\n", telling));
+        // Nor does the same thing weigh more against one than against another: the points on the board would say it.
+        var both = _weighs.Where((row) => row.Value.Doer.Count > 0 && row.Value.Other.Count > 0).ToList();
+        foreach (var kind in new[] { "print", "trace", "seen", "manner", "quarrel" }) Assert.Contains(both, (row) => row.Key.StartsWith(kind, StringComparison.Ordinal));
+        var uneven = both.Where((row) => !row.Value.Doer.SetEquals(row.Value.Other)).Select((row) => $"{row.Key}  (against the one who did it {string.Join(" ", row.Value.Doer)}, against others {string.Join(" ", row.Value.Other)})").ToList();
+        Assert.True(uneven.Count == 0, "Weighs more against one side:\n" + string.Join("\n", uneven));
         // And the evidence that is left out by name is truly there to be found, or the list is out of date.
         Assert.Contains(_said.Keys, (key) => Shows(key[(key.IndexOf(": ", StringComparison.Ordinal) + 2)..]));
     }

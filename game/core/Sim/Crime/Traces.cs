@@ -63,6 +63,12 @@ static class Traces
 
     // ---- the deed
 
+    /// <summary>
+    /// What a hand print by the door and a shoe print weigh: the same whoever left them, for they look the same and the lab says the same. Else the
+    /// points on the board would say what the words do not.
+    /// </summary>
+    const double HAND = 0.5, SHOE = 0.38;
+
     /// <summary>"Tall, and broad": what shows of anybody in the dark.</summary>
     static string Tall(Agent who) => who.Appearance.Height > 0.58 ? "Tall" : who.Appearance.Height < 0.42 ? "Small" : "Neither tall nor small";
 
@@ -125,9 +131,9 @@ static class Traces
             Crime.Leave(world, clue);
         }
         if (!dead) Account(world, plan, item, who, target, way, knew);
-        // A hand on the door. (Of somebody who lives there it says next to nothing.)
-        if (indoors && Dice(world, plan, "print") > care * 0.75)
-            Here(Clue("print", "chance", who.HomeChunkId == item.Place ? 0.1 : 0.6, who.Id, who.Id, "deed", "A hand print by the door", item.Place, item.X, item.Z, 0, $"{item.Place}/way"), $"It is {name}'s", true);
+        // A hand on the door. (Of somebody who lives there it says nothing, and nobody writes it down: of them as little as of anybody else who does.)
+        if (indoors && who.HomeChunkId != item.Place && Dice(world, plan, "print") > care * 0.75)
+            Here(Clue("print", "chance", HAND, who.Id, who.Id, "deed", "A hand print by the door", item.Place, item.X, item.Z, 0, $"{item.Place}/way"), $"It is {name}'s", true);
         if (way.Struggle && Dice(world, plan, "cloth") > 0.2 + care * 0.45)
             Here(Clue("cloth", "means", 0.62, who.Id, who.Id, "deed", "A torn bit of cloth, caught on something", item.Place, item.X, item.Z, item.Story, At(item.X + 0.6, item.Z, item.Story)), $"It is from something of {name}'s", true);
         if (way.Struggle) Torn(world, plan, item, who, care);
@@ -143,7 +149,7 @@ static class Traces
         var sky = Weathers.WeatherOf(world);
         double gone = now + (sky.Wet ? 10 : 36) * 60;
         if (!indoors || sky.Wet)
-            Here(Clue("trace", "chance", 0.36, who.Id, who.Id, "deed", "A shoe print in the soft ground", item.Place, item.X, item.Z, 0, $"{item.Place}/way"), $"It is the size and the tread of {name}'s", true, gone);
+            Here(Clue("trace", "chance", SHOE, who.Id, who.Id, "deed", "A shoe print in the soft ground", item.Place, item.X, item.Z, 0, $"{item.Place}/way"), $"It is the size and the tread of {name}'s", true, gone);
         WentOut(world, plan, item, who);
         OutToo(world, plan, item, who);
         if (way.Struggle && indoors) Voice(world, plan, item, who);
@@ -153,7 +159,7 @@ static class Traces
         {
             if (other.Id == who.Id || other.Id == target.Id || !Grown.Is(other) || other.HomeChunkId == item.Place) continue;
             if (item.Stays.FindLast((stay) => stay.Who == other.Id && stay.Place == item.Place && stay.Until - stay.From >= 4) is not { } was || Dice(world, plan, "other" + other.Id) < 0.45) continue;
-            var left = Clue(indoors ? "print" : "trace", "chance", 0.4, other.Id, other.Id, "stay", indoors ? "A hand print by the door" : "A shoe print in the soft ground", item.Place, item.X, item.Z, 0, $"{item.Place}/way");
+            var left = Clue(indoors ? "print" : "trace", "chance", indoors ? HAND : SHOE, other.Id, other.Id, "stay", indoors ? "A hand print by the door" : "A shoe print in the soft ground", item.Place, item.X, item.Z, 0, $"{item.Place}/way");
             left.At = Math.Min(was.Until, now);
             Here(left, indoors ? $"It is {Life.First(other)}'s" : $"It is the size and the tread of {Life.First(other)}'s", true, indoors ? null : gone);
         }
