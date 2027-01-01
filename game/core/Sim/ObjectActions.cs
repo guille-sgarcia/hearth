@@ -141,6 +141,9 @@ public static class ObjectActions
         return true;
     }
 
+    /// <summary>A light that hangs from the ceiling: its switch is on the wall, and it has no place to stand at (BuildLife gives it its own).</summary>
+    public static bool Overhead(SimObject obj) => FixtureOf(obj) == "lamp" && obj.UseX == obj.X && obj.UseZ == obj.Z;
+
     /// <summary>Somebody's hand is at this lamp to do what the offer of that name says; false: it is no lamp.</summary>
     public static bool Switched(SimObject? obj, string? label) =>
         obj != null && FixtureOf(obj) == "lamp" && OFFERS["lamp"].FirstOrDefault((offer) => offer.Label == label) is { } offer && ApplyOffer(obj, offer);

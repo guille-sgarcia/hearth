@@ -130,10 +130,10 @@ void fragment() {
 	EMISSION = tone * 0.8;
 	ROUGHNESS = 0.3;
 }";
-    static Shader? _screen;
+    static readonly Lazy<Shader> _screen = new(() => new Shader { Code = ScreenCode });
     static ShaderMaterial? _screenIs;
     /// <summary>What a lit screen is drawn with, to be made ready while the game loads.</summary>
-    internal static (Mesh, Shader) Screen => (new BoxMesh { Size = Vector3.One * 0.1f }, _screen ??= new Shader { Code = ScreenCode });
+    internal static (Mesh, Shader) Screen => (new BoxMesh { Size = Vector3.One * 0.1f }, _screen.Value);
 
     static void Lit(Node node)
     {

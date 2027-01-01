@@ -158,8 +158,10 @@ public static class Washroom
             if (agent.Queue is { Count: > 0 } queue)
             {
                 if (queue[0].To != null || world.Objects.FirstOrDefault((o) => o.Id == queue[0].ObjectId) is not { } next || !Belongs(ObjectActions.FixtureOf(next)) || !ObjectActions.ReservedBy(world, next.Id, agent.Id)) continue;
-                wanted = next;
                 queue[0].Since ??= Life.Now(world);
+                // (A basin or a toilet somebody else is at, with nobody washing: they wait where they are, as at any other piece.)
+                if (!Washes(ObjectActions.FixtureOf(next)) && Holder(world, next, agent.Id) == null) continue;
+                wanted = next;
             }
             else if (HomeRooms.RoomAt(world, agent.X, agent.Z, agent.Story ?? 0) is { Kind: "bathroom" } here)
                 wanted = world.Objects.FirstOrDefault((o) => Washes(ObjectActions.FixtureOf(o)) && (o.Story ?? 0) == here.Story && ReferenceEquals(RoomOf(world, o), here) &&

@@ -58,7 +58,8 @@ public class FurnishedHomeTests : IDisposable
                 errors.Add($"{obj.Id}/{offer.Id} refused {result.Reason}");
                 continue;
             }
-            if (offer.Light.HasValue)
+            // (A light on the ceiling has its switch on the wall, and changes at once; any other is walked to like the rest, and changes under their hand.)
+            if (offer.Light.HasValue && ObjectActions.Overhead(obj))
             {
                 Assert.Equal(offer.Light, obj.Lit);
                 continue;
@@ -70,6 +71,12 @@ public class FurnishedHomeTests : IDisposable
                 if (person.Action == null && !(person.Queue?.Count > 0)) break;
             }
             if (!Entered()) errors.Add($"{obj.Id}/{offer.Id} stopped at {person.X:F2},{person.Z:F2}");
+            else if (offer.Light.HasValue)
+            {
+                if (obj.Lit == offer.Light) errors.Add($"{obj.Id}/{offer.Id} changed before the hand was there");
+                for (int i = 0; i < 100 && obj.Lit != offer.Light; i++) SimLoop.Simulate(w, Time.SUBSTEP);
+                if (obj.Lit != offer.Light) errors.Add($"{obj.Id}/{offer.Id} did not change");
+            }
         }
         Assert.True(errors.Count == 0, string.Join(" | ", errors));
     }

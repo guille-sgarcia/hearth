@@ -1081,9 +1081,9 @@ public static partial class Actions
         if (offer.Clip == "cook" && obj.Servings <= 0) return Outcome.Fail($"{obj.Label} is empty");
         var source = obj;
         obj = Kitchen.Station(world, agent, obj, offer);
-        // (A lamp is switched by hand: they walk to it. At once only where nobody can get to it, where somebody sits under it already,
+        // (A lamp is switched by hand: they walk to it. At once only where it hangs from the ceiling or nobody can get to it, where somebody sits under it already,
         // and in the worlds replayed against the first sim.)
-        var switches = offer.Light != null && Rhythm.On(world) && obj.Unreachable != true &&
+        var switches = offer.Light != null && Rhythm.On(world) && obj.Unreachable != true && !ObjectActions.Overhead(obj) &&
             (OnList(agent).Contains(obj.Id) || !AlreadyListed(world, agent, obj.Id) && !ObjectActions.PieceTaken(world, obj.Id, agent.Id));
         if (!switches && ObjectActions.ApplyOffer(obj, offer)) return Outcome.Done;
         if (obj.Unreachable == true) return Outcome.Fail($"Nowhere to stand at the {obj.Label.ToLowerInvariant()}");
