@@ -27,7 +27,7 @@ public sealed class BuildingViews<T> where T : class
         foreach (var model in models)
         {
             var place = model.ResidencePlaceId;
-            var drawing = BuildingIndex.SerializeBuilding(model);
+            var drawing = BuildingIndex.SerializeBuilding(model) + YardGround.Others(models, model);
             var bath = model.AdoptedStructureId == AshBath.HOUSE && ashBath;
             if (_lots.TryGetValue(place, out var current) && current.Drawing == drawing && current.Bath == bath) continue;
             changed |= current.View == null;
@@ -36,5 +36,25 @@ public sealed class BuildingViews<T> where T : class
             _lots[place] = (view, drawing, bath);
         }
         if (changed) Views = _lots.Values.Select(pair => pair.View).ToArray();
+    }
+}
+
+public enum FetchResult { Retry, Present, Defer }
+
+/// <summary>What to do with houses read on the sim thread once they reach the view, some frames after they were asked for.</summary>
+public static class HouseFetch
+{
+    /// <summary>The fetched version and revision are those of the world the houses were read from. The view's
+    /// snapshot may be behind it (a replaced world answers before it is published), which is no reason to refuse them.</summary>
+    /// <param name="immediate">Nothing of ours stands in the picture: show it now.</param>
+    /// <param name="dirty">Something else has asked for a fresh reading since. It stays asked for, whatever is shown meanwhile.</param>
+    public static FetchResult Judge(bool building, bool immediate, bool dirty,
+        long fetchedWorld, double fetchedRevision, long world, double revision)
+    {
+        // Opening can fail without a Changed event. Never acknowledge a drawing
+        // we could neither show nor retain, even when the revisions match.
+        if (building || fetchedWorld < world || fetchedWorld == world && fetchedRevision < revision) return FetchResult.Retry;
+        if (immediate) return FetchResult.Present;
+        return dirty ? FetchResult.Retry : FetchResult.Defer;
     }
 }

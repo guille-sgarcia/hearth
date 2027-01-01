@@ -30,6 +30,9 @@ public partial class HouseholdView
     bool Shaped(HouseholdModel model, Vec2 a, Vec2 b, double reach) =>
         YardGround.Shaped(_lawn, Geom.LocalToCity(model.CityAnchor, a), Geom.LocalToCity(model.CityAnchor, b), reach);
 
+    const string LeanKey = "hearth_lean";
+    public static bool Leans(Node3D node) => node.HasMeta(LeanKey) && node.GetMeta(LeanKey).AsVector2() != Vector2.Zero;
+
     void StandUp(Node3D node, HouseholdModel model, FurniturePiece piece, int story)
     {
         var stand = YardGround.Of(model, piece, _lawn);
@@ -44,7 +47,7 @@ public partial class HouseholdView
     /// </summary>
     public static void Lean(Node3D node, Stand? stand)
     {
-        const string kept = "hearth_lean";
+        const string kept = LeanKey;
         var was = node.HasMeta(kept) ? node.GetMeta(kept).AsVector2() : Vector2.Zero;
         var want = Vector2.Zero;
         if (stand is { } s)

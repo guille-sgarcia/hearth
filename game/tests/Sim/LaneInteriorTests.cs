@@ -69,6 +69,37 @@ public class LaneInteriorTests : IDisposable
     }
 
     [Fact]
+    public void AHillThatCrossesIntoTheNextLotDrawsThatYardAgainToo()
+    {
+        // An older save may hold such a hill, and what stands on the neighbour's side of it has to come down with it.
+        var w = NewGames.Begin(11, "ash");
+        var views = new BuildingViews<object>();
+        var changes = new List<string>();
+        void Show()
+        {
+            changes.Clear();
+            views.Sync(w.Buildings.Values.Where(Occupy.Placed).ToList(), true, () => new object(), (_, m) => changes.Add(m.ResidencePlaceId), _ => { });
+        }
+        Show();
+        var home = w.Buildings["birch-house"];
+        var lot = Hearth.Core.Sim.Layout.ChunkById(home.AdoptedStructureId!)!.Bounds;
+        var next = w.Buildings.Values.Where(m => m != home && Occupy.Placed(m) && m.AdoptedStructureId != null)
+            .OrderBy(m => Math.Abs(Hearth.Core.Sim.Layout.ChunkById(m.AdoptedStructureId!)!.Bounds.MinX - lot.MaxX)).First();
+        var there = Hearth.Core.Sim.Layout.ChunkById(next.AdoptedStructureId!)!.Bounds;
+        void Hill(double x, double z)
+        {
+            w.Buildings[home.ResidencePlaceId] = w.Buildings[home.ResidencePlaceId] with { Terrain = new() { new() { Id = "hill", X = x, Z = z, Radius = 1, Height = .5 } } };
+            Show();
+        }
+        Hill((lot.MinX + lot.MaxX) / 2, (lot.MinZ + lot.MaxZ) / 2);
+        Assert.Equal(home.ResidencePlaceId, Assert.Single(changes));
+        Hill((there.MinX + there.MaxX) / 2, (there.MinZ + there.MaxZ) / 2);
+        Assert.Equal(new[] { home.ResidencePlaceId, next.ResidencePlaceId }.Order(), changes.Order());
+        Hill((lot.MinX + lot.MaxX) / 2, (lot.MinZ + lot.MaxZ) / 2);
+        Assert.Equal(new[] { home.ResidencePlaceId, next.ResidencePlaceId }.Order(), changes.Order());
+    }
+
+    [Fact]
     public void ANewGameGivesEveryHouseholdAnEditableHomeAndOlderSavesKeepTheirOwn()
     {
         var original = Worlds.CreateLane(11);

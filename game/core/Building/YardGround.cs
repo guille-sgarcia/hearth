@@ -90,6 +90,18 @@ public static class YardGround
         return cuts;
     }
 
+    /// <summary>
+    /// What other households have shaped of the ground this one's yard is drawn on, as a key: when it changes, what stands here
+    /// is drawn again. (New ground keeps to its own lot; an older save's may cross.)
+    /// </summary>
+    public static string Others(IReadOnlyList<HouseholdModel> models, HouseholdModel model)
+    {
+        var lot = model.AdoptedStructureId is { } id ? Sim.Layout.ChunkById(id)?.Bounds : null;
+        return string.Join(";", models.Where(m => m.ResidencePlaceId != model.ResidencePlaceId).SelectMany(m => m.Terrain ?? new())
+            .Where(p => lot is not { } b || p.X + p.Radius > b.MinX && p.X - p.Radius < b.MaxX && p.Z + p.Radius > b.MinZ && p.Z - p.Radius < b.MaxZ)
+            .Select(p => FormattableString.Invariant($"{p.Kind} {p.X} {p.Z} {p.Radius} {p.Height}")));
+    }
+
     /// <summary>Whether the lawn is shaped anywhere within <paramref name="reach"/> of the line a to b.</summary>
     public static bool Shaped(IReadOnlyList<FieldTerrain>? lawn, Vec2 a, Vec2 b, double reach) =>
         lawn != null && lawn.Any(p => Geom.DistToSegment(a, b, new(p.X, p.Z)) < p.Radius + reach);

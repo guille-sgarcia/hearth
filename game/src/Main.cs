@@ -147,6 +147,7 @@ public partial class Main : Node3D
                 case "--load": slot = value; break;
                 case "--title": title = true; break;
                 case "--hang-at-end": WayOut.Hang = true; break;
+                case "--full-end": WayOut.Full = int.TryParse(value, out var allowed) && allowed > 0 ? allowed : 4; break;
                 case "--autosave" when double.TryParse(value, CultureInfo.InvariantCulture, out var au): autosave = au; break;
                 case "--sync-builds": syncBuilds = true; break;
                 case "--debug": debug = true; break;
@@ -541,6 +542,7 @@ public partial class Main : Node3D
     {
         var eye = _camera.GlobalPosition;
         _session.Refresh(delta, eye.X, eye.Z);
+        Hearth.View.ShaderKeep.Play(delta);
         ReadSim();
         _bench?.Direct(_state);
         foreach (var tv in Televisions)
@@ -793,14 +795,24 @@ public partial class Main : Node3D
         // (The day is written first, however long that takes; only then may a hung end be cut short.)
         _session?.FinishSaving();
         LogOff.Unheed();
-        GD.Print("Closed: nothing is left to save");
+        if (WayOut.LastSave is { IsCompleted: true } told && (told.Exception?.Message ?? told.Result) is { } wrong)
+        {
+            GD.PushError($"Told to end, and the day was not saved: {wrong}");
+            GD.Print("Closed: the day could not be saved");
+            WayOut.Quit(GetTree(), WayOut.NOT_SAVED);
+        }
+        else GD.Print("Closed: nothing is left to save");
+        Faults.Closed();
         WayOut.Begin();
+        WayOut.Hide();
         _session?.Dispose();
         WayOut.Settle(() => PeopleView.Idle);
         PeopleView.DropWaiting();
         WayOut.HandBack();
         Faults.End();
         Strain.End();
+        // (Last: whoever starts the game again meanwhile finds the day saved and no mark of a game that is still there.)
+        if (WayOut.Full <= 0) Hearth.View.ShaderKeep.Close();
         WayOut.Still();
     }
 
