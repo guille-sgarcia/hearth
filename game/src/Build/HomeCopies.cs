@@ -37,6 +37,10 @@ public static class HomeCopies
     const float Margin = 0.6f;
 
     static readonly Dictionary<(string Stem, string? Finish, bool PropTint), (ArrayMesh Whole, ArrayMesh Few)?> Made = new();
+#if DEBUG || HOUSEHOLD_TESTS
+    internal static bool Cached(string stem, string? finish, bool propTint) =>
+        Made.ContainsKey((stem, finish, finish != null && propTint));
+#endif
     static StandardMaterial3D? _painted;
     static StandardMaterial3D? _linear;
     static StandardMaterial3D LinearPaint => _linear ??= new StandardMaterial3D

@@ -42,17 +42,25 @@ public static class LogOff
     }
 
     /// <summary>The system ends the game now. What this returns from may be the last that runs.</summary>
-    static void Now()
+    /// <returns>Whether the day is saved.</returns>
+    static bool Now()
     {
         try
         {
             WayOut.Tell();
-            if (Save?.Invoke(LIMIT) is { } wrong) GD.PushError($"The system ends the game, and the day was not saved: {wrong}");
+            var wrong = Save?.Invoke(LIMIT);
+            if (wrong != null) GD.PushError($"The system ends the game, and the day was not saved: {wrong}");
             else GD.Print("The system ends the game: the day is saved");
             // (It may never come to its own end, and the next start must not say that it broke off.)
             Faults.End();
+            return wrong == null;
         }
-        catch (Exception error) { GD.PushError($"The system ends the game, and the day was not saved: {error}"); }
+        catch (Exception error)
+        {
+            GD.PushError($"The system ends the game, and the day was not saved: {error}");
+            WayOut.LastSave ??= System.Threading.Tasks.Task.FromResult<string?>(error.Message);
+            return false;
+        }
     }
 
     static class Windows
@@ -155,9 +163,9 @@ public static class LogOff
         static nint Asked(nint self, nint name, nint sender)
         {
             if (!BySystem()) return _theirs!(self, name, sender);
-            Now();
+            var saved = Now();
             // (Yes or no, the engine would not come to a good end from in here: no is a log-out held up, yes ends it under the running game. All is written, so it goes.)
-            WayOut.End(0);
+            WayOut.End(saved ? 0 : WayOut.NOT_SAVED);
             return 0;
         }
 
