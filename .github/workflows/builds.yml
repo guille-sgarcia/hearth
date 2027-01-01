@@ -129,7 +129,7 @@ jobs:
           echo "wait 60" > "$RUNNER_TEMP/furniture.txt"
           XDG_DATA_HOME="$RUNNER_TEMP/furniture-world" timeout 150 "$GODOT" --headless --path game -- \
             --new --day=7 --hour=11 --picture=low --max-people=10 --faces=adele,soren \
-            --passers=off --hud=off --weather=clear --check-furniture --script="$RUNNER_TEMP/furniture.txt" \
+            --hud=off --weather=clear --check-furniture --script="$RUNNER_TEMP/furniture.txt" \
             | tee "$RUNNER_TEMP/furniture.log"
           grep -F 'PASS furniture suite' "$RUNNER_TEMP/furniture.log"
       - name: No button of a menu moves when the saves are read late
@@ -227,11 +227,11 @@ jobs:
       - name: Do everything once
         run: |
           set -euo pipefail
-          printf "%s\n" 'wait 40' 'alone mira' 'wait 90' 'watch on' 'given use mira ash-shower wash-up' 'expect doing mira bathe' 'wait 400' 'given walk mira 9,8' 'wait 500' 'given walk mira 15,8' 'wait 500' 'watch off' 'watch on' 'given use mira ash-shower wash-up' 'given use mira ash-bed nap' 'wait 3000' 'watch off' 'watch on' 'given use mira ash-tub wash-up' 'given use mira ash-desk work' 'wait 3000' 'watch off' 'watch on' 'given use mira club-press press' 'wait 3000' 'given walk mira 12,7' 'wait 1500' 'watch off' 'watch on' 'given at mira 30,8' 'wait 120' 'given at mira 12,7' 'wait 120' 'given guest soren' 'wait 600' 'watch off' 'watch on' 'key B' 'wait 90' 'key B' 'wait 200' 'watch off' 'watch on' 'given hour 17' 'wait 600' 'given hour 20' 'wait 600' 'given vows jonah tess soren,wren' 'wait 600' 'watch off' > "$RUNNER_TEMP/acts.txt"
+          printf "%s\n" 'wait 40' 'wait 90' 'watch on' 'given walk mira 30,8' 'wait 2500' 'watch off' 'watch on' 'key F5' 'wait 200' 'given at mira 9,8' 'wait 60' 'key F9' 'wait 600' 'watch off' 'watch on' 'given use mira club-bike cycle' 'wait 3000' 'given walk mira 30,8' 'wait 2000' 'watch off' 'watch on' 'attend music mira,jonah' 'wait 400' 'attend market mira,jonah' 'wait 400' 'watch off' 'watch on' 'given hour 17' 'wait 1200' 'watch off' > "$RUNNER_TEMP/acts.txt"
           XDG_DATA_HOME="$RUNNER_TEMP/acts-world" timeout 2400 "$GODOT" --headless --path game -- \
             --new --day=7 --hour=11 --picture=low --max-people=10 --faces=mira \
-            --passers=off --hud=off --weather=clear --script="$RUNNER_TEMP/acts.txt" > "$RUNNER_TEMP/acts.log" 2>&1 || code=$?
-          grep -aE '^(Every|Steady|Drawn|PASS|FAIL|Script|Binding)|ERROR|Exception' "$RUNNER_TEMP/acts.log" | head -200
+            --hud=off --weather=clear --script="$RUNNER_TEMP/acts.txt" > "$RUNNER_TEMP/acts.log" 2>&1 || code=$?
+          grep -aE '^(Every|Steady|Drawn|PASS|FAIL|Script|Binding)|ERROR|Exception' "$RUNNER_TEMP/acts.log" | head -400
           exit "${code:-0}"
 
   windows:
