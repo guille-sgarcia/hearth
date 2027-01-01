@@ -245,6 +245,16 @@ public sealed partial class FloraView : Node3D
 
     // ---- Standing it all ------------------------------------------------------------------------------------------------
 
+    /// <summary>On the wall itself, so it comes down with it and goes when the wall does. The leaves were grown against the wall as it stood when it was measured
+    /// (<see cref="Climber.Rest"/>). By now it may be down to its stub, a fiftieth of its height: hung by that, they stood fifty times too tall once it was up again.</summary>
+    static MeshInstance3D Hang(Climber spec, FoliageMesh mesh, FloraPalette palette)
+    {
+        var node = new MeshInstance3D { Name = "Climber", Mesh = FoliageMesh.Join((mesh, palette.Leaf)), GIMode = GeometryInstance3D.GIModeEnum.Dynamic, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 45 };
+        spec.Wall.AddChild(node);
+        node.Transform = spec.Rest.AffineInverse();
+        return node;
+    }
+
     void Lay(Grown grown)
     {
         var palette = _palette = new FloraPalette(ImageTexture.CreateFromImage(grown.Leaves), ImageTexture.CreateFromImage(grown.Ground));
@@ -275,11 +285,10 @@ public sealed partial class FloraView : Node3D
             _planting.Enqueue(() =>
             {
                 if (!IsInstanceValid(spec.Wall)) return;
-                // On the wall itself, so it comes down with it and goes when the wall does.
-                // Use the wall's resting transform captured before cutaway, never its current squashed scale.
-                var node = new MeshInstance3D { Name = "Climber", Mesh = FoliageMesh.Join((mesh, palette.Leaf)), GIMode = GeometryInstance3D.GIModeEnum.Dynamic, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 45 };
-                spec.Wall.AddChild(node);
-                node.Transform = spec.Rest.AffineInverse();
+#if DEBUG || HOUSEHOLD_TESTS
+                if (Checking) { Check(spec, mesh, palette); return; }
+#endif
+                Hang(spec, mesh, palette);
             });
         }
         _planting.Enqueue(() => LayBeds(plan, palette));
