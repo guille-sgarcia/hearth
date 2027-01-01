@@ -813,14 +813,15 @@ public partial class GameHud : CanvasLayer
         reach.Place();
         person.Tick(delta);
         duty.Follow();
-        // (What first runs when something is opened is compiled beside the game, once everybody is in.)
-        if (!compiled && next != null && warm.Loading?.Invoke() != true && Unseen?.Invoke() != true)
+        // (What first runs when something is opened is compiled beside the game from the first moment, the menu behind Escape before the rest:
+        // whoever presses a key while its code is being compiled waits for it.)
+        if (!compiled && next != null)
         {
             compiled = true;
-            Warm.Compile(typeof(ActionCard), typeof(RingOffers), typeof(ChoiceRing), typeof(KitRules), typeof(Dimmer), typeof(Nav), typeof(Kit),
+            Warm.Compile(typeof(Hearth.Menu.MenuLayer), typeof(Hearth.Menu.GameMenus), typeof(ActionCard), typeof(RingOffers), typeof(ChoiceRing), typeof(KitRules), typeof(Dimmer), typeof(Nav), typeof(Kit),
                 typeof(Pill), typeof(RoundButton), typeof(HeadRound), typeof(Likeness), typeof(GlassPanel), typeof(GlassCard), typeof(Snap),
                 typeof(InfoPanel), typeof(HouseholdMenus), typeof(NeedsPanel), typeof(LifePanel), typeof(GoalsPanel), typeof(JournalPanel), typeof(FamilyPanel),
-                typeof(Hearth.Menu.MenuLayer), typeof(Hearth.Menu.GameMenus), typeof(Hearth.Build.BuildHud), typeof(Hearth.Build.BuildMode), typeof(Hearth.Build.Thumbs));
+                typeof(Hearth.Build.BuildHud), typeof(Hearth.Build.BuildMode), typeof(Hearth.Build.Thumbs));
         }
         if (!warming || next == null || AnyPopup) return;
         // While nobody sees it, as much as goes into a short while. In play one thing now and then, once the lane is in and on a quiet frame:
