@@ -51,6 +51,9 @@ public readonly record struct AgentSnapshot(
     public string? Attention { get; init; }
     /// <summary>The next point of their way is on another floor.</summary>
     public bool Climbing { get; init; }
+    /// <summary>Where their way ends (not a number without one): the view has them dressed before it leads out of the house.</summary>
+    public double GoalX { get; init; } = double.NaN;
+    public double GoalZ { get; init; } = double.NaN;
     /// <summary>In a conversation group (isSpeaking).</summary>
     public bool Speaking { get; init; }
     /// <summary>moodLabel: "Content", "Steady", "Hungry"...</summary>
@@ -216,6 +219,8 @@ public sealed class SimSnapshot
                 Posture = body.Posture?.Type,
                 Attention = body.Attention?.Type,
                 Climbing = action?.Waypoints is { Count: > 0 } way && (way[0].Story ?? agent.Story ?? 0) != (agent.Story ?? 0),
+                GoalX = action?.Waypoints is { Count: > 0 } there ? there[^1].X : double.NaN,
+                GoalZ = action?.Waypoints is { Count: > 0 } last ? last[^1].Z : double.NaN,
                 Speaking = SocialModel.IsSpeaking(agent),
                 Mood = Needs.MoodLabel(agent),
                 HouseholdId = agent.HouseholdId,
