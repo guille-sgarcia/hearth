@@ -21,12 +21,33 @@ public abstract partial class KitButton : TextureButton
     protected KitButton()
     {
         FocusMode = FocusModeEnum.All;
+        ButtonDown += () => (down, since) = (this, Time.GetTicksMsec());
         // (Else it takes the size of the textures it does not have.)
         IgnoreTextureSize = true;
         MouseDefaultCursorShape = CursorShape.PointingHand;
         Face = new FaceOf(this) { MouseFilter = MouseFilterEnum.Ignore };
         AddChild(Face);
         ButtonUp += () => { if (!Nav.On) ReleaseFocus(); };
+    }
+
+    static KitButton? down;
+    static ulong since;
+    /// <summary>
+    /// A button is pressed and not let go of yet. Whoever makes its panel anew now takes the press away from the player, so the screen waits
+    /// for the hand (<see cref="GameHud"/>), be it on the mouse, a key or the pad. Asked of the button itself: one that was hidden or freed
+    /// meanwhile holds nothing up, nor does one whose window is no longer in use, or one held for longer than a press takes.
+    /// </summary>
+    public static bool Held => down is { } one && IsInstanceValid(one) && one.IsVisibleInTree() && one.ButtonPressed && Time.GetTicksMsec() - since < Longest;
+    const ulong Longest = 3000;
+    /// <summary>
+    /// The press is given up, as the screen goes on without the hand: held for too long, or the window is no longer in use. Whatever stands
+    /// there when the hand lets go is not pressed by it: some buttons stay and are filled with something else.
+    /// </summary>
+    public static void LetGo()
+    {
+        // (A button that is greyed out forgets that it was pressed: the engine has no other way to say so.)
+        if (down is { } one && IsInstanceValid(one) && one.ButtonPressed && !one.Disabled) { one.Disabled = true; one.Disabled = false; }
+        down = null;
     }
 
     /// <summary>The glass it is made of in the state it is in; null: none, and <see cref="Paint"/> draws what there is.</summary>

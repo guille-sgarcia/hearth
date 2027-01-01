@@ -105,6 +105,17 @@ public static class Consent
         else Actions.StopAction(world, agent, asked: true);
     }
 
+    /// <summary>
+    /// The player's Stop on something that is paused just now, for a hug on the way: it is over, and the hug goes on. The list behind it goes with it as in
+    /// <see cref="Stop"/>: from a card always, and from one of several things only when there was nothing else.
+    /// </summary>
+    public static void StopPaused(World world, Agent agent, Action action, string channel = "")
+    {
+        var list = channel.Length == 0 || !Channels.ActivitiesOf(agent).Exists((one) => one != action && one is not { Type: "talk", Stage: "touch" or "greeting" });
+        if (list && agent.Life is { } life) (life.Told, life.Aside) = (null, null);
+        Actions.StopPaused(world, agent, action, list);
+    }
+
     /// <summary>One thing they were at is over, and the rest of the list stands.</summary>
     internal static void Ended(World world, Agent agent)
     {

@@ -655,12 +655,12 @@ public static class HudCapture
                 }
             }
             clock.Duration = Math.Max(clock.Duration, left);
-            items.Add(new HudQueueItem("stop", player.Id, -1, run.Value.Label, run.Value.Place, leaving, hint) { Channel = channel, Remaining = left, Duration = clock.Duration });
+            items.Add(new HudQueueItem("stop", player.Id, -1, run.Value.Label, run.Value.Place, leaving, hint) { Channel = channel, Remaining = left, Duration = clock.Duration, What = action });
         }
         var queue = player.Queue ?? new List<QueuedUse>();
         for (var i = 0; i < queue.Count; i++)
         {
-            items.Add(new HudQueueItem("drop", player.Id, i, queue[i].Label, NameOf(queue[i].ObjectId), false, queue[i].After is { } after ? $"Waits until {(after == "event" ? "this is over" : $"after {after}")} · press to take it off" : "Take this off the list") { Raisable = i > 0 });
+            items.Add(new HudQueueItem("drop", player.Id, i, queue[i].Label, NameOf(queue[i].ObjectId), false, queue[i].After is { } after ? $"Waits until {(after == "event" ? "this is over" : $"after {after}")} · press to take it off" : "Take this off the list") { Raisable = i > 0, What = queue[i] });
         }
         return items;
     }
@@ -672,7 +672,7 @@ public static class HudCapture
         string NameOf(string? id) => id != null ? world.Objects.FirstOrDefault((o) => o.Id == id)?.Label ?? "" : "";
         if (DescribeRunning(world, person, action, NameOf) is not { } run) return null;
         var hint = Commute.WorkTrip(action) ? "Stop the trip. Leaving before they arrive means the shift will not pay." : $"Ask {FirstName(person.Name)} to stop";
-        return new HudQueueItem("stop", person.Id, -1, run.Label, run.Place == run.Label ? "" : run.Place, false, hint);
+        return new HudQueueItem("stop", person.Id, -1, run.Label, run.Place == run.Label ? "" : run.Place, false, hint) { What = action };
     }
 
     static (string Label, string Place, string Stage)? DescribeRunning(World world, Agent agent, SimAction action, Func<string?, string> name)

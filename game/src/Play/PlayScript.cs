@@ -28,6 +28,7 @@ namespace Hearth.Play;
 /// twice hud NAME        a double click on it
 /// close                 the window's own button (or the system's Quit)
 /// key B                 any Godot key name, "Shift+Tab" too
+/// hold hud NAME         pressed and kept down, or hold key Enter, hold pad A: what the keyboard is on; let go; leave, the window loses the focus
 /// drag right DX,DY      the mouse dragged with a button down; wheel up|down [N]
 /// strict                from here on the script stops at the first step that fails
 /// wait N                N frames; wait N minutes, of the sim; wait N seconds, of the clock on the wall; wait N seconds after the start
@@ -98,6 +99,7 @@ public partial class PlayScript : Node
 
     public async void Run()
     {
+        AddChild(new Last { Of = this, Name = "Last", ProcessPriority = int.MaxValue, ProcessMode = ProcessModeEnum.Always });
         // Without a screen the window is a stamp, and the panels have nowhere to be: a script can be run --headless all the same.
         if (DisplayServer.GetName() == "headless")
         {
@@ -151,6 +153,28 @@ public partial class PlayScript : Node
         switch (verb)
         {
             case "click" or "hover": return await Click(kind, rest, verb == "click");
+            // hold hud NAME: pressed and not let go of; let go, where it was pressed (what comes in between must not take the press away)
+            case "hold" when kind is "key" or "pad":
+            {
+                InputEvent Of(bool down) => kind == "key"
+                    ? new InputEventKey { Keycode = OS.FindKeycodeFromString(rest), PhysicalKeycode = OS.FindKeycodeFromString(rest), Pressed = down }
+                    : new InputEventJoypadButton { ButtonIndex = Enum.Parse<JoyButton>(rest), Pressed = down, Pressure = down ? 1 : 0 };
+                Input.ParseInputEvent(Of(true));
+                _heldKey = Of(false);
+                await Frames(2);
+                return Hearth.Hud.Glass.KitButton.Held ? null : "no button takes it";
+            }
+            case "hold": return await Click(kind, rest, true, hold: true);
+            case "let":
+            {
+                if (_heldKey is { } held) { _heldKey = null; Input.ParseInputEvent(held); }
+                else Lift();
+                var newest = _hud.Session?.State?.Stamp ?? 0;
+                await Frames(2);
+                return _hud.State is { } seen && seen.Stamp < newest ? "what was put off meanwhile is not painted yet" : null;
+            }
+            // (The window is left with the button down; its letting go is told to nobody.)
+            case "leave": GetTree().Root.PropagateNotification((int)NotificationWMWindowFocusOut); await Frames(2); return null;
             case "twice": return await Click(kind, rest, true, twice: true);
             case "first": return await Slowest($"{kind} {rest}".Trim());
             case "inspect":
@@ -485,6 +509,10 @@ public partial class PlayScript : Node
     /// <summary>A viewport point as the window has it, where input events begin.</summary>
     Vector2 InWindow(Vector2 at) => GetViewport().GetFinalTransform() * at;
 
+    InputEvent? _heldKey;
+    void Lift() => Press(false);
+    void Press(bool down) => Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = InWindow(_mouse), GlobalPosition = InWindow(_mouse), ButtonMask = down ? MouseButtonMask.Left : 0 });
+
     void Push(MouseButton button, bool twice = false)
     {
         foreach (var down in new[] { true, false })
@@ -493,10 +521,23 @@ public partial class PlayScript : Node
 
     async Task Move(Vector2 to, MouseButtonMask held = 0)
     {
+        Point(to, held);
+        await Frames(2);
+    }
+
+    void Point(Vector2 to, MouseButtonMask held = 0)
+    {
         var was = InWindow(_mouse);
         _mouse = to;
         Input.ParseInputEvent(new InputEventMouseMotion { Position = InWindow(to), GlobalPosition = InWindow(to), Relative = InWindow(to) - was, ButtonMask = held });
-        await Frames(2);
+    }
+
+    /// <summary>Done once when everybody else has done this frame's work.</summary>
+    System.Action? _last;
+    sealed partial class Last : Node
+    {
+        public PlayScript Of = null!;
+        public override void _Process(double delta) { var act = Of._last; Of._last = null; act?.Invoke(); }
     }
 
     async Task<string?> Press(string name)
@@ -562,7 +603,7 @@ public partial class PlayScript : Node
         return null;
     }
 
-    async Task<string?> Click(string kind, string rest, bool press, bool twice = false)
+    async Task<string?> Click(string kind, string rest, bool press, bool twice = false, bool hold = false)
     {
         Func<(Vector2? At, string Wrong)> where = kind switch
         {
@@ -622,14 +663,45 @@ public partial class PlayScript : Node
         }
         else if (over is { MouseFilter: Control.MouseFilterEnum.Stop }) return $"{Path(over)} is in the way";
         if (!press) return null;
-        var button = kind == "hud" ? Find(rest) as BaseButton : null;
-        var took = false;
+        if (kind != "hud")
+        {
+            // (Where they stand in the picture the player has before them: after this frame's own work, a long one too.)
+            // (Somebody may step in front just then, or the camera turn away: then there is nothing to press, and it is looked for again.)
+            var pressed = false;
+            var missed = "";
+            for (var tries = 0; tries < 60 && !pressed; tries++)
+            {
+                _last = () =>
+                {
+                    var (seen, why) = where();
+                    if (seen is not { } spot || !OnScreen(spot)) { missed = why; return; }
+                    Point(spot);
+                    Push(MouseButton.Left);
+                    pressed = true;
+                };
+                await Frames(2);
+            }
+            if (missed.Length > 0) GD.Print($"Script: {rest} was out of reach for a moment: {missed}");
+            if (!pressed) return missed;
+            await Frames(2);
+            if (!twice) return null;
+            Push(MouseButton.Left, twice: true);
+            await Frames(2);
+            return null;
+        }
+        // (Down and up a frame apart, as with a hand: what is painted in between must not take the press away.)
+        Press(true);
+        await Frames(2);
+        if (hold) return Find(rest) is BaseButton { ButtonPressed: true } ? null : "it does not take the press";
+        var button = Find(rest) as BaseButton;
+        // (One that acts when it is pressed, not when it is let go of, has done so and may be gone.)
+        var took = button is not { ActionMode: BaseButton.ActionModeEnum.Release };
         if (button != null) button.Pressed += () => took = true;
-        Push(MouseButton.Left);
+        Lift();
         await Frames(2);
         // (Not clicked again: whoever plays would have lost that click as well.)
-        if (button != null && !took)
-            return $"the click was lost: {(IsInstanceValid(button) && button.IsInsideTree() ? $"the button is at {button.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, button.Size)} now, the pointer at {_mouse}, over {(GetViewport().GuiGetHoveredControl() is { } there ? Path(there) : "nothing")}" : "the button was painted again under the pointer")}";
+        if (!took)
+            return $"the click was lost: {(IsInstanceValid(button) && button!.IsInsideTree() ? $"the button is at {button.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, button.Size)} now, the pointer at {_mouse}, over {(GetViewport().GuiGetHoveredControl() is { } there ? Path(there) : "nothing")}" : "the button was painted again under the pointer")}";
         if (!twice) return null;
         Push(MouseButton.Left, twice: true);
         await Frames(2);
@@ -704,7 +776,7 @@ public partial class PlayScript : Node
 
     (Vector2?, string) OnPerson(string id)
     {
-        if (_people.DrawnAt(id) is not { } feet) return (null, "nobody of that name is drawn");
+        if (_people.DrawnAt(id) is not { } feet) return (null, _session.Agent(id) is { } away ? FormattableString.Invariant($"they are not to be seen: {string.Join("/", new[] { away.Action, away.Verb, away.ObjectId }.Where((part) => !string.IsNullOrEmpty(part)))} at {away.X:0.0},{away.Z:0.0}") : "nobody of that name is drawn");
         string why = "off screen";
         foreach (var up in new[] { 1.0f, 1.45f, 0.5f })
         {
@@ -830,6 +902,14 @@ public partial class PlayScript : Node
         var w = what.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         // given touch jonah mira high five: the two bodies at it now, whatever the sim has them at
         if (w[0] == "touch") return _people.Stage(w[1], w[2], string.Join(' ', w[3..])) ? null : "one of them is not there, there is no such touch, or it is not for their ages";
+        // given focus PutBack: the keyboard is there, as after many a Tab
+        if (w[0] == "focus")
+        {
+            if (Find(string.Join(' ', w[1..])) is not { } part) return "no such control on screen";
+            Hearth.Hud.Glass.Nav.On = true;
+            part.GrabFocus();
+            return part.HasFocus() ? null : "it does not take the keyboard";
+        }
         // given face mira sad: how they feel, held for the look of it
         if (w[0] == "face") { _people.Felt[w[1]] = w[2]; return null; }
         // given style 2: how people are drawn, as the picture settings change it
@@ -960,6 +1040,12 @@ public partial class PlayScript : Node
                         foreach (var group in world.Society.Groups.Where((g) => g.MemberIds.Contains(id)).ToList()) world.Society.Groups.Remove(group);
                     return Actions.OfferSocial(world, who, w[2], w[3]) is var line && SocialModel.SharedGroup(world, w[1], w[2]) != null ? null : line;
                 case "mood" when Who(w[1]) is { } who: who.Emotion = new Emotion { Name = w[2], Strength = 0.9 }; return null;
+                // given begun ID: what waited first on their list has begun, and is off it
+                case "begun" when Who(w[1]) is { Queue.Count: > 0 } who: who.Queue = who.Queue.Skip(1).ToList(); return null;
+                // given affinity ID AMOUNT: where they stand in the list of people
+                case "affinity":
+                    Relationships.ShiftAffinity(world, me.Id, w[1], Num(w[2]) - Relationships.AffinityBetween(world, me.Id, w[1]));
+                    return null;
                 case "bond": SocialModel.Nudge(world, me.Id, w[1], ("friendship", Num(w[2]))); return null;
                 case "insult" when Who(w[1]) is { } speaker:
                     Life.OnAccepted(world, speaker, me, "insult");
@@ -1131,7 +1217,17 @@ public partial class PlayScript : Node
             case "pop": return _hud.pops.Over(arg) is { } said ? Said($"over {arg}: {said}") : _hud.pops.Missing(arg);
             case "reach": return Unreached();
             case "ring": return _hud.card.Misplaced(arg);
-            case "card": return state.Card != null && _hud.card.Root.Visible && state.Card.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the card is \"{state.Card?.Title ?? "shut"}\"";
+            // above jonah adele: in the list of people
+            case "above" when arg.Split(' ') is [var upper, var lower]:
+            {
+                var order = Controls(GetTree().Root).Where((c) => c.Name.ToString().StartsWith("Person_", StringComparison.Ordinal) && c.IsVisibleInTree()).OrderBy((c) => c.GlobalPosition.Y).Select((c) => c.Name.ToString()["Person_".Length..]).ToList();
+                return order.IndexOf(upper) is >= 0 and var one && one < order.IndexOf(lower) ? null : $"the order is {string.Join(", ", order)}";
+            }
+            // under purse 380; waiting: a button is held and the HUD has not painted what came since; painted: it has
+            case "under": return state.Marks < Num(arg["purse ".Length..]) ? null : $"it is {state.Marks}";
+            case "waiting": return !Hearth.Hud.Glass.KitButton.Held ? "no button is held" : state.Stamp < (_hud.Session?.State?.Stamp ?? 0) ? null : "nothing has come since";
+            case "painted": return Hearth.Hud.Glass.KitButton.Held ? "a button is held" : state.Stamp >= (_hud.Session?.State?.Stamp ?? 0) ? null : "it stands still";
+            case "card": return state.Card != null && _hud.card.Root.Visible && state.Card.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) ? null : $"the card is {(state.Card is { } up ? $"\"{up.Title}\", of {up.Target}" : "shut")}";
             case "picture": return Hearth.Hud.Glass.Faces.Source?.Of(arg) != null ? null : "no picture of them yet";
             case "portrait": return Hearth.Hud.Glass.Faces.Source is not FaceStudio studio ? "no pictures here" : studio.FaultOf(arg);
             case "near":

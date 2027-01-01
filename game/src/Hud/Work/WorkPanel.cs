@@ -101,7 +101,7 @@ public sealed class WorkPanel : InfoPanel
             var face = Kit.Column(2);
             face.AddChild(StoryCardView.Words(answer.Label, 20, 700, Kit.Ink, AskWidth - 84));
             face.AddChild(StoryCardView.Words(answer.Hint, 18, 540, Kit.Soft, AskWidth - 84));
-            askBody.AddChild(new GlassCard(face, () => hud.Post(new HudCommand.Work(ask.Who, "answer", pick)), answer.Hint) { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+            askBody.AddChild(new GlassCard(face, () => hud.Post(new HudCommand.Work(ask.Who, "answer", $"{pick}|{ask.Id}")), answer.Hint) { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         }
         if (ask.By.Length > 0) askBody.AddChild(StoryCardView.Words(ask.By, 18, 560, Kit.Soft, AskWidth - 52));
         Kit.Show(Ask, true);

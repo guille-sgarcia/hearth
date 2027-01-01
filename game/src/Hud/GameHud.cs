@@ -752,6 +752,11 @@ public partial class GameHud : CanvasLayer
     /// <summary>Set to have the HUD's own work timed: milliseconds of script since then, how many frames, and the longest.</summary>
     internal (double Total, int Frames, double Longest)? Cost;
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMWindowFocusOut || what == NotificationApplicationFocusOut) KitButton.LetGo();
+    }
+
     public override void _Process(double delta)
     {
         if (Cost is not { } cost)
@@ -780,8 +785,10 @@ public partial class GameHud : CanvasLayer
             foreach (var child in toasts.GetChildren().OfType<Caption>()) if (now - child.GetMeta("born", now).AsDouble() > 2600) Dismiss(child);
         }
         var next = session?.State;
-        if (next != null && next.Stamp != painted)
+        // (Not between the press and the letting go of a button: made anew, it would lose the press. In the frame after that it is.)
+        if (next != null && next.Stamp != painted && !KitButton.Held)
         {
+            KitButton.LetGo();
             painted = next.Stamp;
             Painted++;
             state = next;

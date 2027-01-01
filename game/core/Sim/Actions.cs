@@ -357,6 +357,26 @@ public static partial class Actions
         Channels.Mirror(agent);
     }
 
+    /// <summary>
+    /// Stop on something that is paused just now, a walk while the two of them hug: it is not taken up again, and what it gave way to goes on.
+    /// With <paramref name="list"/> what was to come after it is dropped too. Called through <see cref="Consent.StopPaused"/>.
+    /// </summary>
+    internal static void StopPaused(World world, Agent agent, Action action, bool list)
+    {
+        var channels = Channels.EnsureChannels(agent);
+        if (!channels.Paused.Exists(item => ReferenceEquals(item.Action, action))) return;
+        if (list) agent.Queue = new List<QueuedUse>();
+        if (action.Type is "go" or "ride") End(world, agent, action);
+        else
+        {
+            channels.Paused.RemoveAll(item => ReferenceEquals(item.Action, action));
+            Forget(world, agent, action);
+            if (action.Type == "shift") Shift.Leave(world, agent, action);
+        }
+        ReleaseUnheld(world, agent);
+        Channels.Mirror(agent);
+    }
+
     /// <summary>Something paused is not taken up again.</summary>
     static void Forget(World world, Agent agent, Action action)
     {

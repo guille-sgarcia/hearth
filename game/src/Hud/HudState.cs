@@ -109,6 +109,10 @@ public sealed record HudQueueItem(string Kind, string AgentId, int Index, string
     public string Channel { get; init; } = "";
     public double Duration { get; init; }
     public double Remaining { get; init; }
+    /// <summary>The thing itself, to tell it from the next one, which may say the same. Only the sim looks into it (<see cref="HudSimCommands"/>).</summary>
+    public object? What { get; init; }
+    /// <summary>Another number for each of them.</summary>
+    public int Which => What == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(What);
 }
 
 /// <summary>

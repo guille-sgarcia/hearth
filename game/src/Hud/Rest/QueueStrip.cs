@@ -49,7 +49,7 @@ public sealed partial class QueueStrip : Control
 
     public void Paint(HudState s)
     {
-        var next = string.Join("|", s.Queue.Select((q) => $"{q.Kind}:{q.AgentId}:{q.Index}:{q.Label}:{q.Place}:{q.Disabled}:{q.Raisable}:{q.Duration}:{q.Channel}"));
+        var next = string.Join("|", s.Queue.Select((q) => $"{q.Kind}:{q.AgentId}:{q.Index}:{q.Label}:{q.Place}:{q.Disabled}:{q.Raisable}:{q.Duration}:{q.Channel}:{q.Which}"));
         if (next != key)
         {
             key = next;
@@ -106,13 +106,13 @@ public sealed partial class QueueStrip : Control
             if (q.Raisable)
             {
                 var up = new MiniButton("caret-up", Kit.IconInk) { Name = "Raise", Tip = "Sooner" };
-                up.Pressed += () => hud.Post(new HudCommand.Raise(q.AgentId, q.Index));
+                up.Pressed += () => hud.Post(new HudCommand.Raise(q.AgentId, q.Index, q.What));
                 line.AddChild(up);
             }
             if (!q.Disabled)
             {
                 var drop = new MiniButton("x", Kit.IconInk) { Name = "Drop", Tip = $"Drop · {q.Hint}" };
-                drop.Pressed += () => hud.Post(new HudCommand.Drop(q.AgentId, q.Index));
+                drop.Pressed += () => hud.Post(new HudCommand.Drop(q.AgentId, q.Index, q.What));
                 line.AddChild(drop);
             }
             var card = new GlassSheet(6) { Glaze = Glaze.Card };
@@ -149,7 +149,7 @@ public sealed partial class QueueStrip : Control
             return;
         }
         var stop = new MiniButton("x", Kit.IconInk) { Name = "Stop", Tip = several ? $"{(now.Hint == "Stop" ? $"Stop: {now.Label}" : now.Hint)} · the rest goes on" : $"Stop · {now.Hint}" };
-        stop.Pressed += () => hud.Post(new HudCommand.Stop(now.AgentId, now.Channel));
+        stop.Pressed += () => hud.Post(new HudCommand.Stop(now.AgentId, now.Channel, now.What));
         into.AddChild(stop);
     }
 

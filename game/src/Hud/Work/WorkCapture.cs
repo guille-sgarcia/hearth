@@ -67,7 +67,7 @@ public static class WorkCapture
     {
         switch (what)
         {
-            case "answer": return WorkMoments.Take(world, agent, target == "first").Line;
+            case "answer" when target.Split('|') is [var pick, var asked]: return WorkMoments.Take(world, agent, pick == "first", asked).Line;
             case "way": Careers.SetWay(world, agent, target); return "";
             case "raise": return Careers.AskRaise(world, agent).Line;
             case "dayoff": return Careers.AskDayOff(world, agent).Line;

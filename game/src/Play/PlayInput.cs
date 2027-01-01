@@ -24,6 +24,7 @@ public partial class PlayInput : Node
     readonly PeopleView _people;
     readonly DebugOverlay _overlay;
     Vector2 _pressAt;
+    PlayClick? _pressOn;
     bool _pressed;
 
     /// <summary>The camera is to move this far over the ground (metres), its own way round.</summary>
@@ -50,11 +51,14 @@ public partial class PlayInput : Node
             {
                 _pressed = true;
                 _pressAt = button.Position;
+                // (Taken now: until the button is let go of, people walk on and the camera follows.)
+                _pressOn = Aim(button.Position);
             }
             else if (_pressed)
             {
                 _pressed = false;
-                if (button.Position.DistanceTo(_pressAt) < 6) ClickAt(button.Position);
+                if (button.Position.DistanceTo(_pressAt) < 6 && _pressOn is { } on) _session.Clicked(on);
+                _pressOn = null;
             }
             return;
         }
@@ -164,5 +168,4 @@ public partial class PlayInput : Node
         return new PlayClick { Ground = (p.X, p.Z, upstairs ? 1 : 0), GroundPoint = p, Screen = screen };
     }
 
-    void ClickAt(Vector2 screen) => _session.Clicked(Aim(screen));
 }

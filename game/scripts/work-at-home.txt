@@ -7,3 +7,13 @@ expect text Jonah, at the
 expect text Without an answer nothing is decided
 wait 30
 shot work-at-home.png
+# Another question comes up under the hand: the answer was to the one before, and the new one still waits for its own.
+hold hud WorkAsk/Say no today
+given asked behind jonah
+expect waiting
+let go
+expect painted
+expect open WorkAsk
+expect text has fallen behind
+click hud WorkAsk/Lend a hand
+expect not open WorkAsk

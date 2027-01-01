@@ -283,9 +283,10 @@ public static partial class WorkMoments
     }
 
     /// <summary>The player's answer. Returns how it went.</summary>
-    public static (bool Ok, string Line) Take(World world, Agent agent, bool first)
+    public static (bool Ok, string Line) Take(World world, Agent agent, bool first, string? asked = null)
     {
-        if (agent.Life?.Work is not { Ask: { } id, At: not null } book || ById(id) is not { } moment) return (false, "That has passed");
+        // (An answer is to what was asked when it was pressed, never to what has come up since.)
+        if (agent.Life?.Work is not { Ask: { } id, At: not null } book || ById(id) is not { } moment || asked != null && asked != id) return (false, "That has passed");
         (book.Ask, book.AskUntil) = (null, null);
         return (true, Do(world, agent, book, moment, first != Turned(world, agent, id)));
     }

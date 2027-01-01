@@ -79,7 +79,10 @@ public class RoundSixTests(ITestOutputHelper output)
         var card = WorkMoments.Waiting(Copy(w))!;
         Assert.Equal(("mira", "Mira"), (card.Who, card.Name));
         Assert.Contains("nothing is decided", card.By);
-        Assert.True(WorkMoments.Take(w, mira, true).Ok);
+        // An answer to what was asked before is none to this.
+        Assert.False(WorkMoments.Take(w, mira, true, card.Id + "-before").Ok);
+        Assert.Equal(card, WorkMoments.Waiting(w));
+        Assert.True(WorkMoments.Take(w, mira, true, card.Id).Ok);
         Assert.Null(WorkMoments.Waiting(w));
     }
 

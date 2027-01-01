@@ -54,15 +54,16 @@ public abstract record HudCommand(string Kind)
     public sealed record SeeTo(string AgentId, string Need, bool Now = false) : HudCommand("seeTo");
     /// <summary>Stop what the agent does now (or a household member's trip).</summary>
     /// <param name="Channel">Only this of several things they do at once ("posture", "hands", "attention"); empty: all of it.</param>
-    public sealed record Stop(string AgentId, string Channel = "") : HudCommand("stop");
+    /// <param name="What">What it stood on when it was pressed (<see cref="HudQueueItem.What"/>): over by the time this comes, nothing is stopped.</param>
+    public sealed record Stop(string AgentId, string Channel = "", object? What = null) : HudCommand("stop");
     /// <summary>Take a waiting use off the agent's list.</summary>
-    public sealed record Drop(string AgentId, int Index) : HudCommand("drop");
+    public sealed record Drop(string AgentId, int Index, object? What = null) : HudCommand("drop");
     public sealed record Stairs(string AgentId, string StairId) : HudCommand("stairs");
     public sealed record Walk(string AgentId, double X, double Z, double Story) : HudCommand("walk");
     public sealed record AskAgain(string AgentId, string Target, string OfferId, string Reason) : HudCommand("askAgain");
     public sealed record Social(string AgentId, string TargetId, string OfferId) : HudCommand("social");
     /// <summary>Move a waiting use one place up the list.</summary>
-    public sealed record Raise(string AgentId, int Index) : HudCommand("raise");
+    public sealed record Raise(string AgentId, int Index, object? What = null) : HudCommand("raise");
     /// <summary>Set a household member's autonomy: "full", "low" or "off" (null: the next one round).</summary>
     public sealed record Autonomy(string AgentId, string? Level) : HudCommand("autonomy");
     /// <summary>Change into an occasion's outfit now (<c>LookSlots.OCCASIONS</c>).</summary>

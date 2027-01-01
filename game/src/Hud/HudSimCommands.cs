@@ -50,10 +50,10 @@ public static class HudSimCommands
                 if (NeedOrder.Send(world, agent, see.Need, see.Now) is { Ok: false, Reason: { } no }) notice?.Invoke(no);
                 break;
             case HudCommand.Stop stop when Find(stop.AgentId) is { } agent && (Player() is not { } me || HouseholdSay.Shares(me, agent)):
-                Consent.Stop(world, agent, stop.Channel);
+                Pressed.Stop(world, agent, stop.Channel, stop.What);
                 break;
             case HudCommand.Drop drop when Find(drop.AgentId) is { } agent:
-                Actions.DropQueued(agent, drop.Index);
+                Actions.DropQueued(agent, Pressed.Place(agent, drop.Index, drop.What));
                 break;
             case HudCommand.Stairs stairs when Find(stairs.AgentId) is { } agent:
                 Actions.TakeStairs(world, agent, stairs.StairId);
@@ -74,7 +74,7 @@ public static class HudSimCommands
                 Actions.OfferSocial(world, agent, social.TargetId, social.OfferId);
                 break;
             case HudCommand.Raise raise when Find(raise.AgentId) is { } agent:
-                Live.RaiseQueued(agent, raise.Index);
+                Live.RaiseQueued(agent, Pressed.Place(agent, raise.Index, raise.What));
                 break;
             case HudCommand.Autonomy autonomy when Find(autonomy.AgentId) is { } agent:
             {
