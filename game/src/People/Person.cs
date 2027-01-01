@@ -380,7 +380,6 @@ public partial class Person : Node3D
         Swing(1 / 60f, Wind.Now * Shelter);
         KeepHeldUpright();
         // (The engine draws what moves between where it was and where it is: for one picture they sat in the air half way to the sofa.)
-        ResetPhysicsInterpolation();
     }
 
     readonly float[] _want = new float[HumanMorph.MoveNames.Length];
