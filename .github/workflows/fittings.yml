@@ -35,6 +35,7 @@ jobs:
             mkdir -p ../out/$version-bin
             "$GODOT" --headless --import > ../import.log 2>&1 || { tail -80 ../import.log; exit 1; }
             "$GODOT" --headless --export-release Linux "$PWD/../out/$version-bin/Hearth.x86_64" > ../export.log 2>&1 || { tail -80 ../export.log; exit 1; }
+            (cd .. && timeout 600 python3 -B art/fittings/audit.py) > ../out/$version-audit.txt 2>&1 || true
           done
           tar czf ../out.tgz -C ../out .
       - uses: actions/upload-artifact@v4

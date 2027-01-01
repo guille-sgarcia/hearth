@@ -200,9 +200,8 @@ class Piece:
             rows.append(row)
         self.grid(m,color,rows)
 
-    def save(self, path, extras, model_class="furniture", settle=True, lead=None):
-        # (settle=False: a piece whose present look was chosen with its first surface's paint missing.)
-        if settle: self.settle(lead)
+    def save(self, path, extras, model_class="furniture", lead=None):
+        self.settle(lead)
         data = bytearray()
         g = dict(asset=dict(version='2.0',generator='Hearth fittings'),scene=0,
                  scenes=[dict(nodes=[])],nodes=[],meshes=[],materials=[],accessors=[],bufferViews=[])

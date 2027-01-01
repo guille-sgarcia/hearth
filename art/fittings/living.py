@@ -260,7 +260,7 @@ def living_sofa():
               tilt=1.24, seed=10.3, seam_shade=0.80, pinch=0.88)
 
     path = 'public/models/props/living/sofa.glb'
-    p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='living', hearth_piece='sofa'), settle=False)
+    p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='living', hearth_piece='sofa'), lead=brass)
     write_contract(
         path, 'art/fittings/living.py', 'furniture', 'living/sofa',
         contacts={'floor': [0, 0, 0], 'seat': [0, 0.435, 0.08]},
@@ -616,7 +616,7 @@ def coffee_table():
     ], count=18, shade_lo=0.80)
 
     path = 'public/models/props/living/coffee-table.glb'
-    p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='living', hearth_piece='coffee-table'), settle=False)
+    p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='living', hearth_piece='coffee-table'))
     write_contract(
         path, 'art/fittings/living.py', 'furniture', 'living/coffee-table',
         contacts={'floor': [0, 0, 0], 'top': [0, 0.464, 0]},

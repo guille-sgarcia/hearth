@@ -7,9 +7,6 @@
   "public/models/parts/side-part.glb",
   "public/models/parts/skin.glb",
   "public/models/parts/wavy-hair.glb",
-  "public/models/props/living/coffee-table.glb",
-  "public/models/props/living/sofa.glb",
-  "public/models/props/study/bookshelf.glb",
   "src/building/assets/grill.glb",
   "src/building/assets/planter.glb"
 ]

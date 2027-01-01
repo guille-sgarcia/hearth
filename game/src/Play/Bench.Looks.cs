@@ -20,6 +20,61 @@ public partial class Bench
         return new Stop(p[0], new(N(1), N(7), N(2)), N(3), N(4), N(5), N(6), WeatherKind.Clear, Cast.Sim, p[8]);
     }).ToArray();
 
+    bool _told;
+    static Vector3 Tone(MeshInstance3D mesh, int i)
+    {
+        if (LaneMaterials.Authored(mesh.GetActiveMaterial(i)) is not { } mat) return Vector3.Zero;
+        var paint = mat.AlbedoColor.SrgbToLinear();
+        if (mat.AlbedoTexture is { } sheet)
+        {
+            using var image = sheet.GetImage();
+            if (image.IsCompressed()) image.Decompress();
+            image.Resize(1, 1, Image.Interpolation.Lanczos);
+            paint *= image.GetPixel(0, 0).SrgbToLinear();
+        }
+        var sum = Vector3.Zero;
+        var corners = mesh.Mesh.SurfaceGetArrays(i);
+        var n = corners[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length;
+        var colors = mat.VertexColorUseAsAlbedo ? corners[(int)Mesh.ArrayType.Color].AsColorArray() : Array.Empty<Color>();
+        foreach (var c in colors) { var l = mat.VertexColorIsSrgb ? c.SrgbToLinear() : c; sum += new Vector3(l.R, l.G, l.B); }
+        sum = colors.Length == 0 ? Vector3.One : sum / n;
+        return sum * new Vector3(paint.R, paint.G, paint.B);
+    }
+
+    /// <summary>A stop find-STEM-N looks at the Nth piece drawn from that model where it stands, from its front turned by the stop's yaw.</summary>
+    Stop Find(Stop s)
+    {
+        var all = new System.Collections.Generic.List<Node3D>();
+        void Walk(Node at)
+        {
+            if (at is Node3D piece && at.SceneFilePath.EndsWith(".glb")) all.Add(piece);
+            foreach (var child in at.GetChildren()) Walk(child);
+        }
+        Walk(GetTree().Root);
+        if (!_told)
+        {
+            _told = true;
+            foreach (var (mesh, kind) in _game.View.Lane.Meshes)
+                for (var i = 0; mesh.Mesh != null && i < mesh.Mesh.GetSurfaceCount(); i++)
+                    if (LaneMaterials.Authored(mesh.GetActiveMaterial(i)) is { } mat) GD.Print($"Lane colour {mesh.GetPath()} {i} {mat.ResourceName} {mat.AlbedoColor.R:0.0000} {mat.AlbedoColor.G:0.0000} {mat.AlbedoColor.B:0.0000} {mat.AlbedoColor.A:0.0000}");
+            foreach (var piece in all)
+            {
+                if (piece.SceneFilePath.EndsWith("cinder-lane.glb")) continue;
+                GD.Print($"Piece {piece.SceneFilePath} {piece.GlobalPosition} {piece.GlobalRotation.Y:0.00}");
+                foreach (var mesh in Hearth.Build.BuildKit.Meshes(piece))
+                    for (var i = 0; mesh.Mesh != null && i < mesh.Mesh.GetSurfaceCount(); i++)
+                        GD.Print($"Piece tone {piece.SceneFilePath} {(mesh.VisibilityRangeBegin > 0 ? "far" : "near")} {mesh.GetActiveMaterial(i)?.ResourceName} {Tone(mesh, i)}");
+            }
+        }
+        if (!s.Name.StartsWith("find-")) return s;
+        var parts = s.Name.Split('-');
+        var stem = string.Join("-", parts.Skip(1).SkipLast(2));
+        var found = all.Where((p) => p.SceneFilePath.EndsWith("/" + stem + ".glb")).ToList();
+        var n = int.Parse(parts[^2]);
+        if (n >= found.Count) { GD.Print($"No {s.Name}: {found.Count}"); return s; }
+        return s with { At = found[n].GlobalPosition + new Vector3(0, s.At.Y, 0), Yaw = found[n].GlobalRotation.Y + s.Yaw };
+    }
+
     Node3D? _row;
 
     /// <summary>The pieces a row stop names, side by side, all turned to the camera.</summary>
@@ -28,7 +83,7 @@ public partial class Bench
         _row?.Free();
         _row = null;
         if (!s.Name.StartsWith("row-")) return;
-        AddChild(_row = new Node3D { Position = new Vector3(s.At.X, 0, s.At.Z), Rotation = new Vector3(0, s.Yaw, 0) });
+        AddChild(_row = new Node3D { Position = new Vector3(s.At.X, s.Name.StartsWith("row-in-") ? .34f : 0, s.At.Z), Rotation = new Vector3(0, s.Yaw, 0) });
         var made = s.Note.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select((text) =>
         {
             var parts = text.Split('@');
