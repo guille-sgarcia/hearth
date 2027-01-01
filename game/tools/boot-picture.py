@@ -31,7 +31,7 @@ def shape(box, round_, grow=0, soft=0):
     return np.asarray(mask.filter(ImageFilter.GaussianBlur(soft)) if soft else mask, float)[..., None] / 255
 
 still = Image.open(sys.argv[1]).convert("RGB").resize((W, H), Image.LANCZOS)
-back = np.asarray(still.filter(ImageFilter.GaussianBlur(float(os.environ.get("SOFT", 3.5)))), float)
+back = np.asarray(still.filter(ImageFilter.GaussianBlur(float(os.environ.get("SOFT", 0.6)))), float)
 hazy = np.asarray(still.filter(ImageFilter.GaussianBlur(26)), float)
 # (A breath of the page's old pale sky over all of it, so that the sheet stays the first thing seen.)
 back = back * 0.95 + np.array([0xd6, 0xe8, 0xf6]) * 0.05
