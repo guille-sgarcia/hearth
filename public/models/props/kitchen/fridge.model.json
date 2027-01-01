@@ -1,6 +1,6 @@
 {
   "class": "furniture",
-  "source": "art/fittings/rowan.py",
+  "source": "art/fittings/cold.py",
   "contacts": {
     "floor": [
       0,
@@ -8,12 +8,16 @@
       0
     ],
     "handle": [
-      0.05,
-      1.18,
-      0.398
+      -0.318,
+      1.0,
+      0.4
     ]
   },
   "far": "HomeCopies",
   "stem": "kitchen/fridge",
-  "front": "+Z"
+  "front": "+Z",
+  "moving_parts": [
+    "DoorLow",
+    "DoorTop"
+  ]
 }

@@ -1,0 +1,23 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/cold.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "handle": [
+      -0.27,
+      0.99,
+      0.372
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "home/fridge-good",
+  "front": "+Z",
+  "moving_parts": [
+    "DoorLow",
+    "DoorTop"
+  ]
+}

@@ -15,5 +15,8 @@
   },
   "far": "HomeCopies",
   "stem": "home/house-cupboard",
-  "front": "+Z"
+  "front": "+Z",
+  "moving_parts": [
+    "DoorLow"
+  ]
 }

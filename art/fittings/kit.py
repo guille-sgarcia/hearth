@@ -123,6 +123,10 @@ class Piece:
         self.group = self.groups[name] = {}
         self.pivots[name] = pivot
 
+    def fixed(self):
+        """Back to what does not move."""
+        self.group = self.groups[self.name]
+
     def grid(self, mat, color, rows, reverse=False):
         vertices, indices = self.group.setdefault(mat, ([],[]))
         rgb = tuple((v/255)**2.2 for v in bytes.fromhex(color))

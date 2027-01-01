@@ -676,8 +676,8 @@ class FurnPiece(Piece):
         return total
 
 
-def write_contract(path, source, model_class, stem, contacts, front='+Z'):
-    """Write the .model.json sidecar beside the GLB."""
+def write_contract(path, source, model_class, stem, contacts, front='+Z', moving=()):
+    """Write the .model.json sidecar beside the GLB. moving: the nodes that turn on a hinge."""
     doc = {
         'class': model_class,
         'source': source,
@@ -686,5 +686,7 @@ def write_contract(path, source, model_class, stem, contacts, front='+Z'):
         'stem': stem,
     }
     doc['front'] = front
+    if moving:
+        doc['moving_parts'] = list(moving)
     sidecar = (ROOT / path).with_suffix('.model.json')
     sidecar.write_text(json.dumps(doc, indent=2) + '\n')

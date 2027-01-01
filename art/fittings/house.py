@@ -157,7 +157,50 @@ def bed():
                    contacts={'floor': [0, 0, 0], 'mattress': [0, .5, 0], 'pillow': [.247, .62, -.61]})
 
 
-def cabinet(p, wood, brass, w, d, h, drawers=True):
+def crockery(p, ware, wide, back, front, low, high, wood):
+    """Shelves of dishes, the fuller side behind the leaf that opens (+X): plates, bowls, cups and a jug, some in blue."""
+    b = p.box
+    z = (back + front) / 2
+    n = max(2, round((high - low) / .27))
+    step = (high - low) / n
+    white, blue, clay = 'f0ebdf', '5f7f93', 'b9714f'
+
+    def plates(x, y, r, tones):
+        for k, tone in enumerate(tones):
+            p.turned(ware, tone, x, y + k * .011, z, [(r * .55, 0), (r * .62, .003), (r, .011), (r * .96, .015)], count=16, shade_lo=.86)
+
+    def bowls(x, y, r, tones):
+        for k, tone in enumerate(tones):
+            p.turned(ware, tone, x, y + k * .020, z + .01, [(r * .45, 0), (r * .5, .006), (r * .9, .036), (r, .058), (r * .94, .058)], count=14, shade_lo=.8)
+
+    def cup(x, y, tone, dz=0):
+        p.turned(ware, tone, x, y, z + dz, [(.024, 0), (.033, .008), (.037, .066), (.033, .066)], count=12, shade_lo=.82)
+        p.tube(ware, tone, [(x + .034, y + .054, z + dz), (x + .056, y + .046, z + dz), (x + .056, y + .024, z + dz), (x + .033, y + .016, z + dz)], .005, 6)
+
+    for i in range(n):
+        y = low + i * step
+        if i:
+            b(wood, WALNUT, 0, y - .008, z, wide, .016, front - back - .010)
+        kind = i % 4
+        if kind == 0:
+            plates(.115, y, .098, (white, white, blue, white, white, blue))
+            bowls(-.120, y, .080, (clay, clay))
+        elif kind == 1:
+            bowls(.085, y, .066, (white, blue, white))
+            cup(.205, y, blue, .03)
+            cup(.190, y, white, -.07)
+            plates(-.120, y, .090, (blue, white, white))
+        elif kind == 2:
+            for k, (x, dz, tone) in enumerate(((.060, .04, white), (.150, .04, clay), (.240, .04, white), (.100, -.06, blue), (.195, -.06, white))):
+                cup(x, y, tone, dz)
+            p.turned(ware, '7f9a90', -.120, y, z, [(.040, 0), (.060, .030), (.056, .090), (.036, .124), (.044, .150), (.038, .150)], count=14, shade_lo=.8)
+        else:
+            p.turned(ware, white, .110, y, z, [(.050, 0), (.078, .020), (.088, .070), (.066, .100), (.030, .116), (.012, .122), (.014, .138)], count=16, shade_lo=.82)
+            p.turned(ware, 'd9a455', .225, y, z, [(.036, 0), (.040, .010), (.040, .110), (.032, .124), (.034, .140)], count=12, shade_lo=.84)
+            bowls(-.120, y, .085, (white, white))
+
+
+def cabinet(p, wood, brass, ware, w, d, h, drawers=True):
     """A two-door press: bracket feet, a panelled case, doors on brass hinges, and a stepped cornice. Front at +Z."""
     b, c = p.box, p.disc
     tones = (WALNUT_DARK, WALNUT, WALNUT_LIGHT)
@@ -173,7 +216,17 @@ def cabinet(p, wood, brass, w, d, h, drawers=True):
     b(wood, WALNUT_DARK, 0, foot + .020, mid, w, .044, deep + .022, .008)
     top = h - .066
     base = foot + .040
-    b(wood, WALNUT_DARK, 0, (base + top) / 2, mid, w - .030, top - base, deep - .006)
+    tall = (.190 if h > 1.3 else .135) if drawers else 0
+    room = base + .012 + (tall + .024 if drawers else 0)
+    if room > base + .02:
+        b(wood, WALNUT_DARK, 0, (base + room) / 2, mid, w - .030, room - base, deep - .006)
+    # Above the drawers there is a room: its back, two sides, its ceiling, and the shelves with the dishes.
+    b(wood, WALNUT_DARK, 0, (room + top) / 2, back + .012, w - .030, top - room, .018)
+    for s in (-1, 1):
+        b(wood, WALNUT_DARK, s * (w / 2 - .024), (room + top) / 2, mid, .018, top - room, deep - .006)
+    b(wood, WALNUT_DARK, 0, top - .009, mid, w - .030, .018, deep - .006)
+    b(wood, WALNUT, 0, room + .004, mid, w - .060, .008, deep - .030)
+    crockery(p, ware, w - .066, back + .030, face - .016, room + .008, top - .018, wood)
     # Sides: a frame round two sunk fields, as on the doors.
     for s in (-1, 1):
         x = s * (w / 2 - .012)
@@ -187,7 +240,6 @@ def cabinet(p, wood, brass, w, d, h, drawers=True):
     b(wood, WALNUT_LIGHT, 0, h - .015, mid + .010, w + .040, .030, deep + .046, .010)
     low = base + .012
     if drawers:
-        tall = .190 if h > 1.3 else .135
         for s in (-1, 1):
             x, y, dw = s * (w - .050) / 4, low + tall / 2, (w - .050) / 2 - .008
             b(wood, WALNUT, x, y, face + .008, dw, tall, .020, .004)
@@ -200,6 +252,9 @@ def cabinet(p, wood, brass, w, d, h, drawers=True):
     door = (w - .050) / 2 - .003
     for s in (-1, 1):
         x = s * (door / 2 + .0025)
+        if s > 0:
+            # The leaf one takes a dish from behind: node DoorLow, hung on +X as a fridge's is (cold.py).
+            p.hinge('DoorLow', (door + .0025, (low + high) / 2, face + .010))
         panelled(p, wood, tones, x, (low + high) / 2, face - .002, door, high - low, .048, mullion=h > 1.3)
         y = low + (high - low) * .46
         b(brass, BRASS_DARK, s * .026, y, face + .022, .020, .070, .004)
@@ -217,10 +272,13 @@ def cupboards():
         p = FurnPiece(name)
         wood = p.material('CupTimber', .46, relief='oak', diffuse='grain', base_color=WALNUT_LIGHT)
         brass = p.material('Brass', .29, .68, base_color=BRASS_HI)
+        ware = p.material('CupWare', .34)
         p.part(wood, 'wood')
-        cabinet(p, wood, brass, w, d, h)
+        p.part(ware, 'none')
+        cabinet(p, wood, brass, ware, w, d, h)
+        p.fixed()
         p.save(path, dict(hearth_kind='prop'), lead=brass)
-        write_contract(path, SOURCE, 'furniture', stem, contacts={'floor': [0, 0, 0], 'top': [0, h, 0]})
+        write_contract(path, SOURCE, 'furniture', stem, contacts={'floor': [0, 0, 0], 'top': [0, h, 0]}, moving=['DoorLow'])
 
 
 def dresser():

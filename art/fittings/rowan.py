@@ -1,4 +1,4 @@
-"""The Rowan kitchen of two houses: the long counter, the stove and the tall fridge, in cream enamel and brass.
+"""The Rowan kitchen of two houses: the long counter and the stove, in cream enamel and brass.
 
 Every joint is a dark gap of seven millimetres or more and every edge a round of eight or more. The first ones had
 bevels of two and three: from where one plays a pixel covers nine, so their lit edges came and went as dots.
@@ -95,51 +95,6 @@ def counter():
     write_contract(path, SOURCE, 'furniture', 'kitchen/counter', contacts={'floor': [0, 0, 0], 'top': [0, .928, 0]})
 
 
-def fridge():
-    """0.78 x 0.76 x 1.76 m: two doors over a drawer, rounded like old enamel, with long brass bars."""
-    p = FurnPiece('rowan_fridge')
-    b = p.box
-    enamel = p.material('FridgeEnamel', .40, base_color=PAINT)
-    dark = p.material('FridgeSeam', .75)
-    brass = p.material('Brass', .29, .68, base_color=BRASS_HI)
-    p.part(enamel, 'body')
-    p.part(dark, 'none')
-    for i in (-1, 1):
-        for j in (-1, 1):
-            p.disc(dark, SEAM, i * .31, 0, j * .25 - .01, .028, .080, 12, True)
-    b(dark, SEAM, 0, .078, .262, .70, .084, .030, .006)
-    for i in range(16):
-        b(brass, BRASS_DARK, (i - 7.5) * .041, .078, .279, .025, .046, .008, .003)
-    b(enamel, PAINT, 0, .930, -.040, .78, 1.66, .640, .030)
-    b(dark, SEAM, 0, .930, .280, .744, 1.620, .020)
-    z = .288
-    b(enamel, PAINT, 0, .372, z + .034, .768, .500, .068, .028)
-    for s in (-1, 1):
-        b(enamel, PAINT, s * .1945, 1.190, z + .034, .379, 1.112, .068, .028)
-        bar(p, brass, s * .050, 1.180, z + .064, .62, True, .0105, .046)
-        # A brass band at the foot of each door, and capped hinges on the top.
-        b(brass, BRASS, s * .1945, .664, z + .069, .330, .012, .006, .0025)
-        b(brass, BRASS, s * .335, 1.756, .292, .070, .020, .070, .008)
-    bar(p, brass, 0, .545, z + .064, .40, False, .0105, .046)
-    # A small oval badge, and what a house leaves on its door.
-    p.turn(brass, BRASS_HI, -.1945, 1.660, z + .066, [(.030, 0), (.030, .005), (.024, .009), (0, .009)], 20)
-    b(dark, 'f3e8c9', .215, 1.430, z + .070, .120, .155, .004, 0, -.07)
-    for k in range(4):
-        b(dark, '6b7470', .205 + .004 * k, 1.462 - k * .024, z + .0735, .074 - .010 * (k % 2), .008, .003, 0, -.07)
-    p.turn(dark, 'b4604c', .222, 1.502, z + .070, [(.014, 0), (.014, .009), (0, .012)], 12)
-    b(dark, '7f9a90', -.225, 1.400, z + .070, .130, .096, .004, 0, .10)
-    b(dark, 'e4cf9a', -.225, 1.386, z + .0735, .104, .030, .003, 0, .10)
-    p.turn(dark, 'd9a455', -.232, 1.446, z + .070, [(.014, 0), (.014, .009), (0, .012)], 12)
-    # Its back: a grille of dark tubes on a plate.
-    b(dark, SEAM, 0, .93, -.364, .66, 1.44, .012)
-    for i in range(9):
-        y, s = .34 + .145 * i, 1 - 2 * (i % 2)
-        p.tube(dark, '2c2723', [(-s * .27, y, -.372), (s * .27, y, -.372), (s * .295, y + .025, -.372), (s * .295, y + .120, -.372)], .008, 8)
-    path = 'public/models/props/kitchen/fridge.glb'
-    p.save(path, dict(hearth_id='fridge', hearth_kind='kitchen', hearth_line='rowan', hearth_label='Fridge'), lead=brass)
-    write_contract(path, SOURCE, 'furniture', 'kitchen/fridge', contacts={'floor': [0, 0, 0], 'handle': [.05, 1.18, .398]})
-
-
 def stove():
     """0.74 x 0.69 m, pans at 0.898: four burners under iron grates, five brass knobs and a window in the oven door."""
     p = FurnPiece('rowan_stove')
@@ -206,5 +161,4 @@ def stove():
 
 if __name__ == '__main__':
     counter()
-    fridge()
     stove()
