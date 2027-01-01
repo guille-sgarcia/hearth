@@ -1,0 +1,93 @@
+name: roof-crawl
+on:
+  push:
+    branches: [sheets/roof-crawl]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, mid, after]
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - name: Build and take the pictures
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq mesa-vulkan-drivers xvfb xauth
+          name=Godot_v4.7.2-stable_mono_linux_x86_64
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$name.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          GODOT="$RUNNER_TEMP/$name/Godot_v4.7.2-stable_mono_linux.x86_64"
+          export HEARTH_SHOTS="$RUNNER_TEMP/shots" SIDE=${{ matrix.side }}; mkdir -p "$HEARTH_SHOTS"
+          export SAVES="$RUNNER_TEMP/saves"; mkdir -p "$SAVES"
+          git worktree add --detach "$RUNNER_TEMP/old" 93a1358f
+          cp .github/probe/TmpHouses.cs.txt "$RUNNER_TEMP/old/game/tests/Sim/TmpHouses.cs"
+          (cd "$RUNNER_TEMP/old" && dotnet test game/tests -c Release -p:WarningLevel=0 --filter 'FullyQualifiedName~TmpHouses' --logger 'console;verbosity=detailed' > "$HEARTH_SHOTS/test.log" 2>&1 || true); grep -aE "OUT|error CS|Passed|Failed" "$HEARTH_SHOTS/test.log" | cut -c1-330 | head -60; for k in old-stair old-wing old-laid two-stories {small,deep,wing}-{gable,shed,hip,flat}; do grep -q "OUT $k kept" "$HEARTH_SHOTS/test.log"; done
+          find "$SAVES" -type f | head; cp -R "$SAVES" "$HEARTH_SHOTS/saves"
+          [ $SIDE != before ] || git checkout 93a1358f -- game/core game/src/Play/DrawnHouse.cs game/src/Build/BuildMode.Ghost.cs game/src/Build/HouseholdView.cs game/src/Build/RoofSlopes.cs game/src/WayOut.cs game/src/View/InteriorProbes.cs game/src/Build/Thumbs.cs game/src/View/WallCutaway.cs
+          [ $SIDE != before ] || { git rm -q --cached game/src/Play/Headroom.Tests.cs; mv game/src/Play/Headroom.Tests.cs "$RUNNER_TEMP/"; git checkout 93a1358f -- game/src/Play/PlayHouse.cs game/src/Play/DrawnHouse.Tests.cs; }
+          [ $SIDE = after ] || git checkout 27915bc0 -- game/src/View/LaneView.cs
+          [ $SIDE != mid ] || git checkout 27915bc0 -- game/src/View/InteriorProbes.cs
+          python3 .github/probe/count.py
+          cd game; bash tools/sync-models.sh; dotnet build Hearth.csproj -v q -p:WarningLevel=0
+          timeout 1500 "$GODOT" --headless --import > "$HEARTH_SHOTS/import.log" 2>&1 || echo "import: exit $?"
+          home() { export HOME="$RUNNER_TEMP/home-$1"; unset XDG_DATA_HOME; U="$HOME/.local/share/godot/app_userdata/Hearth"; mkdir -p "$U/scripted"; cp -R "$SAVES"/. "$U/"; cp -R "$SAVES"/. "$U/scripted/"; }
+          go() { # NAME ARGS...
+            local n=$1; shift; home $n
+            timeout -k 5 1500 xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --path . --fixed-fps 60 --audio-driver Dummy --resolution 1280x720 -- --script="$HEARTH_SHOTS/$n.txt" --weather=clear --sync-builds --picture=medium --passers=off "$@" > "$HEARTH_SHOTS/$n.log" 2>&1 || echo "game: exit $?"
+            grep -aE "^(PASS|FAIL|ROOF)|xception" "$HEARTH_SHOTS/$n.log" | cut -c1-200 | sort | uniq -c
+          }
+          cd "$PWD"
+          printf '%s\n' "wait 60" "see 7,7,0.3,0.5,20" "wait 60" "see 7,-1,2.9,0.4,16" "wait 60" "shot ash-$SIDE-closed-day.png" "given hour 18.6" "wait 60" "see 7,7,0.3,0.5,20" "wait 60" "see 7,-1,2.9,0.4,16" "wait 60" "shot ash-$SIDE-closed-dusk.png" "given hour 21.5" "wait 60" "see 7,7,0.3,0.5,20" "wait 60" "see 7,-1,2.9,0.4,16" "wait 60" "shot ash-$SIDE-closed-night.png" > "$HEARTH_SHOTS/ash.txt"
+          go ash --new --hour=11 --hud=off --max-people=2
+          if [ $SIDE != mid ]; then
+            printf '%s\n' "wait 60" "given purse 900" "click hud Build" "expect build on" "click hud Cover" "see 47,-16,0.5,0.6,16" "wait 20" "click hud Roof" "click ground 47,-18" "hover ground 49.5,-18" "wait 15" "shot build-$SIDE-2-drag.png" "click ground 49.5,-18" "wait 30" "shot build-$SIDE-3-placed.png" "click hud Done" "wait 30" "see 46,-9,0.5,0.3,18" "wait 30" "shot build-$SIDE-4-done.png" > "$HEARTH_SHOTS/build.txt"
+            go build --load=small-gable
+          fi
+          ls "$HEARTH_SHOTS"/*.png | wc -l
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crawl-${{ matrix.side }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_mono_macos.universal.zip -o "$RUNNER_TEMP/godot.zip"; ditto -x -k "$RUNNER_TEMP/godot.zip" "$RUNNER_TEMP"
+          GODOT="$RUNNER_TEMP/Godot_mono.app/Contents/MacOS/Godot"; export HEARTH_SHOTS="$RUNNER_TEMP/shots"; mkdir -p "$HEARTH_SHOTS"
+          for one in new=f964d2f7532d18f64f06f14e5de96b9a7776bd7b old=27915bc0; do
+            n=${one%%=*}; git worktree add --detach "$RUNNER_TEMP/$n" "${one#*=}"; cd "$RUNNER_TEMP/$n/game"
+            python3 - <<'P'
+          p='src/Play/PlayScript.cs'; s=open(p).read()
+          i=s.index('async Task<string?> See('); a='        await Frames(6);\n        return null;\n'; j=s.index(a,i)
+          s=s[:j]+'        var was = Godot.Time.GetTicksUsec(); var took = new List<double>(); for (var f = 0; f < 30; f++) { await Frames(1); var now = Godot.Time.GetTicksUsec(); took.Add((now - was) / 1000.0); was = now; }\n        GD.Print($"SEE {kind} worst {took.Max():0.0} mean {took.Average():0.0} : {string.Join(" ", took.Take(12).Select((t) => t.ToString("0")))}");\n        return null;\n'+s[j+len(a):]
+          open(p,'w').write(s)
+          P
+            bash tools/sync-models.sh; dotnet build Hearth.csproj --no-incremental -v q -p:WarningLevel=0
+            echo "$one"; shasum -a 256 .godot/mono/temp/bin/Debug/Hearth.dll .godot/mono/temp/bin/Debug/Hearth.Core.dll
+            "$GODOT" --headless --import > "$HEARTH_SHOTS/import-$n.log" 2>&1 || echo "import: exit $?"
+          done
+          { echo "wait 300"; for k in 1 2 3 4 5 6 7 8 9 10; do echo "see 7,-1,0.3,0.5,22"; echo "wait 30"; echo "see 7,7,0.3,0.5,22"; echo "wait 30"; done; } > "$HEARTH_SHOTS/open.txt"
+          for k in old1 new1 new2 old2; do cd "$RUNNER_TEMP/${k%?}/game"
+            "$GODOT" --path . --disable-vsync --audio-driver Dummy --resolution 1280x720 -- --script="$HEARTH_SHOTS/open.txt" --new --hour=18.6 --weather=clear --picture=medium --max-people=2 --passers=off --hud=off > "$HEARTH_SHOTS/$k.log" 2>&1 || echo "exit $?"
+            echo "== $k"; grep -a "^SEE" "$HEARTH_SHOTS/$k.log"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: open-mac, path: '${{ runner.temp }}/shots'}
