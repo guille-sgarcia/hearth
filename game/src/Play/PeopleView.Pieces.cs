@@ -33,7 +33,10 @@ public partial class PeopleView
     {
         if (Beds?.Drawn(id) is not { } node) return default;
         if (_drawnAs.TryGetValue(id, out var had) && had.Node == node.GetInstanceId()) return had;
-        return _drawnAs[id] = (node.GetInstanceId(), node.FindChild("Lid", true, false) != null, node.FindChild("DoorLow", true, false) != null, node.FindChild("TelevisionView", true, false) is Node3D view ? node.GlobalTransform.AffineInverse() * view.GlobalPosition : null);
+        return _drawnAs[id] = (node.GetInstanceId(),
+            node.FindChild("Lid", true, false) != null,
+            node.FindChild("DoorLow", true, false) is Node3D || node.FindChild("Door", true, false) is Node3D,
+            node.FindChild("TelevisionView", true, false) is Node3D view ? node.GlobalTransform.AffineInverse() * view.GlobalPosition : null);
     }
 
     /// <summary>A grill with a lid to lift (one of brick has none).</summary>
@@ -47,7 +50,7 @@ public partial class PeopleView
         return act.Id == "eat standing" && Doored(id, clip) ? Acts.ById("dish from the cupboard") : act;
     }
 
-    /// <summary>A cupboard a dish is taken from behind a door of.</summary>
+    /// <summary>Only cupboards with a hinged door use the reach-and-open sequence.</summary>
     bool Doored(string id, string? clip) => clip == "dish" && DrawnAs(id).Door;
 
     /// <summary>Work at a piece with doors: stood at as a machine is, in whatever they have on.</summary>

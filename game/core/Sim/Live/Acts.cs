@@ -65,7 +65,7 @@ public static class Acts
         new("fridge snack", "", new[] { M("open fridge", 1), M("take from fridge", 1.5, "bowl in hand"), M("nibble", 1.7, "bowl in hand") }) { InOrder = true, Asides = new[] { A("bite", "savour") }, Every = 2.4 },
         new("eat standing", "", new[] { M("pick at plate", 1, "fork", "plate in hand") }) { Opening = "reach up", Asides = new[] { A("fork bite", "savour") }, Every = 2.6 },
         // (Out of a cupboard with a door to open.)
-        new("dish from the cupboard", "", new[] { M("open fridge", 1), M("take from fridge", 1.5, "plate in hand"), M("pick at plate", 1.7, "fork", "plate in hand") }) { InOrder = true, Asides = new[] { A("fork bite", "savour") }, Every = 2.6 },
+        new("dish from the cupboard", "", new[] { M("open cupboard", 1), M("take a dish", 1.5, "plate in hand"), M("pick at plate", 1.7, "fork", "plate in hand") }) { InOrder = true, Asides = new[] { A("fork bite", "savour") }, Every = 2.6 },
         new("eat", "", new[] { M("fork and plate", 1, "fork", "plate") }) { Asides = new[] { A("fork bite", "savour", 5), A("look up", "") }, Every = 2.6 },
 
         // ---- the bathroom and the washing

@@ -17,6 +17,18 @@ public class ActsTests
     // ---- the table
 
     [Fact]
+    public void CupboardStaysOpenUntilThePlateIsOut()
+    {
+        var moves = Acts.ById("dish from the cupboard").Moves;
+        Assert.Equal(0f, Answers.Door(moves[0].Clip, 0));
+        Assert.Equal(1f, Answers.Door(moves[0].Clip, 1));
+        Assert.Contains("plate in hand", moves[1].With);
+        Assert.Equal(1f, Answers.Door(moves[1].Clip, ActClips.For(moves[1].Clip).Has));
+        Assert.Equal(0f, Answers.Door(moves[1].Clip, 1));
+        Assert.Equal(0f, Answers.Door(moves[2].Clip, 0));
+    }
+
+    [Fact]
     public void EveryOfferHasAnAct()
     {
         var uses = Acts.Uses.ToList();

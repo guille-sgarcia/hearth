@@ -76,6 +76,7 @@ gestures. An umbrella, or a baby in arms, keeps its hands whatever the act wants
 - A clip's `Has` and `Lets` say from where to where the thing is in the hand.
 - Node names a piece needs: `ShowerDoor` (a folding door's further leaves `ShowerDoor2`, `ShowerDoor3`, ... hang each on the one before); `Lid` (a grill); `Door` or `DoorLow` (hinge at the node's own origin) and `Load`; `Crank`, `PedalL`,
   `PedalR`, `Belt`, `Bar`, `Bag`. A piece without them is used just the same and nothing on it moves.
+- For `Grab a dish`, a cupboard with a `DoorLow` or `Door` hinge opens while the hand reaches in, then closes as the plate comes out. Open shelves keep the standing meal.
 - A belt's picture runs back under the feet whichever way its V goes (`MachineFitting.Backward`).
 - While a part is moved the piece's far copy is held back (`HomeCopies.Moved`): an open door is never shown shut.
 - A tap is found in the drawn mesh (`WorkFitting.Spout`), so a new sink needs nothing.
