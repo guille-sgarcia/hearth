@@ -12,7 +12,7 @@ public class ClothSolverTests
     const int Cols = 14, Rows = 6;
     const float Hip = 0.95f, Hem = 0.5f, Around = 0.2f;
 
-    sealed class Skirt
+    internal sealed class Skirt
     {
         public readonly ClothSolver Cloth = new(Cols * Rows, 5) { Skin = 0.012f, Friction = 0.2f };
         readonly Vector3[] _rest = new Vector3[Cols * Rows];
@@ -75,9 +75,9 @@ public class ClothSolverTests
     }
 
     /// <summary>A walk at 1.4 m/s: the stride and the place, at a time.</summary>
-    static (float, Vector3) Walk(float t) => (0.45f * MathF.Sin(t * 6.2f) * MathF.Min(1, t * 2), new Vector3(0, 0, 1.4f * MathF.Max(0, t - 0.2f)));
+    internal static (float, Vector3) Walk(float t) => (0.45f * MathF.Sin(t * 6.2f) * MathF.Min(1, t * 2), new Vector3(0, 0, 1.4f * MathF.Max(0, t - 0.2f)));
 
-    static Skirt Walked(float fps, float seconds)
+    internal static Skirt Walked(float fps, float seconds)
     {
         var s = new Skirt();
         int n = (int)MathF.Round(seconds * fps);
@@ -185,14 +185,5 @@ public class ClothSolverTests
         float Side(ClothSolver c) { float x = 0; for (int k = 0; k < Cols; k++) x += c.Out[(Rows - 1) * Cols + k].X / Cols; return x; }
         Assert.InRange(MathF.Abs(Side(calm.Cloth)), 0, 0.01f);
         Assert.True(Side(windy.Cloth) > 0.015f, $"{Side(windy.Cloth)}");
-    }
-
-    [Fact]
-    public void NothingIsAllocatedInAFrame()
-    {
-        var s = Walked(60, 1);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int f = 0; f < 120; f++) { var (stride, at) = Walk(1 + f / 60f); s.Frame(1 / 60f, stride, at); }
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 }
