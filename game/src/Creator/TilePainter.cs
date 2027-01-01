@@ -257,7 +257,7 @@ public partial class TilePainter : SubViewport
 
     /// <summary>A figure still being cut when its stage goes is nobody's: it is freed once it is there.</summary>
     internal static void FreeWhenCut(Task<Person>? cut) =>
-        cut?.ContinueWith((done) => { if (done.IsCompletedSuccessfully) Callable.From(() => done.Result.Free()).CallDeferred(); }, TaskScheduler.Default);
+        cut?.ContinueWith((done) => { if (done.IsCompletedSuccessfully && !WayOut.Closing) Callable.From(() => done.Result.Free()).CallDeferred(); }, TaskScheduler.Default);
 
     public override void _ExitTree()
     {

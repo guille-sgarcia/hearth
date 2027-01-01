@@ -104,7 +104,7 @@ public partial class PlayInput : Node
     public override void _ShortcutInput(InputEvent e)
     {
         if (e is not InputEventKey key || !Prefs.Is(e, "next")) return;
-        if (GetViewport().GuiGetFocusOwner() != null || Nav.Alone != null) return;
+        if (GetViewport().GuiGetFocusOwner() != null || Nav.Alone != null || Creator.CreatorMode.IsOpen) return;
         _session.ControlNext(key.ShiftPressed ? -1 : 1);
         GetViewport().SetInputAsHandled();
     }

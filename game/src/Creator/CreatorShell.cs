@@ -203,6 +203,7 @@ public partial class CreatorShell : Control
     Pill cancel = null!;
     const float Edge = 22, Rim = 20, Gap = 12;
     bool arranging;
+    int again;
     float round = 58;
 
     void ArrangeSoon()
@@ -241,7 +242,14 @@ public partial class CreatorShell : Control
         stageArea.Position = new Vector2(left, under);
         stageArea.Size = new Vector2(drawer.Position.X - Gap - left, foot - under);
         Stage.Free = new Rect2(stageArea.Position / Size, stageArea.Size / Size);
-        Callable.From(() => arranging = false).CallDeferred();
+        // (What changed its size while this was being done, letters just set for one, is heard of here: once more, until nothing does.)
+        Vector2 Asked() => new(top.GetCombinedMinimumSize().X, strip.Visible ? strip.GetCombinedMinimumSize().X : 0);
+        var asked = Asked();
+        HudParts.Later(this, () =>
+        {
+            arranging = false;
+            if (Asked() != asked && again++ < 4) ArrangeSoon(); else again = 0;
+        });
     }
 
     /// <summary>In a narrow window, or with larger letters, the bar says less: first two buttons go by their icons, then the heading goes, then the names are shorter, then Cancel is an x and all stands closer.</summary>
@@ -272,6 +280,7 @@ public partial class CreatorShell : Control
         }
         // (Words tried and taken away again within one frame: the row does not notice by itself that its buttons are narrower.)
         topRow.QueueSort();
+        top.QueueSort();
     }
 
     Label? outfitName;
@@ -1007,7 +1016,8 @@ public partial class CreatorShell : Control
         }
         GetViewport().SetInputAsHandled();
         var focus = GetViewport().GuiGetFocusOwner();
-        bool typing = focus is LineEdit or TextEdit;
+        // (A line that Escape has ended the typing in still has the focus: the next Escape is the creator's.)
+        bool typing = focus is TextEdit || focus is LineEdit line && line.IsEditing();
         bool mod = k.CtrlPressed || k.MetaPressed;
         if (dialog != null)
         {
@@ -1059,19 +1069,19 @@ public partial class CreatorShell : Control
     /// <summary>The HUD is asleep meanwhile: the kit hears of the keyboard and the mouse from here.</summary>
     public override void _Input(InputEvent e)
     {
-        if (e is InputEventKey { Pressed: true, Keycode: Key.Tab }) Nav.On = true;
+        if (e is InputEventKey { Pressed: true, Keycode: Key.Tab })
+        {
+            Nav.On = true;
+            // (With nothing focused it begins at the rail, or in what is open. Here, before the game hears of it: there Tab is the next person.)
+            if (GetViewport().GuiGetFocusOwner() == null && HudParts.FirstFocus(dialog ?? menu ?? (Node)rail) is { } begin)
+            {
+                begin.GrabFocus();
+                GetViewport().SetInputAsHandled();
+            }
+        }
         // (Keys only: what the mouse left the focus on does not get Enter or Space unseen. The mouse moves the focus itself.)
         else Nav.See(e, e is InputEventMouse ? null : GetViewport(), open: true);
         if (nameTag.Visible && !Nav.On) nameTag.Visible = false;
-    }
-
-    /// <summary>Tab with nothing focused starts keyboard use at the rail (and never reaches the game).</summary>
-    public override void _ShortcutInput(InputEvent e)
-    {
-        if (e is not InputEventKey { Pressed: true, Keycode: Key.Tab }) return;
-        Nav.On = true;
-        if (GetViewport().GuiGetFocusOwner() == null) HudParts.FirstFocus(dialog ?? menu ?? (Node)rail)?.GrabFocus();
-        GetViewport().SetInputAsHandled();
     }
 
     public override void _Ready()
