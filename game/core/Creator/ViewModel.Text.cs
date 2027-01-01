@@ -71,7 +71,7 @@ public static class CreatorText
     public static readonly OrderedMap<string> PoseNames = Map(("stand", "Stand"), ("walk", "Walk"), ("sit", "Sit"), ("lie", "Lie down"));
     public static readonly OrderedMap<string> ZoneNames = Map(
         ("body", "Body"), ("face", "Face"), ("hair", "Hair"), ("skin", "Skin"), ("makeup", "Makeup"), ("clothes", "Outfits"), ("extras", "Accessories"), ("looks", "Looks"), ("story", "Story"));
-    public const string KeysHelp = "1–9 sections  ·  R shuffle  ·  ← → turn  ·  F front  ·  , . outfits  ·  Ctrl+Z undo";
+    public const string KeysHelp = "Keys: 1–9 sections, R shuffle, ←/→ turn, F front, , and . outfits, Ctrl+Z undo";
 
     internal static OrderedMap<string> Map(params (string Key, string Value)[] pairs)
     {

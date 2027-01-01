@@ -23,8 +23,6 @@ namespace Hearth.Creator;
 /// <item><c>--drawers=ZONE/TAB,ZONE/TAB</c> after the first still, one of each drawer with its picture tiles (PATH-ZONE-TAB.png).</item>
 /// <item><c>--turns=DEG,DEG</c> after the first still, one more of the figure turned to each angle (PATH-DEG.png).</item>
 /// <item><c>--sculpt</c> shape by hand on; <c>--hover=REGION|HOTSPOT</c> light a region (or a hotspot's chips) as the pointer would.</item>
-/// <item><c>--text=1.3</c> letters that much larger; <c>--open=shuffle|add|leave</c> open the shuffle menu, the menu for one more person, or the question on leaving.</item>
-/// <item><c>--picture=low|medium|high</c>; <c>--cost</c> what a frame costs at rest, walking and turning, then quit (no still).</item>
 /// <item><c>--bench</c> time each kind of edit (rebuild against the fast path) and quit (<see cref="CreatorBench"/>).</item>
 /// </list>
 /// </summary>
@@ -65,10 +63,6 @@ public partial class CreatorPreview : Node
         var args = Args();
         args.TryGetValue("shot", out shot);
         args.TryGetValue("live", out live);
-        costs = args.ContainsKey("cost");
-        if (args.TryGetValue("picture", out var picture) && Hearth.View.PictureSettings.TryParse(picture, out var quality))
-            new Hearth.View.PictureSettings { Quality = quality }.Apply(GetViewport(), new Godot.Environment(), null);
-        if (args.TryGetValue("text", out var letters)) Hearth.Menu.Prefs.Now.TextSize = double.Parse(letters, System.Globalization.CultureInfo.InvariantCulture);
         shotBase = shot is { } sp && sp.EndsWith(".png") ? sp[..^4] : shot ?? "";
         if (args.TryGetValue("turns", out var many)) foreach (var t in many.Split(',')) turns.Enqueue(int.Parse(t));
         if (args.TryGetValue("drawers", out var named)) foreach (var d in named.Split(',')) drawers.Enqueue(d);
@@ -79,9 +73,8 @@ public partial class CreatorPreview : Node
         var people = new List<Member>
         {
             Fresh("Ada", "Marsh", "feminine", 11), Fresh("Tom", "Marsh", "masculine", 23), Fresh("Lily", "Marsh", "feminine", 37),
-            Fresh("Sam", "Marsh", "masculine", 41), Fresh("Wilhelmina", "Marsh", "feminine", 53), Fresh("Noah", "Marsh", "masculine", 67),
-            Fresh("Ines", "Marsh", "feminine", 71), Fresh("Otto", "Marsh", "masculine", 83),
-        }.Take(Math.Clamp(n, 1, 8)).ToList();
+            Fresh("Sam", "Marsh", "masculine", 41),
+        }.Take(Math.Clamp(n, 1, 4)).ToList();
 
         var memory = new Dictionary<string, string>();
         var store = new StorageStore(memory);
@@ -102,12 +95,8 @@ public partial class CreatorPreview : Node
             new("hugo", "Hugo", "Bell", "No. 4", 34, false), new("rosa", "Rosa", "Vance", "No. 7", 29, false),
             new("ines", "Ines", "Okafor", "No. 2", 62, false), new("theo", "Theo", "Lind", "No. 9", 31, false),
         };
-        // (Theirs are nobody in the world: every picture comes from the draft.)
-        var studio = new Hearth.Play.FaceStudio((_) => null);
-        AddChild(studio);
-        Hearth.Hud.Glass.Faces.Source = studio;
         layer = CreatorLayer.Open(this, people, 0, (_) => { GD.Print("creator: done"); return true; }, store, neighbours: lane);
-        layer.Closed += (done) => { GD.Print($"creator closed ({(done ? "done" : "cancel")})"); if (shot == null) Leave(); };
+        layer.Closed += (done) => { GD.Print($"creator closed ({(done ? "done" : "cancel")})"); if (shot == null) GetTree().Quit(); };
         var shell = layer.Shell;
         Callable.From(() =>
         {
@@ -118,66 +107,23 @@ public partial class CreatorPreview : Node
             if (args.TryGetValue("shuffle", out var seed)) shell.Run(shell.Vm!.Shuffle.Run(double.Parse(seed)));
             if (args.TryGetValue("library", out var kind)) shell.ShowLibrary(kind == "" ? "person" : kind);
             if (args.ContainsKey("filters")) shell.OpenFilters();
-            if (args.TryGetValue("open", out var what)) shell.OpenUp(what);
             if (args.TryGetValue("pose", out var pose)) shell.Stage.SetPose(pose);
             if (args.ContainsKey("sculpt")) shell.Run(new VmAction { View = new ViewPatch { Sculpt = true } });
             if (args.TryGetValue("suggest", out var story))
                 shell.Run(new VmAction { Ops = new Op[] { new Op.Story(CreatorVM.SuggestStory(layer.Session.Draft(), 0, lane, story == "" ? 1 : double.Parse(story))) } });
             if (args.TryGetValue("bench", out var benchOnly)) { _ = Bench(layer.Session.Current().Render, benchOnly, args.TryGetValue("repeats", out var rep) ? int.Parse(rep) : 5); return; }
-            if (args.ContainsKey("dump")) { GD.Print("DUMP " + Hearth.Core.Js.JsJson.Stringify(layer.Session.Current().Render)); Leave(); }
+            if (args.ContainsKey("dump")) { GD.Print("DUMP " + Hearth.Core.Js.JsJson.Stringify(layer.Session.Current().Render)); GetTree().Quit(); }
         }).CallDeferred();
     }
 
     async System.Threading.Tasks.Task Bench(Hearth.Core.Sim.Appearance look, string only, int repeats)
     {
         await CreatorBench.Run(this, look, repeats, only);
-        Leave();
-    }
-
-    bool costs;
-
-    /// <summary>Medians and the slowest of a hundred, over six seconds each: at rest, walking, and turned a little on every frame.</summary>
-    async System.Threading.Tasks.Task Cost()
-    {
-        var (stage, tree) = (layer!.Shell.Stage, GetTree());
-        async System.Threading.Tasks.Task For(double seconds, Action<double>? each = null, List<double[]>? into = null)
-        {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            for (double had = 0; clock.Elapsed.TotalSeconds < seconds;)
-            {
-                await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-                double now = clock.Elapsed.TotalMilliseconds, took = now - had;
-                had = now;
-                each?.Invoke(took / 1000);
-                Rid window = GetViewport().GetViewportRid(), other = stage.GetViewportRid();
-                // (A stage that was not drawn on this frame still tells what its last picture took.)
-                var drawn = stage.RenderTargetUpdateMode != SubViewport.UpdateMode.Disabled;
-                into?.Add([took, RenderingServer.ViewportGetMeasuredRenderTimeGpu(window) + (drawn ? RenderingServer.ViewportGetMeasuredRenderTimeGpu(other) : 0),
-                    RenderingServer.ViewportGetMeasuredRenderTimeCpu(window) + (drawn ? RenderingServer.ViewportGetMeasuredRenderTimeCpu(other) : 0), Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000]);
-            }
-        }
-        foreach (var rid in new[] { GetViewport().GetViewportRid(), stage.GetViewportRid() }) RenderingServer.ViewportSetMeasureRenderTime(rid, true);
-        await For(6);
-        foreach (var what in new[] { "rest", "walk", "turn" })
-        {
-            stage.SetPose(what == "walk" ? "walk" : "stand");
-            await For(2);
-            var all = new List<double[]>();
-            await For(6, what == "turn" ? (dt) => stage.Turn(dt) : null, all);
-            var line = "";
-            foreach (var (name, i) in new[] { ("frame", 0), ("gpu", 1), ("render cpu", 2), ("process", 3) })
-            {
-                var row = all.Skip(1).Select((a) => a[i]).Order().ToList();
-                line += $"  {name} {row.Average():0.00} mean {row[row.Count / 2]:0.00} p50 {row[row.Count * 99 / 100]:0.00} p99";
-            }
-            GD.Print($"COST {what}{line}  video {Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1e6:0} MB, {all.Count} frames");
-        }
-        Leave();
+        GetTree().Quit();
     }
 
     public override void _Process(double delta)
     {
-        if (costs && layer is { Shell.Stage: { Builds: > 0, Fitting: false } } && layer.Shell.Pictures.Idle) { costs = false; _ = Cost(); }
         if (shot == null || layer == null) return;
         var stage = layer.Shell.Stage;
         // A shot run always ends: give up on the figure after a while and take what is there.
@@ -203,21 +149,13 @@ public partial class CreatorPreview : Node
         if (++waited >= frames) Take();
     }
 
-    /// <summary>Figures may still be cut on other threads, and the engine must not go from under them.</summary>
-    void Leave(int code = 0)
-    {
-        WayOut.Begin();
-        WayOut.Settle(() => true);
-        WayOut.Quit(GetTree(), code);
-    }
-
     void Take()
     {
         var path = shot!;
         shot = null;
         Image? image = null;
         if (DisplayServer.GetName() != "headless") image = GetViewport().GetTexture()?.GetImage();
-        if (image == null) { GD.Print($"no image in this display mode: {path} not written"); Leave(); return; }
+        if (image == null) { GD.Print($"no image in this display mode: {path} not written"); GetTree().Quit(); return; }
         var err = image.SavePng(path);
         GD.Print(err == Error.Ok ? $"saved {path}" : $"could not save {path}: {err}");
         if (err == Error.Ok && drawers.TryDequeue(out var next))
@@ -245,6 +183,6 @@ public partial class CreatorPreview : Node
             guard = 0;
             return;
         }
-        Leave(err == Error.Ok ? 0 : 1);
+        WayOut.Quit(GetTree(), err == Error.Ok ? 0 : 1);
     }
 }

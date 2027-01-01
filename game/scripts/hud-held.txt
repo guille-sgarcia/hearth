@@ -58,6 +58,8 @@ wait 4 seconds
 expect painted
 expect purse 370
 let go
+wait 20
+expect purse 370
 hover empty
 click hud PursePanel/Close
 # A notice, as the sum it tells changes.
@@ -81,6 +83,35 @@ expect waiting
 let go
 wait 10
 expect doing mira ash-seat
+# Held for too long, the press is for nothing: not for what stands there by then either.
+hold hud Stop
+given at mira 8,8.5
+given use mira ash-sofa sit
+expect waiting
+wait 4 seconds
+expect painted
+let go
+wait 20
+expect doing mira ash-sofa
+# What waits: the first of the list begins under the hand, and the next one has its place.
+given use mira ash-table eat
+given use mira ash-desk paint
+expect listed Paint
+click hud Then
+expect open Waits
+wait 20
+hold hud Waits/Drop
+given begun mira
+expect waiting
+let go
+wait 20
+expect listed Paint
+expect doing mira ash-sofa
+click hud Waits/Close
+given at mira 8,8.6
+given use mira ash-seat sit
+expect doing mira ash-seat
+wait 20
 # And that one, held while the day goes on, stops when it is let go of.
 hold hud Stop
 wait 20
@@ -115,3 +146,29 @@ expect waiting
 let go
 expect painted
 expect not open JournalSheet
+# Work: something else to sell comes in while the first is being sold.
+given good painting 0.7
+key K
+expect open Work
+click hud Work/Trade
+expect text A painting
+wait 20
+given purse 350
+expect purse 350
+hold hud Work/A painting
+given good painting 0.4
+expect waiting
+let go
+expect not purse 350
+click hud Work/Close
+# The card of a workplace.
+given need mira energy 90
+given need mira hunger 90
+given at mira 52.5,4.4
+expect open Duty
+wait 20
+hold hud Duty/Follow
+given purse 340
+expect waiting
+let go
+expect doing mira shift

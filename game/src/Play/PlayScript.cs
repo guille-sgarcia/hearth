@@ -749,7 +749,7 @@ public partial class PlayScript : Node
             // What a click there would really take: someone else may stand in front.
             var hit = _input.Aim(screen);
             if (hit.PersonId == id && !Covered(screen)) return (screen, "");
-            if (hit.PersonId == id) { why = $"a panel is over them: {Path(Cover(screen)!)}"; continue; }
+            if (hit.PersonId == id) { why = "a panel is over them"; continue; }
             why = $"a click there takes {hit.PersonId ?? hit.ObjectId ?? "the floor"}";
         }
         return (null, why);
@@ -780,8 +780,7 @@ public partial class PlayScript : Node
     }
 
     /// <summary>Whether a panel of the HUD lies over this point.</summary>
-    bool Covered(Vector2 at) => Cover(at) != null;
-    Control? Cover(Vector2 at) => Controls(GetTree().Root).FirstOrDefault((c) => c.MouseFilter == Control.MouseFilterEnum.Stop && Clear(c) && new Rect2(Vector2.Zero, c.Size).HasPoint(c.GetGlobalTransformWithCanvas().AffineInverse() * at));
+    bool Covered(Vector2 at) => Controls(GetTree().Root).Any((c) => c.MouseFilter == Control.MouseFilterEnum.Stop && Clear(c) && new Rect2(Vector2.Zero, c.Size).HasPoint(c.GetGlobalTransformWithCanvas().AffineInverse() * at));
 
     (Vector2?, string) OnGround(string spot)
     {
@@ -865,14 +864,6 @@ public partial class PlayScript : Node
         var w = what.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         // given touch jonah mira high five: the two bodies at it now, whatever the sim has them at
         if (w[0] == "touch") return _people.Stage(w[1], w[2], string.Join(' ', w[3..])) ? null : "one of them is not there, there is no such touch, or it is not for their ages";
-        // given focus PutBack: the keyboard is there, as after many a Tab
-        if (w[0] == "focus")
-        {
-            if (Find(string.Join(' ', w[1..])) is not { } part) return "no such control on screen";
-            Hearth.Hud.Glass.Nav.On = true;
-            part.GrabFocus();
-            return part.HasFocus() ? null : "it does not take the keyboard";
-        }
         // given face mira sad: how they feel, held for the look of it
         if (w[0] == "face") { _people.Felt[w[1]] = w[2]; return null; }
         // given style 2: how people are drawn, as the picture settings change it
@@ -995,6 +986,8 @@ public partial class PlayScript : Node
                         foreach (var group in world.Society.Groups.Where((g) => g.MemberIds.Contains(id)).ToList()) world.Society.Groups.Remove(group);
                     return Actions.OfferSocial(world, who, w[2], w[3]) is var line && SocialModel.SharedGroup(world, w[1], w[2]) != null ? null : line;
                 case "mood" when Who(w[1]) is { } who: who.Emotion = new Emotion { Name = w[2], Strength = 0.9 }; return null;
+                // given begun ID: what waited first on their list has begun, and is off it
+                case "begun" when Who(w[1]) is { Queue.Count: > 0 } who: who.Queue = who.Queue.Skip(1).ToList(); return null;
                 // given affinity ID AMOUNT: where they stand in the list of people
                 case "affinity":
                     Relationships.ShiftAffinity(world, me.Id, w[1], Num(w[2]) - Relationships.AffinityBetween(world, me.Id, w[1]));
