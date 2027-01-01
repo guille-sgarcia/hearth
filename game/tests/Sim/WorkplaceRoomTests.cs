@@ -199,16 +199,19 @@ public class WorkplaceRoomTests
         var lesson = new TownEvent { Id = "school-0", Kind = "school", Title = "At school", Venue = site.Id, X = 130.0, Z = 6.1, Radius = 1.7 };
         var pupils = world.Agents.Take(5).ToList();
         foreach (var pupil in pupils) (pupil.X, pupil.Z, pupil.Story) = (site.DoorX, 1.7, 0);
-        var taken = new HashSet<(float, float)>();
+        // (All to their places first: while one is walked out below the world runs, and the rest may stir.)
+        var places = new List<Spot>();
         foreach (var pupil in pupils)
         {
-            var place = Happenings.SpotFor(world, lesson, pupil);
+            places.Add(Happenings.SpotFor(world, lesson, pupil));
+            (pupil.X, pupil.Z) = (places[^1].X, places[^1].Z);
+        }
+        var taken = new HashSet<(float, float)>();
+        foreach (var place in places)
+        {
             Assert.False(Grid.BodyBlocked(place.X, place.Z, Grid.PINCH_RADIUS), $"{place}");
             // Still at the lesson there, as the sim counts it (Actions.BeginEvent), and not shut in behind the bench.
             Assert.True(Math.Sqrt(Math.Pow(place.X - lesson.X, 2) + Math.Pow(place.Z - lesson.Z, 2)) < lesson.Radius + .6);
-            Assert.True(WalksOut(world, pupil, site, place.X, place.Z), $"shut in at {place}");
-            (pupil.X, pupil.Z) = (place.X, place.Z);
-            Actions.CancelAction(world, pupil);
             var seat = WorkSpots.Of(At(place.X, place.Z, "linger", "linger") with { LingerAt = "school" });
             if (taken.Count == 4) { Assert.Null(seat); continue; }
             Assert.NotNull(seat);
@@ -219,6 +222,11 @@ public class WorkplaceRoomTests
             Assert.True(Math.Sin(seat.Value.Yaw) < -.9);
         }
         Assert.Equal(4, taken.Count);
+        foreach (var place in places)
+        {
+            var (empty, alone) = Living();
+            Assert.True(WalksOut(empty, alone, site, place.X, place.Z), $"shut in at {place}");
+        }
         // Whoever walks past a desk with nothing to do with the lesson does not sit down at it.
         var (x, z) = WorkSpots.Seats().First();
         Assert.Null(WorkSpots.Of(At(x, z, "idle", "idle")));
