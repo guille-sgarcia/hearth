@@ -113,3 +113,33 @@ The one wrong conviction (950189, the stairs) comes out the same on the merge co
 | the constable from the town | 29 % | 72 % | 0 | 0 | 1 |
 
 These shares count every case, also those that cannot be proven. Counted the same way before these mends (1,277 cases, 420 killings, without the lead): careful 67 % and 88 %, resident 36 % and 78 %, hasty 26 % and 65 %, town 28 % and 72 %. On the 1,144 cases that can be compared, the right ones went from 939 to 908 (careful), 734 to 718 (resident), 594 to 552 (hasty) and 658 to 659 (town). Part of that is the merge, which shifts the cases themselves. Residents and the town stay below the aim of 35 to 50 % for killings; nothing was tuned for it. How rare it is has not been measured again.
+
+## After the second review (b06dfc99)
+The same 1,277 cases (420 killings, 857 attempts; 801001, 930001, 910001 and 950001, 360 seeds each) before and after its six points, both on next 5ce3e908:
+
+| How it is worked | killings before | now | attempts before | now | wrong arrests now | wrong convictions |
+|---|---|---|---|---|---|---|
+| a careful player | 255 (61 %) | 275 (65 %) | 739 (86 %) | 756 (88 %) | 0 of 1,040 | 0 |
+| a resident officer | 144 (34 %) | 134 (32 %) | 653 (76 %) | 662 (77 %) | 0 of 809 | 0 |
+| a hasty player | 92 (22 %) | 88 (21 %) | 539 (63 %) | 535 (62 %) | 19 of 1,111 | 0 |
+| the constable from the town | 115 (27 %) | 119 (28 %) | 606 (71 %) | 608 (71 %) | 0 of 794 | 0 |
+
+**Hours** (96 lanes, `HEARTH_HOURS="seed count"`), sightings of the one who did it : of others. Over an hour before 106:137, half an hour to an hour before 127:78, just before 129:105, just after 63:87.
+
+### What stops a resident and the town in a killing
+`HEARTH_OPEN="seed,seed,..."` (`WhyOpenTests`), 125 killings from 910001 to 910400, as they stand on the seventh day:
+
+| | resident | town |
+|---|---|---|
+| solved in 7 days | 43 | 36 |
+| open: the proof is there and nobody has gone for it | 55 | 61 |
+| open: never enough against the one who did it | 13 | 13 |
+| open: enough once, but it has faded, been cleaned or gone | 7 | 8 |
+| open: arrested, or proved and about to be | 7 | 7 |
+| stopped by the lead of 10 | 0 | 0 |
+| stopped by the lab alone | 0 | 0 |
+| solved by day 14 / day 21 | 60 / 72 | 59 / 74 |
+
+- **Resident:** asks 4 of 9 people, those at the scene, and is then idle (4 days in the median). In 33 of the 55, what the unasked know would have been enough by itself.
+- **Town:** asks 7, once and calmly, and never comes back. In 28 of the 61, what people kept to themselves would have been enough by itself; it never looks at the stall or in a suspect's house (9 and 12).
+- Nothing is tuned for it yet.

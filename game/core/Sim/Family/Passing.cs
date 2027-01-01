@@ -256,6 +256,7 @@ public static class Passing
         if (id == "ash") return;
         world.Households.Remove(home);
         world.Life?.Tidy.Remove(id);
+        world.Life?.Works?.Table?.Remove(id);
     }
 
     /// <summary>Children and little ones in a home with nobody grown go to live with someone who is.</summary>
