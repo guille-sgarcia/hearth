@@ -111,7 +111,7 @@ public static class SocialOffers
         if (b == "chat" && pose == "walk")
         {
             var coming = target.Action?.Type == "go" && target.Action.Next!.Type == "talk";
-            if (coming) return SocialReply.Accept($"{name} is in.");
+            if (coming) return SocialReply.Accept($"{name}: \"Yes, all right.\"");
             return SocialReply.Change("walk", $"{name} keeps walking: \"Walk with me.\"");
         }
         if (b == "walk" && mood == "Hungry" && pose != "eat") return SocialReply.Change("meal", $"{name} is hungry: \"Not a walk. I'd rather eat.\"");
@@ -168,7 +168,7 @@ public static class SocialOffers
             };
         }
         if (b == "meal" && pose != "eat" && mood != "Hungry") return SocialReply.Change("chat", $"{name} isn't eating. \"We can just talk.\"");
-        return SocialReply.Accept($"{name} is in.");
+        return SocialReply.Accept($"{name}: \"Yes, all right.\"");
     }
 
     public static SocialMenu SocialMenuOf(World world, Agent actor, Agent target)
@@ -488,7 +488,7 @@ public static class SocialOffers
     static SocialResult JoinIn(World world, Agent actor, Agent target)
     {
         var existing = SocialModel.GroupOf(world, target.Id);
-        if (existing == null) return Enact(world, actor, target, "chat", $"{First(target)} is in.");
+        if (existing == null) return Enact(world, actor, target, "chat", $"{First(target)}: \"Yes, all right.\"");
         if (!existing.MemberIds.Contains(actor.Id))
         {
             if (Rhythm.On(world)) SocialModel.DropMember(world, actor.Id);

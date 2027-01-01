@@ -47,6 +47,8 @@ public sealed class StoryErrand : JsObject
     public double? Sent { get; set; }
     /// <summary>When the player last had one of them at something else (optional: older saves have none).</summary>
     public double? Held { get; set; }
+    /// <summary>The player has answered that they go (optional: older saves do not say).</summary>
+    public bool? Asked { get; set; }
     /// <summary>Marks paid for what they carry, and the household that paid (<see cref="StoryAnswer.Price"/>). Gone once it is given, or taken back.</summary>
     public double? Paid { get; set; }
     public string? PaidBy { get; set; }
@@ -145,11 +147,18 @@ public static class Errands
         return false;
     }
 
+    /// <summary>On the way to one, or at it: what the player has them do next comes first.</summary>
+    internal static bool At(World world, Agent agent)
+    {
+        foreach (var errand in All(world)) if (errand.Who.Contains(agent.Id) && Channels.RunningActivities(agent).Any((action) => (action.Label ?? action.Next?.Label) == errand.Label)) return true;
+        return false;
+    }
+
     /// <summary>What somebody is about now, for whoever asks why: "Taking a loaf to Nia".</summary>
     public static string? Of(World world, string id) => All(world).FirstOrDefault((errand) => Life.Now(world) >= errand.From && errand.Who.Contains(id))?.Label;
 
     /// <summary>Set one going. False when it cannot be as things are.</summary>
-    internal static bool Begin(StoryView view, string key, double paid = 0)
+    internal static bool Begin(StoryView view, string key, double paid = 0, bool asked = false)
     {
         if (view.Def.Doing(key) is not { } doing || doing.Go(view) is not { } going) return false;
         var now = Life.Now(view.World);
@@ -161,6 +170,7 @@ public static class Errands
             // (After a person, until they are to be had: today, or tomorrow.)
             From = from, Until = going.Until ?? from + (going.At.StartsWith("person:", StringComparison.Ordinal) ? 1900 : 600), Carry = going.Carry ? true : null,
         };
+        if (asked || LifeGoals.Played(view.World, view.Me)) errand.Asked = true;
         if (paid > 0) (errand.Paid, errand.PaidBy) = (paid, view.Me.HouseholdId);
         if (going.Spot is { } spot) (errand.X, errand.Z) = (spot.X, spot.Z);
         Director.StateOf(view.World).Errands.Add(errand);
@@ -183,7 +193,7 @@ public static class Errands
                 continue;
             }
             // (Mended by somebody else, say, or paid, or made up meanwhile: there is nothing left to go for, and it is said why.)
-            if (doing.While?.Invoke(view) == false || now >= errand.From && errand.Met == null && !doing.Anyway && view.Def.Answers.Any((answer) => answer.Goes == errand.Key) && !view.Def.Still(view))
+            if (doing.While?.Invoke(view) == false || now >= errand.From && errand.Met == null && !doing.Anyway && view.Def.Answers.Any((answer) => answer.Goes == errand.Key) && (view.Other != null || Situations.Complete(errand.Kind, null, null)) && !view.Def.Still(view))
             {
                 End(state, errand, view, new Told((doing.Moot ?? view.Def.Past)(view), false, false));
                 continue;
@@ -206,7 +216,7 @@ public static class Errands
                     if (there.Count > 0) errand.Waited = (errand.Waited ?? 0) + 1;
                 }
                 // (Nobody's to send: they get on with their day, and what cannot be is said when its time is up.)
-                if (people.Any((agent) => !Consent.Told(agent) && !Consent.Moves(world, errand.Me, agent))) { errand.Later = true; continue; }
+                if (people.Any((agent) => !Consent.Told(agent) && !Consent.Moves(world, errand.Me, agent, errand.Asked == true))) { errand.Later = true; continue; }
                 // (The player has them at something: that comes first. They go when it is done and they have stood a while.)
                 var held = false;
                 foreach (var agent in Host(world, errand) is { } called ? people.Append(called).Distinct() : people)
@@ -270,13 +280,8 @@ public static class Errands
             if (Director.Find(view.World, id) is { Life: { } life } agent)
             {
                 if (errand.Carry == true && life.Carry == "groceries") (life.Carry, life.CarryUntil) = (null, null);
-                foreach (var action in Channels.RunningActivities(agent).ToList()) if (action.Label == errand.Label)
-                    {
-                        // (What the player has told them to do next is still to be done.)
-                        var next = agent.Queue;
-                        Actions.StopAction(view.World, agent);
-                        if (agent.Role == "player" && next is { Count: > 0 }) agent.Queue = next;
-                    }
+                // (What the player has told them to do next is still to be done.)
+                if (Channels.RunningActivities(agent).Any((action) => action.Label == errand.Label)) Consent.Ended(view.World, agent);
             }
         Director.Done(view, errand.Key, told);
     }

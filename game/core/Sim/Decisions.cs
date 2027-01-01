@@ -421,8 +421,11 @@ public static class Decisions
         double? leaveIn = null;
         CommuteJob? morning = null;
         var hungerBeforeWork = 25.0;
+        var keeps = Care.Keeps(world, agent);
         void Consider(double score, Intent intent)
         {
+            // (The only one at home with a little one stays in.)
+            if (keeps && Care.LeavesHome(world, agent, intent)) return;
             if (!Upbringing.Allows(world, agent, intent) || Headway.Avoids(world, agent, intent) || Leisure.Spent(world, agent, intent)) return;
             // Keep the morning free of errands that would run past departure.
             // Care and pressing needs can still make someone late.

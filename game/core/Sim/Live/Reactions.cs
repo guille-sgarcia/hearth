@@ -127,13 +127,13 @@ public static class Reactions
     /// <summary>Nothing on, or only strolling: free to stop, turn aside or walk over.</summary>
     static bool AtLeisure(World world, Agent agent)
     {
-        if (agent.Role == "player" || !Autonomy.Full(agent) || (agent.Queue?.Count ?? 0) > 0 || SocialModel.GroupOf(world, agent.Id) != null) return false;
+        if (agent.Role == "player" || !Autonomy.Full(agent) || !Consent.Yields(agent, Consent.Breaks.Wish) || (agent.Queue?.Count ?? 0) > 0 || SocialModel.GroupOf(world, agent.Id) != null) return false;
         var running = Channels.RunningActivities(agent);
         return running.Count == 0 || (running.Count == 1 && running[0].Type == "go" && running[0].Next?.Type == "idle" && running[0].Next!.Label == null);
     }
 
     /// <summary>Only sitting about, with nothing waiting to be done after.</summary>
-    static bool Seated(World world, Agent agent) => agent.Role != "player" && Autonomy.Full(agent) && (agent.Queue?.Count ?? 0) == 0
+    static bool Seated(World world, Agent agent) => agent.Role != "player" && Autonomy.Full(agent) && Consent.Yields(agent, Consent.Breaks.Wish) && (agent.Queue?.Count ?? 0) == 0
         && SocialModel.GroupOf(world, agent.Id) == null && SocialModel.PostureOf(agent) == "sit";
 
     static ReactionRecord? Show(World world, Agent agent, string kind, Agent target, Memory? trigger = null)

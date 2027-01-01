@@ -250,6 +250,7 @@ public static partial class Actions
 
     public static void CancelAction(World world, Agent agent)
     {
+        Consent.SetAside(agent);
         if (agent.Life != null) agent.Life.SelfDirected = null;
         var talk = Channels.LiveTalk(agent);
         var running = Channels.RunningActivities(agent);
@@ -309,6 +310,7 @@ public static partial class Actions
     /// </summary>
     public static void StopAction(World world, Agent agent)
     {
+        Consent.SetAside(agent);
         if (agent.Role == "player" && agent.Life != null)
         {
             agent.Life.IdleSince = null;

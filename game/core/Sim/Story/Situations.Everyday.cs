@@ -48,20 +48,20 @@ public static partial class Situations
                 Feel(v, v.Other!, v.Me, ("friendship", 5), ("closeness", 4));
                 return $"{v.O} enjoyed the evening at {v.M}'s, and has said so";
             }),
-            A("green", "Go and sit on the Green", "You may meet somebody, or nobody", (v) => 0.3 + Fun(v) * 0.2, (v) => $"{v.M} is going to sit on the Green for a while").Goes("green").Then(2, 4, (v) =>
+            A("green", "Go and sit on the Green", "You may meet somebody, or nobody", (v) => 0.3 + Fun(v) * 0.2, (v) => $"{v.M} is going to sit on the Green for a while").Goes("green").Alone().Then(2, 4, (v) =>
             {
                 Recall(v, v.Me, "story", v.Well == true ? "Sat on the Green, and had company" : "Sat on the Green by myself for a while", null, v.Well == true ? 0.4 : 0.1, 42);
                 return v.Well == true ? $"{v.M} is glad to have gone out to the Green that day" : $"{v.M} liked the quiet on the Green, though nobody else was about";
             }),
-            A("home", "Have a quiet evening at home", "Restful, and no company", (v) => 0.5 - Soc(v) * 0.35, (v) => $"{v.M} is staying at home {EveningWord(v)}").Goes("home").Then(2, 4, (v) =>
+            A("home", "Have a quiet evening at home", "Restful, and no company", (v) => 0.5 - Soc(v) * 0.35, (v) => $"{v.M} is staying at home {EveningWord(v)}").Goes("home").Alone().Then(2, 4, (v) =>
             {
                 var low = v.Me.Needs.Social < 30;
                 Recall(v, v.Me, "story", low ? "Too many evenings by myself" : "A quiet evening at home did me good", null, low ? -0.25 : 0.3, 42);
                 return low ? $"{v.M} is lonelier than before" : $"{v.M} felt better for the quiet evening";
             }))
         {
-            Still = (v) => v.Me.Needs.Social < 65 && !BadBlood(v, v.Me, v.Other!),
-            Past = (v) => BadBlood(v, v.Me, v.Other!) ? $"{v.M} and {v.O} have fallen out since, and nobody is asked over" : $"{v.M} has had company since, and the evening is no longer empty",
+            Still = (v) => v.Me.Needs.Social < 65 && Quiet(v) && !BadBlood(v, v.Me, v.Other!),
+            Past = (v) => !Quiet(v) ? $"{v.M} has somewhere to be {EveningWord(v)} after all" : BadBlood(v, v.Me, v.Other!) ? $"{v.M} and {v.O} have fallen out since, and nobody is asked over" : $"{v.M} has had company since, and the evening is no longer empty",
             Errands = new[]
             {
                 D("over", (v) => Round(v, v.Me, $"An evening at {v.M}'s", 45, "chat", v.Me, v.Other!), (v) =>
@@ -194,7 +194,7 @@ public static partial class Situations
                 Recall(v, v.Other!, "kind", $"{v.M} carried my shopping home", v.Me, 0.6, 56);
                 Feel(v, v.Other!, v.Me, ("trust", 7), ("friendship", 5));
                 return $"{v.O} has told {v.M} what a help that was";
-            }),
+            }).When((v) => !Commute.AtHome(v.Other!)),
             A("stories", "Ask them about the old days", "An evening at their house, and some long stories", (v) => 0.2 + Soc(v) * 0.4 + Fun(v) * 0.1, (v) => $"{v.M} is going to spend the evening with {v.O} {EveningWord(v)}").Goes("stories").Then(3, 5, (v) =>
             {
                 if (BadBlood(v, v.Me, v.Other!)) return Soured(v);
@@ -338,12 +338,12 @@ public static partial class Situations
                 Both(v, v.Me, v.Other!, ("closeness", 5), ("friendship", 4));
                 return $"{v.M} and {v.O} would like to do that again";
             }),
-            A("sun", "Sit out in the sun", "Restful, and it does you good", (v) => 0.35 + Fun(v) * 0.15, (v) => $"{v.M} is going out to sit in the sun").Goes("sun").Then(2, 4, (v) =>
+            A("sun", "Sit out in the sun", "Restful, and it does you good", (v) => 0.35 + Fun(v) * 0.15, (v) => $"{v.M} is going out to sit in the sun").Goes("sun").Alone().Then(2, 4, (v) =>
             {
                 Recall(v, v.Me, "story", "Sat in the sun, and did nothing at all", null, 0.35, 42);
                 return $"{v.M} felt better for that day in the sun";
             }),
-            A("work", "Get things done at home", "The house will look better. The fine day will be gone", (v) => 0.2 + Dil(v) * 0.4 + Neat(v) * 0.2, (v) => $"{v.M} is staying in to get things done").Goes("tidy").Then(2, 4, (v) =>
+            A("work", "Get things done at home", "The house will look better. The fine day will be gone", (v) => 0.2 + Dil(v) * 0.4 + Neat(v) * 0.2, (v) => $"{v.M} is staying in to get things done").Goes("tidy").Alone().Then(2, 4, (v) =>
             {
                 Recall(v, v.Me, "story", "Got a lot done at home on my day off", null, 0.25, 42);
                 return $"{v.M} is glad to have got those things done";
@@ -429,7 +429,7 @@ public static partial class Situations
         new("messy_house", "The house is a mess", 1, (v) => Alone(v, v.Me) && Life.TidyOf(v.World, v.Me.HouseholdId) < 50 ? new(Friendly(v, 24)) : null,
             (v) => $"{HomeName(v, v.Me)} needs tidying, and {v.M} is the only one there to do it.",
             (v) => Neat(v) > 0.5 ? $"It bothers {v.M}." : $"{v.M} can live with it, up to a point.",
-            A("clean", "Clean it from top to bottom", "Tiring, and the house will be a pleasure to come home to", (v) => 0.3 + Neat(v) * 0.4 + Dil(v) * 0.15, (v) => $"{v.M} is going to clean the whole house").Goes("clean").Then(2, 4, (v) =>
+            A("clean", "Clean it from top to bottom", "Tiring, and the house will be a pleasure to come home to", (v) => 0.3 + Neat(v) * 0.4 + Dil(v) * 0.15, (v) => $"{v.M} is going to clean the whole house").Goes("clean").Alone().Then(2, 4, (v) =>
             {
                 var kept = Life.TidyOf(v.World, v.Me.HouseholdId) >= 50;
                 Recall(v, v.Me, "story", kept ? "Cleaned the house, and it has stayed clean" : "Cleaned the house, and it is a mess again", null, kept ? 0.35 : -0.15, 44);
@@ -442,7 +442,7 @@ public static partial class Situations
                 Feel(v, v.Me, v.Other!, ("friendship", 6), ("trust", 5));
                 return $"{v.M} is still grateful for {v.O}'s help with the house";
             }),
-            A("live", "Live with it", "No work today, and it will not get better by itself", (v) => 0.45 - Neat(v) * 0.35, (v) => $"{v.M} is leaving the house as it is").Then(3, 5, (v) =>
+            A("live", "Live with it", "No work today, and it will not get better by itself", (v) => 0.45 - Neat(v) * 0.35, (v) => $"{v.M} is leaving the house as it is").Alone().Then(3, 5, (v) =>
             {
                 var worse = Life.TidyOf(v.World, v.Me.HouseholdId) < 40;
                 if (worse) Mood(v, v.Me, "The state of the house", -3, "tense", 20);
@@ -479,7 +479,7 @@ public static partial class Situations
                 Recall(v, v.Other!, "story", $"{v.M} asked for my advice", v.Me, 0.4, 46);
                 return v.Well != false ? $"{v.M} is keeping at it, as {v.O} said" : $"{v.M} is keeping at it, whatever {v.O} says";
             }),
-            A("evening", "Give it a whole evening", "Tiring, and you will feel you are getting somewhere", (v) => 0.25 + Dil(v) * 0.45, (v) => $"{v.M} is giving it the whole evening").Goes("evening").Then(3, 5, (v) =>
+            A("evening", "Give it a whole evening", "Tiring, and you will feel you are getting somewhere", (v) => 0.25 + Dil(v) * 0.45, (v) => $"{v.M} is giving it the whole evening").Goes("evening").Alone().Then(3, 5, (v) =>
             {
                 var done = LifeGoals.Current(v.Me) != v.Ref;
                 Recall(v, v.Me, "story", done ? "I gave it that evening, and it was worth it" : "Gave a whole evening to what I want most", null, 0.35, 46);
@@ -489,7 +489,7 @@ public static partial class Situations
             {
                 Cheer(v.Me, 8);
                 return $"{v.M} put it out of mind for the evening";
-            }).Then(3, 5, (v) =>
+            }).Alone().Then(3, 5, (v) =>
             {
                 var same = LifeGoals.Current(v.Me) == v.Ref;
                 Recall(v, v.Me, "story", same ? "Let a week go by without doing much about it" : "Wanting something else now", null, -0.05, 40);

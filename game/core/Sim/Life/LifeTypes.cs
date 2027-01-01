@@ -75,6 +75,8 @@ public sealed class AgentLife : JsObject
     public bool? SelfDirected { get; set; }
     /// <summary>The player told them to do what they are at, and has gone on to control somebody else (<see cref="Consent"/>).</summary>
     public bool? Told { get; set; }
+    /// <summary>What they were told to do and had to leave for something that could not wait, oldest first: taken up again after (<see cref="Consent"/>).</summary>
+    public List<QueuedUse>? Aside { get; set; }
     public double? IdleSince { get; set; }
     public double? PracticeDay { get; set; }
     public Dictionary<string, double>? PracticeGains { get; set; }

@@ -57,7 +57,7 @@ public static class FamilyCapture
                 // (Someone else has them in arms, or is at the cot: nothing to press.)
                 var need = away || infant.Asleep || infant.Held is { } by && by != player.Id || world.Objects.Any((obj) => obj.Id == cot && obj.OccupantId is { } at && at != player.Id) || cot.Length == 0 || Care.Neediest(world, player.HouseholdId) != infant ? "" : Care.NeedOf(infant);
                 return new HudLittle(infant.Id, infant.Name.Split(' ')[0], infant.Years < 1 ? "baby" : $"{Math.Floor(infant.Years):0} years old",
-                    away ? $"staying with {Family.NameOf(world, infant.StaysWith)}" : infant.Held != null ? $"{Care.Word(infant)}, with {Family.NameOf(world, infant.Held)}" : Care.Word(infant), !away && infant.Crying != null, cot, need, Care.LabelOf(need));
+                    away ? infant.StaysWith == Care.MINDER ? "with the childminder" : $"{(infant.Day == true ? "with" : "staying with")} {Family.NameOf(world, infant.StaysWith)}" : infant.Held != null ? $"{Care.Word(infant)}, with {Family.NameOf(world, infant.Held)}" : Care.Word(infant), !away && infant.Crying != null, cot, need, Care.LabelOf(need));
             }).ToList(),
             Pupils = world.Agents.Where((agent) => agent.HouseholdId == player.HouseholdId && !Grown.Is(agent)).Select((agent) =>
                 new HudPupil(agent.Id, Life.First(agent), Upbringing.Report(world, agent), Upbringing.CanSend(world, agent))).ToList(),

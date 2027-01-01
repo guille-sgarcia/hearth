@@ -23,7 +23,7 @@ public sealed record StoryCard(string Id, string Kind, string Title, string Me, 
 /// day comes for what was set going: things that have moved on are said to have. What there is to do about it, people go
 /// and do (<see cref="Errands"/>), and it has happened when they have.
 /// <para>
-/// The played household has a clock of its own, two days to four and a half between one thing and the next; the rest of
+/// The played household has a clock of its own, a day and a half to three days between one thing and the next; the rest of
 /// the lane has another. Nothing comes up twice in <see cref="REST"/> days, nobody is in two in a row, and nothing at all
 /// comes to a house in grief, to somebody asleep, at work or at a wedding, or to a house with a child two days old.
 /// </para>
@@ -31,7 +31,7 @@ public sealed record StoryCard(string Id, string Kind, string Title, string Me, 
 public static class Director
 {
     /// <summary>Situations open to the player at once, and past ones kept.</summary>
-    public const int AT_ONCE = 1, KEEP = 110;
+    public const int AT_ONCE = 1, KEEP = 110, KEPT_OPEN = 8;
     /// <summary>Days in which no kind comes to a household more than twice while anything else could, and to no one person twice at all.</summary>
     const double SEASON = 84;
     /// <summary>Days after something came up at a neighbour's before the same can come to the played household.</summary>
@@ -47,15 +47,13 @@ public static class Director
     /// <summary>Days between one and the next on the lane: at least, and how many more it may be (short waits oftener than long ones).</summary>
     const double GAP = 1, SPREAD = 3.6;
     /// <summary>The same for the played household.</summary>
-    const double OWN_GAP = 1.8, OWN_SPREAD = 2.2, OWN_LET_BE = 2.5;
+    const double OWN_GAP = 1.5, OWN_SPREAD = 1.7, OWN_LET_BE = 2;
     /// <summary>Days without anything for the played household after which it need not be so new, nor they so rested.</summary>
     const double DRY = 3.5, DRY_REST = 16, DRY_LET_BE = 0.7;
     /// <summary>And after this many, anything that is so, if it was not so last week.</summary>
     const double PARCHED = 5, PARCHED_REST = 11, PARCHED_LET_BE = 0.4;
     /// <summary>How long the player has.</summary>
     public const double WAITS = 1440;
-    /// <summary>Minutes a card waits for its household to be played again.</summary>
-    const double AWAY = 60;
     /// <summary>The answer that was none.</summary>
     public const string NONE = "none";
 
@@ -98,9 +96,10 @@ public static class Director
             if (Consent.Ours(world, ask.Me)) ask.Left = null;
             else
             {
-                // (Another household is being played, or they have moved to one. Back within the hour, it is still there; after that they are a neighbour,
-                // and do as neighbours do.)
-                if (now - (ask.Left ??= now) < AWAY) continue;
+                // (Another household is being played, or they have moved to one. The card waits for as long as it said it would, and is there when they are
+                // played again; after that they are a neighbour, and do as neighbours do.)
+                ask.Left ??= now;
+                if (now < ask.Until && view.Def.Still(view)) continue;
                 state.Open.Remove(ask);
                 state.NextOwn = Math.Min(state.NextOwn, Soon(world, now));
                 if (!view.Def.Still(view)) Overtaken(world, view, ask.Since);
@@ -124,12 +123,12 @@ public static class Director
         var hour = Commute.MinuteOfDay(world.Clock.Minute) / 60;
         if (hour is >= 8 and < 21.5) foreach (var row in state.Later.Where((row) => now >= row.Due).ToList()) Come(world, state, row);
         Endings.Tick(world, state);
-        if (state.Open.Count == 0 && (now >= state.NextOwn || now >= LastOwn(world, state) + OWN_GAP * 1440 && now > OWN_GAP * 1440))
+        if (!state.Open.Any((ask) => Consent.Ours(world, ask.Me)) && (now >= state.NextOwn || now >= LastOwn(world, state) + OWN_GAP * 1440 && now > OWN_GAP * 1440))
         {
             // (Somebody who has waited long is looked in on each half hour: a storm or a tired evening is over by the next look.)
             var due = now >= state.NextOwn || now - Math.Max(LastOwn(world, state), 0) > PARCHED * 1440;
             // (Somebody on their own has fewer things that fit them: a little further apart, or they have had them all before the season is out.)
-            if (Begin(world, state, now, true, !due)) state.NextOwn = Some(world, now, world.Agents.Count((agent) => LifeGoals.Played(world, agent)) == 1 ? OWN_GAP * 1.6 : OWN_GAP, OWN_SPREAD, "own");
+            if (Begin(world, state, now, true, !due)) state.NextOwn = Some(world, now, world.Agents.Count((agent) => LifeGoals.Played(world, agent)) == 1 ? OWN_GAP * 1.3 : OWN_GAP, OWN_SPREAD, "own");
             else if (due) state.NextOwn = Soon(world, now);
         }
         if (now >= state.NextAt) state.NextAt = Begin(world, state, now, false, false) ? Some(world, now, GAP, SPREAD, "gap") : Soon(world, now);
@@ -217,6 +216,7 @@ public static class Director
     {
         var line = view.Def.Past(view);
         StateOf(world).Past.Add(new StoryPast { Id = view.Id, Kind = view.Def.Id, Me = view.Me.Id, Other = view.Other?.Id, Third = view.Third?.Id, Answer = "", Day = Math.Floor(at / 1440), At = at, Line = line });
+        if (StateOf(world).Past.Count > KEEP) StateOf(world).Past.RemoveAt(0);
         Life.Tell(world, line, Who(view), false, "story", 40);
         return line;
     }
@@ -276,6 +276,7 @@ public static class Director
             if (agent.Life == null || LifeGoals.Played(world, agent) != own || busy.Contains(agent.Id) || agent.Id == last && !dry || Taken(world, agent)) continue;
             foreach (var def in Situations.ALL)
             {
+                if (def.Called) continue;
                 if (rare && (def.Weight < RARE || had.Contains(def.Id))) continue;
                 // (The same card never comes to the same person twice in a season, and to their household twice; a third time only
                 // when they have waited most of a week and nothing else fits.)
@@ -320,7 +321,7 @@ public static class Director
     /// <summary>Set one going now, if it holds for this person (a test, a preview, a script). False when it does not.</summary>
     public static bool Start(World world, string kind, string meId)
     {
-        if (!On(world) || Situations.Def(kind) is not { } def || Find(world, meId) is not { Life: not null } me || StateOf(world).Open.Count >= AT_ONCE) return false;
+        if (!On(world) || Situations.Def(kind) is not { } def || Find(world, meId) is not { Life: not null } me || StateOf(world).Open.Count((ask) => Consent.Ours(world, ask.Me)) >= AT_ONCE) return false;
         if (def.Young == Grown.Is(me) || def.Find(new StoryView(world, def, me, null, null, null)) is not { } at) return false;
         Raise(world, new StoryView(world, def, me, at.Other, at.Third, at.What) { Ref = at.Ref });
         return true;
@@ -345,14 +346,34 @@ public static class Director
         }
         return new StoryCard(ask.Id, ask.Kind, view.Def.Title, view.Me.Id, view.Other?.Id, view.Def.Cause(view), view.Def.Text(view), view.Def.Answers.Where((answer) => answer.If?.Invoke(view) != false).OrderBy((answer) => Life.Hash(world, ask.Id, answer.Id)).Select((answer) => new StoryChoice(answer.Id, answer.Label(view), answer.Hint)).ToList(), ask.Until)
         {
-            By = $"Without an answer by {Time.FormatClock(ask.Until % 1440)}{(Math.Floor(ask.Until / 1440) > Math.Floor(world.Clock.Day) ? " tomorrow" : "")}, nothing is done",
+            By = $"Without an answer by {Time.FormatClock(ask.Until % 1440)}{(Math.Floor(ask.Until / 1440) > Math.Floor(world.Clock.Day) ? " tomorrow" : "")}, {view.Def.Else}",
         };
+    }
+
+    /// <summary>A card with fewer minutes than this to answer in is gone in half a minute at top speed.</summary>
+    const double SHORT = 240;
+
+    /// <summary>Is there something to answer that will not wait long: a card of the evening, or the day's at work?</summary>
+    public static bool Pressing(World world) => !world.LifeOff && (WorkMoments.Waiting(world) != null || world.Life?.Story?.Open.Any((ask) => Consent.Ours(world, ask.Me) && Situations.Def(ask.Kind)?.Waits <= SHORT) == true);
+
+    /// <summary>
+    /// The pace the clock should have: down to the ordinary one when something pressing comes up, and back to what it was (kept in <paramref name="held"/>) once it is
+    /// answered. A pace the player sets meanwhile is the player's. Null: as it is.
+    /// </summary>
+    public static double? Pace(bool pressing, double scale, ref double? held, ref bool was)
+    {
+        var came = pressing && !was;
+        was = pressing;
+        if (came && scale > Time.DEFAULT_TIMESCALE) { held = scale; return Time.DEFAULT_TIMESCALE; }
+        if (held is not { } before || pressing && scale == Time.DEFAULT_TIMESCALE) return null;
+        held = null;
+        return !pressing && scale == Time.DEFAULT_TIMESCALE ? before : null;
     }
 
     /// <summary>The player's word on it. Returns how it went, to show.</summary>
     public static (bool Ok, string Line) Answer(World world, string askId, string answerId)
     {
-        if (askId.StartsWith(GOAL, StringComparison.Ordinal)) return Find(world, askId[GOAL.Length..]) is { } whose ? LifeGoals.Turn(world, whose, answerId) : (false, "That has passed");
+        if (askId.StartsWith(GOAL, StringComparison.Ordinal)) return Find(world, askId[GOAL.Length..]) is { } whose && LifeGoals.Played(world, whose) ? LifeGoals.Turn(world, whose, answerId) : (false, "That has passed");
         if (world.Life?.Story is not { } state || state.Open.FirstOrDefault((ask) => ask.Id == askId) is not { } open || !Consent.Ours(world, open.Me) || See(world, open) is not { } view) return (false, "That has passed");
         // (Settled some other way while the card lay there: that is the answer.)
         if (!view.Def.Still(view)) { state.Open.Remove(open); return (false, Overtaken(world, view, open.Since)); }
@@ -371,6 +392,7 @@ public static class Director
     static string Resolve(World world, StoryView view, StoryAnswer answer, bool own)
     {
         var state = StateOf(world);
+        if (answer.Alone) view = view with { Other = null, Third = null };
         var told = answer.Price > 0 && !Link.SpendPurse(world, view.Me, answer.Price, view.Me.HomeChunkId, "story") ? new Told($"{view.M} no longer had {answer.Price.Written()} marks for that", false, false) : answer.Do(view);
         var line = told.Line;
         state.Past.Add(new StoryPast { Id = view.Id, Kind = view.Def.Id, Me = view.Me.Id, Other = view.Other?.Id, Third = view.Third?.Id, Answer = answer.Id, Day = Math.Floor(view.Since / 1440), At = view.Since, Line = line });
@@ -389,7 +411,7 @@ public static class Director
             return line;
         }
         // They have set out, and that is all that has happened yet.
-        if (Errands.Begin(view, answer.Goes, answer.Price)) return line;
+        if (Errands.Begin(view, answer.Goes, answer.Price, own)) return line;
         line = view.Def.Doing(answer.Goes)!.Missed(view) + Errands.Return(world, view.Me.HouseholdId, answer.Price);
         (state.Past[^1].Line, state.Past[^1].Done) = (line, false);
         Life.Tell(world, line, Who(view), false, "story", own ? 56 : 40);

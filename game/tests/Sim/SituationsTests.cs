@@ -174,7 +174,7 @@ public class SituationsTests
         ["illness"] = (w) => { P(w, "mira").Needs.Energy = 18; Like(w, "mira", "nia", 60); Off(w, "nia"); return "mira"; },
         ["keepsake"] = (w) => { w.Life!.Family!.People.Add(new TreePerson { Id = "edie", Name = "Edie Ellison", Frame = "feminine", Died = 4, Aged = 81 }); w.Life.Family.Keepsakes.Add(new Keepsake { From = "edie", Holder = "mira", What = "brass compass", Day = 4 }); return "mira"; },
         ["chores"] = (w) => { w.Life!.Tidy["ash"] = 12; (P(w, "mira").Traits.Neatness, P(w, "jonah").Traits.Neatness) = (0.9, 0.1); return "mira"; },
-        ["house_row"] = (w) => { Life.Relocate(w, P(w, "nia"), "ash"); Life.Relocate(w, P(w, "soren"), "ash"); SocialModel.Nudge(w, "nia", "soren", ("resentment", 50)); SocialModel.Nudge(w, "soren", "nia", ("resentment", 50)); return "mira"; },
+        ["house_row"] = (w) => { Life.Relocate(w, P(w, "nia"), "ash"); Life.Relocate(w, P(w, "soren"), "ash"); SocialModel.Nudge(w, "nia", "soren", ("resentment", 50)); SocialModel.Nudge(w, "soren", "nia", ("resentment", 50)); Holds(w, "nia", "argument", "soren", -0.6, 1, "Soren read my letters"); return "mira"; },
         ["rent"] = (w) => { Purse(w, "mira", 40, 14); Purse(w, "nia", 90); Like(w, "mira", "nia", 50); (w.Life!.Purse ??= new HomeBook()).Better["ash-fridge"] = 1; foreach (var bed in w.Objects.Where((o) => o.ChunkId == "ash-house" && ObjectActions.FixtureOf(o) == "bed").Take(1)) w.Life.Purse.Better[bed.Id] = 1; return "mira"; },
         ["grief_day"] = (w) =>
         {
@@ -195,6 +195,7 @@ public class SituationsTests
         ["report"] = (w) => { Child(w, "mira", 11, "Wilf"); return "mira"; },
         ["dare"] = (w) => { w.Clock.Day = 13; w.Life!.Minute = Math.Floor(Life.Now(w)); Child(w, "nia", 11, "Dot"); return Child(w, "mira", 10, "Wilf"); },
         ["den"] = (w) => { w.Clock.Day = 13; w.Life!.Minute = Math.Floor(Life.Now(w)); var dot = Child(w, "nia", 9, "Dot"); var wilf = Child(w, "mira", 10, "Wilf"); Like(w, dot, wilf, 45); return wilf; },
+        ["own_place"] = (w) => { var bond = Bond(w, "mira", "jonah"); (bond.Romance, bond.Mover, bond.LeftHome) = ("ex", "mira", P(w, "nia").HouseholdId); return "mira"; },
         ["answers"] = (w) => { w.Clock.Day = 16; w.Clock.Minute = 15.2 * 60; w.Life!.Minute = Math.Floor(Life.Now(w)); Child(w, "nia", 12, "Dot"); return Child(w, "mira", 12, "Wilf"); },
     };
 
@@ -202,7 +203,7 @@ public class SituationsTests
     [Fact]
     public void EachKnowsWhomItIsAbout()
     {
-        foreach (var def in Situations.ALL)
+        foreach (var def in OPEN)
         {
             var w = Set(def.Id, out var id);
             var found = def.Find(new StoryView(w, def, P(w, id), null, null, null))!;
@@ -215,18 +216,21 @@ public class SituationsTests
         Assert.Empty(Copy(damaged).Life!.Story!.Open);
     }
 
-    public static IEnumerable<object[]> Kinds() => Situations.ALL.Select((def) => new object[] { def.Id });
+    /// <summary>(Those that come only when they are called for have tests of their own: RoundEightTests.)</summary>
+    static readonly Situation[] OPEN = Situations.ALL.Where((def) => !def.Called).ToArray();
+
+    public static IEnumerable<object[]> Kinds() => OPEN.Select((def) => new object[] { def.Id });
 
     [Fact]
     public void EachHasACauseTwoAnswersAndMostAreGoneAndDone()
     {
         Assert.Equal(Situations.ALL.Length, Situations.ALL.Select((def) => def.Id).Distinct().Count());
-        Assert.Equal(Situations.ALL.Select((def) => def.Id).OrderBy((id) => id), FACTS.Keys.OrderBy((id) => id));
+        Assert.Equal(OPEN.Select((def) => def.Id).OrderBy((id) => id), FACTS.Keys.OrderBy((id) => id));
         foreach (var def in Situations.ALL)
         {
             Assert.True(def.Answers.Length >= 2, def.Id);
             Assert.Equal(def.Answers.Length, def.Answers.Select((answer) => answer.Id).Distinct().Count());
-            Assert.All(def.Answers, (answer) => Assert.True(answer.Later != null, $"{def.Id}/{answer.Id} comes to nothing"));
+            if (!def.Called) Assert.All(def.Answers, (answer) => Assert.True(answer.Later != null, $"{def.Id}/{answer.Id} comes to nothing"));
             Assert.All(def.Answers, (answer) => Assert.True(answer.Goes == null || def.Doing(answer.Goes) != null && def.Doing(answer.Ends) != null, $"{def.Id}/{answer.Id} has nowhere to go"));
         }
         // Fewer than there were, and played out.

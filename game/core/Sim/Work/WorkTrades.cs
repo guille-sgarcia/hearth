@@ -133,7 +133,7 @@ public static partial class WorkMoments
                 Way(C, "Climb up and strike the bell by hand", Hint(C, "Three cold hours, and it may bring the boat in"), "They hit the bell every minute for three hours. The boat came in on it like a dog to a whistle", G(boss: 11, crew: 6, tire: 16) with { Mood = "Still hearing the bell", Felt = 4 },
                     new(3, 6, "Somebody has hung a new rope on the harbour bell, plaited, with a knot in it at just the height of {me}'s hand. Nobody at the desk will own to it", G(crew: 7, boss: 3), "A new rope on the bell, at my height", 0.7)),
                 Way(C, "Light the lamps along the wall", Hint(C, "Less tiring, and it may be enough"), "Nineteen lamps. The boat came in, slowly, asking which of them was the harbour", G(boss: 5, tire: 7, crew: 2)),
-                (a) => Dil(a) > 0.42),
+                (a) => Dil(a) > 0.42, (w, _, _) => Weathers.WeatherOf(w).Kind == "fog"),
         };
     }
 
@@ -190,7 +190,7 @@ public static partial class WorkMoments
                 Way(C, "Give a little extra until there is a new weight", Hint(C, "Fair to customers, and it costs the stall a little"), "Every customer went off with more than they paid for, and one came back to say so", G(boss: -2, skill: 3),
                     new(4, 6, "Word has gone round that you get full measure at the stall now. There was a queue. {B} asked it what it was for, and it said {me}", G(boss: 13, marks: 5), "Full measure, and a queue", 0.6)),
                 Way(C, "Hide the false weight, and say nothing", Hint(C, "It costs nothing, until the inspector is back"), "The weight is under the turnips, and nobody has asked for it", G(boss: 2) with { Mood = "Fourteen ounces", Felt = -3 },
-                    new(4, 7, "The inspector of weights has been to the stall with a small brass box. {B} has paid two marks and is not surprised at all, this time, but looking at {me}", G(boss: -8, marks: -2), "Fined for two ounces", -0.4)),
+                    new(4, 7, "The inspector of weights has been to the stall with a small brass box. {B} has paid two marks and is not surprised at all, this time, but looking at {me}", G(boss: -8), "Fined for two ounces", -0.4)),
                 (a) => Dil(a) > 0.42),
             Trade(C, "small thief", "A very small customer has put a very large plum down a very small shirt. {M} has seen. {B} has not. The plum shows.",
                 Way(C, "Offer them a bag for the plum", Hint(C, "Kind, and they may remember it"), "They took the bag, and paid with a button, and it was a good button", G(crew: 5) with { Mood = "Paid with a button", Felt = 5 },
@@ -306,7 +306,7 @@ public static partial class WorkMoments
                     new(5, 9, "The top row has set. Every tree in it. {B} took {me} up to see, and did not say anything, and picked a leaf, and put it in a pocket", G(boss: 10) with { Mood = "The top row has set", Felt = 10 }, "The top row set, because we sat up", 0.8)),
                 Way(C, "Go to bed, and hope", Hint(C, "You sleep, and the frost may kill the blossom"), "They lay and listened to nothing happening, which is what frost sounds like", G(tire: -4),
                     new(4, 7, "The top row is brown at the edges, and there are no bees in it. {B} has said that it cannot be helped, very evenly, to {me}, three times", G(boss: -9), "The top row went", -0.45, 0.55, new(4, 7, "It did not come, that night. {B} says it was luck, and looks at {me} as though they had spent it", G(boss: -2), "Slept through a frost that never came", -0.1))),
-                (a) => Dil(a) > 0.42, (w, a, b) => Seasons.TemperatureOf(w) < 9),
+                (a) => Dil(a) > 0.42, (w, a, b) => Seasons.TemperatureOf(w) is > -2 and < 9 && Weathers.WeatherOf(w).Kind == "clear"),
             Trade(C, "ladder", "{M} is at the top of the long ladder, picking with both hands, and the third rung has just said something.",
                 Way(C, "Hold the ladder, and talk Tam down", Hint(C, "Slow, and it may keep {M} from falling"), "{M} got down, and looked up, and sat on the grass for a bit", G(crew: 12, day: -0.02),
                     new(3, 5, "{M} has mended the ladder, and carved a very small M and the first letter of {me}'s name on the third rung", G(crew: 7), "There is a rung with our letters on", 0.6)),
@@ -430,7 +430,7 @@ public static partial class WorkMoments
                 Way(C, "Let them sleep, and keep the fire in", Hint(C, "A kindness, and it breaks the rules"), "They woke at three, and read the last chapter as if they had been awake for the rest", G(day: 0.01) with { Mood = "Another log on", Felt = 4 },
                     new(4, 7, "The person from the window seat turns out to write for a newspaper, and has written about \"the last civil room on this coast\". {B} has read it aloud twice, looking at {me}, and {M} has taken down the sign", G(boss: 12, crew: 3), "\"The last civil room on this coast\"", 0.55)),
                 Way(C, "Wake them, and point to the sign", Hint(C, "By the rules, and somebody has to leave"), "They went off under a newspaper. {M} straightened the cushion", G(crew: 5, boss: -1)),
-                (a) => Soc(a) > 0.42),
+                (a) => Soc(a) > 0.42, (w, _, _) => Weathers.WeatherOf(w).Wet),
             Trade(C, "torn page", "The last page of the harbour history has been torn out, neatly, along a ruler. {M} has a list of suspects. {B} has gone rather pink, for {B}.",
                 Way(C, "Say the page must have come loose", Hint(C, "It protects {M}, and {B} may not believe you"), "\"It must have,\" said {B}, after a while. {M} is still working on the list", G(boss: 9, crew: -2),
                     new(4, 7, "The last page is back in the harbour history, pasted, by somebody who can paste. It has a drowning in it, and a name that is {B}'s. {B} has shown {me} which", G(boss: 13) with { Mood = "{B} showed me the page".Replace("{B}", "Petra"), Felt = 5 }, "{B} showed me the page", 0.55)),

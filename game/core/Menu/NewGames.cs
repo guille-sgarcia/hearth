@@ -42,7 +42,7 @@ public static class NewGames
     public const double CLASSIC_SEED = 7;
 
     /// <summary>The lane as it stands before anybody is chosen.</summary>
-    public static World Lane(string lane, double seed) => lane == FRESH ? Casts.CreateLane(seed) : Worlds.CreateFurnishedLane(seed);
+    public static World Lane(string lane, double seed, HouseholdPlan? own = null) => lane == FRESH ? Casts.CreateLane(seed, own?.People.Select((person) => person.First.Trim()).ToArray() ?? Array.Empty<string>()) : Worlds.CreateFurnishedLane(seed);
 
     /// <summary>The houses a household of one's own could have, empty ones first, then by how few would be displaced.</summary>
     public static List<StartHouse> Houses(World world) => Lodging.HOUSES
@@ -96,7 +96,7 @@ public static class NewGames
     {
         if (game.Own == null && game.Lane != FRESH) return Begin(game.Seed, game.HouseholdId, game.AgentId, chance);
         if (game.Own?.Problem() is { } wrong) throw new ArgumentException(wrong);
-        var world = Lane(game.Lane, game.Seed);
+        var world = Lane(game.Lane, game.Seed, game.Own);
         if (game.Own is not { } plan)
         {
             Fit(world, game);
@@ -138,6 +138,7 @@ public static class NewGames
             asked.Role = "player";
         }
         Guide.Begin(world);
+        Care.Begin(world);
         return world;
     }
 

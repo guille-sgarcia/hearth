@@ -115,12 +115,14 @@ public static class Passing
     {
         var next = close.OrderByDescending((row) => (Grown.Is(row.Who) ? 1000 : 0) + (row.Who.HouseholdId == agent.HouseholdId ? 400 : 0) + (row.Relation != "" ? 200 : 0) + row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).FirstOrDefault().Who;
         if (next == null) return;
-        agent.Role = "resident";
-        Actions.CancelAction(world, next);
-        next.Role = "player";
-        next.Queue = null;
-        world.Control ??= new Control();
-        (world.Control.WishX, world.Control.WishZ) = (0, 0);
+        // (What the player had told them before is still theirs to do.)
+        var told = Consent.Told(next);
+        Consent.Control(world, next);
+        if (!told)
+        {
+            Actions.CancelAction(world, next);
+            next.Queue = null;
+        }
         Actions.Notify(world, $"{Life.First(agent)} is gone. You carry on as {Life.First(next)}");
     }
 

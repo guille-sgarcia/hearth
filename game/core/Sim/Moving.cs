@@ -213,6 +213,8 @@ public static partial class HomeHousing
                 continue;
             }
             Actions.CancelAction(world, person);
+            // (What they were to do was to be done in the house they have left.)
+            if (person.Life != null) person.Life.Aside = null;
             person.Commute = null;
             var door = Arrival(world, person);
             (person.X, person.Z, person.Story) = (door.X, door.Z, 0);

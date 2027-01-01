@@ -90,7 +90,7 @@ public class RoundSevenTests
     public void ANeighbourSettlesNothingInTheNameOfThePlayedHousehold()
     {
         var (looked, settled) = (0, 0);
-        foreach (var def in Situations.ALL)
+        foreach (var def in Situations.ALL.Where((def) => !def.Called))
         {
             var made = SituationsTests.Set(def.Id, out var me);
             var found = def.Find(new StoryView(made, def, P(made, me), null, null, null))!;
@@ -148,13 +148,14 @@ public class RoundSevenTests
         Minute(w);
         Assert.Null(Director.Waiting(w));
         Assert.False(Director.Answer(w, ask.Id, "give").Ok);
-        // Back within the hour it is there.
+        // While it waits it is there when they come back.
         for (var i = 0; i < 30; i++) Minute(w);
         Control(w, "jonah");
         Minute(w);
         Assert.Equal(ask.Id, Director.Waiting(w)?.Id);
         // Away for good, they settle it themselves: and nothing of it that would be the played household's to say.
         Control(w, "nia");
+        S(w).Open[0].Until = Life.Now(w) + 60;
         for (var i = 0; i < 70; i++) Minute(w);
         Assert.Empty(S(w).Open);
         Assert.DoesNotContain(Assert.Single(S(w).Past).Answer, new[] { "lend" });

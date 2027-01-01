@@ -714,6 +714,7 @@ public static partial class Situations
             (v) => Say(v.Me, Of(v, v.Me)?.Kind == "argument" ? $"{v.M} keeps thinking about it, and of all that was not said." : $"{v.M} keeps thinking about it, and {v.O} has never heard how {v.M} feels.", ("gruff", $"\"I've nothing to say about it,\" says {v.M}, and plainly has."), ("old", $"\"Life is too short for this,\" says {v.M}, and is still angry."), ("teen", $"\"I'm fine,\" says {v.M}. \"I'm completely fine.\""), ("keen", $"\"I know exactly what I want to say to {v.O},\" says {v.M}."), ("shy", $"\"I always think of the right words days too late,\" says {v.M}.")),
             A("send", "Write them a letter", "You can choose your words. They may not answer", (v) => 0.35 + Dil(v) * 0.25 - Soc(v) * 0.1, (v) => $"{v.M} has written to {v.O}, and is taking the letter over").Goes("letter").Then(2, 4, (v) =>
             {
+                if (Unasked(v)) return $"{v.M} has had no answer to the letter yet";
                 if (Luck(v, "lines", 0.45 + Skills.Level(v.Me, "writing") * 0.1 + Fond(v, v.Other) * 0.2))
                 {
                     Both(v, v.Me, v.Other!, ("resentment", -22), ("friendship", 8), ("trust", 8));
@@ -726,7 +727,8 @@ public static partial class Situations
             }),
             A("go", "Talk to them about it", "It may clear the air, or start another row", (v) => 0.2 + Soc(v) * 0.5, (v) => $"{v.M} is going to talk to {v.O} about the quarrel").Goes("face").Then(3, 5, (v) =>
             {
-                var well = F(v, v.Other!, v.Me).Resentment + F(v, v.Me, v.Other!).Resentment < 40;
+                // (How it went is how it went, whatever they feel by now.)
+                var well = v.Well ?? F(v, v.Other!, v.Me).Resentment + F(v, v.Me, v.Other!).Resentment < 40;
                 Recall(v, v.Other!, well ? "kind" : "argument", well ? $"{v.M} came and talked it over with me" : $"{v.M} came to argue with me all over again", v.Me, well ? 0.5 : -0.45, 56);
                 return well ? $"{v.O} and {v.M} are on better terms again" : $"{v.O} and {v.M} are still at odds, and {v.O} wants to hear no more about it";
             }),
@@ -759,7 +761,7 @@ public static partial class Situations
                     var well = Luck(v, "face", 0.5 + Skills.Level(v.Me, "charisma") * 0.1);
                     Both(v, v.Me, v.Other!, ("resentment", well ? -26 : 8), ("closeness", 5));
                     if (well) { if (Of(v, v.Me) is { } m) m.Slant = (m.Slant ?? 0) * 0.4; } else Reactions.Stage(v.World, "row", v.Me, v.Other!);
-                    return well ? $"{v.M} and {v.O} talked the quarrel over, and it helped" : $"{v.M} and {v.O} talked about the quarrel, and it turned into another one";
+                    return Went(well ? $"{v.M} and {v.O} talked the quarrel over, and it helped" : $"{v.M} and {v.O} talked about the quarrel, and it turned into another one", well);
                 }, (v) => $"{v.M} and {v.O} did not get to talk about it"),
             },
         },

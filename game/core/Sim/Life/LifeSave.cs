@@ -62,6 +62,8 @@ public static class LifeSave
         if (life.Autonomy != null && life.Autonomy is not ("low" or "off")) life.Autonomy = null;
         if (life.IdleSince is double idle && (!double.IsFinite(idle) || idle < 0)) life.IdleSince = null;
         if (life.Autonomy == "off") { life.SelfDirected = null; life.IdleSince = null; }
+        life.Aside = life.Aside?.Where((one) => one != null && double.IsFinite(one.Hold) && (one.To == null ? !string.IsNullOrEmpty(one.ObjectId) && !string.IsNullOrEmpty(one.Verb) : double.IsFinite(one.To.X) && double.IsFinite(one.To.Z) && double.IsFinite(one.To.Story))).ToList();
+        if (life.Aside?.Count == 0) life.Aside = null;
         if (life.PracticeDay is not double day || !double.IsFinite(day)) life.PracticeDay = null;
         life.PracticeGains = life.PracticeGains?.Where(p => Skills.Known(p.Key) && double.IsFinite(p.Value))
             .ToDictionary(p => p.Key, p => Math.Clamp(p.Value, 0, Skills.DailyLimit));

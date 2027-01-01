@@ -39,13 +39,14 @@ public static partial class Actions
         if (intent.Type == "wander")
         {
             var state = world.Rng;
+            var indoors = Care.Keeps(world, agent);
             for (var i = 0; i < 8; i++)
             {
                 var rollX = Rng.RangeRng(state, Math.Max(Layout.BOUNDS.MinX + 1, agent.X - 7), Math.Min(Layout.BOUNDS.MaxX - 1, agent.X + 7));
                 state = rollX.State;
                 var rollZ = Rng.RangeRng(state, Math.Max(Layout.BOUNDS.MinZ + 1, agent.Z - 7), Math.Min(Layout.BOUNDS.MaxZ - 1, agent.Z + 7));
                 state = rollZ.State;
-                if (!Grid.BodyBlocked(rollX.Value, rollZ.Value, 0.05, StoryOf(agent)))
+                if (!Grid.BodyBlocked(rollX.Value, rollZ.Value, 0.05, StoryOf(agent)) && (!indoors || Layout.InsideClosedHouse(rollX.Value, rollZ.Value)?.Id == agent.HomeChunkId))
                 {
                     world.Rng = state;
                     Go(world, agent, rollX.Value, rollZ.Value, Followup.Idle());
@@ -191,6 +192,7 @@ public static partial class Actions
 
     static bool CanLeaveForWork(World world, Agent agent, bool beforeOpening = false)
     {
+        if (!Consent.Yields(agent, Consent.Breaks.Wish)) return false;
         var action = PostureOf(agent);
         // A bored walker can reset ThinkAt every minute. Check the work
         // deadline on the minute tick even if their next stroll isn't due.

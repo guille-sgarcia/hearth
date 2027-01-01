@@ -249,7 +249,24 @@ public static partial class Life
         if (state.Log.Count > 40) state.Log.RemoveAt(0);
         // The lane's feed (Town) carries every story line, toasted or not, for the neighbourhood board.
         Town.Post(world, "life", text, about.ToList());
-        if (notice) Actions.Notify(world, text);
+        if (notice && Concerns(world, about, kind)) Actions.Notify(world, text);
+    }
+
+    /// <summary>How well somebody of the household has to know them for their news to be worth a notice. (The journal and the board have all of it.)</summary>
+    const double KNOWN = 22;
+
+    /// <summary>Is this a notice for the one playing? What happens to their own is, and what happens to somebody one of them knows; who is whose friend at other people's houses is not.</summary>
+    internal static bool Concerns(World world, List<string> about, string kind)
+    {
+        Agent? player = null;
+        foreach (var agent in world.Agents) if (agent.Role == "player") { player = agent; break; }
+        if (player == null || about.Count == 0) return true;
+        var home = new List<Agent>();
+        foreach (var agent in world.Agents) if (agent.HouseholdId == player.HouseholdId) home.Add(agent);
+        foreach (var id in about) foreach (var one in home) if (one.Id == id) return true;
+        if (kind is "friends" or "drift" or "rivals" or "feud") return false;
+        foreach (var id in about) foreach (var one in home) if (SocialModel.Feelings(world, one.Id, id).Familiarity >= KNOWN) return true;
+        return false;
     }
 
     /// <summary>Notable memories about another person feel like this: the sum of slant × weight, firsthand counting double.</summary>

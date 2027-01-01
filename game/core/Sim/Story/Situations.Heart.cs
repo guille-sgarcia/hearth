@@ -21,7 +21,8 @@ public static partial class Situations
         new("note", "An unsigned love note", 5, (v) =>
             {
                 var other = One(v, Romance(v, "attracted").Where((a) => F(v, a, v.Me).Attraction >= F(v, v.Me, a).Attraction && a.HouseholdId != v.Me.HouseholdId && Life.PartnerOf(v.World, v.Me.Id) == null && Life.PartnerOf(v.World, a.Id) == null));
-                return other == null ? null : new(other);
+                // (Nobody says of the one being played that they wrote it.)
+                return other == null || Unasked(v with { Other = other }) ? null : new(other);
             },
             (v) => $"Somebody on the lane is attracted to {v.M}, and has written to say so.",
             (v) => $"There was a love note under the door, with no name on it. {v.M} thinks {v.O} may have written it.",
@@ -433,7 +434,7 @@ public static partial class Situations
             Waits = 240,
             Errands = new[]
             {
-                D("ask", (v) => To(v.Me, v.Other!, $"To ask {v.O} something", 12), (v) => { Both(v, v.Me, v.Other!, ("closeness", 6)); Mood(v, v.Me, "Going to cheat tomorrow", -2, "tense", 18); return $"{v.O} told {v.M} the answers"; }, (v) => $"{v.M} never got the answers from {v.O}"),
+                D("ask", (v) => To(v.Me, v.Other!, $"To ask {v.O} something", 12) with { Until = (Math.Floor(v.Since / 1440) + 1) * 1440 + 8 * 60 }, (v) => { Both(v, v.Me, v.Other!, ("closeness", 6)); Mood(v, v.Me, "Going to cheat tomorrow", -2, "tense", 18); return $"{v.O} told {v.M} the answers"; }, (v) => $"{v.M} never got the answers from {v.O}"),
                 D("learn", (v) => new Going("home:" + v.Me.HomeChunkId, "Studying for school", 90, v.Me) { Act = "stay", Until = Now(v) + 420 }, (v) => { Tire(v.Me, 6); Cheer(v.Me, -6); Learn(v, v.Me, "logic", 6); return $"{v.M} studied for an hour and a half"; }, (v) => $"{v.M} did not get round to studying"),
             },
         },

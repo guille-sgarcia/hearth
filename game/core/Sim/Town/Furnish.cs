@@ -265,7 +265,17 @@ public static class Furnish
                 agent.Channels?.Paused.RemoveAll((paused) => paused.Action.ObjectId == cot.Id);
             }
             // (One stood there by build mode is a piece of the house, and stays.)
-            if (cot.Id.StartsWith("raised-", StringComparison.Ordinal)) continue;
+            if (cot.Id.StartsWith("raised-", StringComparison.Ordinal))
+            {
+                // (Unless it came with the family, which nobody paid for.)
+                if (world.Buildings.TryGetValue(house, out var fitted) && fitted.Furniture.FirstOrDefault((item) => item.Id.StartsWith("newcomer-cot", StringComparison.Ordinal) && item.Paid == 0 && cot.Id.EndsWith(item.Id, StringComparison.Ordinal)) is { } brought)
+                {
+                    world.Buildings[house] = fitted with { Furniture = fitted.Furniture.Where((item) => item != brought).ToList() };
+                    world.BuildRevision += 1;
+                    BuildLife.PublishHousehold(world);
+                }
+                continue;
+            }
             world.Objects = world.Objects.Where((obj) => obj.Id != cot.Id).ToList();
             // (And out of the plan of an edited house, or it stood there again as soon as the house was next put up: but not in a loaded game.)
             if (!world.Buildings.TryGetValue(house, out var model) || Builtins.Of(model.AdoptedStructureId).FirstOrDefault((def) => def.ObjectId == cot.Id) is not { } own || !model.Furniture.Any((item) => item.Builtin == own.Id)) continue;

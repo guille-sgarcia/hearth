@@ -113,8 +113,8 @@ public static class StorySave
         // (Somebody who has died or left is still in the tree: the director says how it stands, and lets it go.)
         bool Here(string? id) => id != null && (ids.Contains(id) || Family.PersonOf(life.Family, id) != null);
         bool Whole(string? me, string? other, string? third) => Here(me) && (other == null || Here(other)) && (third == null || Here(third));
-        state.Open = (state.Open ?? new()).Where((ask) => ask != null && !string.IsNullOrEmpty(ask.Id) && Situations.Def(ask.Kind) != null && Situations.Complete(ask.Kind, ask.Other, ask.Third) && Whole(ask.Me, ask.Other, ask.Third) && double.IsFinite(ask.Until) && double.IsFinite(ask.Since)).Take(Director.AT_ONCE).ToList();
-        state.Later = (state.Later ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Director.Known(row.Kind, row.Answer) && (row.Kind.StartsWith("work:", StringComparison.Ordinal) || Situations.Complete(row.Kind, row.Other, row.Third)) && Whole(row.Me, row.Other, row.Third) && double.IsFinite(row.Due)).ToList();
+        state.Open = (state.Open ?? new()).Where((ask) => ask != null && !string.IsNullOrEmpty(ask.Id) && Situations.Def(ask.Kind) != null && Situations.Complete(ask.Kind, ask.Other, ask.Third) && Whole(ask.Me, ask.Other, ask.Third) && double.IsFinite(ask.Until) && double.IsFinite(ask.Since)).Take(Director.KEPT_OPEN).ToList();
+        state.Later = (state.Later ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Director.Known(row.Kind, row.Answer) && (row.Kind.StartsWith("work:", StringComparison.Ordinal) || Situations.Complete(row.Kind, row.Other, row.Third, row.Answer)) && Whole(row.Me, row.Other, row.Third) && double.IsFinite(row.Due)).ToList();
         foreach (var row in state.Later) row.Since = Finite(row.Since, 0);
         // (Bought and not given, however the row is damaged: paid back once, and never more than such a thing costs. A row without a number of its own is
         // nothing, and two rows of one purchase, by its number or by when who answered what, are one.)
@@ -125,8 +125,8 @@ public static class StorySave
             if (row.Paid is not { } marks || !(marks > 0) || price <= 0) (row.Paid, row.PaidBy) = (null, null);
             else row.Paid = Math.Min(marks, price);
         }
-        state.Errands = all.Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Situations.Def(row.Kind)?.Doing(row.Key) != null && Situations.Complete(row.Kind, row.Other, row.Third) && Whole(row.Me, row.Other, row.Third) && row.Who is { Count: > 0 } && row.Who.All(Here) && row.At != null
-            && new[] { row.X, row.Z, row.Minutes, row.From, row.Until, row.Met ?? 0, row.Sent ?? 0, row.Held ?? 0 }.All(double.IsFinite)).OrderByDescending((row) => row.Paid ?? 0).DistinctBy((row) => (row.Id, row.Key)).DistinctBy((row) => (row.Kind, row.Key, row.Me, row.Since)).ToList();
+        state.Errands = all.Where((row) => row != null && !string.IsNullOrEmpty(row.Id) && Situations.Def(row.Kind)?.Doing(row.Key) != null && Situations.Complete(row.Kind, row.Other, row.Third, row.Key) && Whole(row.Me, row.Other, row.Third) && row.Who is { Count: > 0 } && row.Who.All(Here) && row.At != null
+            && new[] { row.X, row.Z, row.Minutes, row.From, row.Until, row.Met ?? 0, row.Sent ?? 0, row.Held ?? 0 }.All(double.IsFinite)).OrderByDescending((row) => row.Paid ?? 0).DistinctBy((row) => (row.Id, row.Key)).DistinctBy((row) => (row.Kind, row.Key, row.Me, row.Since)).OrderBy((row) => all.IndexOf(row)).ToList();
         foreach (var lost in all.Where((row) => row.Paid != null && state.Errands.All((kept) => kept.Id != row.Id && (kept.Kind, kept.Key, kept.Me, kept.Since) != (row.Kind, row.Key, row.Me, row.Since))).DistinctBy((row) => row.Id).DistinctBy((row) => (row.Kind, row.Key, row.Me, row.Since)).ToList()) Errands.Settle(world, lost);
         foreach (var row in state.Errands) (row.Since, row.Label, row.Act, row.Tone) = (Finite(row.Since, 0), row.Label ?? "", row.Act ?? "talk", row.Tone ?? "chat");
         state.Past = (state.Past ?? new()).Where((row) => row != null && !string.IsNullOrEmpty(row.Kind) && double.IsFinite(row.Day)).TakeLast(Director.KEEP).ToList();
