@@ -78,7 +78,7 @@ public static class Commute
     // The resident lead is a minimum. A longer ride also needs time to reach the
     // street and walk from the stop. Allow for getting out of the house and the
     // pause between choices, then give the player a stable five-minute clock time.
-    internal static WorkJourney Plan(World world, Agent agent, CommuteJob job, bool onFoot = false, Spot? afterUse = null)
+    internal static WorkJourney Plan(World world, Agent agent, CommuteJob job, bool onFoot = false, Spot? afterUse = null, double? afterStory = null)
     {
         var site = job.Site;
         if (onFoot)
@@ -118,6 +118,8 @@ public static class Commute
                 minutes = Time.DEFAULT_TIMESCALE * (walk / Actions.WALK_SPEED + route.Seconds);
             }
         }
+        var floor = afterUse != null ? afterStory ?? 0 : agent.Story ?? 0;
+        if (floor != 0 && Rhythm.On(world)) minutes += Actions.StairsBetween(from, floor, HomeDoor(agent), 0) * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
         var margin = agent.Role != "player" ? 4 + 12 * Needs.TraitAxis(agent.Traits.Diligence, .5) : 18;
         // Keep the same deadline in rain. On a fine day any time actually
         // left over after boarding can go towards walking the last stretch.

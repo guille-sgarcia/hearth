@@ -141,4 +141,29 @@ public class CabRideTests
             Occupy.SetWalkField(null);
         }
     }
+
+    [Fact]
+    public void WhoeverIsUpstairsLeavesInTimeForTheStairs()
+    {
+        // Seed 6: Mira read in the loft until it was time to go, by a reckoning that had her downstairs, and came 10.7 minutes late.
+        try
+        {
+            BuildLife.ResetPublished();
+            var w = Worlds.CreateLane(6);
+            SimLoop.Simulate(w, Time.SUBSTEP);
+            var me = w.Agents.Single(a => a.Role == "player");
+            var job = Commute.Schedule(w, me)!;
+            (me.X, me.Z, me.Story) = (10.4, 11.85, 0);
+            var below = Commute.Plan(w, me, job);
+            me.Story = 1;
+            var above = Commute.Plan(w, me, job);
+            _log.WriteLine($"{below.Minutes:0.0} min from downstairs, {above.Minutes:0.0} from the loft");
+            Assert.True(above.Minutes > below.Minutes + 4 && above.LeaveBy <= below.LeaveBy, $"{above.Minutes:0.0} and {below.Minutes:0.0}");
+        }
+        finally
+        {
+            BuildLife.ResetPublished();
+            Occupy.SetWalkField(null);
+        }
+    }
 }

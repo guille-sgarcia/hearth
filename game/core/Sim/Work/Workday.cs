@@ -27,7 +27,9 @@ internal static class Workday
         // Taking a snack out of the fridge queues the eating itself.
         if (offer.Clip == "snack") duration += UseMinutes("eat", 4);
         var spot = ObjectActions.ApproachOf(w, obj, a.Id, offer.Clip);
-        var there = Decisions.WalkMinutes(a, spot.X, spot.Z);
+        var floor = obj.Story ?? 0;
+        var there = Decisions.WalkMinutes(a, spot.X, spot.Z) +
+            Actions.StairsBetween(new Spot(a.X, a.Z), a.Story ?? 0, new Spot(spot.X, spot.Z), floor) * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
         // What is cooked is carried to the table and eaten there, and the table may be at the other end of the house.
         if (offer.Clip == "cook" && Actions.TableFor(w, a, obj) is { } table)
         {
@@ -35,8 +37,9 @@ internal static class Workday
             duration += UseMinutes(table.Offer.Clip, Disposition.Stay(w, a, table.Offer)) +
                 (Math.Abs(seat.X - spot.X) + Math.Abs(seat.Z - spot.Z)) * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
             spot = seat;
+            floor = table.Object.Story ?? 0;
         }
-        var due = Commute.Plan(w, a, job, afterUse: new Spot(spot.X, spot.Z)).LeaveBy;
+        var due = Commute.Plan(w, a, job, afterUse: new Spot(spot.X, spot.Z), afterStory: floor).LeaveBy;
         return w.Clock.Minute + there + duration <= due;
     }
 
