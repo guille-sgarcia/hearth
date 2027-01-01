@@ -203,7 +203,12 @@ public class HeadwayTests : IDisposable
         var world = Worlds.CreateLane(5);
         BuildLife.PublishHousehold(world);
         world.Clock.TimeScale = Time.PACE_SCALE[3];
-        for (var i = 0; i < 5 * 1440 / 0.45; i++) SimLoop.Simulate(world, 0.05);
+        for (var i = 0; i < 5 * 1440 / 0.45; i++)
+        {
+            SimLoop.Simulate(world, 0.05);
+            if (world.Clock.Day == 5 && world.Clock.Minute is > 1241 and < 1260 && i % 4 == 0)
+                foreach (var a in world.Agents.Where(a => a.Id is "adele")) System.IO.File.AppendAllText("/tmp/trace.txt", ($"TRACE {world.Clock.Minute:0.0} {a.Id} ({a.X:0.00},{a.Z:0.00}) {a.Action?.Type} {a.Action?.Label ?? a.Action?.Next?.Label} next {a.Action?.Next?.Type} {a.Action?.Next?.PartnerId} ev {a.Action?.EventId} stuck {a.Action?.Stuck} way {string.Join(";", (a.Action?.Waypoints ?? new()).Select(p => $"{p.X:0.0},{p.Z:0.0}"))} grp {SocialModel.GroupOf(world, a.Id)?.Id} h{a.Needs.Hunger:0} appt {SocialStories.Appointment(world, a)?.Kind} near {string.Join(" ", world.Agents.Where(o => o != a && Math.Abs(o.X - a.X) + Math.Abs(o.Z - a.Z) < 2.5).Select(o => $"{o.Id}({o.X:0.00},{o.Z:0.00} {(o.Channels?.Posture ?? o.Action)?.Type} {o.Action?.Label} {Channels.LiveTalk(o)?.PartnerId})"))} things {string.Join(" ", world.Objects.Where(o => Math.Abs(o.X - a.X) + Math.Abs(o.Z - a.Z) < 2.5).Select(o => $"{o.Id}({o.X:0.0},{o.Z:0.0})"))} blocked {Grid.BodyBlocked(a.X, a.Z)} {Grid.BodyBlocked(35.3, 12.3)}") + "\n");
+        }
         Assert.True(Headway.UsesOf(world).Count == 0, string.Join("\n", Headway.UsesOf(world)));
     }
 
