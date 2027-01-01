@@ -92,7 +92,8 @@ gestures. An umbrella, or a baby in arms, keeps its hands whatever the act wants
 `act ID` is an act as it plays, `do CLIP` one of its loops alone, `shot CLIP` a gesture; `list` names them all.
 
 In the running game, the script step `every WHO [from=N to=N]` has one person do everything their home offers, and fails where the hips sink
-below a seat or somebody walks or stands turned away from where they go.
+below a seat or somebody walks or stands turned away from where they go. Getting up out of a bed, a bath or off the floor is looked at on its own.
+`steady SECONDS PIECE FINISH,FINISH` paints a piece over and over while somebody is at it, and fails where a wall or a part of the piece leaps.
 
 `do CLIP+GESTURE` films a gesture over a loop (`do fork and plate+fork bite`). `tips` prints where the working ends of the spoon,
 knife, pen, fork, brush and cup go. In the Studio `--emotions=act-focus,act-laugh` shows the faces of the acts.
