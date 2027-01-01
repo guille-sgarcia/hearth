@@ -28,6 +28,7 @@ namespace Hearth.Play;
 /// close                 the window's own button (or the system's Quit)
 /// key B                 any Godot key name, "Shift+Tab" too
 /// drag right DX,DY      the mouse dragged with a button down; wheel up|down [N]
+/// strict                from here on the script stops at the first step that fails
 /// wait N                N frames; wait N minutes, of the sim; wait N seconds, of the clock on the wall; wait N seconds after the start
 /// see x,z[,yaw[,pitch[,distance]]]   set the camera (not input: to bring something on screen); see person ID; see follow
 /// picture PRESET        the picture's preset, not kept; recipe CHANGES, some of it changed (PictureRecipe.With)
@@ -102,16 +103,20 @@ public partial class PlayScript : Node
             GD.Print($"Script: no screen, the window is taken as {GetViewport().GetVisibleRect().Size}");
         }
         GD.Print($"Script: {_steps.Count} steps");
+        var strict = false;
         for (var i = 0; i < _steps.Count; i++)
         {
             string? wrong;
+            var (began, drawn) = (Godot.Time.GetTicksMsec(), Engine.GetProcessFrames());
+            if (_steps[i] == "strict") { strict = true; _passed++; GD.Print($"PASS {i + 1} strict"); continue; }
             try { wrong = await Do(_steps[i]); }
             catch (Exception error) { wrong = $"{error.GetType().Name}: {error.Message}"; }
             if (!IsInsideTree()) return;
             if (wrong == SKIP) { _skipped++; GD.Print($"SKIP {i + 1} {_steps[i]}  ({wrong})"); continue; }
             if (wrong == null) _passed++;
             else _failed++;
-            GD.Print($"{(wrong == null ? "PASS" : "FAIL")} {i + 1} {_steps[i]}{(wrong == null ? "" : $"  ({wrong})")}");
+            GD.Print($"{(wrong == null ? "PASS" : "FAIL")} {i + 1} {_steps[i]}{(wrong == null ? "" : $"  ({wrong})")}{FormattableString.Invariant($"  [{(Godot.Time.GetTicksMsec() - began) / 1000.0:0.0} s, {Engine.GetProcessFrames() - drawn} frames]")}");
+            if (strict && wrong != null) { GD.Print("Script: stopped at the first step that failed"); break; }
         }
         GD.Print($"Script: {_passed} passed, {_failed} failed{(_skipped > 0 ? $", {_skipped} skipped (pictures, without a screen)" : "")}");
         var code = _failed > 0 ? 1 : 0;
@@ -534,7 +539,7 @@ public partial class PlayScript : Node
         return null;
     }
 
-    async Task<string?> Click(string kind, string rest, bool press, bool twice = false, int repeats = 0)
+    async Task<string?> Click(string kind, string rest, bool press, bool twice = false)
     {
         Func<(Vector2? At, string Wrong)> where = kind switch
         {
@@ -594,18 +599,14 @@ public partial class PlayScript : Node
         }
         else if (over is { MouseFilter: Control.MouseFilterEnum.Stop }) return $"{Path(over)} is in the way";
         if (!press) return null;
-        // (Has the panel been painted again just before the click, so that its button is another one now, a hand clicks again. It is said, as it should be rare.)
         var button = kind == "hud" ? Find(rest) as BaseButton : null;
         var took = false;
         if (button != null) button.Pressed += () => took = true;
         Push(MouseButton.Left);
         await Frames(2);
-        if (button != null && !took && repeats <= 2 && !(IsInstanceValid(button) && button.IsInsideTree()))
-        {
-            GD.Print($"Script: {rest} was painted again under the pointer");
-            return await Click(kind, rest, press, twice, repeats + 1);
-        }
-        if (button != null && !took && IsInstanceValid(button)) GD.Print($"Script: {rest} did not take the press; over it is {(GetViewport().GuiGetHoveredControl() is { } there ? Path(there) : "nothing")}");
+        // (Not clicked again: whoever plays would have lost that click as well.)
+        if (button != null && !took)
+            return $"the click was lost: {(IsInstanceValid(button) && button.IsInsideTree() ? $"the button is at {button.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, button.Size)} now, the pointer at {_mouse}, over {(GetViewport().GuiGetHoveredControl() is { } there ? Path(there) : "nothing")}" : "the button was painted again under the pointer")}";
         if (!twice) return null;
         Push(MouseButton.Left, twice: true);
         await Frames(2);
@@ -1071,7 +1072,7 @@ public partial class PlayScript : Node
     // ---- What should be so --------------------------------------------------------------------------
 
     /// <summary>
-    /// <c>guide STEP</c> done · <c>guide gone</c> · <c>goal KEY</c> (or none, any) of the played person · <c>open NAME</c>, a
+    /// <c>guide STEP</c> done · <c>guide gone</c> · <c>goal KEY</c> (or none, any) of the played person · <c>ready NAME</c> or <c>grey NAME</c>, a button that can be pressed or not just now · <c>open NAME</c>, a
     /// node of that name showing · <c>text TEXT</c> readable somewhere · <c>alert PREFIX</c> · <c>pop ID</c>, a line over that
     /// person's head · <c>card NAME</c>, the card's title · <c>near ID</c>, the camera on that person · <c>doing ID WHAT</c>
     /// (a verb, clip or piece; nothing) · <c>listed WHAT</c> in the action list · <c>pace N</c> · <c>build on|off</c> ·
@@ -1085,6 +1086,7 @@ public partial class PlayScript : Node
         var state = _hud.State;
         // (On the title screen there is no HUD, only things to see.)
         if (w[0] == "open") return Named(arg) != null ? null : "it is not showing";
+        if (w[0] is "ready" or "grey") return Named(arg) is not BaseButton one ? "it is not showing" : one.Disabled == (w[0] == "grey") ? null : one.Disabled ? "it is greyed out" : "it is not greyed out";
         if (w[0] == "text") return Controls(GetTree().Root).Any((c) => Clear(c) && TextOf(c).Contains(arg, StringComparison.OrdinalIgnoreCase)) ? null : "it is not there";
         if (state == null) return "the HUD has nothing yet";
         switch (w[0])
