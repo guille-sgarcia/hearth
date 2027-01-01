@@ -83,13 +83,14 @@ public static class Commute
         var site = job.Site;
         if (onFoot)
         {
-            // A direct walk joins the lane at the house door. The cab graph
-            // goes back to a junction, a detour the pedestrian never makes.
+            // From the house door along the pavement, and straight across the road
+            // if it is on the other side. The cab graph goes back to a junction,
+            // a detour the pedestrian never makes.
             var start = AtHome(agent) ? HomeDoor(agent) :
                 Layout.InsideClosedHouse(agent.X, agent.Z) is { } host && Households.DoorStep(host.Id) is { } door
                     ? new Spot(door.X, door.Z) : new Spot(agent.X, agent.Z);
             var metres = double.Hypot(agent.X - start.X, agent.Z - start.Z) +
-                double.Hypot(site.DoorX - start.X, start.Z) + site.MinZ;
+                Math.Abs(site.DoorX - start.X) + Math.Abs(start.Z) + site.MinZ;
             var duration = metres * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
             // At faster paces rounding each corner consumes a longer step.
             var turns = 5 + Math.Max(1, world.Clock.TimeScale / Time.DEFAULT_TIMESCALE);

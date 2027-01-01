@@ -132,7 +132,7 @@ internal static class Workday
         static bool OnFoot(Agent p) => p.Action is { Type: "go", EventId: null, Next.Type: "idle" or "arrive" or "board" or "visit" or "use" } &&
             p.Action.Next.Verb is not ("sleep" or "care") && p.Needs.Energy > 25 &&
             p.Role == "resident" && Autonomy.Full(p) && p.SocialCooldown <= 0 && p.Queue is not { Count: > 0 } &&
-            Channels.LiveTalk(p) == null && p.Needs.Hunger > 22 && !Live.TalkedOut(p);
+            Channels.LiveTalk(p) == null && !Road.On(p.X, p.Z) && p.Needs.Hunger > 22 && !Live.TalkedOut(p);
 
         void Stop(Agent who, Agent friend)
         {

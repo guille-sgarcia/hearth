@@ -174,6 +174,21 @@ internal static class Road
         return (x - dir * SwerveX, dir > 0, SwerveWay);
     }
 
+    /// <summary>On the carriageway, not on a pavement.</summary>
+    public static bool On(double x, double z) => z > SOUTH_KERB && z < NORTH_KERB && x > WEST && x < EAST;
+
+    /// <summary>Of a straight step on foot, the metres that go along the road and the metres that go across it.</summary>
+    public static (double Along, double Across) OnFoot(double ax, double az, double bx, double bz)
+    {
+        var across = Math.Max(0, Math.Min(Math.Max(az, bz), NORTH_KERB) - Math.Max(Math.Min(az, bz), SOUTH_KERB));
+        var wide = Math.Abs(bz - az);
+        if (wide < 1e-9) return (az > SOUTH_KERB && az < NORTH_KERB ? Math.Abs(bx - ax) : 0, 0);
+        return (Math.Abs(bx - ax) * across / wide, across);
+    }
+
+    /// <summary>How far along the road somebody who crosses it may end up: nearly straight over.</summary>
+    public static double Slant(double across) => 0.25 * across + 0.1;
+
     /// <summary>Two cars nearer each other than they may be: room in front, behind and beside is counted in.</summary>
     public static bool TooNear(in CarPose a, in CarPose b, double ends, double sides)
     {

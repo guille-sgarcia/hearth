@@ -275,6 +275,13 @@ public static partial class Actions
         }
     }
 
+    /// <summary>Nobody stands about in the lane to talk: they go over to the pavement and talk there.</summary>
+    internal static void TalkOffTheRoad(World world)
+    {
+        foreach (var agent in world.Agents)
+            if (Road.On(agent.X, agent.Z) && StoryOf(agent) == 0 && Channels.LiveTalk(agent) != null && RideOf(agent) == null) ToTheKerb(world, agent);
+    }
+
     const string TO_THE_KERB = "kerb", AFTER_TALK = "after-talk";
 
     /// <summary>What becomes of a ride they got out of for something else: another car, once that is over.</summary>
