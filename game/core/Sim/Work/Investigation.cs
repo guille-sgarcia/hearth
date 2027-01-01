@@ -16,7 +16,6 @@ public sealed class PoliceOrder : JsObject
     public bool Phone { get; set; }
     public int Misses { get; set; }
     public string? Address { get; set; }
-    public bool Riding { get; set; }
     public double Left { get; set; }
 }
 

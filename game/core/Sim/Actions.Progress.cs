@@ -42,7 +42,8 @@ public static partial class Actions
             var bz = z - other.Z;
             var now = ax * ax + az * az;
             var next = bx * bx + bz * bz;
-            if (next > now + 1e-10) continue;
+            // (Away from a car's middle can still be further into the car.)
+            if (next > now + 1e-10 && !InsideCar(agent, other, x, z)) continue;
             return false;
         }
         return true;
@@ -309,11 +310,12 @@ public static partial class Actions
             .Where(other => JsMath.Hypot(other.X - goal.X, other.Z - goal.Z) > 0.3)
             .Select(other => new Avoid(other.X, other.Z, Bodies.BodyClearance(agent.Appearance, other.Appearance) + 0.05))
             .ToList();
+        AvoidCars(world, agent, story, goal.X, goal.Z, avoid);
         var path = Roomy(Grid.FindPath(agent.X, agent.Z, goal.X, goal.Z, story, avoid, Rhythm.On(world)), story, Rhythm.On(world));
         action.Replans = (action.Replans ?? 0) + 1;
         if (path == null || path.Count == 0) return false;
         var joined = path.Select(point => new Waypoint(point.X, point.Z, goal.Story)).Concat(points.Skip(end + 1)).ToList();
-        action.Waypoints = SmoothWaypoints(joined);
+        action.Waypoints = SmoothWaypoints(world, agent, joined);
         action.Stuck = 0;
         return true;
     }
@@ -887,6 +889,7 @@ public static partial class Actions
         var target = waypoints.Count > 0 ? waypoints[0] : null;
         if (target == null)
         {
+            if (action.Stage == AFTER_TALK && Channels.LiveTalk(agent) != null) return;
             StartFollowup(world, agent, action.Next!, action);
             return;
         }
@@ -1043,42 +1046,10 @@ public static partial class Actions
         }
     }
 
-    // A cab may head back to a junction before going forward. Opposing
-    // cabs then ask for each other's place every tick. Give them opposite
-    // sides of the carriageway without changing the route or the speed.
-    static bool PassOnLane(World world, Agent agent, Action action, Waypoint target, double distance, double step)
-    {
-        if (Math.Abs(target.Z - StreetMap.LANE_Z) > .01 || Math.Abs(agent.Z - StreetMap.LANE_Z) > 1.35) return false;
-        // Someone has just alighted here. Stop alongside them and let the
-        // ordinary arrival walk cover the last metre from this clear spot.
-        if (distance <= 1.75 && Bodies.BlockedByBody(world, agent, target.X, target.Z))
-        {
-            action.Waypoints!.RemoveAt(0);
-            action.Stuck = 0;
-            return true;
-        }
-        var side = target.X >= agent.X ? 1 : -1;
-        var z = StreetMap.LANE_Z + side * 1.3;
-        var dz = Math.Clamp(z - agent.Z, -step, step);
-        // Stay on this side until past the queue. Steering back to the
-        // centre immediately can put the next passenger in the way.
-        var dx = dz == 0 ? Math.Clamp(target.X - agent.X, -step, step) : 0;
-        // At fast pace a whole step spans three passengers. Pull up
-        // behind the one ahead even when the full step won't fit.
-        while (HitsBody(world, agent, agent.X + dx, agent.Z + dz))
-        {
-            if (Math.Abs(dx) < .08) return false;
-            dx *= .5;
-        }
-        if (dx == 0 && dz == 0) return false;
-        agent.X += dx;
-        agent.Z += dz;
-        action.Stuck = 0;
-        return true;
-    }
-
     static void ProgressRide(World world, Agent agent, Action action, double realSeconds)
     {
+        if (Rhythm.On(world)) { Drive(world, agent, action, realSeconds); return; }
+        // (The parity world keeps the rides its golden traces were recorded with.)
         var target = action.Waypoints!.Count > 0 ? action.Waypoints[0] : null;
         if (target == null)
         {
@@ -1098,7 +1069,6 @@ public static partial class Actions
         if (Bodies.BlockedByBody(world, agent, nextX, nextZ))
         {
             action.Stuck = (action.Stuck ?? 0) + realSeconds;
-            if (Rhythm.On(world) && action.Stuck > .3 && PassOnLane(world, agent, action, target, distance, step)) return;
             if (action.Stuck > RIDE_GIVE_UP)
             {
                 var aim = action.Aim!;

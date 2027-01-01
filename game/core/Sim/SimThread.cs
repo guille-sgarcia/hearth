@@ -206,7 +206,7 @@ public sealed class SimSnapshot
                 Verb = action?.Verb,
                 Stage = action?.Stage,
                 StageTime = action?.StageTime ?? 0,
-                Posture = action?.PoliceOrder?.Riding == true ? "ride" : body.Posture?.Type,
+                Posture = body.Posture?.Type,
                 Attention = action is { PoliceOrder.Task: "search", Waypoints: null } ? "search-ground" : body.Attention?.Type,
                 Climbing = action?.Waypoints is { Count: > 0 } way && (way[0].Story ?? agent.Story ?? 0) != (agent.Story ?? 0),
                 Walking = action?.Waypoints is { Count: > 0 } || agent.Role == "player" && world.Control is { } steer && (steer.WishX != 0 || steer.WishZ != 0),

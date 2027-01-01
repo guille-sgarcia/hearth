@@ -261,7 +261,6 @@ public static class PoliceDay
     {
         if (shift.Waypoints is not { Count: > 0 } path) return;
         var p = path[0];
-        if (PoliceTravel.Drive(w, a, shift, p, seconds)) return;
         if (shift.PoliceOrder is { } order && (path[^1].Story ?? 0) == (a.Story ?? 0) && double.Hypot(path[^1].X - a.X, path[^1].Z - a.Z) <= 1.45 &&
             PoliceTravel.Clear(a, path[^1]))
         {

@@ -136,6 +136,11 @@ For the sim they are gone at once. Nobody knows it, so **no screen may change in
 
 **For the new HUD:** a picture of them needs `HudPerson.Portrait` (right by itself) and, in `FaceStudio`, `Believed.Unfound(world, id)` for its `Sitter`, or after a load there is a pale figure for them alone.
 
+## How an officer gets there
+**On foot, for now.** Until cars kept to the road an officer drove along the middle of the lane by themselves (`PoliceTravel.Drive`); that is gone, because it would have gone through cabs and people. `PoliceTravel.Route` is a way on foot, `null` when there is none, and changes nothing: it is also asked only to see whether there is a way.
+
+What the road's part 3 puts in its place, as agreed: `PlanDrive` (the two kerbs, or null) asked from `Route`; `DriveOn` from `PoliceDay.Walk`, inside the shift and its order; `TakeAway` after `Jail.Taken`, which may say no, and then they walk as now (`Jail.Minute`); `SetPolice` for the livery (`TownLife` asks for it already, for whoever rides on a shift).
+
 ## Who looks after a child
 Today: whoever grown lives in the same household. Crime asks it in these places; when the story side's card (who minds a baby on working days) changes the meaning, they all have to ask that instead, best through one call in `Family`:
 
