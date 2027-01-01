@@ -585,7 +585,8 @@ public class LiveTests
         var topics = new Dictionary<string, int>();
         var outcomes = new Dictionary<string, int>();
         var gossip = 0;
-        while (w.Clock.Day < end)
+        // (An awkward moment comes some five times in a week, and in one week of sixteen not at all: for that one a second and a third may pass.)
+        while (w.Clock.Day < end || w.Clock.Day < end + 14 && !outcomes.ContainsKey("awkward"))
         {
             SimLoop.Simulate(w, step);
             foreach (var group in w.Society.Groups)
