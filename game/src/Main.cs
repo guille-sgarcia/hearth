@@ -435,7 +435,8 @@ public partial class Main : Node3D
     internal Readiness Ready => _ready ??= new Readiness(new Readiness.Hooks
     {
         Met = Met,
-        People = () => (_people.Built, _people.Agents, _people.BuildQueue == 0),
+        // (Those who pass by are cut in the same workshop.)
+        People = () => (_people.Built, _people.Agents, _people.BuildQueue == 0 && PeopleView.Pending == 0),
         Lane = () => _view.Batches.Done && _view.Materials.Flora is not { Done: false },
         Hud = () => _hudOff || _hud.Ahead && _hud.PaintedFor == _session.ControlledId,
     });
