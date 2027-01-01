@@ -253,6 +253,15 @@ public partial class Main : Node3D
         _air.Hour = _state.Hour;
         _air.Weather = _state.Weather;
         AddChild(_air);
+        // Even a save at the same hour can bring different weather and lamps.
+        _session.WorldReplaced += () =>
+        {
+            _litFrame = -1;
+            ReadSim();
+            _air.Hour = _state.Hour;
+            _air.Weather = _state.Weather;
+            _air.Settle();
+        };
 
         // Fewer distinct material shaders, so fewer pipelines to compile and keep (MaterialVariants).
         MaterialVariants.Watch(GetTree());
