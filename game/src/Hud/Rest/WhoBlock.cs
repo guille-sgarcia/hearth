@@ -116,12 +116,6 @@ public sealed partial class WhoBlock : Control, Pane.IGround
             Face.AddChild(ground);
             word.HorizontalAlignment = HorizontalAlignment.Center;
             word.RotationDegrees = -90;
-            Kit.Lit(word, true);
-            // (Its dark edge goes with the ground: green, blue, red.)
-            word.AddThemeColorOverride("font_outline_color", new Color(Kit.Ink, 0.16f));
-            word.AddThemeConstantOverride("outline_size", 2);
-            word.AddThemeColorOverride("font_shadow_color", new Color(Kit.Ink, 0.2f));
-            word.AddThemeConstantOverride("shadow_outline_size", 8);
             Face.AddChild(word);
             Face.AddChild(bust);
         }
@@ -159,6 +153,15 @@ public sealed partial class WhoBlock : Control, Pane.IGround
         protected override void Restyle()
         {
             var (top, foot) = Kit.Feeling(emotion);
+            // (On the green of a good mood the line that all white words on green have; on the other colours a thin one of no colour.)
+            Kit.Lit(word, true);
+            if (!Kit.Good(emotion))
+            {
+                word.AddThemeColorOverride("font_outline_color", new Color(Kit.Ink, 0.16f));
+                word.AddThemeConstantOverride("outline_size", 2);
+                word.AddThemeColorOverride("font_shadow_color", new Color(Kit.Ink, 0.2f));
+                word.AddThemeConstantOverride("shadow_outline_size", 8);
+            }
             ground.Glaze = new Glaze(top, foot, Radius: 20, Shadow: On ? 0.6f : 0, Rim: On ? 1 : 0.7f, Reach: 6);
         }
 

@@ -52,8 +52,11 @@ public static class Kit
         "hungry" or "restless" or "tense" or "uneasy" => (Hex("#ffcf87"), Hex("#ea8a2c")),
         "flirty" => (Hex("#f8b2d1"), Hex("#db6a9f")),
         "tired" or "bored" or "grubby" => (Hex("#bccad8"), Hex("#7a91a8")),
-        _ => (Hex("#a9ec86"), Hex("#54b94b")),
+        _ => GoodGround,
     };
+    static readonly (Color Top, Color Foot) GoodGround = (Hex("#a9ec86"), Hex("#54b94b"));
+    /// <summary>Its ground is the green one.</summary>
+    public static bool Good(string emotion) => Feeling(emotion) == GoodGround;
 
     // ---- Scale: one HUD unit is a pixel at 1080 high, and never less than 0.84 of one.
     public const float Least = 0.84f;

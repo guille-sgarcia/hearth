@@ -10,6 +10,9 @@ public sealed partial class Dimmer : ColorRect
     readonly ShaderMaterial look;
     Tween? motion;
     float dark;
+    /// <summary>It goes away while nothing is dark, and costs nothing then. (Not where it also holds back the pointer.)</summary>
+    public bool Rests { get => rests; init { rests = value; Visible = !value; } }
+    readonly bool rests;
 
     public Dimmer()
     {
@@ -35,9 +38,11 @@ public sealed partial class Dimmer : ColorRect
         var from = dark;
         dark = to;
         motion?.Kill();
-        if (!IsInsideTree()) { look.SetShaderParameter("dark", to); return; }
+        if (rests && to > 0) Visible = true;
+        if (!IsInsideTree()) { look.SetShaderParameter("dark", to); if (rests) Visible = to > 0; return; }
         motion = CreateTween();
         motion.TweenMethod(Callable.From<float>((v) => look.SetShaderParameter("dark", v)), from, to, Kit.Still ? 0.1 : 0.2);
+        if (rests && to <= 0) motion.TweenCallback(Callable.From(() => Visible = false));
     }
 
     static Shader? code;

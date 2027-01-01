@@ -62,3 +62,19 @@ expect clear ResidentQuestion PeopleMenu
 shot question-5-1920.png
 click hud ResidentQuestion/Accept
 expect not open ResidentQuestion
+# (The answer shuts the question, not the panel beside it.)
+expect open PeopleMenu
+click hud WorkAsk/Say no today
+expect not open WorkAsk
+expect open PeopleMenu
+# One that comes while choices are open: they go out of its way.
+key Escape
+click person jonah
+expect ring clear
+given question jonah
+given asked late
+wait 30
+expect open WorkAsk
+expect open ResidentQuestion
+expect open ActionCard
+expect ring clear

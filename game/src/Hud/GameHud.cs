@@ -178,7 +178,7 @@ public partial class GameHud : CanvasLayer
         warm.Covered = () => Muted;
         warmth.AddChild(warm);
         AddChild(warmth);
-        frame.AddChild(shade = new Dimmer());
+        frame.AddChild(shade = new Dimmer { Rests = true });
         reach = new ReachLabel(this);
         frame.AddChild(reach);
         frame.AddChild(person = new PersonLabel(this));
@@ -409,7 +409,7 @@ public partial class GameHud : CanvasLayer
             foreach (var child in parent.GetChildren().OfType<Control>())
                 foreach (var stop in Stops(child)) yield return stop;
         }
-        Nav.Order([.. popups.Open().SelectMany(Stops), .. Stops(aside), .. Stops(queue), .. guide.Stops, .. who.Stops, .. clock.Stops, .. bar.Stops, .. top.Stops, .. Stops(aside.World)]);
+        Nav.Order([.. popups.Open().SelectMany(Stops), .. Stops(work.Ask), .. Stops(family.Ask), .. Stops(aside), .. Stops(pages.Recap), .. Stops(queue), .. guide.Stops, .. who.Stops, .. clock.Stops, .. bar.Stops, .. top.Stops, .. Stops(aside.World)]);
     }
 
     /// <summary>Where the lower right corner of a panel goes: over the row that opens it.</summary>
@@ -473,6 +473,15 @@ public partial class GameHud : CanvasLayer
         Ordered();
     }
 
+    /// <summary>The cards on show that wait for an answer.</summary>
+    IEnumerable<Control> Questions()
+    {
+        if (aside.Asks && aside.IsVisibleInTree()) yield return aside;
+        if (Kit.Shown(work.Ask)) yield return work.Ask;
+        if (Kit.Shown(family.Ask)) yield return family.Ask;
+    }
+
+    int told;
     readonly List<(Control Card, Vector2 Size, Vector2 At)> seated = new();
     Vector2 seatedFrame;
     /// <summary>
@@ -484,9 +493,8 @@ public partial class GameHud : CanvasLayer
     void SeatQuestions()
     {
         const float air = 14;
-        Control? ask = Kit.Shown(work.Ask) ? work.Ask : Kit.Shown(family.Ask) ? family.Ask : null;
         var asks = aside.Asks;
-        if (ask == null && !asks) { seated.Clear(); return; }
+        if (!Questions().Any()) { seated.Clear(); told = 0; return; }
         var by = OldScale / AppliedScale;
         List<ChoiceRing.Box> Air(IEnumerable<Rect2> those) => those.Select((r) => BoxOf(r.Grow(air))).ToList();
         // (The ring goes round them, not they round the ring.)
@@ -499,12 +507,12 @@ public partial class GameHud : CanvasLayer
         if (!moves && aside.Visible) stands.Add(corner.Grown(air));
         List<(Control Card, ChoiceRing.Box Own)> cards = [];
         if (moves) cards.Add((aside, corner));
-        if (ask != null)
+        foreach (var ask in Questions())
         {
+            if (ask == aside) continue;
             var size = ask.GetGlobalRect().Size;
             cards.Add((ask, new((frame.Size.X - size.X) / 2, 84, size.X, size.Y)));
         }
-        if (cards.Count == 0) { seated.Clear(); return; }
         bool Stays((Control Card, ChoiceRing.Box Own) c, int i) => seated[i].Card == c.Card && seated[i].Size == new Vector2(c.Own.W, c.Own.H) &&
             new ChoiceRing.Box(seated[i].At.X, seated[i].At.Y, c.Own.W, c.Own.H).Grown(-1.5f) is var now && !stands.Exists((k) => k.Meets(now));
         if (seatedFrame != frame.Size || seated.Count != cards.Count || cards.Where((c, i) => !Stays(c, i)).Any())
@@ -534,9 +542,16 @@ public partial class GameHud : CanvasLayer
             if (guidePlace.Visible && there.Intersects(guide.GetGlobalRect())) guidePlace.Visible = false;
             if (queuePlace.Visible && there.Intersects(queue.GetGlobalRect())) queuePlace.Visible = false;
             if (dutyPlace.Visible && there.Intersects(duty.Root.GetGlobalRect())) dutyPlace.Visible = false;
-            // (A short line at the top goes under it.)
-            if (there.Intersects(new Rect2(toasts.Position, new Vector2(toasts.Size.X, 60)))) toasts.Position = new Vector2(toasts.Position.X, there.End.Y + 10);
+            // (The short lines at the top, three at most, go under it.)
+            if (there.Intersects(new Rect2(toasts.Position, new Vector2(toasts.Size.X, 190)))) toasts.Position = new Vector2(toasts.Position.X, there.End.Y + 10);
         }
+        // (A ring that is open goes out of the way of one that has just come.)
+        var places = new HashCode();
+        foreach (var question in Questions()) places.Add(question.GetGlobalRect());
+        var now = places.ToHashCode();
+        if (now == told) return;
+        told = now;
+        if (CardOpen) Callable.From(card.Again).CallDeferred();
     }
 
     /// <summary>
@@ -937,6 +952,8 @@ public partial class GameHud : CanvasLayer
         if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click)
         {
             var at = click.Position / AppliedScale;
+            // (An answer to a question beside what is open does not shut that.)
+            foreach (var question in Questions()) if (question.GetGlobalRect().HasPoint(at)) return;
             menus.ClickedAt(at);
             homes.ClickedAt(at);
             wardrobe.ClickedAt(at);

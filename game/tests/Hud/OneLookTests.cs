@@ -27,4 +27,20 @@ public class OneLookTests
                     found.AddRange(File.ReadLines(file).Select((line, i) => (line, i)).Where((l) => Old.IsMatch(l.line)).Select((l) => $"{Path.GetFileName(file)}:{l.i + 1} {l.line.Trim()}"));
         Assert.True(found.Count == 0, string.Join("\n", found));
     }
+
+    /// <summary>A box or a control of the engine's own, not the kit's.</summary>
+    static readonly Regex Plain = new(@"new (PanelContainer|StyleBoxFlat|Button|Label|CheckBox|OptionButton|LineEdit|RichTextLabel)\b");
+
+    [Fact]
+    public void NothingInPlayIsMadeByHandBesideTheKit()
+    {
+        // (The kit itself; the old parts; previews; and the chips and tiles inside the building shelf and the frame of a save's picture: plain on purpose, glass on glass is blurred twice.)
+        string[] own = ["HudParts.cs", "HudTheme.cs", "HudIcons.cs", "HudPreview.cs", "BuildHud.cs", "BuildDiagram.cs", "MenuLayer.Saves.cs"];
+        var found = new List<string>();
+        foreach (var folder in new[] { "Hud", "Menu", "Build", "Play" })
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(Source(), folder), "*.cs", SearchOption.AllDirectories))
+                if (!own.Contains(Path.GetFileName(file)) && Path.GetFileName(Path.GetDirectoryName(file)) != "Glass")
+                    found.AddRange(File.ReadLines(file).Select((line, i) => (line, i)).Where((l) => Plain.IsMatch(l.line)).Select((l) => $"{Path.GetFileName(file)}:{l.i + 1} {l.line.Trim()}"));
+        Assert.True(found.Count == 0, string.Join("\n", found));
+    }
 }

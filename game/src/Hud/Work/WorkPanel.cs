@@ -79,7 +79,7 @@ public sealed class WorkPanel : InfoPanel
 
     public new void Paint(HudState s)
     {
-        PaintAsk(s, s.Family?.Ask == null ? s.Work?.Ask : null);
+        PaintAsk(s, s.Work?.Ask);
         base.Paint(s);
     }
 
