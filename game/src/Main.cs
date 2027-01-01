@@ -271,6 +271,15 @@ public partial class Main : Node3D
             catch (System.Exception error) { GD.PushError($"The graphics could not be prepared: {error}"); }
             _preparing = preparing;
         }
+        // Even a save at the same hour can bring different weather and lamps.
+        _session.WorldReplaced += () =>
+        {
+            _litFrame = -1;
+            ReadSim();
+            _air.Hour = _state.Hour;
+            _air.Weather = _state.Weather;
+            _air.Settle();
+        };
 
         // Fewer distinct material shaders, so fewer pipelines to compile and keep (MaterialVariants).
         MaterialVariants.Watch(GetTree());
@@ -409,7 +418,7 @@ public partial class Main : Node3D
             // (The first pictures of the street are the slow ones: the bar's page stays until they are through, and the day waits for the player.)
             var pace = _session.Sim.Pace;
             _session.Sim.Pace = 0;
-            await done.Look(() => _view.Batches.Done && _people.BuildQueue == 0 && _people.Built >= _people.Agents, openingDay ? Ready : null);
+            await done.Look(_air, () => _view.Batches.Done && _people.BuildQueue == 0 && _people.Built >= _people.Agents, openingDay ? Ready : null);
             if (_session.Sim.Pace == 0 && !WayOut.Told) _session.Sim.Pace = pace;
             done.Leave();
             _preparing = null;
@@ -515,6 +524,7 @@ public partial class Main : Node3D
     internal Readiness Ready => _ready ??= new Readiness(new Readiness.Hooks
     {
         Met = Met,
+        Light = () => !Preparing.Screen || _air.LightThere,
         // (Those who pass by are cut in the same workshop.)
         People = () => (_people.Built, _people.Agents, _people.BuildQueue == 0 && PeopleView.Pending == 0),
         Lane = () => _view.Batches.Done && _view.Materials.Flora is not { Done: false },

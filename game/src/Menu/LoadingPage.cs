@@ -125,19 +125,18 @@ public sealed partial class LoadingPage : CanvasLayer
     }
 
     /// <summary>
-    /// A day uses the same readiness check as the menus. The title and captures only need the first few pictures.
+    /// A day uses the same readiness check as the menus. The title and captures wait for the light and the first smooth pictures.
     /// </summary>
-    public async Task Lift(Readiness? ready)
+    public async Task Lift(Readiness? ready, Atmosphere air)
     {
         Alone(false);
         var (began, last, good) = (Time.GetTicksMsec(), Time.GetTicksMsec(), 0);
-        while (ready != null ? !ready.Done() : good < 5)
+        while (ready != null ? !ready.Done() : !air.LightThere || (good < 5 && last - began < 20000))
         {
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             if (!IsInsideTree()) return;
             var now = Time.GetTicksMsec();
             (last, good) = (now, now - last > 200 ? 0 : good + 1);
-            if (ready == null && now - began > 20000) break;
         }
         GD.Print(FormattableString.Invariant($"Start: the page was up {(Time.GetTicksMsec() - _up) / 1000.0:0.0} s, {(Time.GetTicksMsec() - began) / 1000.0:0.0} s of them for the first pictures behind it; it stood still for {Still.For / 1000.0:0.0} s at the most, at {Still.At:P0}"));
         _lifting = true;

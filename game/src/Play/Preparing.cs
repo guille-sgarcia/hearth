@@ -223,9 +223,10 @@ public sealed partial class Preparing : Node
     /// All of it stands. The first picture of it would wait for whatever is not made yet, so nothing of it is drawn before that is (<see cref="LookAside"/>):
     /// the bar goes on until the workers are through. Then, at a first start on Windows and Linux, until the picture runs smoothly.
     /// </summary>
+    /// <param name="air">Lighting for the first visible street.</param>
     /// <param name="settled">Everybody is there, and nothing is left to put in place.</param>
     /// <param name="ready">What the player looks at first is there.</param>
-    public async Task Look(Func<bool> settled, Readiness? ready)
+    public async Task Look(Atmosphere air, Func<bool> settled, Readiness? ready)
     {
         Built();
         if (Ahead)
@@ -247,6 +248,8 @@ public sealed partial class Preparing : Node
         Through();
         GD.Print($"Preparing: the street's own made after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s");
         _page.Alone(false);
+        // Earlier frames drew only the page. Start the history with the street in view.
+        air.Settle();
         for (var i = 0; i < 4; i++)
         {
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
@@ -254,7 +257,7 @@ public sealed partial class Preparing : Node
         }
         GD.Print($"Preparing: the street is seen after {(Time.GetTicksMsec() - began) / 1000.0:0.0} s");
         if (Needed && !Ahead) await Smooth(settled);
-        await _page.Lift(ready);
+        await _page.Lift(ready, air);
     }
 
     /// <summary>

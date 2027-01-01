@@ -18,6 +18,8 @@ public sealed class Readiness
         public required Func<(int In, int All, bool Idle)> People { get; init; }
         /// <summary>The lane's own parts are put together.</summary>
         public required Func<bool> Lane { get; init; }
+        /// <summary>The latest world has lit the street, even if the clock stayed at the same hour.</summary>
+        public required Func<bool> Light { get; init; }
         /// <summary>The HUD has been drawn for this day, and its panels are filled.</summary>
         public required Func<bool> Hud { get; init; }
     }
@@ -66,7 +68,7 @@ public sealed class Readiness
         var faced = face || there > 0 && now - there > ForAFace;
         var everybody = idle && all > 0 && inside >= all;
         Share = Math.Max(Share, (all > 0 ? 0.5f * Math.Min(1, inside / (float)all) : 0) + (lane ? 0.15f : 0) + (stands && faced ? 0.15f : 0) + (hud ? 0.15f : 0));
-        var lacks = !stands ? "the person" : !faced ? "their picture" : !everybody ? $"everybody ({inside} of {all} are in)" : !lane ? "the lane" : !hud ? "the HUD" : "";
+        var lacks = !stands ? "the person" : !faced ? "their picture" : !everybody ? $"everybody ({inside} of {all} are in)" : !lane ? "the lane" : !on.Light() ? "the light" : !hud ? "the HUD" : "";
         row = took < Short ? row + 1 : 0;
         if (lacks != "") rest = 0;
         else if (rest == 0) (rest, row) = (now, 0);

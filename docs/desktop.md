@@ -110,7 +110,11 @@ picture runs smoothly: two seconds with thirty pictures each and no gap of over 
 cannot tell.
 
 When opening directly into a day, the page waits for the same `Main.Ready` checks as a day opened from a menu.
-They cover the player and portrait, residents and passers-by, the lane, and the HUD. Once those are ready, the frame
+They cover the player and portrait, residents and passers-by, the lane, the lighting and the HUD.
+With a window, the lighting needs 24 drawn frames after the street first becomes visible behind the page
+or after the latest world change, even at the same hour with the clock paused. The ten frames in the picture
+settings control bounced light alone. With `--verbose`, compare the frame numbers in `Light: reset` and
+`Light: ready`. Once the day is ready, the frame
 check has three seconds. An incomplete day has a 90-second limit. Look for `Start: ready after` in the log to see
 what was still missing when the page lifted. The title has no played day to wait for.
 

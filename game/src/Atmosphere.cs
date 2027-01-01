@@ -1,5 +1,6 @@
 using Godot;
 using Hearth.View;
+using Hearth.Core.View;
 
 namespace Hearth;
 
@@ -49,6 +50,7 @@ public partial class Atmosphere : Node3D
     public void Settle()
     {
         _grey = -1;
+        Jumped();
         _sky?.Settle();
     }
 
@@ -148,9 +150,36 @@ public partial class Atmosphere : Node3D
     (WeatherKind Weather, float Overcast, float Snow) _shown;
     float _shownHour = -1;
 
+    readonly LightHistory _history = new(Engine.GetFramesDrawn());
+    bool _mistAlone;
+    float _mistMixed;
+    public const int LightAnew = LightHistory.Frames;
+    /// <summary>True once the new hour has had time to light the scene, even while the clock is paused.</summary>
+    public bool LightThere => _history.Ready(Engine.GetFramesDrawn());
+
+    // The lit mist is a mix of this frame's and those before, which after a jump is the old hour's light: until the bounced light it
+    // takes in has caught up, it is this one's alone. (By the share, not by the switch: switched off the engine keeps what it
+    // had, and the old hour's mist came back with the switch.)
+    void Jumped()
+    {
+        _history.Restart(Engine.GetFramesDrawn());
+        if (OS.IsStdOutVerbose()) GD.Print($"Light: reset at frame {Engine.GetFramesDrawn()}, hour {Hour:0.000}");
+        if (_mistAlone || _env == null) return;
+        _mistAlone = true;
+        _mistMixed = _env.VolumetricFogTemporalReprojectionAmount;
+        _env.VolumetricFogTemporalReprojectionAmount = 0;
+    }
+
     public override void _Process(double delta)
     {
         var dt = (float)delta;
+        if (LightHistory.Jumped(_shownHour, Hour)) Jumped();
+        else if (_mistAlone && LightThere)
+        {
+            _env.VolumetricFogTemporalReprojectionAmount = _mistMixed;
+            _mistAlone = false;
+            if (OS.IsStdOutVerbose()) GD.Print($"Light: ready at frame {Engine.GetFramesDrawn()}, hour {Hour:0.000}");
+        }
         _sky.Drift(WindNow, dt);
         _since += dt;
         var asked = (Weather, Overcast, SnowLying);
