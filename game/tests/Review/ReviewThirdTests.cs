@@ -44,6 +44,8 @@ public class ReviewThirdTests : IDisposable
         var day = world.Clock.Day + 1;
         Happenings.HostGathering(world, victim.Id, "supper", $"{Life.First(victim)}'s supper", day, 18 * 60, 20 * 60, null, new List<string> { me.Id });
         SimLoop.Simulate(world, 1);
+        // (Ours: nobody is killed in the middle of a talk. Whoever means to waits until they are alone, or the other one's talk would end with it, and be seen to.)
+        if (SocialModel.GroupOf(world, victim.Id) != null) Actions.LeaveTalk(world, victim);
         Actions.TakeNotices(world);
         var before = Screen(world, me, victim.Id);
         var item = Crime.Happened(world, "killing", victim.HomeChunkId, victim.X, victim.Z, 0, victim.Id, world.Agents.First((agent) => agent != me && agent != victim && Grown.Is(agent)).Id);

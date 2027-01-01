@@ -375,7 +375,7 @@ static class Traces
         {
             // (Each at a minute of their own: not all in the first one.)
             if (other.Id == item.Doer || other.Id == item.Victim || !Grown.Is(other) || !Trail.Outdoors(other.X, other.Z) || since < 1 + Life.Hash(world, item.Id + other.Id, "minute") * (Sim.Deed.AFTER - 6)) continue;
-            if (Sim.Deed.Witness(world, other, item.Victim, item.Id) is { } saw && AlsoSeen(world, item, other.Id, saw.Id, Trail.PlaceOf(other), other.X, other.Z, now)) return;
+            if (Sim.Deed.Witness(world, other, item.Doer, item.Victim, item.Id) is { } saw && AlsoSeen(world, item, other.Id, saw.Id, Trail.PlaceOf(other), other.X, other.Z, now)) return;
         }
     }
 

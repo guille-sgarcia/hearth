@@ -93,6 +93,8 @@ public class TellsTests : IDisposable
                 // (And once the lab has had it: then it has a name to it, and must have it in the same words for everybody.)
                 clue.Read = true;
                 Say($"read: {Shape(world, Crime.View(clue).Text, clue.Points, item.Victim)}", clue.Points == item.Doer);
+                // (Where it lies is as plain as what it is.)
+                if (Hearth.Core.Sim.Layout.ChunkById(item.Place)?.Kind == "house") Say($"read: {Shape(world, clue.Text, clue.Points, item.Victim)}, at a house", clue.Points == item.Doer);
                 clue.Read = null;
             }
             Say($"{(seen.NeedsLab ? "found" : "told")}: {Shape(world, clue.Text, clue.Points, item.Victim)}{(seen.NeedsLab ? $" | {seen.Strength} {seen.Points} {seen.Shows}" : "")}", clue.Points == item.Doer);
@@ -294,6 +296,8 @@ public class TellsTests : IDisposable
         var victim = world.Agents.First((agent) => agent != me && Grown.Is(agent) && !Plots.OnlyCarer(world, agent));
         if (mate && victim.HouseholdId != me.HouseholdId) Life.Relocate(world, victim, me.HouseholdId);
         foreach (var (a, b) in new[] { (me, victim), (victim, me) }) SocialModel.Feelings(world, a.Id, b.Id).Familiarity = 60;
+        // (Nobody is killed in the middle of a talk: whoever means to waits until they are alone.)
+        if (SocialModel.GroupOf(world, victim.Id) != null) Actions.LeaveTalk(world, victim);
         Happenings.HostGathering(world, victim.Id, "supper", $"{Life.First(victim)}'s supper", world.Clock.Day + 1, 18 * 60, 20 * 60, null, new List<string> { me.Id });
         Wants.Offer(world, me, "gift", victim.Id, $"Bring {Life.First(victim)} a small gift", true);
         var state = Crime.StateOf(world);
