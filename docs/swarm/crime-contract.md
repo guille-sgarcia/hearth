@@ -33,7 +33,7 @@ Calls that can say no return the reason in words (`Refused`, or a string that is
 
 ## Agreed limits, held in the calls and in tests
 Children are never doer, victim, suspect, officer or witness. Nobody is arrested if that would leave a child without a home.
-**Whose case it cannot be.** Neither whoever did it, nor close family of the victim or of a suspect, nor anybody named in it leads or arrests. `Crime.MayLead` and `Law.MayArrest` say no with the same neutral sentence, "It is too close to home for them", so the refusal gives nothing away. When it turns out later (somebody is named, somebody marries), `Crime.HandOn` gives the lead on by itself, to the town constable if nobody else can. An officer who saw or heard something gives it as a statement like anybody else, whoever leads.
+**Whose case it cannot be.** Neither whoever did it, nor close family of the victim or of a suspect, nor anybody named in it leads or arrests. `Crime.MayLead` and `Law.MayArrest` say no with the same neutral sentence, "It is too close to home for them", so the refusal gives nothing away. When it turns out later (somebody is named, somebody marries), `Crime.HandOn` gives the lead on by itself, to the town constable if nobody else can. An officer who saw or heard something gives it as a statement like anybody else, whoever leads. A suspect of one's own counts from 30 points on (`Law.ARREST`): a name alone takes the file from nobody. In a small case it counts at once.
 **First at the scene.** `Crime.Secure(world, caseId, by)` (allowed by `Crime.MaySecure`): any officer may keep a killing or an attempt as it was, once (`Case.Secured`, event `secured`). Leading it takes a detective (`Crime.LeadRank(kind)`), else the town.
 **Who is locked in is out of everything.** One question, `Law.Kept`; the list of who asks: [crime-kept.md](crime-kept.md).
 **Where two are as likely, neither is proved.** For an arrest and at a hearing they have to be `Law.LEAD` (10) ahead of the next one the file speaks against; and as long as the living victim says that it was somebody else, nobody but that one is charged, unless that one was cleared or has an alibi from somebody who is nothing to them. Who has owned up needs neither. `MayArrest`, `Weight.Lacks` and the board say it in words: "Nia says that it was Ren"; "Maren is as likely"; "Somebody else is as likely", where the board does not have them.
@@ -116,7 +116,7 @@ Each comes of something a person of the lane does just then: `Scrapes`. A row th
 What came of an order is a notice in its own words (`Hugo: “It was Maren. I looked Maren in the face”`, `Found: A shoe print in the flower bed under the window`, `There is nothing there`).
 
 ## Somebody killed and not found yet
-They are off `world.Agents`, their household's `MemberIds` and the bonds at once. Nobody knows it, so nothing on the screen may say it: no gap, no shorter row, no other count. `Crime.StateOf(world).Bodies` has what a list still shows of them, saved with the game: `Who`, `Name`, `HouseholdId`, `Seat` (their place in the household's order), `Wool`, `Look`, `Stage` and `Known` (how they stood with each person, closeness and friendship too). It is all gone the moment they are found.
+They are off `world.Agents`, their household's `MemberIds` and the bonds at once. The household itself stays, empty, when they lived alone (`Crime.Unfound(world, house)`), and is closed when they are found (`Passing.Closed`). Nobody knows it, so nothing on the screen may say it: no gap, no shorter row, no other count. `Crime.StateOf(world).Bodies` has what a list still shows of them, saved with the game: `Who`, `Name`, `HouseholdId`, `Seat` (their place in the household's order), `Wool`, `Look`, `Stage` and `Known` (how they stood with each person, closeness and friendship too). It is all gone the moment they are found.
 
 | Where | What it shows until then | State |
 |---|---|---|
@@ -124,6 +124,7 @@ They are off `world.Agents`, their household's `MemberIds` and the bonds at once
 | `HudState.Members` | the same member at the same place, `Missing` "Not seen since 20:30" (null for everybody else) | there |
 | `HudState.People` | their first name and wool | there |
 | People menu, household | the name and that line; no "Change look" and no "Change into" | there |
+| Homes, and "Move house" | the house of somebody who lived alone is listed as before, and "Occupied". Playing it: "Hugo: not seen since 20:30" | there |
 | Family panel | "3 people, 2 beds" as before; in the tree their age, not "moved away" | there |
 
 **For the new HUD (`swarm/glass`), when the two meet:**
@@ -131,7 +132,7 @@ They are off `world.Agents`, their household's `MemberIds` and the bonds at once
 - **Pictures** (`FaceStudio`): it keeps the last picture while the game runs, but after a load there would be a pale figure, for them alone. Its `Sitter` must fall back to the body: `new(body.Look, body.Stage, "content")`. The same for `HudPerson.Portrait`.
 - **People panel** (`HouseholdMenus`): `Missing` in place of what they are doing. No "Change look". "Go to" (`Focus`) refused with "Nobody knows where they are", for a neighbour as well. `Closeness` and `Friend` come from the body's `Known` row (`Mine`, `Theirs`, `Friend`) and `Kin` from `Family.Relation` as for anybody: without them the bar would be gone, and they would drop out of "Friends".
 - **Family panel**: the row's detail is `Missing`.
-- **Homes sheet** (`HudHome.Residents`) reads `world.Agents`, so a neighbour's head would vanish there. Add the bodies of that household at their `Seat`. **Open, in the old HUD too:** when somebody who lived alone is killed, their whole household is taken off the lane, and the house is missing from Homes.
+- **Homes sheet** (`HudHome.Residents`) reads `world.Agents`, so a neighbour's head would vanish there. Add the bodies of that household at their `Seat`. (The house itself stays on the list.)
 - **Tab** goes past them without a word.
 
 ## Settings rows

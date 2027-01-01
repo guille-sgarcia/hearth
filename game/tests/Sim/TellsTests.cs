@@ -151,7 +151,8 @@ public class TellsTests : IDisposable
     [Fact]
     public void NoHourIsOnlyEverThatOfTheOneWhoDidIt()
     {
-        var parts = (Environment.GetEnvironmentVariable("HEARTH_HOURS") is { Length: > 0 } asked ? asked : "960101 7").Split(' ').Select(int.Parse).ToArray();
+        var asked = Environment.GetEnvironmentVariable("HEARTH_HOURS");
+        var parts = (asked is { Length: > 0 } ? asked : "960101 7").Split(' ').Select(int.Parse).ToArray();
         var said = new SortedDictionary<string, (List<double> Doer, List<double> Other)>(StringComparer.Ordinal);
         for (var seed = parts[0]; seed < parts[0] + parts[1]; seed++)
         {
@@ -351,7 +352,7 @@ public class TellsTests : IDisposable
         Assert.NotNull(doing);
         Assert.Equal("Walking", doing!.Label);
         Assert.StartsWith("Ask ", doing.Hint);
-        Hearth.Hud.HudSimCommands.Apply(world, new Hearth.Hud.HudCommand.Stop(who.Id));
+        HouseholdSay.Stop(world, who);
         Assert.False(Actions.Sent(who));
         Assert.Null(plan.Errand);
         for (var n = 0; n < 60; n++) { SimLoop.Simulate(world, 1); Assert.Null(plan.Errand); }
