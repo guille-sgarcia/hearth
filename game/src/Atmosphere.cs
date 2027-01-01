@@ -49,6 +49,7 @@ public partial class Atmosphere : Node3D
     public void Settle()
     {
         _grey = -1;
+        Jumped();
         _sky?.Settle();
     }
 
@@ -148,9 +149,37 @@ public partial class Atmosphere : Node3D
     (WeatherKind Weather, float Overcast, float Snow) _shown;
     float _shownHour = -1;
 
+    int _jumpedAt = Engine.GetFramesDrawn();
+    bool _mistAlone;
+    float _mistMixed;
+    /// <summary>
+    /// How many frames the sky's light, the bounced light and the mist take to be the new hour's, to a step of a screen's 256. Until
+    /// then a street after a jump into the night is still lit by the day, so whatever covers a day being put in waits for it.
+    /// </summary>
+    public const int LightAnew = 24;
+    /// <summary>So many frames were drawn since the light last had to begin anew: a day put in (<see cref="Settle"/>), or the clock at another hour. (Drawn: it goes on while a menu holds the game.)</summary>
+    public bool LightThere => Engine.GetFramesDrawn() - _jumpedAt >= LightAnew;
+    /// <summary>How far the clock goes between two looks before it is a jump: a quarter of an hour. (The fastest pace is a minute or so.)</summary>
+    const float Jump = 0.25f;
+
+    // The lit mist is a mix of this frame's and those before, which after a jump is the old hour's light: until the bounced light it
+    // takes in has caught up, it is this one's alone. (By the share, not by the switch: switched off the engine keeps what it
+    // had, and the old hour's mist came back with the switch.)
+    void Jumped()
+    {
+        _jumpedAt = Engine.GetFramesDrawn();
+        if (_mistAlone || _env == null) return;
+        _mistAlone = true;
+        _mistMixed = _env.VolumetricFogTemporalReprojectionAmount;
+        _env.VolumetricFogTemporalReprojectionAmount = 0;
+    }
+
     public override void _Process(double delta)
     {
         var dt = (float)delta;
+        if (_mistAlone && LightThere) { _mistAlone = false; _env.VolumetricFogTemporalReprojectionAmount = _mistMixed; }
+        var gone = Mathf.Abs(Hour - _shownHour);
+        if (_shownHour >= 0 && Mathf.Min(gone, 24 - gone) > Jump) Jumped();
         _sky.Drift(WindNow, dt);
         _since += dt;
         var asked = (Weather, Overcast, SnowLying);
