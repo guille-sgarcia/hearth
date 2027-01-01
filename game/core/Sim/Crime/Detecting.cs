@@ -276,7 +276,9 @@ public static class Detecting
                 _ => $"I have nothing to say about {Family.NameOf(world, about)}",
             };
         }
-        if ((said.Kept == true || said.False == true || back || Disposition.Has(me, "anxious")) && skill + (way == "clever" ? 0.15 : 0) >= 0.5) said.Uneasy = true;
+        // (Not everybody shows it: two in five can say what is not so, or keep something back, and sound as sure as anybody. Or a calm answer would clear them.)
+        var shows = Life.Hash(world, item.Id + me.Id, "straight face") >= 0.4;
+        if ((shows && (said.Kept == true || said.False == true || back) || Disposition.Has(me, "anxious")) && skill + (way == "clever" ? 0.15 : 0) >= 0.5) said.Uneasy = true;
         item.Statements.Add(said);
         Crime.Note(world, "statement", item, $"{Life.First(me)}: “{said.Text}”", who, by == Crime.TOWN ? null : by, said.Id);
         return new(Crime.View(said), null);

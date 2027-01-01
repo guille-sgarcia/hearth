@@ -518,6 +518,9 @@ public class TellsTests : IDisposable
         if (asked != null) foreach (var (key, (doer, other)) in said) Console.WriteLine($"OUT WHERE\t{doer}\t{other}\t{key}");
         var (mine, theirs) = said.GetValueOrDefault("first: elsewhere, unsure");
         Assert.True(mine > 8 && mine <= theirs * 2.6, $"the one who did it {mine}, others {theirs}");
+        // A calm answer does not clear anybody either.
+        var calm = said.Where((row) => row.Key.StartsWith("first: home, sure", StringComparison.Ordinal) || row.Key.StartsWith("first: elsewhere, sure", StringComparison.Ordinal)).ToList();
+        Assert.True(calm.Sum((row) => row.Value.Doer) * 5 > mine, string.Join("; ", calm));
         // Nor is anything else said there of one side alone: that they cannot say, or what they say when they are asked once more.
         var alone = said.Where((row) => row.Value.Doer >= 7 && row.Value.Other * 3 < row.Value.Doer || row.Key.EndsWith("taken back", StringComparison.Ordinal) && row.Value.Other >= 12 && row.Value.Doer == 0).Select((row) => $"{row.Key}: {row.Value.Doer} to {row.Value.Other}").ToList();
         Assert.True(alone.Count == 0, string.Join("; ", alone));
