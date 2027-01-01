@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        side: [before, after]
+        side: [after]
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
@@ -32,11 +32,11 @@ jobs:
           cd game; bash tools/sync-models.sh; dotnet build Hearth.csproj -v q -p:WarningLevel=0
           timeout 1500 "$GODOT" --headless --import > "$HEARTH_SHOTS/import.log" 2>&1 || echo "import: exit $?"
           one() { # NAME HOUSE X,Z
-            printf '%s\n' "wait 90" "see $3,2.72,0.3,24" "wait 40" "shot $1-$SIDE-a.png" "see $3,0.5,0.45,20" "wait 40" "shot $1-$SIDE-b.png" "see $3,1.57,0.12,13" "wait 40" "shot $1-$SIDE-c.png" > "$HEARTH_SHOTS/$1.txt"
+            printf '%s\n' "wait 90" "see $3,2.72,0.5,20" "wait 40" "shot $1-$SIDE-d.png" "see $3,0.5,0.45,13" "wait 40" "shot $1-$SIDE-e.png" "see $3,1.2,0.2,22" "wait 40" "shot $1-$SIDE-f.png" "see $3,-1.2,0.12,18" "wait 40" "shot $1-$SIDE-g.png" > "$HEARTH_SHOTS/$1.txt"
             SHOWBUILT="$2" timeout -k 5 900 xvfb-run -a "$GODOT" --path . --audio-driver Dummy --resolution 1280x720 -- --script="$HEARTH_SHOTS/$1.txt" --check-headroom --weather=clear --sync-builds --picture=medium --hour=11 --hud=off --passers=off --new > "$HEARTH_SHOTS/$1.log" 2>&1 || echo "game: exit $?"
             grep -aE "^(SHOWN|PASS|FAIL)|HEADROOM.*$2|xception" "$HEARTH_SHOTS/$1.log" | cut -c1-300 | head
           }
-          one gable "built 12 x 10 m, gable" 46,-21; one hip "built 12 x 10 m, hip" 46,-21; one laid "built a story over a laid roof" 46,-21; one maple "maple-house with a new roof" 10,-17.5
+          one hip "built 12 x 10 m, hip" 46,-21; one small "built 4 x 4 m, hip" 42,-20; one two "built two stories, hip" 46,-21; one gable "built 12 x 10 m, gable" 46,-21
           ls "$HEARTH_SHOTS"/*.png
       - uses: actions/upload-artifact@v4
         if: always()

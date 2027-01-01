@@ -232,7 +232,10 @@ public partial class Thumbs : Node
             case "roof-gable":
                 return Roof("roof");
             case "roof-shed": return Roof("roof-shed");
-            case "roof-hip": return kit.Has("hip") ? Roof("hip", hide: null) : Roof("roof");
+            case "roof-hip":
+                var hip = new Node3D { RotationDegrees = new Vector3(0, -37, 0) };
+                HouseholdView.HipRoof(hip, 5, 4, 1.2f, Color.FromHtml("#9a6a52"));
+                return hip;
             case "roof-tile": return Roof("roof", "Tile");
             case "roof-flat": return Roof("roof", squash: 0.14f);
             case "roof-shingle-dark": return Roof("roof", "ShingleDark");
