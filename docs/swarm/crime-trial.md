@@ -206,3 +206,14 @@ Asked once more, both take it back: a sure answer after it 25 : 17, an unsure on
 **What they tell of** three hours after it: saw 36 : 39 %, heard 2 : 8 %. The second still leans: whoever did it has less often a quarrel of others to speak of.
 
 **"Nobody answers"** (`HEARTH_DOORS="seed count"`) is said of somebody living at 56 to 65 % of the tries in every hour of the day, where it can be said at all.
+
+**On the road** (`swarm/crime-road`, officers walk), the same seeds before (d0bb19bd) and after these five points: 950 cases, 294 of them killings, 14 days.
+
+| | killings, day 7 | killings, **day 14** | attempts, day 14 |
+|---|---|---|---|
+| the reviewer's patient player | 54 -> 51 % | 73 -> 72 % | 88 -> 89 % |
+| a careful player | 64 -> 65 % | 77 -> 76 % | 89 -> 89 % |
+| a resident officer | 29 -> 29 % | **48 -> 48 %** | 79 -> 79 % |
+| the constable from the town | 25 -> 24 % | **55 -> 55 %** | 82 -> 82 % |
+
+Nobody innocent was arrested or convicted, before or after.
