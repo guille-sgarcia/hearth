@@ -11,6 +11,7 @@ namespace Hearth;
 // SPEED_FILM="SECONDS:WHAT;...": once everybody is drawn, do these things at these moments of a film and write down every frame.
 // WHAT: hour=H (the clock jumps) · weather=KIND · pace=0..3 · save · load · dolly=FROM,TO,SECONDS · end
 // Two balls before the lens are lit by no lamp and no sun, only by what the sky (and the bounce) lends: a matt one and a shiny one.
+// · lawn=PART+PART: the ground's shader without those parts (see Lawn), full for all of it
 // · jump=H,HOW: the clock jumps, and in the frame that shows it the bounced light is: plain, left alone · again, thrown away and begun anew ·
 //   five / ten, averaged over so few frames for the next forty · quick, sent round anew over five frames and left so
 // · look=X,Z,YAW,PITCH,DISTANCE[,HEIGHT]
@@ -149,6 +150,7 @@ public partial class Main
                 (_camera.Yaw, _camera.Pitch, _camera.TargetDistance) = (n[2], n[3], n[4]);
                 _camera.Snap();
             }
+            else if (what.StartsWith("lawn=")) Lawn(arg);
             else if (what == "save") _session.QuickSave();
             else if (what == "load") _session.QuickLoad();
             else if (what.StartsWith("dolly="))
@@ -167,6 +169,38 @@ public partial class Main
                 return;
             }
         }
+    }
+
+    string _lawnWas = "";
+    /// <summary>The ground's shader with one part left out (lawn=WHAT): what that part costs is what the frame saves.</summary>
+    void Lawn(string without)
+    {
+        var land = (MeshInstance3D)GetTree().Root.FindChild("Land", true, false);
+        var mat = (ShaderMaterial)(land.Mesh.SurfaceGetMaterial(0) ?? land.GetSurfaceOverrideMaterial(0));
+        if (_lawnWas == "") _lawnWas = mat.Shader.Code;
+        var code = _lawnWas;
+        void Cut(string from, string to) { if (!code.Contains(from)) throw new InvalidOperationException($"The ground's shader has no \"{from}\""); code = code.Replace(from, to); }
+        foreach (var part in without.Split('+'))
+            switch (part)
+            {
+                case "full": break;
+                case "plain": Cut("ALBEDO = col;", "ALBEDO = vec3(0.10, 0.17, 0.035);"); Cut("ROUGHNESS = clamp(rough, 0.04, 1.0);", "ROUGHNESS = 0.94;"); Cut("SPECULAR = spec;", "SPECULAR = 0.22;"); Cut("NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);", ""); break;
+                case "paths": Cut("if (p.x > -32.0 && p.x < 38.0", "if (false && p.x < 38.0"); break;
+                case "slope": Cut("if (detail > 1.5 && near > 0.0)", "if (false)"); break;
+                case "blades": Cut("if (near > 0.0 && detail > 0.5) blades", "if (false) blades"); break;
+                case "fine": Cut("if (close > 0.0 && detail > 0.5) fine", "if (false) fine"); break;
+                case "clumps": Cut("textureLod(grain, p * 0.37, mip - 1.4)", "vec4(0.5)"); break;
+                case "patches": Cut("textureLod(grain, p * 0.011 + vec2(0.13, 0.71), mip - 6.5)", "vec4(0.5)"); break;
+                case "fields": Cut("if (out_there > 0.0) {", "if (false) {"); break;
+                case "road": Cut("if (tar > 0.0) {", "if (false) {"); break;
+                case "flags": Cut("if (on > 0.0) {", "if (false) {"); break;
+                case "shore": Cut("if (land < 1.2) {", "if (false) {"); break;
+                case "snow": Cut("if (snow > 0.01 && hold > 0.0) {", "if (false) {"); break;
+                case "gloss": Cut("specular_schlick_ggx", "specular_disabled"); break;
+                case "lambert": Cut("diffuse_burley", "diffuse_lambert"); break;
+                default: throw new ArgumentException(part);
+            }
+        mat.Shader = without == "full" ? new Shader { Code = _lawnWas } : new Shader { Code = code };
     }
 
     MeshInstance3D Ball(float metal, float rough)
