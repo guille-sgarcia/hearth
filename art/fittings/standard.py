@@ -200,7 +200,7 @@ def inspect(path, contract):
         registry=source.split('public static bool Has(string stem) =>',1)[1].split(';',1)[0]
         review(stem and (stem.startswith('home/') or stem in re.findall(r'"([^"]+)"',registry)),
                'register the stem in HomeCopies.Has')
-        review(str(path).endswith('/'+stem+'.glb'),'stem does not match model')
+        review(Path(path).as_posix().endswith('/'+stem+'.glb'),'stem does not match model')
     else:
         review(False,'register a verified distant mesh in HomeCopies')
     require(not faults,'\n'.join(faults))

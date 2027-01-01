@@ -116,24 +116,25 @@ Each comes of something a person of the lane does just then: `Scrapes`. A row th
 What came of an order is a notice in its own words (`Hugo: “It was Maren. I looked Maren in the face”`, `Found: A shoe print in the flower bed under the window`, `There is nothing there`).
 
 ## Somebody killed and not found yet
-They are off `world.Agents`, their household's `MemberIds` and the bonds at once. The household itself stays, empty, when they lived alone (`Crime.Unfound(world, house)`), and is closed when they are found (`Passing.Closed`). Nobody knows it, so nothing on the screen may say it: no gap, no shorter row, no other count. `Crime.StateOf(world).Bodies` has what a list still shows of them, saved with the game: `Who`, `Name`, `HouseholdId`, `Seat` (their place in the household's order), `Wool`, `Look`, `Stage` and `Known` (how they stood with each person, closeness and friendship too). It is all gone the moment they are found.
+For the sim they are gone at once. Nobody knows it, so **no screen may change in the minute they die**, nor after a load, until they are found.
+- **Read for a screen through `Believed.In(world, () => ...)`.** It puts everything of theirs back for as long as the reading takes (the person, their seat in the household, job, bonds, feelings, promises, what others wish for with them, what they had asked others to), and takes it out again. It costs nothing when nobody lies unfound. What it keeps is `Body.Left`, saved with the game.
+- **`HudCapture.Capture` and `CardFor` do so themselves**, so whatever they read is right without doing anything. `swarm/glass` changes what is read inside them, not how they are called: keep the two wrappers when the two meet.
+- **Outside it stays what can be seen to be so:** an empty chair, who is within reach, the card of a thing.
+- **`Believed.Unfound(world, id)`** is the person as they were, for what is done *to* them from a menu (change clothes, a goal, the creator).
+- **Their household** stays, empty, when they lived alone (`Crime.Unfound(world, house)`), and is closed when they are found.
 
-| Where | What it shows until then | State |
-|---|---|---|
-| People list, neighbours | the same row, `Activity` "Not seen since 20:30" (then " yesterday"), `Place` empty | there |
-| `HudState.Members` | the same member at the same place, `Missing` "Not seen since 20:30" (null for everybody else) | there |
-| `HudState.People` | their first name and wool | there |
-| People menu, household | the name and that line; no "Change look" and no "Change into" | there |
-| Homes, and "Move house" | the house of somebody who lived alone is listed as before, and "Occupied". Playing it: "Hugo: not seen since 20:30" | there |
-| Family panel | "3 people, 2 beds" as before; in the tree their age, not "moved away" | there |
+**"Not seen since 14:30"** (`HudMember.Missing`, and `HudBond.Activity`) is said of anybody, living or dead, whom nobody of the played house has had before their eyes for six hours (`Believed.NotSeenSince`, `UNSEEN`). At work all day it is said of a housemate in the afternoon. Nobody is counted before they have been seen once since this house is played. With dark stories off it is never said.
 
-**For the new HUD (`swarm/glass`), when the two meet:**
-- **Housemates row** (`Rest/Housemates`): the head stays where it is. It already keeps its order by id, so it must not be taken out. No badge and no ring: a low need or a warning would say that something is wrong. Tip `Hugo · Not seen since 20:30`, without "Play". Pressing it plays nobody (`Control` finds nobody and does nothing): refuse it with the tip's words. `Doing` and `Low` stay empty, `Emotion` "content".
-- **Pictures** (`FaceStudio`): it keeps the last picture while the game runs, but after a load there would be a pale figure, for them alone. Its `Sitter` must fall back to the body: `new(body.Look, body.Stage, "content")`. The same for `HudPerson.Portrait`.
-- **People panel** (`HouseholdMenus`): `Missing` in place of what they are doing. No "Change look". "Go to" (`Focus`) refused with "Nobody knows where they are", for a neighbour as well. `Closeness` and `Friend` come from the body's `Known` row (`Mine`, `Theirs`, `Friend`) and `Kin` from `Family.Relation` as for anybody: without them the bar would be gone, and they would drop out of "Friends".
-- **Family panel**: the row's detail is `Missing`.
-- **Homes sheet** (`HudHome.Residents`) reads `world.Agents`, so a neighbour's head would vanish there. Add the bodies of that household at their `Seat`. (The house itself stays on the list.)
-- **Tab** goes past them without a word.
+**What was looked through** for changes in that minute:
+| Where | How |
+|---|---|
+| everything in `HudState` (people, household, purse, wishes, goals, work and the places that are free, family and tree, homes, journal, talk, duty board), the card of every person, the notice board | word by word, before and after, with somebody of the house, somebody alone and somebody else (`NoWordOnAnyScreenChangesWithTheDeed`, `NothingIsSaidOfWhoeverLiesUnfound`); the second also after a load |
+| "Move house", the creator's household and its "who knows whom", the duty panel | the same test |
+| applying for their job | counted as held (`Careers.Holders`) |
+| playing them, going to them, ringing them | does nothing, or "They cannot be played just now": whoever tries finds out that they do not answer |
+| the lane itself | they are not to be seen on it. That is so, and can be found out |
+
+**For the new HUD:** a picture of them needs `HudPerson.Portrait` (right by itself) and, in `FaceStudio`, `Believed.Unfound(world, id)` for its `Sitter`, or after a load there is a pale figure for them alone.
 
 ## Who looks after a child
 Today: whoever grown lives in the same household. Crime asks it in these places; when the story side's card (who minds a baby on working days) changes the meaning, they all have to ask that instead, best through one call in `Family`:

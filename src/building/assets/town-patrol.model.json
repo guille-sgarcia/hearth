@@ -1,0 +1,34 @@
+{
+  "class": "vehicle",
+  "source": "art/fittings/street.py",
+  "contacts": {
+    "floor": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "RearL": [
+      -0.5616,
+      0.3024,
+      -0.7776
+    ],
+    "FrontL": [
+      -0.5616,
+      0.3024,
+      0.7776
+    ],
+    "RearR": [
+      0.5616,
+      0.3024,
+      -0.7776
+    ],
+    "FrontR": [
+      0.5616,
+      0.3024,
+      0.7776
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "town-patrol",
+  "front": "+Z"
+}
