@@ -1,0 +1,30 @@
+given post soren 23.4,-3.4,-1.57
+given post mira 22.2,-3.4,1.57
+given post jonah 23.4,-7.4,-1.57
+given post adele 22.2,-7.4,1.57
+wait 400
+see 22.8,-3.4,0.45,0.08,1.25
+wait 40
+given touch soren mira long hug
+wait 2.2 seconds
+shot long-a.png
+see 22.8,-3.4,3.6,0.08,1.25
+wait 15
+shot long-b.png
+wait 1 seconds
+shot long-c.png
+wait 400
+see 22.8,-3.4,1.2,0.15,1.2
+given touch soren mira hug
+wait 1.7 seconds
+shot hug-a.png
+see 22.8,-3.4,4.3,0.15,1.2
+wait 12
+shot hug-b.png
+see 22.8,-7.4,0.45,0.08,1.25
+given touch jonah adele hug
+wait 1.7 seconds
+shot tall-a.png
+see 22.8,-7.4,3.6,0.08,1.25
+wait 12
+shot tall-b.png
