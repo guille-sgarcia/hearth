@@ -134,7 +134,9 @@ public static partial class Care
             if (row.On == null) Open(row, day);
             if (row.Paid == day || !(minutes > 0)) continue;
             if (Family.InfantsAt(world, home).Any((one) => one.Day == true && one.StaysWith == MINDER)) row.Minded += minutes;
-            if (row.Stays != null && Find(world, row.Stays) is { } stays && stays.HouseholdId == home && stays.Life?.OffDay == day && Commute.Schedule(world, stays) is { } job && world.Clock.Minute >= job.Start && world.Clock.Minute < job.End) row.Stayed += minutes;
+            if (row.Stays != null && Find(world, row.Stays) is { } stays && stays.HouseholdId == home && stays.Life?.OffDay == day && Commute.Schedule(world, stays) is { } job && world.Clock.Minute >= job.Start && world.Clock.Minute < job.End
+                // (Sent to work by hand all the same, or there still: those hours are paid as work.)
+                && !Channels.RunningActivities(stays).Any((action) => action.Type == "shift")) row.Stayed += minutes;
         }
     }
 

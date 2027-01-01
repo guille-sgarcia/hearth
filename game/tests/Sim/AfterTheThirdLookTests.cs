@@ -132,6 +132,37 @@ public class AfterTheThirdLookTests : IDisposable
         Assert.Contains($"{Life.First(Me(one))} stays at home", AtTheCot(one).By);
     }
 
+    // ---- 6: hours at work by hand were paid as work, and as a day at home too
+
+    [Fact]
+    public void HoursAtWorkAreNotHoursAtHomeAsWell()
+    {
+        var w = Parents();
+        w.Clock.TimeScale = Hearth.Core.Sim.Time.PACE_SCALE[2];
+        var me = Me(w);
+        Assert.True(Director.Answer(w, AtTheCot(w).Id, "me").Ok);
+        while (w.Clock.Day < 2) SimLoop.Simulate(w, 0.3);
+        var job = Commute.Schedule(w, me)!;
+        var row = w.Life!.Family!.Minding![me.HouseholdId];
+        while (w.Clock.Minute < job.Start + 60) SimLoop.Simulate(w, 0.2);
+        Assert.Equal(me.Id, row.Stays);
+        Assert.InRange(row.Stayed, 50, 62);
+        // Sent in all the same.
+        (me.X, me.Z, me.Story) = (job.Site.UseX, job.Site.UseZ, 0);
+        Actions.PerformDuty(w, me, new DutyOrder("attend", job.Site.Id, Attendance: "follow"));
+        var (worked, home) = (0.0, row.Stayed);
+        while (w.Clock.Minute < job.End - 1)
+        {
+            var was = Life.Now(w);
+            SimLoop.Simulate(w, 0.2);
+            (me.Needs.Hunger, me.Needs.Energy) = (88, 88);
+            if (me.Action?.Type == "shift") worked += Life.Now(w) - was;
+        }
+        _out.WriteLine($"at home {home:0} and {row.Stayed - home:0} more, at work {worked:0} of {job.End - job.Start:0}");
+        Assert.True(worked > 120, $"at work for {worked:0} minutes only");
+        Assert.InRange(row.Stayed + worked, 0, job.End - job.Start + 5);
+    }
+
     // ---- 7: what the card's own button does, by way of the command it posts
 
     /// <summary>The plain stop keeps what the player told a housemate for after: behind the button it would be at it again a few minutes later.</summary>
