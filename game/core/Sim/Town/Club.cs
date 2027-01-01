@@ -245,6 +245,14 @@ public static class Club
         return Workouts.WhyNot(agent, label);
     }
 
+    /// <summary>The offer as the card shows it: with what it costs them now, if anything.</summary>
+    public static string Priced(World world, Agent agent, SimObject obj, string label)
+    {
+        if (!On(world) || !Is(obj)) return label;
+        var marks = label switch { PAY => PaidUp(world, agent) ? 0 : DAY_MARKS, JOIN => Member(world, agent) ? 0 : WEEK_MARKS, DRINK => DRINK_MARKS, SNACK => SNACK_MARKS, _ => 0 };
+        return marks > 0 ? $"{label} · {JsNumber.Format(marks)} {(marks == 1 ? "mark" : "marks")}" : label;
+    }
+
     // ---- clothes
 
     internal static bool InKit(World world, Agent agent) => world.Town?.Club?.Kit.ContainsKey(agent.Id) == true;

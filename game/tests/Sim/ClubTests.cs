@@ -265,6 +265,16 @@ public class ClubTests
             Assert.Null(Why("club-bar", Club.WATER));
             Marks(200);
             Assert.Null(Why("club-desk", Club.JOIN));
+            // What it costs is on the card, and only where there is something to pay.
+            string Card(string id, string label) => Club.Priced(world, mira, world.Objects.Single((o) => o.Id == id), label);
+            Assert.Equal("Join the Bellows · 10 marks", Card("club-desk", Club.JOIN));
+            Assert.Equal("Pay for the day · 3 marks", Card("club-desk", Club.PAY));
+            Assert.Equal("Have a drink · 1 mark", Card("club-bar", Club.DRINK));
+            Assert.Equal("Have a snack · 2 marks", Card("club-bar", Club.SNACK));
+            Assert.Equal(Club.WATER, Card("club-bar", Club.WATER));
+            world.Town!.Club!.Paid[mira.Id] = Works.Today(world);
+            Assert.Equal(Club.PAY, Card("club-desk", Club.PAY));
+            world.Town.Club.Paid.Clear();
             mira.Life!.Expecting = Life.Now(world);
             foreach (var row in Workouts.ALL)
             {
