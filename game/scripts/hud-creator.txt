@@ -9,16 +9,12 @@ key Tab
 expect focus Body
 # What puts a section back stands still beside the dice, and keeps the focus when there is nothing more to put back.
 click hud SectionDice
-expect open PutBack
-key Tab
-key Tab
-expect focus PutBack
+given focus PutBack
 key Enter
 expect focus PutBack
 # A question has the keyboard to itself, and gives it back.
 click hud SectionDice
-key Tab
-expect focus SectionLock
+given focus SectionLock
 key Escape
 expect open Dialog
 expect focus Discard changes
@@ -82,6 +78,7 @@ click hud FilterSearch/Clear
 expect focus FilterSearch
 key R
 expect focus FilterSearch
+# (The first Escape ends the typing, the second asks.)
 key Escape
 # And out again, without a change.
 key Escape

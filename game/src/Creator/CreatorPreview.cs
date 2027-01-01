@@ -107,7 +107,7 @@ public partial class CreatorPreview : Node
         AddChild(studio);
         Hearth.Hud.Glass.Faces.Source = studio;
         layer = CreatorLayer.Open(this, people, 0, (_) => { GD.Print("creator: done"); return true; }, store, neighbours: lane);
-        layer.Closed += (done) => { GD.Print($"creator closed ({(done ? "done" : "cancel")})"); if (shot == null) GetTree().Quit(); };
+        layer.Closed += (done) => { GD.Print($"creator closed ({(done ? "done" : "cancel")})"); if (shot == null) Leave(); };
         var shell = layer.Shell;
         Callable.From(() =>
         {
@@ -124,14 +124,14 @@ public partial class CreatorPreview : Node
             if (args.TryGetValue("suggest", out var story))
                 shell.Run(new VmAction { Ops = new Op[] { new Op.Story(CreatorVM.SuggestStory(layer.Session.Draft(), 0, lane, story == "" ? 1 : double.Parse(story))) } });
             if (args.TryGetValue("bench", out var benchOnly)) { _ = Bench(layer.Session.Current().Render, benchOnly, args.TryGetValue("repeats", out var rep) ? int.Parse(rep) : 5); return; }
-            if (args.ContainsKey("dump")) { GD.Print("DUMP " + Hearth.Core.Js.JsJson.Stringify(layer.Session.Current().Render)); GetTree().Quit(); }
+            if (args.ContainsKey("dump")) { GD.Print("DUMP " + Hearth.Core.Js.JsJson.Stringify(layer.Session.Current().Render)); Leave(); }
         }).CallDeferred();
     }
 
     async System.Threading.Tasks.Task Bench(Hearth.Core.Sim.Appearance look, string only, int repeats)
     {
         await CreatorBench.Run(this, look, repeats, only);
-        GetTree().Quit();
+        Leave();
     }
 
     bool costs;
@@ -172,7 +172,7 @@ public partial class CreatorPreview : Node
             }
             GD.Print($"COST {what}{line}  video {Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1e6:0} MB, {all.Count} frames");
         }
-        GetTree().Quit();
+        Leave();
     }
 
     public override void _Process(double delta)
@@ -203,13 +203,21 @@ public partial class CreatorPreview : Node
         if (++waited >= frames) Take();
     }
 
+    /// <summary>Figures may still be cut on other threads, and the engine must not go from under them.</summary>
+    void Leave(int code = 0)
+    {
+        WayOut.Begin();
+        WayOut.Settle(() => true);
+        WayOut.Quit(GetTree(), code);
+    }
+
     void Take()
     {
         var path = shot!;
         shot = null;
         Image? image = null;
         if (DisplayServer.GetName() != "headless") image = GetViewport().GetTexture()?.GetImage();
-        if (image == null) { GD.Print($"no image in this display mode: {path} not written"); GetTree().Quit(); return; }
+        if (image == null) { GD.Print($"no image in this display mode: {path} not written"); Leave(); return; }
         var err = image.SavePng(path);
         GD.Print(err == Error.Ok ? $"saved {path}" : $"could not save {path}: {err}");
         if (err == Error.Ok && drawers.TryDequeue(out var next))
@@ -237,6 +245,6 @@ public partial class CreatorPreview : Node
             guard = 0;
             return;
         }
-        WayOut.Quit(GetTree(), err == Error.Ok ? 0 : 1);
+        Leave(err == Error.Ok ? 0 : 1);
     }
 }
