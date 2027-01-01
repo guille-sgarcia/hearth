@@ -436,7 +436,8 @@ public class CarMannersTests : IDisposable
                 if (rode.GetValueOrDefault(a) == w.Clock.Day && w.Clock.Day > 1 && Town.WorkDay(job.Site.CareerId, w.Clock.Day) && w.Clock.Minute > job.Start - 150 && w.Clock.Minute < job.End && Commute.AtWorkplace(a, job.Site))
                     came.TryAdd($"{a.Id} day {w.Clock.Day}", w.Clock.Minute - job.Start);
         }
-        // (With the stories taken in, one of 23 on seed 5 gets there 0.8 of a minute after opening. Late, to the game, is six minutes.)
+        // (Seed 5, day 4: Adele's cab goes at walking pace for twenty metres behind Maren, who is crossing to work slantwise in front of it, loses a quarter of an hour, sets
+        // her down short of the press, and she is there 0.8 of a minute after opening. Nobody stands still, and a cab gives way: that is all it is. Late, to the game, is six.)
         var late = came.Where(p => p.Value > 1).Select(p => $"{p.Key} {p.Value:0.0}").ToList();
         _log.WriteLine($"seed {seed}: {came.Count} came, {late.Count} after opening: {string.Join(", ", late)}");
         Assert.True(late.Count == 0, string.Join(", ", late));
