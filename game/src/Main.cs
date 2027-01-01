@@ -282,6 +282,7 @@ public partial class Main : Node3D
         _session.Notice += (_) => _sound.Notice();
         var memory = _memory = new MemoryProbe { Name = "Memory", Every = memEvery, Stage = () => $"people {_people.Built}/{_people.Agents} queue {_people.BuildQueue} frame {_frames}" };
         AddChild(memory);
+        if (OS.IsStdOutVerbose()) AddChild(new LongPictures());
         if (memEvery > 0) GD.Print($"Mem: lane loaded  {memory.Line()}");
         _overlay = new DebugOverlay(_session, _people, memory) { Visible = debug };
         AddChild(_overlay);
