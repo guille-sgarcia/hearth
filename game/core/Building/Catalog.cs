@@ -227,6 +227,10 @@ public static class Catalog
         .Select((stem) => K($"prop-{stem}", Regex.Replace(stem, "[-_]", " "), "prop", "prop", M.prop, "prop", stem, 0.6, 0.6))
         .ToList();
 
+    /// <summary>Whether a card stays when no picture of it could be made: the yard's tools work without one. A piece
+    /// of furniture without a model cannot be placed, and the other tools without a picture are not cards of their own.</summary>
+    public static bool ShownWithoutPicture(string id) => YARD_SHELF.Contains(id) && STRUCTURE_SHELF.Any(entry => entry.Id == id);
+
     public static List<ShelfEntry> BuildShelf(IEnumerable<string> propStems) =>
         STRUCTURE_SHELF.Concat(KIT_SHELF).Concat(CITY_SHELF).Concat(FURNISH_SHELF).Concat(PropsOnShelf(propStems)).ToList();
 

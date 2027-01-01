@@ -541,6 +541,9 @@ public class TerrainTests
         Assert.Contains("terrain", Catalog.YARD_SHELF);
         var shelf = Catalog.BuildShelf([]);
         Assert.All(Catalog.YARD_SHELF, id => Assert.Contains(shelf, entry => entry.Id == id));
+        // (It was listed and still not to be seen: a card without a picture was hidden.)
+        Assert.True(Catalog.ShownWithoutPicture("terrain"));
+        Assert.All(new[] { "garden-bench", "erase", "cloth" }, id => Assert.False(Catalog.ShownWithoutPicture(id)));
     }
 
     [Fact]

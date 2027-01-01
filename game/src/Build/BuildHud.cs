@@ -358,7 +358,7 @@ public partial class BuildHud : CanvasLayer
             {
                 if (!GodotObject.IsInstanceValid(picture)) return;
                 if (texture != null) picture.Texture = texture;
-                else button.Visible = false;
+                else if (!Catalog.ShownWithoutPicture(card.Id)) button.Visible = false;
             });
         }
         if (_cardButtons.Count == 0) _cards.AddChild(Text("BuildCardLabel", "No matches. Try another name or price."));
