@@ -248,7 +248,7 @@ public static class SwatchPaint
         if (Made.TryGetValue((own.GetInstanceId(), key), out var known)) return known;
         Part? At(int i) => own.SurfaceGetMaterial(i) is { } m && parts.TryGetValue(m.GetInstanceId(), out var part) && part.Material.VertexColorUseAsAlbedo ? part : null;
         if (!Enumerable.Range(0, own.GetSurfaceCount()).Any((i) => At(i) != null)) return Made[(own.GetInstanceId(), key)] = own;
-        var copy = new ArrayMesh { ResourceName = own.ResourceName, ShadowMesh = own.ShadowMesh };
+        var copy = new ArrayMesh { ResourceName = own.ResourceName };
         for (var i = 0; i < own.GetSurfaceCount(); i++)
         {
             var arrays = own.SurfaceGetArrays(i);
@@ -267,6 +267,8 @@ public static class SwatchPaint
             copy.SurfaceSetMaterial(i, own.SurfaceGetMaterial(i));
             copy.SurfaceSetName(i, own.SurfaceGetName(i));
         }
+        // (Only now: an array mesh has no mesh in the renderer before its first surface.)
+        if (own.ShadowMesh is { } shadow) copy.ShadowMesh = shadow;
         Shaded[copy.GetInstanceId()] = (own, copy);
         return Made[(own.GetInstanceId(), key)] = copy;
     }
