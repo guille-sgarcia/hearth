@@ -149,6 +149,7 @@ public sealed partial class MenuLayer : CanvasLayer
     public void OpenTitle()
     {
         title = true;
+        (shelf, last, wished) = (null, null, null);
         Look();
         Begin(TitleChoices);
     }
@@ -156,6 +157,7 @@ public sealed partial class MenuLayer : CanvasLayer
     public void OpenPause(string open = "")
     {
         title = false;
+        (shelf, last, wished) = (null, null, null);
         Look();
         Begin(PauseChoices);
         if (open.Length > 0) Open(open);
@@ -244,7 +246,7 @@ public sealed partial class MenuLayer : CanvasLayer
             if (child is Pill btn && btn.HasMeta("page"))
                 btn.On = btn.GetMeta("page").AsString() == page;
             else if (child is GlassCard card && card.HasMeta("page"))
-                card.On = card.GetMeta("page").AsString() == page;
+                card.On = card.GetMeta("page").AsString() == page || title && page == "" && Starts;
     }
 
     void Head(string name) => sheetBar.Title.Text = name;
@@ -269,7 +271,7 @@ public sealed partial class MenuLayer : CanvasLayer
     }
 
     /// <summary>Where keys and pad begin in there. On the title that is Continue, also as long as the saves are read and it is not known whether there is anything to go on with.</summary>
-    Control? First(Control inside) => inside == choices && title && Reading ? Offered("Continue") : HudParts.FirstFocus(inside);
+    Control? First(Control inside) => inside == choices && title && !Offered("Continue").Disabled ? Offered("Continue") : HudParts.FirstFocus(inside);
 
     void Say(string line)
     {
