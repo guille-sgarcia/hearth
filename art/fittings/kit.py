@@ -80,12 +80,13 @@ class Piece:
     def set_base(self, m, rgb):
         self.base_colors[m] = rgb
 
-    def settle(self):
+    def settle(self, lead=None):
         """Begin every mesh with a surface that can do without corner colours, since the importer drops them there.
 
         Where the piece has not chosen one (Piece.first), take the surface whose shading strays least from its middle
         tone, counted over its share of the faces, and put that tone in its base colour: the rest keep their paint.
         (One of several colours, a stack of towels, is taken last, however small: 8 levels of 255 is the line.)
+        lead names the surface instead, where the faintest paint is what shows: the pleats of a lampshade.
         """
         def strays(m):
             base, tones, total = self.base_of(m), [], 0
@@ -106,7 +107,7 @@ class Piece:
             lead = next(iter(self.groups[name]))
             if lead in painted or all(min(v[3]) > .98 for v in self.groups[name][lead][0]):
                 continue
-            (_, middle), m = min(((strays(m), m) for m in self.groups[name]), key=lambda found: found[0][0])
+            (_, middle), m = min(((strays(m), m) for m in ([lead] if lead in self.groups[name] else self.groups[name])), key=lambda found: found[0][0])
             self.set_base(m, middle)
             self.first(m)
 
@@ -197,9 +198,9 @@ class Piece:
             rows.append(row)
         self.grid(m,color,rows)
 
-    def save(self, path, extras, model_class="furniture", settle=True):
+    def save(self, path, extras, model_class="furniture", settle=True, lead=None):
         # (settle=False: a piece whose present look was chosen with its first surface's paint missing.)
-        if settle: self.settle()
+        if settle: self.settle(lead)
         data = bytearray()
         g = dict(asset=dict(version='2.0',generator='Hearth fittings'),scene=0,
                  scenes=[dict(nodes=[])],nodes=[],meshes=[],materials=[],accessors=[],bufferViews=[])

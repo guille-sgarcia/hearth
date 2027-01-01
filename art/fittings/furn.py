@@ -582,9 +582,9 @@ class FurnPiece(Piece):
                 for i, ((x, y, z), (a, b, c), uv, color) in enumerate(vertices):
                     vertices[i] = ((x, y * factor, z), _safe_unit((a, b / factor, c)), uv, color)
 
-    def save(self, path, extras, model_class='furniture', max_tris=None, settle=True):
+    def save(self, path, extras, model_class='furniture', max_tris=None, settle=True, lead=None):
         # (settle=False: a piece whose present look was chosen with its first surface's paint missing.)
-        if settle: self.settle()
+        if settle: self.settle(lead)
         data = bytearray()
         g = dict(asset=dict(version='2.0', generator='Hearth fittings'), scene=0,
                  scenes=[dict(nodes=[])], nodes=[], meshes=[], materials=[], accessors=[], bufferViews=[])

@@ -298,7 +298,7 @@ def bedside_lamp():
 
     path = 'public/models/props/bedroom/bedside-lamp.glb'
     p.save(path, dict(hearth_status='stylized', hearth_kind='bedroom_prop', hearth_id='bedside-lamp'),
-           model_class='accessory')
+           model_class='accessory', lead=ceramic)
     write_contract(
         path, 'art/fittings/bedroom.py', 'accessory', 'bedroom/bedside-lamp',
         contacts={'floor': [0, 0, 0], 'switch': [0.042, 0.232, 0.028]},

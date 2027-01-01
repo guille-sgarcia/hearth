@@ -12,26 +12,43 @@ namespace Hearth.Play;
 /// <summary>Opt-in stops. First mornings show the simulation; lighting studies share a posed cast.</summary>
 public partial class Bench
 {
+    /// <summary>Stops asked for from outside: name,x,z,yaw,pitch,distance,hour,stems with their turns (stem@90), one after another with a bar.</summary>
+    static Stop[] Asked() => (System.Environment.GetEnvironmentVariable("HEARTH_ROWS") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries).Select((line) =>
+    {
+        var p = line.Split(',');
+        float N(int i) => float.Parse(p[i], System.Globalization.CultureInfo.InvariantCulture);
+        return new Stop(p[0], new(N(1), N(7), N(2)), N(3), N(4), N(5), N(6), WeatherKind.Clear, Cast.Sim, p[8]);
+    }).ToArray();
+
     Node3D? _row;
 
-    /// <summary>The pieces a row stop names, side by side on the Green, all turned to the camera.</summary>
+    /// <summary>The pieces a row stop names, side by side, all turned to the camera.</summary>
     void Row(Stop s)
     {
         _row?.Free();
         _row = null;
         if (!s.Name.StartsWith("row-")) return;
         AddChild(_row = new Node3D { Position = new Vector3(s.At.X, 0, s.At.Z), Rotation = new Vector3(0, s.Yaw, 0) });
-        var made = s.Note.Split(' ').Select((stem) => Hearth.Build.BuildKit.Shared.Make(stem) ?? throw new System.InvalidOperationException(stem)).ToList();
+        var made = s.Note.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select((text) =>
+        {
+            var parts = text.Split('@');
+            var turned = new Node3D();
+            var piece = Hearth.Build.BuildKit.Shared.Make(parts[0]) ?? throw new System.InvalidOperationException(parts[0]);
+            if (parts.Length > 1) piece.RotateY(Mathf.DegToRad(float.Parse(parts[1])));
+            turned.AddChild(piece);
+            return turned;
+        }).ToList();
+        if (made.Count == 0) return;
         var boxes = made.Select(Hearth.Build.HouseholdView.LocalBox).ToList();
-        var wide = boxes.Sum((b) => b.Size.X) + .3f * (made.Count - 1);
+        var wide = boxes.Sum((b) => b.Size.X) + .25f * (made.Count - 1);
         var x = -wide / 2;
         for (var i = 0; i < made.Count; i++)
         {
-            made[i].Position = new Vector3(x - boxes[i].Position.X, .02f - boxes[i].Position.Y, 0);
-            x += boxes[i].Size.X + .3f;
+            made[i].Position = new Vector3(x - boxes[i].Position.X, .01f - boxes[i].Position.Y, 0);
+            x += boxes[i].Size.X + .25f;
             _row.AddChild(made[i]);
         }
-        _game.Camera.TargetDistance = s.Distance > 1 ? 8 : System.Math.Max(2.2f, wide * .85f + .8f);
+        if (s.Distance <= 0) _game.Camera.TargetDistance = System.Math.Max(1.6f, wide * .85f + .5f);
     }
 
     // PaintOriginal puts the room finish on a child of the imported lining.
@@ -118,30 +135,7 @@ public partial class Bench
     const float PlayPitch = 50 * MathF.PI / 180;
     static readonly Stop[] LooksStops =
     [
-        new("row-plain-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "home/bed-plain home/table-plain home/chair-plain home/sofa-plain"),
-        new("row-plain-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "home/bed-plain home/table-plain home/chair-plain home/sofa-plain"),
-        new("row-good-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "home/bed-good home/table-good home/chair-good home/sofa-good"),
-        new("row-good-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "home/bed-good home/table-good home/chair-good home/sofa-good"),
-        new("row-fine-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "home/bed-fine home/table-fine home/chair-fine home/sofa-fine"),
-        new("row-fine-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "home/bed-fine home/table-fine home/chair-fine home/sofa-fine"),
-        new("row-tvs-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "home/tv-plain home/tv-good home/tv-fine television living/television"),
-        new("row-tvs-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "home/tv-plain home/tv-good home/tv-fine television living/television"),
-        new("row-lamps-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "home/lamp-plain home/lamp-good home/lamp-fine decor/floor-lamp living/floor-lamp bedroom/floor-lamp"),
-        new("row-lamps-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "home/lamp-plain home/lamp-good home/lamp-fine decor/floor-lamp living/floor-lamp bedroom/floor-lamp"),
-        new("row-small-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "decor/table-lamp living/table-lamp bedroom/bedside-lamp bedroom/nightstand living/side-table dining/dining-chair"),
-        new("row-small-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "decor/table-lamp living/table-lamp bedroom/bedside-lamp bedroom/nightstand living/side-table dining/dining-chair"),
-        new("row-kitchen-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "fridge range counter sink kitchen/sink"),
-        new("row-kitchen-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "fridge range counter sink kitchen/sink"),
-        new("row-wash-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "washer dryer toilet bath-sink"),
-        new("row-wash-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "washer dryer toilet bath-sink"),
-        new("row-bath-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "shower tub"),
-        new("row-bath-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "shower tub"),
-        new("row-living-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "living/armchair living/loveseat sofa"),
-        new("row-living-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "living/armchair living/loveseat sofa"),
-        new("row-hall-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "phone bookcase table"),
-        new("row-hall-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "phone bookcase table"),
-        new("row-beds-near", new(35.4f, 0.5f, 8.2f), .35f, 0.3f, 1f, 12f, WeatherKind.Clear, Cast.Sim, "bedroom/double-bed bedroom/single-bed"),
-        new("row-beds-play", new(35.4f, 0.5f, 8.2f), .35f, 0.87f, 2f, 12f, WeatherKind.Clear, Cast.Sim, "bedroom/double-bed bedroom/single-bed"),
+        .. Asked(),
         new("morning", new(10, 1, 8), 0, PlayPitch, 11, 9.4f, WeatherKind.Clear, Cast.Sim, "Ash on the first morning"),
         new("ash-rain", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 11, WeatherKind.Rain, Cast.Kitchen, "Ash in rain"),
         new("ash-sun", new(7, 1.25f, 5.8f), 1.3f, PlayPitch, 6.2f, 11, WeatherKind.Clear, Cast.Kitchen, "Ash in sun"),
