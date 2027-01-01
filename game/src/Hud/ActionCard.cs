@@ -456,7 +456,7 @@ public sealed class ActionCard
         if (c.Doing is { } running && !c.Items.Exists((i) => i.Id == RingOffers.LEAVE))
         {
             var stop = new Pill("Stop", Kit.Clear, 18, 660) { Icon = "stop", IconSize = 20, High = 40, Pad = 14, Tip = running.Hint };
-            stop.Pressed += () => hud.Post(new HudCommand.Stop(running.AgentId));
+            stop.Pressed += () => hud.Post(new HudCommand.Stop(running.AgentId, What: running.What));
             row.AddChild(stop);
         }
         if (row.GetChildCount() > 0)
