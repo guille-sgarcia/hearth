@@ -16,6 +16,8 @@ public partial class CreatorShell
     MiniButton dice = null!, lockBtn = null!, resetBtn = null!;
     readonly HFlowContainer tabs = Flow(6);
     readonly VBoxContainer filters = Kit.Column(8);
+    /// <summary>The filters themselves, when they are open: above the tiles, and scrolled with them, for they can be longer than the drawer.</summary>
+    readonly VBoxContainer choices = Kit.Column(8);
     readonly VBoxContainer body = Kit.Column(18);
     bool filtersOpen;
     string libKind = "person";
@@ -34,12 +36,14 @@ public partial class CreatorShell
         dice = Small("dice-five", CreatorText.SectionShuffle, () => { if (lastVm?.Drawer.Shuffle is { } s) Run(s(Seed())); }, "drawer:dice", Kit.White);
         lockBtn = Small("lock-key-open", CreatorText.SectionLock, () => { if (lastVm?.Drawer.ToggleLock is { } a) Run(a); }, "drawer:lock", Kit.White);
         resetBtn = Small("arrow-counter-clockwise", CreatorText.SectionReset, () => { if (lastVm?.Drawer.Reset is { } a) Run(a); }, "drawer:reset", Kit.White);
+        (dice.Name, lockBtn.Name, resetBtn.Name) = ("SectionDice", "SectionLock", "PutBack");
         foreach (var b in new[] { dice, lockBtn, resetBtn }) drawer.OnHeading(b);
         tabs.Name = "Tabs";
         drawer.Top.AddChild(tabs);
         drawer.Top.AddChild(filters);
+        drawer.Body.AddChild(choices);
         drawer.Body.AddChild(body);
-        foreach (var part in new Control[] { drawer.Top, body }) part.MinimumSizeChanged += ArrangeSoon;
+        foreach (var part in new Control[] { drawer.Top, choices, body }) part.MinimumSizeChanged += ArrangeSoon;
         return drawer;
     }
 
@@ -54,7 +58,9 @@ public partial class CreatorShell
         drawer.Title = vm.Tabs.Count >= 2 || d.Title == "" ? d.Crumb : d.Title;
         dice.Visible = d.Shuffle != null;
         lockBtn.Visible = d.Part != null;
-        resetBtn.Visible = d.Part != null && d.CanReset;
+        // (It keeps its place with nothing to put back: the dice beside it must not slide from under the pointer.)
+        resetBtn.Visible = d.Part != null;
+        Shut(resetBtn, !d.CanReset);
         lockBtn.Tip = d.Locked ? CreatorText.SectionUnlock : CreatorText.SectionLock;
         lockBtn.Icon = d.Locked ? "lock-key" : "lock-key-open";
 
@@ -67,7 +73,9 @@ public partial class CreatorShell
         tabs.Visible = vm.Tabs.Count >= 2;
 
         HudParts.Clear(filters);
+        HudParts.Clear(choices);
         filters.Visible = d.Filters != null;
+        choices.Visible = d.Filters != null && filtersOpen;
         drawer.Top.Visible = tabs.Visible || filters.Visible;
         if (d.Filters != null) FilterBar(d.Filters);
 
@@ -93,21 +101,22 @@ public partial class CreatorShell
         var state = ui.Filters;
         void Set(FilterState f) => Run(new VmAction { Ui = new UiPatch { Filters = f } });
         var bar = HudParts.Row(8);
-        var search = new TextField(CreatorText.Search, null, 200) { Text = vm.Text, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var search = new TextField(CreatorText.Search, null, 200) { Name = "FilterSearch", Text = vm.Text, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         search.Changed += (t) => Set(state with { Text = t });
         search.SetMeta("fk", "filter:search");
         bar.AddChild(search);
         var toggle = Btn(Of.Choice, CreatorText.Filters, () =>
         {
             filtersOpen = !filtersOpen;
-            if (lastVm != null) RenderDrawer(lastVm);
+            if (lastVm != null) Anew(() => RenderDrawer(lastVm));
+            Callable.From(drawer.Rewind).CallDeferred();
         }, "filter:toggle", null, filtersOpen || vm.Active > 0);
-        toggle.Icon = "funnel";
+        (toggle.Icon, toggle.Name) = ("funnel", "FilterToggle");
         if (vm.Active > 0) toggle.Note = $"{vm.Active}";
         bar.AddChild(toggle);
         filters.AddChild(bar);
         if (!filtersOpen) return;
-        var panel = HudParts.Column(8);
+        var panel = choices;
         if (vm.Everything is { } every)
         {
             var cb = new CheckRow(CreatorText.ShowEverything, every, (on) => Set(state with { Everything = on }));
@@ -141,7 +150,6 @@ public partial class CreatorShell
         var clear = Shut(Btn(Of.Plain, CreatorText.ClearFilters, () => Set(FilterState.EMPTY)), vm.Active == 0 && vm.Text == "");
         clear.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         panel.AddChild(clear);
-        filters.AddChild(panel);
     }
 
     // ── sections ────────────────────────────────────────────────────────────
@@ -308,6 +316,8 @@ public partial class CreatorShell
         {
             MinValue = r.Min, MaxValue = r.Max, Step = r.Step > 0 ? r.Step : 0.01, Value = r.Value,
             SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 26), Editable = !r.Planned, TooltipText = r.Label,
+            // (The wheel scrolls the drawer, whatever is under the pointer.)
+            Scrollable = false,
         };
         slider.SetMeta("fk", $"slider:{r.Key}");
         var group = $"drag:{r.Key}";

@@ -52,6 +52,8 @@ public partial class CreatorShell : Control
     readonly HBoxContainer topRow = Kit.Row(10);
     readonly Banner title = new(CreatorText.Title);
     readonly HBoxContainer members = Kit.Row(6);
+    /// <summary>A household too large for the bar moves sideways in this.</summary>
+    readonly ScrollContainer crowd = new() { Name = "Household", HorizontalScrollMode = ScrollContainer.ScrollMode.ShowNever, VerticalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true, SizeFlagsVertical = SizeFlags.ShrinkCenter };
     readonly LineEdit first = new() { Name = "First", MaxLength = 24 };
     readonly LineEdit family = new() { Name = "Family", MaxLength = 24 };
     readonly HBoxContainer frameSeg = Kit.Row(4);
@@ -110,7 +112,7 @@ public partial class CreatorShell : Control
 
         undo = new RoundButton("arrow-u-up-left", 46, "", () => session.Undo());
         redo = new RoundButton("arrow-u-up-right", 46, "", () => session.Redo());
-        shuffleBtn = new Pill(CreatorText.Shuffle, Kit.Clear, 19, 660) { Icon = "dice-five", High = 46, Pad = 16, Tip = $"{CreatorText.Shuffle} (R)" };
+        shuffleBtn = new Pill(CreatorText.Shuffle, Kit.Clear, 19, 660) { Icon = "dice-five", High = 46, Pad = 16, Tip = $"{CreatorText.Shuffle} (R)", Name = "ShufflePill" };
         shuffleBtn.Pressed += RunShuffle;
         shuffleCaret = shuffleBtn.Add("caret-down", CreatorText.ShuffleTitle, OpenShuffleMenu);
         looksBtn = new Pill(CreatorText.Looks, Kit.Clear, 19, 660) { Icon = "folder-open", High = 46, Pad = 16, Tip = CreatorText.Looks };
@@ -143,7 +145,8 @@ public partial class CreatorShell : Control
         top.Pad(12, 10);
         top.AddChild(topRow);
         topRow.AddChild(title);
-        topRow.AddChild(members);
+        crowd.AddChild(members);
+        topRow.AddChild(crowd);
         Control Space() => new() { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
         topRow.AddChild(Space());
         foreach (var (input, hint) in new[] { (first, CreatorText.FirstName), (family, CreatorText.FamilyName) })
@@ -192,7 +195,7 @@ public partial class CreatorShell : Control
         overlay.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(overlay);
         Resized += Arrange;
-        foreach (var part in new Control[] { topRow, rail, strip }) part.MinimumSizeChanged += ArrangeSoon;
+        foreach (var part in new Control[] { topRow, members, rail, strip }) part.MinimumSizeChanged += ArrangeSoon;
 
         static Pill High(Pill pill) { pill.High = 46; return pill; }
     }
@@ -222,12 +225,13 @@ public partial class CreatorShell : Control
 
         // (Nine rounds with their names under them: as large as the height allows.)
         var fits = Mathf.Clamp(Mathf.Floor((foot - under - 24 - 8 * 4) / Math.Max(1, lastVm.Zones.Count)) - 28, 40, 58);
-        if (fits != round) { round = fits; RenderRail(lastVm); }
+        if (fits != round) { round = fits; Anew(() => RenderRail(lastVm)); }
         railSheet.Position = new Vector2(Edge, under);
         railSheet.Size = Vector2.Zero;
         float left = Edge + railSheet.GetCombinedMinimumSize().X + Gap;
         if (strip.Visible)
         {
+            FitStrip(Size.X - Edge - left);
             strip.Size = new Vector2(Size.X - Edge - left, 0);
             strip.Position = new Vector2(left, foot - strip.GetCombinedMinimumSize().Y);
             foot = strip.Position.Y - Gap;
@@ -243,6 +247,7 @@ public partial class CreatorShell : Control
     /// <summary>In a narrow window, or with larger letters, the bar says less: first two buttons go by their icons, then the heading goes, then the names are shorter, then Cancel is an x and all stands closer.</summary>
     void FitTop(float most)
     {
+        crowd.CustomMinimumSize = new Vector2(members.GetCombinedMinimumSize().X, 0);
         for (var step = 0; step < 5; step++)
         {
             cancel.Text = step > 3 ? "" : CreatorText.Cancel;
@@ -254,8 +259,36 @@ public partial class CreatorShell : Control
             foreach (var name in new[] { first, family }) name.CustomMinimumSize = new Vector2(step < 3 ? 156 : 112, 46);
             if (top.GetCombinedMinimumSize().X <= most) break;
         }
+        // Still too wide: that many people move sideways, and Done stays in the window.
+        var over = top.GetCombinedMinimumSize().X - most;
+        crowd.ClipContents = over > 0;
+        if (over > 0)
+        {
+            crowd.CustomMinimumSize = new Vector2(Math.Max(110, crowd.CustomMinimumSize.X - over), 0);
+            HudParts.Later(this, () =>
+            {
+                foreach (var one in members.GetChildren()) if (one is HeadRound { On: true } chosen) crowd.EnsureControlVisible(chosen);
+            });
+        }
         // (Words tried and taken away again within one frame: the row does not notice by itself that its buttons are narrower.)
         topRow.QueueSort();
+    }
+
+    Label? outfitName;
+    readonly List<Control> otherPips = new();
+
+    /// <summary>With large letters, a long name or many outfits the strip gives way: the name is cut, then only the chosen occasion shows its numbers.</summary>
+    void FitStrip(float most)
+    {
+        if (outfitName == null) return;
+        foreach (var pips in otherPips) pips.Visible = true;
+        Kit.Trim(outfitName, 320);
+        float Over() => strip.GetCombinedMinimumSize().X - most;
+        if (Over() is > 0 and var first) Kit.Trim(outfitName, Math.Max(130, Math.Min(320, outfitName.GetCombinedMinimumSize().X) - first));
+        if (Over() <= 0) return;
+        foreach (var pips in otherPips) pips.Visible = false;
+        Kit.Trim(outfitName, 320);
+        if (Over() is > 0 and var still) Kit.Trim(outfitName, Math.Max(90, Math.Min(320, outfitName.GetCombinedMinimumSize().X) - still));
     }
 
     /// <summary>The stage has the window's own pixels.</summary>
@@ -354,6 +387,15 @@ public partial class CreatorShell : Control
         return f != null && f.HasMeta("fk") ? f.GetMeta("fk").AsString() : null;
     }
 
+    /// <summary>Around every rebuilding of a part: the keyboard is afterwards where it was, on the same thing made anew, or by what stands in its place.</summary>
+    void Anew(Action build)
+    {
+        var fk = FocusKey();
+        var caret = GetViewport()?.GuiGetFocusOwner() is LineEdit le && le.HasMeta("fk") ? le.CaretColumn : (int?)null;
+        using (Nav.Keep(this)) build();
+        Refocus(fk, this, caret);
+    }
+
     void Refocus(string? fk, Node root, int? caret = null)
     {
         if (fk == null) return;
@@ -368,6 +410,7 @@ public partial class CreatorShell : Control
     {
         foreach (var child in root.GetChildren())
         {
+            if (child.IsQueuedForDeletion() || child is Control { Visible: false }) continue;
             if (child is Control c && c.HasMeta("fk") && c.GetMeta("fk").AsString() == fk) return c;
             if (Find(child, fk) is { } hit) return hit;
         }
@@ -439,16 +482,16 @@ public partial class CreatorShell : Control
         var vm = CreatorVM.BuildVM(d, SessionFlags.Of(session), ui, new VMContext(cat, dev, presets, InitialFor(), Neighbours));
         lastVm = vm;
         if (sliderDrag) return;
-        var fk = FocusKey();
-        var caret = GetViewport()?.GuiGetFocusOwner() is LineEdit le && le.HasMeta("fk") ? le.CaretColumn : (int?)null;
-        RenderTop(vm);
-        RenderRail(vm);
-        RenderDrawer(vm);
-        RenderStrip(vm.Strip);
-        RenderStageBars(d);
+        Anew(() =>
+        {
+            RenderTop(vm);
+            RenderRail(vm);
+            RenderDrawer(vm);
+            RenderStrip(vm.Strip);
+            RenderStageBars(d);
+        });
         ArrangeSoon();
         spotsStale = true;
-        Refocus(fk, this, caret);
         var frameKey = $"{d.View.Framing}:{d.View.Profile}";
         if (frameKey != lastFraming)
         {
@@ -480,7 +523,11 @@ public partial class CreatorShell : Control
         HudParts.Clear(members);
         var people = session.Draft().Members;
         // (Somebody came or went: the new ones' places have moved.)
-        if (people.Count != seated) sat.Clear();
+        if (people.Count != seated)
+        {
+            sat.Clear();
+            Studio?.DropDrafts("new:");
+        }
         seated = people.Count;
         foreach (var m in t.Members)
         {
@@ -603,7 +650,7 @@ public partial class CreatorShell : Control
             {
                 pose = id;
                 Stage.SetPose(id);
-                RenderStageBars(session.Draft());
+                Anew(() => RenderStageBars(session.Draft()));
             }, $"pose:{p}", null, pose == p));
         }
     }
@@ -612,6 +659,8 @@ public partial class CreatorShell : Control
     {
         if (strip.Visible != (s != null)) { strip.Visible = s != null; ArrangeSoon(); }
         HudParts.Clear(strip);
+        otherPips.Clear();
+        outfitName = null;
         if (s == null) return;
         var row = Kit.Row(14);
         strip.AddChild(row);
@@ -637,6 +686,7 @@ public partial class CreatorShell : Control
                 pips.AddChild(add);
             }
             g.AddChild(pips);
+            if (!o.Selected) otherPips.Add(pips);
             occ.AddChild(g);
         }
         row.AddChild(occ);
@@ -644,7 +694,7 @@ public partial class CreatorShell : Control
         var title = HudParts.Column(0);
         title.AddChild(HudParts.Text("CrSmall", CreatorLabels.OCCASION_LABELS.TryGetValue(cur.Occasion, out var ol) ? ol : cur.Occasion));
         var nameRow = HudParts.Row(6);
-        nameRow.AddChild(HudParts.Text("CrStrong", cur.Name));
+        nameRow.AddChild(outfitName = HudParts.Text("CrStrong", cur.Name));
         if (s.IsDefault && cur.Count > 1) nameRow.AddChild(HudParts.Text("CrSmall", $"· {CreatorText.OutfitIsDefault}"));
         title.AddChild(nameRow);
         title.CustomMinimumSize = new Vector2(150, 0);
@@ -772,9 +822,34 @@ public partial class CreatorShell : Control
 
     // ── menus and dialogs (confirm.ts) ──────────────────────────────────────
 
-    void OpenMenu(Control anchor, Control content)
+    Control? cameFrom;
+    string? cameKey;
+    bool fenced;
+
+    /// <summary>While a menu or a question is open, the keyboard goes round in it and not behind it.</summary>
+    void Fence()
+    {
+        if (fenced) return;
+        fenced = true;
+        (cameFrom, cameKey) = (GetViewport()?.GuiGetFocusOwner(), FocusKey());
+        foreach (var child in GetChildren()) if (child is Control part && part != overlay) part.FocusBehaviorRecursive = FocusBehaviorRecursiveEnum.Disabled;
+    }
+
+    /// <summary>The last of them is closed: the keyboard is back where it came from.</summary>
+    void Unfence()
+    {
+        if (!fenced || menu != null || dialog != null) return;
+        fenced = false;
+        foreach (var child in GetChildren()) if (child is Control part && part != overlay) part.FocusBehaviorRecursive = FocusBehaviorRecursiveEnum.Inherited;
+        if (IsInstanceValid(cameFrom) && cameFrom!.IsInsideTree() && cameFrom.IsVisibleInTree()) cameFrom.GrabFocus();
+        else Refocus(cameKey, this);
+        cameFrom = null;
+    }
+
+    void OpenMenu(Control anchor, Control content, string? at = null)
     {
         CloseMenu();
+        Fence();
         var catcher = new Control { Name = "Menu", MouseFilter = MouseFilterEnum.Stop };
         catcher.SetAnchorsPreset(LayoutPreset.FullRect);
         catcher.GuiInput += (e) => { if (e is InputEventMouseButton { Pressed: true }) CloseMenu(); };
@@ -783,16 +858,16 @@ public partial class CreatorShell : Control
         catcher.AddChild(panel);
         overlay.AddChild(catcher);
         menu = catcher;
-        var at = anchor.GetGlobalRect();
+        var under = anchor.GetGlobalRect();
         var origin = GetGlobalRect().Position;
-        panel.Position = at.Position - origin + new Vector2(0, at.Size.Y + 6);
+        panel.Position = under.Position - origin + new Vector2(0, under.Size.Y + 6);
         panel.Resized += () =>
         {
             var x = Math.Min(panel.Position.X, Size.X - panel.Size.X - 8);
             panel.Position = new Vector2(Math.Max(8, x), panel.Position.Y);
         };
         Kit.Show(panel, true, new Vector2(0, -8));
-        Callable.From(() => HudParts.FirstFocus(content)?.GrabFocus()).CallDeferred();
+        HudParts.Later(content, () => ((at == null ? null : Find(content, at)) ?? HudParts.FirstFocus(content))?.GrabFocus());
     }
 
     /// <summary>Opens a menu or the question on leaving (for previews).</summary>
@@ -808,13 +883,16 @@ public partial class CreatorShell : Control
         if (menu == null) return false;
         menu.QueueFree();
         menu = null;
+        Unfence();
         return true;
     }
 
-    void OpenShuffleMenu()
+    void OpenShuffleMenu() => OpenShuffleMenu(null);
+
+    void OpenShuffleMenu(string? at)
     {
         if (lastVm == null) return;
-        OpenMenu(shuffleCaret, ShuffleMenu());
+        OpenMenu(shuffleCaret, ShuffleMenu(), at);
     }
 
     Control ShuffleMenu()
@@ -824,8 +902,8 @@ public partial class CreatorShell : Control
         var head = HudParts.Row(10);
         head.AddChild(HudParts.Text("CrStrong", CreatorText.ShuffleTitle));
         head.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        head.AddChild(Btn(Of.Link, CreatorText.ShuffleAll, () => SetParts(LookRandom.RANDOM_PARTS.ToList())));
-        head.AddChild(Btn(Of.Link, CreatorText.ShuffleNone, () => SetParts(new List<string>())));
+        head.AddChild(Btn(Of.Link, CreatorText.ShuffleAll, () => SetParts(LookRandom.RANDOM_PARTS.ToList()), "shuffle:*"));
+        head.AddChild(Btn(Of.Link, CreatorText.ShuffleNone, () => SetParts(new List<string>()), "shuffle:-"));
         col.AddChild(head);
         var grid = new GridContainer { Columns = 2 };
         grid.AddThemeConstantOverride("h_separation", 14);
@@ -848,14 +926,14 @@ public partial class CreatorShell : Control
         {
             var fk = FocusKey();
             Run(new VmAction { Ui = new UiPatch { ShuffleParts = parts } });
-            if (menu != null) OpenShuffleMenu();
-            if (menu != null) Refocus(fk, menu);
+            if (menu != null) OpenShuffleMenu(fk);
         }
     }
 
     void Modal(string title, string? body, Control? field, string ok, bool danger, string cancel, Func<bool> yes)
     {
         CloseDialog();
+        Fence();
         var shade = new ColorRect { Color = new Color(0.03f, 0.08f, 0.14f, 0.34f), MouseFilter = MouseFilterEnum.Stop, Name = "Dialog" };
         shade.SetAnchorsPreset(LayoutPreset.FullRect);
         var panel = new GlassPanel(title, 460);
@@ -879,7 +957,7 @@ public partial class CreatorShell : Control
         Centre();
         HudParts.Later(panel, Centre);
         Kit.Show(panel, true);
-        Callable.From(() => (field is LineEdit or TextEdit ? field : okBtn).GrabFocus()).CallDeferred();
+        HudParts.Later(panel, () => (field is LineEdit or TextEdit ? field : okBtn).GrabFocus());
     }
 
     void CloseDialog(bool cancelled = true)
@@ -887,6 +965,7 @@ public partial class CreatorShell : Control
         if (dialog == null) return;
         dialog.QueueFree();
         dialog = null;
+        Unfence();
         var c = dialogCancel;
         dialogCancel = null;
         if (cancelled) c?.Invoke();
@@ -959,6 +1038,8 @@ public partial class CreatorShell : Control
                 return;
             }
             escAt = -1e9;
+            // (Asked for by a key, the question shows which answer the next key gives.)
+            Nav.On = true;
             Cancel();
             return;
         }
@@ -979,7 +1060,8 @@ public partial class CreatorShell : Control
     public override void _Input(InputEvent e)
     {
         if (e is InputEventKey { Pressed: true, Keycode: Key.Tab }) Nav.On = true;
-        else Nav.See(e);
+        // (Keys only: what the mouse left the focus on does not get Enter or Space unseen. The mouse moves the focus itself.)
+        else Nav.See(e, e is InputEventMouse ? null : GetViewport(), open: true);
         if (nameTag.Visible && !Nav.On) nameTag.Visible = false;
     }
 
@@ -988,7 +1070,7 @@ public partial class CreatorShell : Control
     {
         if (e is not InputEventKey { Pressed: true, Keycode: Key.Tab }) return;
         Nav.On = true;
-        if (GetViewport().GuiGetFocusOwner() == null) HudParts.FirstFocus(rail)?.GrabFocus();
+        if (GetViewport().GuiGetFocusOwner() == null) HudParts.FirstFocus(dialog ?? menu ?? (Node)rail)?.GrabFocus();
         GetViewport().SetInputAsHandled();
     }
 

@@ -79,8 +79,9 @@ public partial class CreatorPreview : Node
         var people = new List<Member>
         {
             Fresh("Ada", "Marsh", "feminine", 11), Fresh("Tom", "Marsh", "masculine", 23), Fresh("Lily", "Marsh", "feminine", 37),
-            Fresh("Sam", "Marsh", "masculine", 41),
-        }.Take(Math.Clamp(n, 1, 4)).ToList();
+            Fresh("Sam", "Marsh", "masculine", 41), Fresh("Wilhelmina", "Marsh", "feminine", 53), Fresh("Noah", "Marsh", "masculine", 67),
+            Fresh("Ines", "Marsh", "feminine", 71), Fresh("Otto", "Marsh", "masculine", 83),
+        }.Take(Math.Clamp(n, 1, 8)).ToList();
 
         var memory = new Dictionary<string, string>();
         var store = new StorageStore(memory);

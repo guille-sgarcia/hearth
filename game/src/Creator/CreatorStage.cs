@@ -103,7 +103,11 @@ public partial class CreatorStage : SubViewport
         haze?.Leave();
         haze = null;
         pump.Dispose();
+        TilePainter.FreeWhenCut(cutting);
+        cutting = null;
     }
+
+    Task<Person>? cutting;
 
     IEnumerator<BuildStep<(Person, string)>> Start(CoreLook look)
     {
@@ -128,7 +132,9 @@ public partial class CreatorStage : SubViewport
         // (The figure keeps its meshes' arrays, so a slider drag's live morph needs no read-back.)
         int step = Style.Step;
         var task = Beside.Run(Task.Run(() => { using (Style.For(step)) using (MeshSource.Keeping()) return Person.Build(drawn); }));
+        cutting = task;
         while (!task.IsCompleted) yield return BuildStep<(Person, string)>.Step("wait");
+        cutting = null;
         if (task.IsFaulted)
         {
             GD.PushError($"creator: could not build the figure: {task.Exception?.GetBaseException().Message}");

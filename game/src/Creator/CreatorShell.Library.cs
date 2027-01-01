@@ -56,7 +56,7 @@ public partial class CreatorShell
         foreach (var (k, label) in new[] { ("person", CreatorText.LibPeople), ("outfit", CreatorText.LibOutfits), ("styled", CreatorText.LibStyles) })
         {
             var id = k;
-            kinds.AddChild(Btn(Of.Choice, label, () => { libKind = id; if (lastVm != null) RenderDrawer(lastVm); }, $"lib:kind:{k}", null, libKind == k));
+            kinds.AddChild(Btn(Of.Choice, label, () => { libKind = id; if (lastVm != null) Anew(() => RenderDrawer(lastVm)); }, $"lib:kind:{k}", null, libKind == k));
         }
         col.AddChild(kinds);
         if (store == null)
