@@ -2,6 +2,7 @@
 // Run the editor build with --new --check-furniture.
 // Compare independent shell drawings in the live scene tree, including physics.
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Hearth.Build;
@@ -177,6 +178,10 @@ public sealed partial class DrawnHouse
         current.House.Free();
         GD.Print("PASS furniture suite");
     }
+
+    /// <summary>What the house hangs over its rooms: its roofs and its upper floors, by the story they belong to.</summary>
+    internal IEnumerable<(Node3D Node, string Kind, double Story)> Overhead() =>
+        _pieces.Where(p => p.Kind is "roof" or "floor" or "ceiling").Select(p => (p.Node, p.Kind, p.Story));
 
     string[] Description()
     {

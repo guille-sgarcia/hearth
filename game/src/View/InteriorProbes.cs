@@ -18,21 +18,25 @@ public sealed class InteriorProbes
         foreach (var s in lane.Structures.Values)
         {
             if (s.Kind is not (StructureKind.House or StructureKind.Workplace) || s.Plan.Size == Vector2.Zero) continue;
-            var height = 2.6f;
-            var centre = new Vector3(s.Plan.GetCenter().X, s.FloorTop + height / 2, s.Plan.GetCenter().Y);
+            // From a little under the floor to a little over the ceiling's face, as far as it goes into the walls. Any higher and the
+            // lowest part of the roof stood in the box too: it took the room's light, a dark band at dusk and a red one at night.
+            var bottom = s.FloorTop - 0.12f;
+            var top = CeilingOf(s) + 0.08f;
+            var centre = new Vector3(s.Plan.GetCenter().X, (bottom + top) / 2, s.Plan.GetCenter().Y);
             var probe = new ReflectionProbe
             {
                 Name = $"Probe_{s.Id}",
                 // Centre the short fade on the wall, rather than fading out
                 // before the fill reaches the plaster. Include the floor too.
-                Size = new Vector3(s.Plan.Size.X + 0.16f, height + 0.24f, s.Plan.Size.Y + 0.16f),
+                Size = new Vector3(s.Plan.Size.X + 0.16f, top - bottom, s.Plan.Size.Y + 0.16f),
                 BoxProjection = true,
                 Interior = true,
                 // Use the windows, not the sky the probe sees through a cut-away roof.
                 AmbientMode = ReflectionProbe.AmbientModeEnum.Color,
                 UpdateMode = ReflectionProbe.UpdateModeEnum.Once,
                 MaxDistance = Mathf.Max(s.Plan.Size.X, s.Plan.Size.Y) + 2f,
-                OriginOffset = new Vector3(0, 0.2f, 0),
+                // The room is seen from a standing person's eyes.
+                OriginOffset = new Vector3(0, s.FloorTop + 1.5f - centre.Y, 0),
                 BlendDistance = 0.12f,
                 Intensity = 0.8f,
                 EnableShadows = true,
@@ -50,6 +54,21 @@ public sealed class InteriorProbes
             probe.AmbientColorEnergy = Mathf.Lerp(0.34f, 1f, windows);
             _probes.Add(probe);
         }
+    }
+
+    /// <summary>Each box, as it stands in the lane.</summary>
+    internal System.Collections.Generic.IEnumerable<(string Name, Aabb Box)> Boxes()
+    {
+        foreach (var probe in _probes) yield return (probe.Name, new Aabb(probe.GlobalPosition - probe.Size / 2, probe.Size));
+    }
+
+    /// <summary>The underside of a building's ceiling; of one that has none, a room's usual height over its floor.</summary>
+    static float CeilingOf(LaneStructure s)
+    {
+        var lowest = float.PositiveInfinity;
+        foreach (var mesh in s.Roofs)
+            if (HearthMeta.Kind(mesh) == "ceiling") lowest = Mathf.Min(lowest, LaneIndex.WorldBox(mesh).Position.Y);
+        return float.IsFinite(lowest) ? lowest : s.FloorTop + 2.16f;
     }
 
     Color _last;
