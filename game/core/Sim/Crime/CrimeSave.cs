@@ -140,7 +140,7 @@ public static class CrimeSave
         state.Signs = (state.Signs ?? new()).Where((sign) => sign != null && !off && !string.IsNullOrEmpty(sign.Id) && Grownup(sign.Target) && !string.IsNullOrEmpty(sign.Text) && double.IsFinite(sign.At) && state.Plans.Exists((plan) => plan.Id == sign.PlanId)).DistinctBy((sign) => sign.Id).ToList();
         foreach (var sign in state.Signs) (sign.Kind, sign.About, sign.By) = (sign.Kind ?? "", known.Contains(sign.About ?? "") ? sign.About : null, known.Contains(sign.By ?? "") ? sign.By : null);
         var seen = new Js.OrderedMap<double>();
-        foreach (var (who, at) in state.LastSeen ?? new()) if (!off && Known(who) && double.IsFinite(at)) seen[who] = at;
+        foreach (var (who, at) in state.LastSeen ?? new()) if (!off && known.Contains(who) && double.IsFinite(at)) seen[who] = at;
         state.LastSeen = seen;
         state.Bodies = (state.Bodies ?? new()).Where((body) => body != null && !off && known.Contains(body.Who ?? "") && !here.Contains(body.Who!) && !string.IsNullOrEmpty(body.Name) && new[] { body.At, body.X, body.Z, body.Story }.All(double.IsFinite)).DistinctBy((body) => body.Who).ToList();
         foreach (var body in state.Bodies) (body.Heir, body.Marks) = body.Marks is > 0 and < 1e9 && here.Contains(body.Heir ?? "") ? (body.Heir, body.Marks) : (null, null);
