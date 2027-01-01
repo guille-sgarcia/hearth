@@ -132,6 +132,10 @@ jobs:
             --passers=off --hud=off --weather=clear --check-furniture --script="$RUNNER_TEMP/furniture.txt" \
             | tee "$RUNNER_TEMP/furniture.log"
           grep -F 'PASS furniture suite' "$RUNNER_TEMP/furniture.log"
+      - name: No button of a menu moves when the saves are read late
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/menu-rows" timeout 120 "$GODOT" --headless --path game res://scenes/HudPreview.tscn -- --menu-rows | tee "$RUNNER_TEMP/rows.log"
+          grep -qx 'PASS menu rows' "$RUNNER_TEMP/rows.log"
       - name: The binding tool takes only what it knows
         run: |
           game/tools/keep-alive/check.sh "$(dotnet nuget locals global-packages --list | sed 's/^[^:]*: *//')/godotsharp/4.7.2/lib/net8.0/GodotSharp.dll"
@@ -274,7 +278,7 @@ jobs:
             name="${one#*;}"; code=0
             timeout 700 windows/Hearth.exe --rendering-driver d3d12 --resolution 1280x720 -- ${one%;*} --picture=low "--script=wait 200;shot $name.png" > "$name.txt" 2>&1 || code=$?
             echo "$name: exit $code"; grep -aE '^(PASS|FAIL|Script|People:|Godot|D3D12)|ERROR' "$name.txt" | head -40
-            [ "$code" = 0 ] && [ -s "shots/$name.png" ] || bad=1
+            [ "$code" = 0 ] && [ -s "shots/$name.png" ] || { bad=1; echo "== the end of all it said"; tail -n 80 "$name.txt"; }
             # (A picture comes out even when a shader in it does not compile: that part is only black.)
             shaders "$name.txt" || bad=1
           done

@@ -62,7 +62,7 @@ key Down
 key Down
 key Enter
 expect text A life on Cinder Lane
-expect open Continue
+expect ready Continue
 shot menu-07-title.png
 # (Continue has the keyboard already.)
 key Enter
