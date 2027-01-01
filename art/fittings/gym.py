@@ -632,7 +632,9 @@ def cooler():
     paint = p.material('GymShell', .36)
     steel = p.material('GymSteel', .22, .85)
     rubber = p.material('GymRubber', .86)
-    glass = p.material('GymGlass', .07, 0, .42)
+    # (Thin glass over water that is not clear: from afar the water is what is left of the bottle.)
+    glass = p.material('GymGlass', .07, 0, .3)
+    water = p.material('GymWater', .12)
     paper = p.material('GymPaper', .8)
     for x in (-.12, .12):
         for z in (-.12, .12): p.turn(rubber, RUBBER, x, 0, z, [(0,0),(.018,0),(.022,.006),(.022,.03),(0,.03)], 12, True)
@@ -649,14 +651,13 @@ def cooler():
         p.tube(steel, STEEL, [(s*.045,.765,.155),(s*.045,.765,.19),(s*.045,.742,.197)], .009, 10)
         p.turn(steel, STEEL, s*.045, .775, .182, [(0,0),(.006,0),(.006,.014),(0,.014)], 8, True)
         p.box(paint, c, s*.045, .795, .188, .024, .012, .042, .005)
-    # The collar, and the bottle upside down in it with the water standing to two thirds.
+    # The collar, and the bottle upside down in it with the water standing nearly to the top.
     p.turn(paint, '3f7476', 0, .945, -.005, [(0,0),(.125,0),(.132,.008),(.132,.028),(.12,.038),(.07,.04),(.062,.03),(0,.03)], 32, True)
     wall = [(.045,.0),(.05,.03),(.075,.06),(.122,.085),(.134,.105)]
     for k in range(4): wall += [(.134,.13+k*.06),(.128,.14+k*.06),(.128,.15+k*.06),(.134,.16+k*.06)]
     wall += [(.134,.365),(.126,.385),(.1,.395),(0,.395)]
     p.turn(glass, 'cfe8ee', 0, .975, -.005, wall, 32, True)
-    p.turn(glass, '8fc4d6', 0, .98, -.005, [(0,.0),(.04,.0),(.045,.03),(.07,.063),(.117,.09),(.126,.11),(.126,.27),(0,.27)], 28, True)
-    for x, y, z, r in ((.05,1.1,.06,.012),(-.04,1.16,.08,.009),(.02,1.2,.09,.007)): p.turn(glass, 'f2fbfd', x, y, z, [(r*sin(k*pi/5), r-r*cos(k*pi/5)) for k in range(6)], 8, True)
+    p.turn(water, '8fc4d6', 0, .98, -.005, [(0,.0),(.04,.0),(.045,.03),(.07,.063),(.117,.09),(.125,.11),(.125,.33),(0,.33)], 28, True)
     # Cups in a sleeve at the side, one over the other.
     p.tube(steel, STEEL, [(.165,.62,.02),(.2,.62,.02),(.2,.9,.02),(.165,.9,.02)], .005, 8)
     for k in range(9): p.turn(paper, 'f4ecd8', .205, .63+k*.022, .02, [(.022,0),(.032,.062),(.034,.064),(.034,.067),(.030,.066),(.02,.004)], 16, True)
