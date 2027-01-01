@@ -884,7 +884,7 @@ void fragment() {
         var hip = roof.Form == "hip";
         var shed = roof.Form == "shed";
         var slate = roof.Form is null or "gable" && roof.Covering == "slate" && roof.Color == "slate-dark";
-        var node = slate || hip || shed ? new Node3D() : Kit.Make("roof") ?? new Node3D();
+        var node = new Node3D();
         node.Name = $"Roof_{roof.Id}";
         // (The model puts the ground story's eaves at 2.4 m; the lane's own houses have walls of 2.7 m, which came up through the roof.)
         var eave = Stories.StoryOf(roof.Story) > 0 ? (float)roof.Eave : Mathf.Max((float)roof.Eave, groundTop);
@@ -893,17 +893,10 @@ void fragment() {
         var rise = roof.Form == "flat" ? Mathf.Min((float)roof.Rise, 0.22f) : (float)roof.Rise;
         node.Scale = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         Tag(node, "roof", Stories.StoryOf(roof.Story), roof.Id);
-        if (hip) HipRoof(node, length, (float)roof.Depth, rise, TileColor(roof));
-        else if (shed) ShedRoof(node, length, (float)roof.Depth, rise, TileColor(roof), Siding(roof));
+        if (hip) HipRoof(node, length, (float)roof.Depth, rise, TileColor(Kit, roof.Color ?? roof.Covering));
+        else if (shed) ShedRoof(node, length, (float)roof.Depth, rise, TileColor(Kit, roof.Color ?? roof.Covering), Siding(roof));
         else if (slate) SlateGable(node, length, (float)roof.Depth, rise);
-        else
-        {
-            DressRoof(node, roof);
-            RoofSlopes.CutFeet(node);
-            Underlay(node);
-            GableEnds(node, length, (float)roof.Depth, rise, Siding(roof));
-            TileSlope(node, length);
-        }
+        else GableRoof(node, length, (float)roof.Depth, rise, TileColor(Kit, roof.Color ?? roof.Covering), Siding(roof));
         var parent = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         if (roof.Dormer == true) node.AddChild(Ornament("dormer", roof, length, parent, "#efe6d8"));
         if (roof.Chimney == true) node.AddChild(Ornament("chimney", roof, length, parent, "#6e5a52"));
@@ -963,13 +956,11 @@ void fragment() {
     Material Siding(RoofSpan roof) =>
         Skin(_drawn?.Walls.FirstOrDefault(wall => wall.Exterior != null && Stories.StoryOf(wall.Story) == Stories.StoryOf(roof.Story))?.Exterior ?? "clapboard");
 
-    Color TileColor(RoofSpan roof)
-    {
-        var color = roof.Color ?? roof.Covering;
-        if (color == "slate-dark") return Color.FromHtml("#566174");
-        return RoofMaterial.TryGetValue(color, out var source) && Kit.MaterialNamed(source.Stem, source.Material) is BaseMaterial3D paint
-            ? paint.AlbedoColor : Color.FromHtml("#9a6a52");
-    }
+    /// <summary>The colour of a roof's tiles, from the name of its covering or of the colour chosen for it.</summary>
+    public static Color TileColor(BuildKit kit, string name) =>
+        name == "slate-dark" ? Color.FromHtml("#566174")
+        : RoofMaterial.TryGetValue(name, out var source) && kit.MaterialNamed(source.Stem, source.Material) is BaseMaterial3D paint ? paint.AlbedoColor
+        : Color.FromHtml("#9a6a52");
 
     /// <summary>
     /// Four slopes that meet in a ridge (in a point over a square plan), tiled in metres. The kit's piece for it is no hip roof but a
@@ -1001,32 +992,56 @@ void fragment() {
         float Y(float z) => fall * (half - z);
         float west = -Clear - Over / 2, east = length - west;
         Slope(shapes, color, new(west, Y(high), high), new(east, Y(high), high), new(west, Y(low), low), new(east, Y(low), low), false);
-        var (trim, wall) = (shapes.On(Barge), shapes.On(siding));
+        var trim = shapes.On(Barge);
         foreach (var (x, side) in new[] { (west, Vector3.Left), (east, Vector3.Right) })
             Shapes.Quad(trim, new(x, Y(high) + .03f, high), new(x, Y(low) + .03f, low), new(x, Y(low) - .1f, low), new(x, Y(high) - .1f, high), side);
         Shapes.Quad(trim, new(west, Y(high) + .03f, high), new(east, Y(high) + .03f, high), new(east, Y(high) - .1f, high), new(west, Y(high) - .1f, high), Vector3.Forward);
-        // (In the face of the walls below, and a finger under the boards.)
-        const float Under = .02f, Face = .105f;
         float back = -depth / 2 - Face, front = depth / 2 + Face;
-        foreach (var (x, side) in new[] { (-Face, Vector3.Left), (length + Face, Vector3.Right) })
-            Shapes.Quad(wall, new(x, -.04f, back), new(x, -.04f, front), new(x, Mathf.Max(-.03f, Y(front) - Under), front), new(x, Y(back) - Under, back), side);
-        Shapes.Quad(wall, new(-Face, -.04f, back), new(length + Face, -.04f, back), new(length + Face, Y(back) - Under, back), new(-Face, Y(back) - Under, back), Vector3.Forward);
+        foreach (var end in new[] { -1, 1 })
+            Ends(shapes, siding, length, end, new(0, -.04f, back), new(0, Y(back) - Under, back), new(0, Mathf.Max(-.03f, Y(front) - Under), front), new(0, -.04f, front));
+        foreach (var (z, side, skin) in new[] { (back, Vector3.Forward, siding), (back + Face * 2, Vector3.Back, Inside(null)) })
+            Shapes.Quad(shapes.On(skin), new(-Face, -.04f, z), new(length + Face, -.04f, z), new(length + Face, Y(z) - Under, z), new(-Face, Y(z) - Under, z), side);
         roof.AddChild(new MeshInstance3D { Name = "Shed", Mesh = shapes.Commit(), Scale = Vector3.One / roof.Scale });
     }
 
-    /// <summary>The kit's gable has no ends: close both, up to the deck, so nobody looks through under the roof.</summary>
-    static void GableEnds(Node3D roof, float length, float depth, float rise, Material siding)
+    /// <summary>
+    /// Two slopes and their closed ends (a flat roof is a very low one). The kit's piece is one metre of roof: stretched over a house its
+    /// boards were half a metre wide and its rafter feet lumps under the eaves, reaching into the room, and it has no ends.
+    /// </summary>
+    public static void GableRoof(Node3D roof, float length, float depth, float rise, Color color, Material siding)
     {
         var shapes = new Shapes();
-        const float Face = .105f;
-        var top = rise * (1 - .07f / BuildKit.RoofRise);
-        foreach (var (x, side) in new[] { (-Face, Vector3.Left), (length + Face, Vector3.Right) })
-            Shapes.Tri(shapes.On(siding), new(x, -.04f, -depth / 2), new(x, top, 0), new(x, -.04f, depth / 2), side,
-                new(0, 0), new(depth / 2, -top), new(depth, 0));
-        roof.AddChild(new MeshInstance3D { Name = "Ends", Mesh = shapes.Commit(), Scale = Vector3.One / roof.Scale });
+        float half = depth / 2 + Clear, low = half + Over, west = -Clear - Over / 2, east = length - west;
+        float Y(float z) => rise * (1 - Mathf.Abs(z) / half);
+        var trim = shapes.On(Barge);
+        foreach (var z in new[] { -low, low })
+        {
+            Slope(shapes, color, new(west, rise, 0), new(east, rise, 0), new(west, Y(z), z), new(east, Y(z), z), false);
+            foreach (var (x, side) in new[] { (west, Vector3.Left), (east, Vector3.Right) })
+                Shapes.Quad(trim, new(x, rise + .03f, 0), new(x, Y(z) + .03f, z), new(x, Y(z) - .1f, z), new(x, rise - .1f, 0), side);
+        }
+        var front = depth / 2 + Face;
+        foreach (var end in new[] { -1, 1 })
+            Ends(shapes, siding, length, end, new(0, -.04f, -front), new(0, Y(front) - Under, -front), new(0, rise - Under, 0), new(0, Y(front) - Under, front), new(0, -.04f, front));
+        var cap = Cap(color);
+        shapes.Box(new(west, rise - .05f, -.1f), new(east, rise + .055f, .1f), _ => cap);
+        roof.AddChild(new MeshInstance3D { Name = "Gable", Mesh = shapes.Commit(), Scale = Vector3.One / roof.Scale });
     }
 
-    const float Clear = .15f, Over = .16f;
+    /// <summary>The wall between the top of an end wall and the roof over it, seen from outside and from the room.</summary>
+    static void Ends(Shapes shapes, Material siding, float length, int end, params Vector3[] edge)
+    {
+        foreach (var (x, side, skin) in new[] { (Face, 1, siding), (-Face, -1, Inside(null)) })
+        {
+            var at = new Vector3(end < 0 ? -x : length + x, 0, 0);
+            Vector2 Uv(Vector3 p) => new(p.Z, p.Y);
+            for (var i = 1; i + 1 < edge.Length; i++)
+                Shapes.Tri(shapes.On(skin), at + edge[0], at + edge[i], at + edge[i + 1], Vector3.Right * (end * side), Uv(edge[0]), Uv(edge[i]), Uv(edge[i + 1]));
+        }
+    }
+
+    // Past the wall caps, the eaves beyond that, the faces of a wall, and a finger under the boards.
+    const float Clear = .15f, Over = .16f, Face = .105f, Under = .02f;
     static Material Barge => Plain("barge", Color.FromHtml("#765344"));
     static Material Cap(Color color) => Plain("tile-cap:" + color.ToHtml(), color.Darkened(.18f));
 
@@ -1069,75 +1084,6 @@ void fragment() {
         var lift = normal * .034f;
         foreach (var (top, low, inward) in new[] { (a0, a1, along), (b0, b1, -along) })
             Shapes.Quad(shapes.On(Cap(color)), top + lift, low + lift, low + inward * .13f + lift, top + inward * .13f + lift, normal);
-    }
-
-    // The kit contains slates with open joints, fascia and gutters but no deck. The deck
-    // follows the kit's two pitches, just under the tabs, so rooms cannot show through.
-    static void Underlay(Node3D roof)
-    {
-        var shapes = new Shapes();
-        var surface = shapes.On(Plain("underlay", Color.FromHtml("#35383c")));
-        var run = Vector3.Right * BuildKit.RoofLength;
-        var ridge = Vector3.Up * (BuildKit.RoofRise - .055f);
-        foreach (var side in new[] { -1f, 1f })
-        {
-            var eave = new Vector3(0, -.055f, side * BuildKit.RoofDepth / 2);
-            var normal = new Vector3(0, BuildKit.RoofDepth / 2, side * BuildKit.RoofRise).Normalized();
-            Shapes.Quad(surface, ridge, ridge + run, eave + run, eave, normal);
-        }
-        roof.AddChild(new MeshInstance3D { Name = "Underlay", Mesh = shapes.Commit() });
-    }
-
-    void DressRoof(Node3D node, RoofSpan roof)
-    {
-        var shingle = BuildKit.FindSuffix(node, "_shingle");
-        var slate = BuildKit.FindSuffix(node, "_slate");
-        var useSlate = roof.Covering == "slate";
-        if (shingle != null) shingle.Visible = !useSlate || slate == null;
-        if (slate != null) slate.Visible = useSlate;
-        var color = roof.Color ?? (roof.Covering == "tile" ? "tile" : null);
-        if (color == null || !RoofMaterial.TryGetValue(color, out var source)) return;
-        var material = color == "slate-dark" ? Plain("slate-dark", Color.FromHtml("#566174")) :
-            Kit.MaterialNamed(source.Stem, source.Material);
-        var slope = useSlate && slate != null ? slate : shingle;
-        if (material == null) return;
-        if (slope is MeshInstance3D mesh) mesh.MaterialOverride = material;
-        else if (slope == null && node is MeshInstance3D whole) whole.MaterialOverride = material;
-    }
-
-    /// <summary>
-    /// The kit's covering is a 1 m module of shingle (or slate) courses: stretched over a whole roof
-    /// its tabs smear into long stripes with the deck showing between them. Lay it as modules instead,
-    /// one about every metre along the roof (the fascia, gutter and deck stay stretched; they are plain).
-    /// </summary>
-    static void TileSlope(Node3D node, float length)
-    {
-        var count = Math.Max(1, Mathf.RoundToInt(length / BuildKit.RoofLength));
-        foreach (var suffix in new[] { "_shingle", "_slate" })
-        {
-            if (BuildKit.FindSuffix(node, suffix) is not MeshInstance3D slope || slope.Mesh == null || !slope.Visible) continue;
-            if (count == 1) { RoofSlopes.Under(slope); continue; }
-            var parent = slope.GetParent();
-            // Each module is fitted to its own span (the kit's courses run past the module's ends).
-            var box = slope.Transform * slope.Mesh.GetAabb();
-            // A little longer than its span, so no deck shows at the joins; every other module sits
-            // a few millimetres proud so the overlap does not flicker.
-            var fit = BuildKit.RoofLength * 1.06f / Mathf.Max(0.01f, box.Size.X);
-            for (var i = 0; i < count; i++)
-            {
-                var module = new MeshInstance3D
-                {
-                    Name = $"{slope.Name}_{i}",
-                    Mesh = slope.Mesh,
-                    MaterialOverride = slope.MaterialOverride,
-                    CastShadow = slope.CastShadow,
-                    Transform = new Transform3D(Basis.FromScale(new Vector3(fit / count, 1, 1)), new Vector3((BuildKit.RoofLength * (i - 0.03f) - box.Position.X * fit) / count, i % 2 * 0.006f, 0)) * slope.Transform,
-                };
-                parent.AddChild(module);
-                RoofSlopes.Under(module);
-            }
-            slope.Visible = false;
-        }
     }
 
     Node3D Ornament(string kind, RoofSpan roof, float length, Vector3 parentScale, string color)
