@@ -47,7 +47,8 @@ starts as on a new machine, and the flag `--strain` collects garbage all the tim
 
 Closing waits for the save, then for work of our own (eight seconds at most), and then ends its own process with the game's exit code (`WayOut.cs`). The engine's own end is not waited for: it hands every shader back to the driver one by one, which held the window for more than four
 seconds on a Windows laptop with an NVIDIA card, every time a game was closed soon after a first start. The system takes it all back at once. What the driver made of the
-shaders is written in play for that (`ShaderKeep.cs`; `user://vulkan`, Windows and Linux): once those of a start are all made, and every two minutes if there are more. Only a game closed before that waits,
+shaders is written for that (`ShaderKeep.cs`; `user://vulkan`, Windows and Linux). Writing costs one long picture, so it happens only where nobody sees it: in a pause, when the building tools, the creator or another
+day are opened, and while another window is in front. A game closed with new shaders and none of those before waits,
 out of sight, five seconds at most; at a log-off it does not, nor when the game is started again meanwhile. The flag `--full-end` (or `--full-end=60`, the seconds it may take) lets the engine
 end by itself, as before: what it says of things left over, and an end that crashes, are only seen so. On Windows the last forty of the hundred quits run with it. Whoever ends the game with
 another code than 0 does it through `WayOut.Quit`.

@@ -352,6 +352,26 @@ public partial class Main : Node3D
         GD.Print($"Sim: {_session.Snapshot.Agents.Count} agents, day {_session.Snapshot.Day}, {_session.Snapshot.Minute / 60:0.00} h, playing {_session.Controlled?.Name ?? "nobody"}");
     }
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationApplicationFocusOut) _away = true;
+        else if (what == NotificationApplicationFocusIn) _away = false;
+    }
+
+    /// <summary>The window had the keyboard and lost it: the player looks at something else.</summary>
+    bool _away;
+    bool _elsewhere;
+
+    /// <summary>The shaders' file costs one long picture each time it is written: only when nobody can see it.</summary>
+    void KeepShaders(double delta)
+    {
+        // (The building tools and the creator take a moment to open themselves.)
+        var elsewhere = _build.Active || Hearth.Creator.CreatorMode.IsOpen;
+        if (elsewhere && !_elsewhere) Hearth.View.ShaderKeep.Moment();
+        _elsewhere = elsewhere;
+        Hearth.View.ShaderKeep.Play(delta, _away || _menus.Paused);
+    }
+
     /// <summary>
     /// What this game has of GodotSharp. An export's is optimised, and must have been through tools/keep-alive; what the editor and
     /// <c>godot --path game</c> load is another file, unoptimised, where nothing is let go of before a call is over.
@@ -542,7 +562,7 @@ public partial class Main : Node3D
     {
         var eye = _camera.GlobalPosition;
         _session.Refresh(delta, eye.X, eye.Z);
-        Hearth.View.ShaderKeep.Play(delta);
+        KeepShaders(delta);
         ReadSim();
         _bench?.Direct(_state);
         foreach (var tv in Televisions)

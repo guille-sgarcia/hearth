@@ -10,16 +10,16 @@ namespace Hearth.View;
 
 /// <summary>
 /// What the driver made of the shaders is kept in a file for the next start (Vulkan only: <c>user://vulkan</c>). The engine writes it when it has grown by three megabytes, and what came after
-/// that at its own end, which the game does not wait for (<see cref="WayOut"/>). So it is written in play: once the shaders of a start are all made, and again when there are more, not more often than
-/// every two minutes. A game that is closed later than that has nothing left to write.
+/// that at its own end, which the game does not wait for (<see cref="WayOut"/>). Writing costs one long picture, 40 to 70 ms on a laptop, wherever it is done from. So it is written when nobody can see
+/// that: in a pause, when the building tools, the creator or another day are opened, while the window is not the one in front; and, if none of these came, when the game is closed and out of sight.
 /// The engine cannot be asked to write, but it looks at every pipeline that is made whether the file has grown enough: so one is made, of a shader that does nothing, while the setting says
 /// that any growth is enough. The writing is then a task of the engine's workers.
 /// </summary>
 public static class ShaderKeep
 {
     const string GROWN = "rendering/rendering_device/pipeline_cache/save_chunk_size_mb";
-    /// <summary>Seconds without a new shader until those of a start count as made, and between two writings.</summary>
-    const double CALM = 3, APART = 120;
+    /// <summary>Seconds without a new shader until they count as made, and after a moment nobody sees in which it may still be written.</summary>
+    const double CALM = 3, MOMENT = 0.3;
     /// <summary>How long a closed game waits for the shaders still being made, in milliseconds. (Those that are not done are made at the next start.)</summary>
     const int WAIT = 5000;
 
@@ -27,7 +27,7 @@ public static class ShaderKeep
     static bool Able => _able ??= RenderingServer.GetCurrentRenderingDriverName() == "vulkan" && RenderingServer.GetRenderingDevice() is not null;
     static string Folder => Path.Combine(ProjectSettings.GlobalizePath("user://"), "vulkan");
 
-    static double _look, _calm, _since = APART, _made = -1, _kept = -1;
+    static double _look, _calm, _moment, _made = -1, _kept = -1;
     static Turn? _turn;
     static Rid _shader;
 
@@ -47,20 +47,27 @@ public static class ShaderKeep
         public Turn() => Number = WorkerThreadPool.AddTask(Callable.From(() => _come = true), false, "Hearth is the last in the queue");
     }
 
-    /// <summary>Every frame of play.</summary>
-    public static void Play(double delta)
+    /// <summary>Something opens that takes a long picture of its own: one more is not seen.</summary>
+    public static void Moment() => _moment = MOMENT;
+
+    /// <summary>Every frame.</summary>
+    /// <param name="unseen">Play stands still, or nobody is looking.</param>
+    public static void Play(double delta, bool unseen)
     {
-        _since += delta;
-        if ((_look += delta) < 1 || !Able) return;
+        unseen |= _moment > 0;
+        _moment -= delta;
+        // (Looked at each second, and at once when it may be written.)
+        if ((_look += delta) < 1 && !(unseen && _turn is { Come: true }) || !Able) return;
         (var passed, _look) = (_look, 0);
         var made = Made();
         if (made != _made) { (_made, _calm, _turn) = (made, 0, null); return; }
         _calm += passed;
-        if (_calm < CALM || made == _kept || _since < APART) return;
+        // (Nothing new since the last writing: nothing to do.)
+        if (_calm < CALM || made == _kept) return;
         _turn ??= new Turn();
-        if (!_turn.Come) return;
+        if (!unseen || !_turn.Come) return;
         Write();
-        (_kept, _since, _turn) = (made, 0, null);
+        (_kept, _turn) = (made, null);
         if (OS.IsStdOutVerbose()) GD.Print($"Shaders kept: {made:0} made so far");
     }
 
