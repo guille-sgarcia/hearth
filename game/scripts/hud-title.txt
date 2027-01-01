@@ -14,7 +14,7 @@ key J
 expect open JournalSheet
 key Escape
 expect not open JournalSheet
-wait 20
+wait 1 seconds
 # Saved, and the same day opened again: Family and Journal hold something else then.
 key Escape
 expect text Paused
@@ -38,7 +38,7 @@ key J
 expect open JournalSheet
 key Escape
 expect not open JournalSheet
-wait 20
+wait 1 seconds
 # Out to the title, and on.
 key Escape
 click hud Titlescreen
