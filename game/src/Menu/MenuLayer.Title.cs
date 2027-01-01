@@ -4,12 +4,13 @@ using System.Linq;
 using Godot;
 using Hearth.Core.Menu;
 using Hearth.Hud;
-using static Hearth.Hud.HudParts;
+using Hearth.Hud.Glass;
+using Control = Godot.Control;
 using SimTime = Hearth.Core.Sim.Time;
 
 namespace Hearth.Menu;
 
-/// <summary>The two columns of choices (the title screen's, the pause menu's) and the page that begins a new game.</summary>
+/// <summary>The title screen, the pause menu column, and the New Game household & person picker, in The Thread's cloth-and-thread language.</summary>
 public sealed partial class MenuLayer
 {
     /// <summary>
@@ -38,59 +39,71 @@ public sealed partial class MenuLayer
         }
     }
 
-    static List<(string, Func<Control>)> Heading(string kind, string name, string line)
+    // (The names stand on the green bar over the choices: titleBar, pauseBar.)
+    static List<(string, Func<Control>)> TitleBanner() => new() { ("title", () => Kit.Words("A life on Cinder Lane", 19, 560, Kit.Soft)) };
+
+    static List<(string, Func<Control>)> PauseHeader(string line)
     {
-        var all = new List<(string, Func<Control>)> { ($"{kind} {name}", () => Text(kind, name)) };
-        if (line.Length > 0) all.Add(($"line {line}", () => Text("NoteLabel", line, wrap: true)));
-        all.Add(("under the heading", Rule));
+        var all = new List<(string, Func<Control>)>();
+        if (line.Length > 0) all.Add(($"line {line}", () => Kit.Words(line, 18, 560, Kit.Soft, wrap: true, most: 310)));
         return all;
     }
 
-    static Control Rule() => new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore };
+    /// <summary>Something the player has to know, in the ink of a warning, with its sign.</summary>
+    static Control Warning(string line, float most)
+    {
+        var row = Kit.Row(8);
+        var sign = Kit.Icon("warning", 18, Kit.LowInk);
+        sign.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+        row.AddChild(sign);
+        var words = Kit.Words(line, 18, 620, Kit.LowInk, wrap: true, most: most);
+        words.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(words);
+        return row;
+    }
 
     static string When(SaveCard card) => $"{card.Date}, {SimTime.FormatClock(card.Minute)}";
     static string Who(SaveCard card) => string.Join(" · ", new[] { card.Person, card.Household }.Where((part) => part.Length > 0));
 
     /// <summary>A choice that can be taken just now, or is greyed out in its place. The keyboard and the pad pass over a grey one, unless they are on it already: it does nothing there, but is not left by itself.</summary>
     /// <param name="soon">It may light up in a moment: it can be gone to all the same.</param>
-    static void Able(Button button, bool able, string? why = null, bool soon = false)
+    static void Able(KitButton button, bool able, string? why = null, bool soon = false)
     {
-        button.Disabled = !able;
+        button.Refuse(able ? null : why ?? "");
         button.FocusMode = able || soon || button.HasFocus() ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
-        button.Modulate = new Color(1, 1, 1, able ? 1 : 0.5f);
-        button.TooltipText = able ? "" : why ?? "";
     }
 
-    Button Offered(string offer) => choices.GetChildren().OfType<Button>().First((one) => one.GetMeta("offer", "").AsString() == offer);
+    KitButton Offered(string offer) => choices.GetChildren().OfType<KitButton>().First((one) => one.GetMeta("offer", "").AsString() == offer);
 
     /// <summary>The save that Continue opens: the one its lines tell of.</summary>
     SaveSlot? newest;
 
     /// <summary>The title's first choice. Always there and always two lines high, whatever there is to go on with, so that nothing below it moves.</summary>
-    Button Onward()
+    Control Onward()
     {
-        var button = Choice("Continue", "play", " \n ", () => { if (newest is { } slot) Do("Opening the day…", () => host.Load(slot), failed: Refresh); }, first: true);
+        var button = Choice("Continue", "play", " \n ", () => { if (newest is { } slot) Do("Opening the day…", () => host.Load(slot), failed: Refresh, day: true); }, first: true);
         var line = Lines(button)[1];
         line.AutowrapMode = TextServer.AutowrapMode.Off;
         line.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         return button;
     }
 
-    static List<Label> Lines(Button button) => button.FindChildren("*", "Label", true, false).OfType<Label>().ToList();
+    static List<Label> Lines(Control button) => button.FindChildren("*", "Label", true, false).OfType<Label>().ToList();
 
     void TitleChoices()
     {
-        var all = Heading("GameTitle", "Hearth", "A life on Cinder Lane");
+        var all = TitleBanner();
         newest = shelf?.Slots.FirstOrDefault((slot) => !slot.Damaged);
         all.Add(("Continue", Onward));
-        all.Add(("New game", () => Choice("New game", "house-line", "Choose a household, or make one your own", () => Toggle("new"), "new")));
+        all.Add(("New game", () => Choice("New game", "house-line", "", () => Toggle("new"), "new")));
         all.Add(("Load game", () => Choice("Load game", "folder-open", "", () => Toggle("load"), "load")));
         all.Add(("Settings", () => Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings")));
+        all.Add(("before the way out", GlassSheet.Divider));
         all.Add(("Quit", () => Choice("Quit", "sign-out", "", () => Leave(true))));
-        if (host.News is { } news) all.Add(($"news {news}", () => Text("RentNote", news, wrap: true)));
+        if (host.News is { } news) all.Add(($"news {news}", () => Warning(news, 280)));
         // (As the game started it was said already.)
-        if (shelf?.Trouble is { } trouble && host.News?.Contains(trouble) != true) all.Add(($"trouble {trouble}", () => Text("RentNote", $"{trouble}.", wrap: true)));
-        all.Add(("version", () => Text("NoteLabel", AppVersion.Line)));
+        if (shelf?.Trouble is { } trouble && host.News?.Contains(trouble) != true) all.Add(($"trouble {trouble}", () => Warning($"{trouble}.", 280)));
+        all.Add(("version", () => Kit.Words(AppVersion.Line, 18, 540, Kit.Soft)));
         Offer(all);
         var onward = Offered("Continue");
         Lines(onward)[1].Text = newest != null ? $"{Who(newest.Card)}\n{When(newest.Card)}" : shelf == null ? $"{LOOKING}\n " : $"{(Loadable ? "None of your saves can be opened" : NOTHING)}\n ";
@@ -101,19 +114,23 @@ public sealed partial class MenuLayer
             if (onward.HasFocus()) next.GrabFocus();
             if (before == onward) before = next;
         }
+        ((GlassCard)onward).On = newest != null;
         Able(onward, newest != null, soon: Reading);
         Able(Offered("Load game"), Loadable, NOTHING);
+        // Preload households while the title is visible so New Game never opens on an empty sheet.
+        if (homes == null && !looking) LookUp();
     }
 
     void PauseChoices()
     {
         var day = host.Day;
-        var all = Heading("PauseTitle", "Paused", day != null ? $"{Who(day)}\n{When(day)}" : "");
-        all.Add(("Go on", () => Choice("Go on", "play", "", () => host.Resume(), first: true)));
+        var all = PauseHeader(day != null ? $"{Who(day)}\n{When(day)}" : "");
+        all.Add(("Go on", () => Choice("Go on", "play", "", () => { if (!busy) host.Resume(); }, first: true)));
         all.Add(("Save game", () => Choice("Save game", "floppy-disk", "", () => Toggle("save"), "save")));
+        // (Always there: one that went when the saves were read moved the others from under the pointer.)
         all.Add(("Load game", () => Choice("Load game", "folder-open", "", () => Toggle("load"), "load")));
         all.Add(("Settings", () => Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings")));
-        all.Add(("before the way out", Rule));
+        all.Add(("before the way out", GlassSheet.Divider));
         all.Add(("Title screen", () => Choice("Title screen", "door-open", "", () => Leave(false))));
         all.Add(("Quit", () => Choice("Quit", "sign-out", "", () => Leave(true))));
         Offer(all);
@@ -130,28 +147,33 @@ public sealed partial class MenuLayer
         else Open(what);
     }
 
-    // ---- A new game
+    // ---- New game
 
     List<StartHome>? homes;
     string? homeId, personId;
 
     void NewPage()
     {
-        Head("house-line", "New game");
+        Head("New game");
         if (homes == null)
         {
             status.Text = "Looking up and down the lane…";
-            LookUp();
+            if (!looking) LookUp();
             return;
         }
         DrawHomes();
     }
 
+    /// <summary>The households are being read.</summary>
+    bool looking;
+
     async void LookUp()
     {
         List<StartHome> found;
+        looking = true;
         try { found = await host.Homes(); }
         catch (Exception error) { if (IsInstanceValid(this) && IsInsideTree()) Say(error.Message); return; }
+        finally { looking = false; }
         homes = found;
         if (!IsInstanceValid(this) || !IsInsideTree() || page != "new") return;
         Say("");
@@ -161,79 +183,100 @@ public sealed partial class MenuLayer
 
     void DrawHomes()
     {
-        Clear(body);
-        Clear(sheetFoot);
+        HudParts.Clear(body);
+        HudParts.Clear(sheetFoot);
         var picked = homes!.FirstOrDefault((home) => home.Id == homeId) ?? homes![0];
         homeId = picked.Id;
         var person = picked.People.FirstOrDefault((one) => one.Id == personId) ?? picked.People[0];
         personId = person.Id;
-        body.AddChild(Text("SectionLabel", "Who will you play?"));
+        host.FocusHome(picked.Id, person.Id);
+
+        body.AddChild(Kit.Words("Who will you play?", 21, 720, Kit.Ink));
         foreach (var home in homes!)
         {
-            var card = Make<PanelContainer>("FlatCard", $"Home-{home.Id}");
-            var column = Column(8);
-            card.AddChild(column);
-            var head = Row(10);
-            var name = Text("CardTitle", home.Name);
+            var col = Kit.Column(10);
+            var card = GlassSheet.Card(col, 14, 12);
+            card.Name = $"Home-{home.Id}";
+            var head = Kit.Row(10);
+            var name = Kit.Words(home.Name, 24, 750, Kit.Ink);
             name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             head.AddChild(name);
-            var facts = Text("MetaLabel", $"{home.Tenure} · {home.Marks:0} marks");
+            var facts = Kit.Words($"{home.Tenure} · {home.Marks:0} marks", 18, 600, Kit.Soft, figures: true);
             facts.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             head.AddChild(facts);
-            column.AddChild(head);
+            col.AddChild(head);
+
             var people = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-            people.AddThemeConstantOverride("h_separation", 8);
-            people.AddThemeConstantOverride("v_separation", 8);
+            people.AddThemeConstantOverride("h_separation", 10);
+            people.AddThemeConstantOverride("v_separation", 10);
             foreach (var one in home.People) people.AddChild(PersonCard(home, one, one == person));
-            column.AddChild(people);
+            col.AddChild(people);
             body.AddChild(card);
         }
-        sheetFoot.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
-        var foot = Row(8);
-        var chosen = Text("BodyLabel", $"{person.Name}, {picked.Name}", wrap: true);
+
+        var foot = Kit.Row(10);
+        var chosen = Kit.Words($"{person.Name}, {picked.Name}", 20, 680, Kit.Ink, most: 340);
         chosen.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         chosen.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         foot.AddChild(chosen);
-        foot.AddChild(Button("SheetButton", "Make them my own", () => Start(true), "Their looks and clothes first, in the creator; then the first morning").With("palette"));
-        var play = Button("PrimaryButton", "Begin", () => Start(false), "Play them as they are");
+
+        var makeOver = new Pill("Make them my own", Kit.Clear, 19, 640)
+        {
+            Icon = "palette",
+            High = 46,
+            Tip = "Their looks and clothes first, in the creator; then the first morning",
+        };
+        makeOver.Pressed += () => Start(true);
+        foot.AddChild(makeOver);
+
+        var play = new Pill("Begin", Kit.Green, 20, 740)
+        {
+            Name = "Begin",
+            Icon = "play",
+            High = 46,
+            Tip = "Play them as they are",
+        };
+        play.Pressed += () => Start(false);
         foot.AddChild(play);
         sheetFoot.AddChild(foot);
         Relayout();
     }
 
-    Button PersonCard(StartHome home, StartPerson person, bool chosen)
+    GlassCard PersonCard(StartHome home, StartPerson person, bool chosen)
     {
-        var face = Row(8);
-        var picture = new Portrait { CustomMinimumSize = new Vector2(38, 50), MouseFilter = Control.MouseFilterEnum.Ignore };
-        picture.SetLook(person.Look);
-        face.AddChild(picture);
-        var words = Column(0);
+        var face = Kit.Row(10);
+        // Use the game's rendered portrait hoops, with the person's own wool letter until rendered.
+        var hoop = new HeadRound(52).Of(person.Id, person.Name, person.Wool).Plain();
+        face.AddChild(hoop);
+        var words = Kit.Column(2);
         words.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        words.AddChild(Text("GoalTitle", person.Name));
-        words.AddChild(Text("MetaLabel", person.Line));
+        words.AddChild(Kit.Words(person.Name, 20, 700, Kit.Ink));
+        words.AddChild(Kit.Words(person.Line, 18, 540, Kit.Soft));
         face.AddChild(words);
-        if (chosen) face.AddChild(HudIcons.Icon("check-circle", 18, HudTheme.Green));
-        var button = Composed("CardItem", face, () => Pick(home, person), $"Play {person.Name} first");
-        button.Name = $"Person-{person.Id}";
-        button.ToggleMode = true;
-        button.SetPressedNoSignal(chosen);
-        return button;
+        if (chosen) face.AddChild(Kit.Icon("check-circle", 20, Kit.Plus));
+        var btn = new GlassCard(face, () => Pick(home, person), $"Play {person.Name} first")
+        {
+            Name = $"Person-{person.Id}",
+            On = chosen,
+        };
+        return btn;
     }
 
     void Pick(StartHome home, StartPerson person)
     {
         (homeId, personId) = (home.Id, person.Id);
+        host.FocusHome(home.Id, person.Id);
         var at = scroll.ScrollVertical;
         DrawHomes();
-        Later(scroll, () =>
+        HudParts.Later(scroll, () =>
         {
             scroll.ScrollVertical = at;
-            if (KeyboardNav) (body.FindChild($"Person-{person.Id}", true, false) as Control)?.GrabFocus();
+            if (Nav.On) (body.FindChild($"Person-{person.Id}", true, false) as Control)?.GrabFocus();
         });
     }
 
     void Start(bool makeOver)
     {
-        if (homeId is { } home && personId is { } person) Do("The first morning…", () => host.Begin(home, person, makeOver));
+        if (homeId is { } home && personId is { } person) Do("The first morning…", () => host.Begin(home, person, makeOver), day: true);
     }
 }

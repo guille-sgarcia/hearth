@@ -91,6 +91,7 @@ public sealed class BuildScript
         {
             case "tool": _build.Choose(value); break;
             case "cat": _build.ShowCategory(value); break;
+            case "diagram": _build.Hud.Diagram?.SwitchTab(value == "rooms"); break;
             case "hover": Mouse(value, null); break;
             case "down": Mouse(value, true); break;
             case "up": Mouse(value, false); break;

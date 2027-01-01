@@ -168,6 +168,8 @@ public static partial class Actions
         }
         if (waiting || on && item!.Kind == "wedding" && world.Life?.Bonds.Any(b => b.MeetingId == item.Id) == true) return;
         action.Remaining = (action.Remaining ?? 0) - simMinutes;
+        // (Something waits until this is over, so it is stayed out.)
+        if (on && action.Remaining <= 0 && NeedOrder.Kept(item!.Kind) && agent.Queue is { Count: > 0 } list && list[0].After != null) action.Remaining = LINGER_MIN;
         if (action.Remaining <= 0 || !on)
         {
             Commit(world, agent, action, null);

@@ -7,22 +7,22 @@ namespace Hearth.Core.Sim.Look;
 
 /// <summary>Everyday outfits made of ordinary catalogue pieces. In particular, a preset
 /// changes neither the wearer's face nor hair, and every colour remains editable.</summary>
-public sealed record PlayWardrobe(string Name, string Top, string Main, string Contrast, string Bottom, string Base, string Shoes, string Leather, string Print = "none")
+public sealed record PlayWardrobe(string Name, string Top, string Main, string Contrast, string Bottom, string Base, string Shoes, string Leather, string Night, string Print = "none")
 {
     public static readonly PlayWardrobe[] Collection =
     [
-        new("Marigold", "cardigan", "#cd762d", "#fff0d5", "jeans", "#304964", "boots", "#763d2d"),
-        new("Harbour", "collar", "#275964", "#b6d8cf", "trousers", "#c1a37c", "sneakers", "#efe5d4"),
-        new("Crabapple", "hoodie", "#bd3e48", "#ffdf9c", "shorts", "#33415c", "sneakers", "#fff3d4", "star"),
-        new("Juniper", "dress", "#237d6c", "#fbd995", "leggings", "#21344a", "flats", "#8c473a", "dots"),
-        new("Mulberry", "sweater", "#7c3f62", "#ffd38a", "trousers", "#39415a", "boots", "#4d3333"),
-        new("Sailcloth", "tee", "#f7e8c8", "#31578c", "jeans", "#436179", "sneakers", "#b24232", "stripes"),
-        new("Periwinkle", "croptop", "#7678b0", "#fff0dd", "skirt", "#353351", "boots", "#763d30"),
-        new("Canyon", "tank", "#d86143", "#fce5a9", "shorts", "#305654", "sneakers", "#f2dfc1"),
-        new("Birch", "cardigan", "#374d48", "#f1b462", "trousers", "#865436", "boots", "#392d30"),
-        new("Kingfisher", "hoodie", "#387ca0", "#b8ded5", "leggings", "#35344d", "sneakers", "#eee0c5"),
-        new("Poppy", "tee", "#9f2933", "#ffdb95", "mini", "#38384e", "flats", "#513739", "heart"),
-        new("Oat milk", "sweater", "#e9cda4", "#774e42", "jeans", "#3c5262", "boots", "#693f31"),
+        new("Marigold", "cardigan", "#cd762d", "#fff0d5", "jeans", "#304964", "boots", "#763d2d", "#5b7fa8"),
+        new("Harbour", "collar", "#275964", "#b6d8cf", "trousers", "#c1a37c", "sneakers", "#efe5d4", "#7466a8"),
+        new("Crabapple", "hoodie", "#bd3e48", "#ffdf9c", "shorts", "#33415c", "sneakers", "#fff3d4", "#4f8fa0", "star"),
+        new("Juniper", "dress", "#237d6c", "#fbd995", "leggings", "#21344a", "flats", "#8c473a", "#6a86b8", "dots"),
+        new("Mulberry", "sweater", "#7c3f62", "#ffd38a", "trousers", "#39415a", "boots", "#4d3333", "#3d7f86"),
+        new("Sailcloth", "tee", "#f7e8c8", "#31578c", "jeans", "#436179", "sneakers", "#b24232", "#4a8f8a", "stripes"),
+        new("Periwinkle", "croptop", "#7678b0", "#fff0dd", "skirt", "#353351", "boots", "#763d30", "#5a6fae"),
+        new("Canyon", "tank", "#d86143", "#fce5a9", "shorts", "#305654", "sneakers", "#f2dfc1", "#2f6f8f"),
+        new("Birch", "cardigan", "#374d48", "#f1b462", "trousers", "#865436", "boots", "#392d30", "#7466a8"),
+        new("Kingfisher", "hoodie", "#387ca0", "#b8ded5", "leggings", "#35344d", "sneakers", "#eee0c5", "#6a86b8"),
+        new("Poppy", "tee", "#9f2933", "#ffdb95", "mini", "#38384e", "flats", "#513739", "#5a6fae", "heart"),
+        new("Oat milk", "sweater", "#e9cda4", "#774e42", "jeans", "#3c5262", "boots", "#693f31", "#4f8fa0"),
     ];
 
     public void Dress(Appearance a)
@@ -59,16 +59,36 @@ public sealed record PlayWardrobe(string Name, string Top, string Main, string C
             if (pick != null && LookData.CATALOGUE.ById[pick.Id].Channels.Any(c => c.Id == channel))
                 (pick.C ??= new())[channel] = colour;
         }
-        Paint(top, "primary", sleep ? LookColour.Mix(Main, "#fff5df", 0.49) : Main);
+        // (Night clothes are one cool colour from neck to ankle, far from every skin: the day's colours made paler were skin themselves.)
+        Paint(top, "primary", sleep ? Night : Main);
         Paint(top, "accent", Contrast);
-        Paint(wear.Get("full"), "under", Base);
+        Paint(wear.Get("full"), "under", sleep ? Night : Base);
         // The tan work trousers read as bare legs on short or close-fitting cuts.
         var bottom = wear.Get("bottom");
         bool shortOrFitted = bottom?.Id is "bottom.shorts" or "bottom.mini" or "bottom.leggings";
-        Paint(bottom, "primary", shortOrFitted && Base is "#865436" or "#c1a37c" ? "#304964" : Base);
+        Paint(bottom, "primary", sleep ? Night : shortOrFitted && Base is "#865436" or "#c1a37c" ? "#304964" : Base);
         Paint(wear.Get("shoes"), "primary", Leather);
         if (Print != "none" && occasion != "formal" && HasPrint(top))
             (top.V ??= new())["print"] = Print;
+    }
+
+    /// <summary>What the game itself used to paint night clothes with: the day's colour, halfway to cream. No swatch of the catalogue is one of these.</summary>
+    static readonly Dictionary<string, string> Faded = Collection.Select(s => (s.Main, s.Night))
+        .Concat([("#493852", "#7466a8"), ("#b33d5a", "#4f8fa0"), ("#9c4535", "#3d7f86")])
+        .ToDictionary(c => LookColour.Mix(c.Item1, "#fff5df", 0.49), c => c.Item2, StringComparer.OrdinalIgnoreCase);
+    static readonly HashSet<string> OldLegs = new(Collection.Select(s => s.Base).Append("#423744"), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Night clothes from before they had a colour of their own get it. What the player picked stays as it is.</summary>
+    public static void RefreshNight(LookV2 look)
+    {
+        foreach (var outfit in look.Outfits.Get("sleep") ?? [])
+        {
+            var top = outfit.Wear.Get("top") ?? outfit.Wear.Get("full");
+            if (top?.C?.Get("primary") is not { } was || !Faded.TryGetValue(was, out var night)) continue;
+            top.C["primary"] = night;
+            if (top.C.Get("under") is { } under && OldLegs.Contains(under)) top.C["under"] = night;
+            if (outfit.Wear.Get("bottom")?.C is { } legs && legs.Get("primary") is { } leg && OldLegs.Contains(leg)) legs["primary"] = night;
+        }
     }
 
     static bool HasPrint(Pick pick) => LookData.CATALOGUE.ById[pick.Id].Variants?.Any(v => v.Id == "print") == true;

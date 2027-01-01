@@ -412,8 +412,8 @@ public partial class HudPreview : Node
         frame++;
         if (frame == 3) Open();
 
-        if (frame == 14 && args.ContainsKey("refusals")) hud.card.ShowRefusals();
-        if (frame == 14 && args.ContainsKey("unfold")) hud.card.UnfoldQueue();
+        if (frame == 14 && args.ContainsKey("refusals")) hud.card.Turn(RingOffers.ROMANCE);
+        if (frame == 14 && args.ContainsKey("unfold")) hud.queue.Toggle(true);
         if (frame == 32 && args.ContainsKey("check-press")) CheckPress();
         if (frame == 3 && menu != null) menu.Preview(args["menu"], args.ContainsKey("ask"));
         if (frame == frames - 25 && args.ContainsKey("pops")) Pops();
@@ -457,10 +457,7 @@ public partial class HudPreview : Node
             passed = Press(hud.card.Root, "AskAgain") && session.LastCommand is HudCommand.AskAgain;
         else
         {
-            passed = Press(hud.aside, "OtherNotice");
-            hud.aside.Paint(session.State! with { Help = [] });
-            passed &= hud.aside.FindChild("OtherNotice", true, false) is Hearth.Hud.Cloth.WovenLabel { Text: "+1  Question" }
-                && hud.aside.GetChildren().OfType<Control>().Any(c => c.Visible && c.CustomMinimumSize.Y > 200);
+            passed = hud.aside.Showing && Press(hud.aside, "Decline") && session.LastCommand is HudCommand.SocialReply;
         }
         GD.Print($"PRESS {(passed ? "PASS" : "FAIL")} {shot}");
     }
@@ -474,12 +471,13 @@ public partial class HudPreview : Node
             {
                 case "picture": hud.picture.Toggle(true); break;
                 case "people": hud.menus.TogglePeople(true); break;
-                case "homes": hud.menus.ToggleHomes(true); break;
+                case "homes": hud.homes.Toggle(true); break;
+                case "wardrobe": hud.wardrobe.Toggle(true); break;
                 case "goals": hud.goals.Toggle(true); break;
                 case "work": hud.work.Toggle(true, args.TryGetValue("tab", out var tab) ? tab : null); break;
                 case "purse": hud.purse.Toggle(true); break;
                 case "more": hud.OpenMore(); break;
-                case "view": hud.OpenMore(view: true); break;
+                case "needs": hud.needs.Toggle(true); break;
                 case "mood": hud.ToggleFeelings(); break;
                 case "week": hud.Week.Toggle(true); break;
                 case "journal": hud.pages.Toggle(true, args.TryGetValue("person", out var person) ? person : null); break;

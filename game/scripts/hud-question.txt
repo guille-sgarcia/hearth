@@ -1,0 +1,80 @@
+# A question from work beside an open panel, in a small window: it lies on neither the panel nor the played person's tile.
+# godot --path game -- --script=game/scripts/hud-question.txt --new --hour=7 --picture=low --max-people=3 --faces=mira,jonah --passers=off
+given still mira
+given autonomy mira off
+given at mira 10.6,5.4
+given still jonah
+given autonomy jonah off
+given at jonah 9.4,4.6
+see 10,5,0.6,0.95,9
+given question none
+set window 1100,620
+wait 30
+given asked late
+expect open WorkAsk
+key P
+wait 20
+expect open PeopleMenu
+expect clear WorkAsk PeopleMenu
+expect clear WorkAsk Who
+shot question-1-1100.png
+key Escape
+set window 1280,720
+wait 30
+key K
+wait 20
+expect clear WorkAsk Work
+shot question-2-1280.png
+click hud WorkAsk/Say no today
+expect not open WorkAsk
+
+# Two at once, and both in sight whatever is open: a housemate's answer has 45 minutes, the boss's not much more.
+given question jonah
+given asked late
+wait 20
+expect open WorkAsk
+expect open ResidentQuestion
+expect clear WorkAsk ResidentQuestion
+key P
+wait 20
+expect open PeopleMenu
+expect open WorkAsk
+expect open ResidentQuestion
+expect clear WorkAsk PeopleMenu
+expect clear WorkAsk ResidentQuestion
+expect clear ResidentQuestion PeopleMenu
+shot question-3-1280.png
+set window 1100,620
+wait 30
+expect open WorkAsk
+expect open ResidentQuestion
+expect clear WorkAsk PeopleMenu
+expect clear WorkAsk ResidentQuestion
+expect clear ResidentQuestion PeopleMenu
+shot question-4-1100.png
+key Escape
+set window 1920,1080
+wait 30
+key P
+wait 20
+expect clear WorkAsk ResidentQuestion
+expect clear ResidentQuestion PeopleMenu
+shot question-5-1920.png
+click hud ResidentQuestion/Accept
+expect not open ResidentQuestion
+# (The answer shuts the question, not the panel beside it.)
+expect open PeopleMenu
+click hud WorkAsk/Say no today
+expect not open WorkAsk
+expect open PeopleMenu
+# One that comes while choices are open: they go out of its way.
+key Escape
+click person jonah
+expect ring clear
+given question jonah
+given asked late
+wait 30
+expect open WorkAsk
+expect open ResidentQuestion
+expect open ActionCard
+expect ring clear

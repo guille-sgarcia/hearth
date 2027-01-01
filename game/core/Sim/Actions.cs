@@ -259,6 +259,7 @@ public static partial class Actions
         var slept = running.Any(action => action.Type == "use" && action.Verb == "sleep");
         var shifted = running.Any(action => action.Type == "shift");
         if (talk != null) EndPartnerTalk(world, agent, talk);
+        foreach (var shift in running.Concat(agent.Channels?.Paused.Select(item => item.Action) ?? []).Where(action => action.Type == "shift")) Shift.KeepPart(world, agent, shift);
         ReleaseObject(world, agent);
         agent.Queue = new List<QueuedUse>();
         StepOut(world, agent, PostureOf(agent));
@@ -310,7 +311,8 @@ public static partial class Actions
     /// The player's Stop: a walk ends where the person is, and a use is got out of with its own
     /// get-up. The queue behind it is dropped. A get-up already under way plays out.
     /// </summary>
-    public static void StopAction(World world, Agent agent)
+    /// <param name="asked">The player pressed it: a shift is then left for the day (<see cref="Shift.Leave"/>).</param>
+    public static void StopAction(World world, Agent agent, bool asked = false)
     {
         if (agent.Role == "player" && agent.Life != null)
         {
@@ -322,37 +324,73 @@ public static partial class Actions
         var channels = Channels.EnsureChannels(agent);
         var dropped = channels.Paused.ToList();
         channels.Paused.Clear();
-        foreach (var item in dropped)
-        {
-            if (item.Action.Type == "talk") EndPausedTalk(world, agent, item.Action);
-            else if (item.Action.Type == "use") ReleaseUse(world, agent, item.Action);
-            else if (item.Action.Type == "go" && item.Action.Next!.Type == "use") ReleaseFollowup(world, agent, item.Action.Next);
-        }
+        foreach (var item in dropped) Forget(world, agent, item.Action);
         var running = new[] { channels.Posture, channels.Hands, channels.Attention }.Where(action => action != null).Select(action => action!).ToList();
         foreach (var action in running)
         {
-            if (Commute.WorkTrip(action) && Commute.MarkLeft(agent)) RememberLeftTrip(world, agent);
-            if (action.Type == "talk")
-            {
-                LeaveTalk(world, agent);
-                continue;
-            }
-            if (action.Type == "use" && action.Clip != "answer")
-            {
-                var clip = action.Clip ?? ObjectActions.ClipFor(action.Verb!);
-                var stage = action.Stage ?? "hold";
-                if (stage == "exit") continue;
-                var into = stage == "enter" ? Math.Min(1, (action.StageTime ?? 0) / ObjectActions.ENTER_SECONDS[clip]) : 1;
-                action.Stage = "exit";
-                action.StageTime = ObjectActions.EXIT_SECONDS[clip] * (1 - into);
-                action.Remaining = 0;
-                if (clip == "call") EndAnswers(world, action.ObjectId!);
-                continue;
-            }
-            Commit(world, agent, action, null);
+            End(world, agent, action);
+            if (asked && action.Type == "shift") Shift.Leave(world, agent, action);
         }
         ReleaseUnheld(world, agent);
         Channels.Mirror(agent);
+    }
+
+    /// <summary>
+    /// Stop on one of several things a person does at once ("posture", "hands" or "attention"): the rest goes on, a chat over a meal without
+    /// the meal, and what waits keeps waiting. With nothing else running it is Stop itself, which empties the list too.
+    /// </summary>
+    public static void StopOne(World world, Agent agent, string channel)
+    {
+        var channels = Channels.EnsureChannels(agent);
+        // (It ended by itself a moment before, or was pressed twice: then there is nothing to stop.)
+        if (channels.Get(channel) is not { } action) return;
+        if (Channels.RunningActivities(agent).Count < 2) { StopAction(world, agent, asked: true); return; }
+        // (What it had pushed aside does not come back for it.)
+        var dropped = channels.Paused.FindAll(item => item.Channel == channel);
+        channels.Paused.RemoveAll(item => item.Channel == channel);
+        foreach (var item in dropped) Forget(world, agent, item.Action);
+        End(world, agent, action);
+        if (action.Type == "shift") Shift.Leave(world, agent, action);
+        ReleaseUnheld(world, agent);
+        Channels.Mirror(agent);
+    }
+
+    /// <summary>Something paused is not taken up again.</summary>
+    static void Forget(World world, Agent agent, Action action)
+    {
+        if (action.Type == "talk") EndPausedTalk(world, agent, action);
+        else if (action.Type == "shift") Shift.KeepPart(world, agent, action);
+        else if (action.Type == "use") ReleaseUse(world, agent, action);
+        else if (action.Type == "go" && action.Next!.Type == "use") ReleaseFollowup(world, agent, action.Next);
+    }
+
+    /// <summary>Something running ends: a walk where they are, a talk for both, a use with its own get-up.</summary>
+    static void End(World world, Agent agent, Action action)
+    {
+        if (Commute.WorkTrip(action) && Commute.MarkLeft(agent)) RememberLeftTrip(world, agent);
+        if (action.Type == "talk")
+        {
+            LeaveTalk(world, agent);
+            return;
+        }
+        if (action.Type == "use" && action.Clip != "answer")
+        {
+            var clip = action.Clip ?? ObjectActions.ClipFor(action.Verb!);
+            var stage = action.Stage ?? "hold";
+            if (stage == "exit") return;
+            var into = stage == "enter" ? Math.Min(1, (action.StageTime ?? 0) / ObjectActions.ENTER_SECONDS[clip]) : 1;
+            action.Stage = "exit";
+            action.StageTime = ObjectActions.EXIT_SECONDS[clip] * (1 - into);
+            action.Remaining = 0;
+            if (clip == "call") EndAnswers(world, action.ObjectId!);
+            return;
+        }
+        Commit(world, agent, action, null);
+        if (action.Type == "shift")
+        {
+            Shift.KeepPart(world, agent, action);
+            Dress.Redress(world, agent);
+        }
     }
 
     /// <summary>Where a stair takes the person from the floor they are on: up from its foot, down from its top.</summary>
@@ -1021,6 +1059,7 @@ public static partial class Actions
         while (queue.Count > 0)
         {
             var next = queue[0];
+            if (next?.After != null && NeedOrder.Keeps(NeedOrder.Bound(world, agent))) return;
             if (next?.To != null)
             {
                 if (Channels.EnsureChannels(agent).Posture != null) return;
@@ -1184,12 +1223,29 @@ public static partial class Actions
         return Outcome.Done;
     }
 
+    /// <summary>
+    /// Put a use on the list without breaking off what they are at, whoever's idea that was (<see cref="QueueUse"/> stops what
+    /// they chose themselves). <paramref name="after"/>: see <see cref="QueuedUse.After"/>.
+    /// </summary>
+    internal static Outcome ListUse(World world, Agent agent, string objectId, string actionId, string? after)
+    {
+        var obj = FindObject(world, objectId);
+        if (obj == null || ObjectActions.OffersFor(obj).FirstOrDefault(item => item.Id == actionId) is not { } offer) return Outcome.Fail("Nothing to do there");
+        if (AlreadyListed(world, agent, obj.Id)) return Outcome.Fail("Already on your list");
+        var item = ObjectActions.ToQueued(obj, offer);
+        item.After = after;
+        agent.Queue = new List<QueuedUse>(agent.Queue ?? new List<QueuedUse>()) { item };
+        if (agent.Role == "player") Guide.Do(world, "use");
+        return Outcome.Done;
+    }
+
     /// <summary>A shift ends where the person stands.</summary>
     static void EndShift(World world, Agent agent)
     {
         var channels = Channels.EnsureChannels(agent);
         var posture = channels.Posture;
         if (posture?.Type != "shift") return;
+        Shift.KeepPart(world, agent, posture);
         channels.Posture = null;
         channels.Paused = channels.Paused.Where(item => item.Action != posture).ToList();
         Channels.Mirror(agent);

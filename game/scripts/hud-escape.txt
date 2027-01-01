@@ -1,0 +1,127 @@
+# Escape closes the topmost panel, each of them, and one at a time; with none open it holds the day.
+# godot --path game -- --script=game/scripts/hud-escape.txt --new --hour=11 --picture=low --max-people=4 --faces=jonah,adele --passers=off
+given still mira
+given autonomy mira off
+given at mira 10.6,5.4
+given still jonah
+given autonomy jonah off
+given at jonah 9.4,4.6
+see 10,5,0.6,0.95,9
+given question none
+# By their keys.
+key J
+expect open JournalSheet
+key Escape
+expect not open JournalSheet
+expect not open Choices
+key P
+expect open PeopleMenu
+key Escape
+expect not open PeopleMenu
+key N
+expect open Week
+key Escape
+expect not open Week
+key F
+expect open Family
+key Escape
+expect not open Family
+key K
+expect open Work
+key Escape
+expect not open Work
+expect not open Choices
+# By their buttons.
+click hud JournalButton
+expect open JournalSheet
+key Escape
+expect not open JournalSheet
+click hud GoalsButton
+expect open Goals
+key Escape
+expect not open Goals
+click hud SkillsButton
+expect open Work
+key Escape
+expect not open Work
+click hud MoodButton
+expect open Life
+key Escape
+expect not open Life
+click hud NeedsButton
+expect open NeedsPanel
+key Escape
+expect not open NeedsPanel
+click hud Purse
+expect open PursePanel
+key Escape
+expect not open PursePanel
+click hud HomesButton
+expect open HomesMenu
+key Escape
+expect not open HomesMenu
+click hud MoreButton
+expect open MoreMenu
+key Escape
+expect not open MoreMenu
+click hud MoreButton
+click hud MoreMenu/Dress
+expect open Wardrobe
+key Escape
+expect not open Wardrobe
+click hud MoreButton
+click hud MoreMenu/Picture
+expect open Picture
+key Escape
+expect not open Picture
+expect not open Choices
+# With the search box being written in.
+click hud PeopleButton
+click hud SearchPeople
+key Escape
+expect not open PeopleMenu
+# A page inside a panel first, then the panel.
+click hud PeopleButton
+click hud PeopleMenu/Person_jonah
+expect text Closeness
+key Escape
+expect not text Closeness
+expect open PeopleMenu
+key Escape
+expect not open PeopleMenu
+# The ring over a person, and beside a question.
+click person jonah
+expect card Jonah
+key Escape
+expect not card Jonah
+given question jonah
+key J
+expect open JournalSheet
+key Escape
+expect not open JournalSheet
+expect question jonah
+given question none
+# One that comes a moment after a panel has shut was meant for the panel: no menu.
+key J
+expect open JournalSheet
+key Escape
+key Escape
+wait 30
+expect not text Paused
+# A choice made with the mouse in More leaves nothing pressed for Space.
+click hud MoreButton
+expect open MoreMenu
+click hud MoreMenu/Dress
+expect open Wardrobe
+key Escape
+expect not open Wardrobe
+key Space
+expect not open MoreMenu
+expect pace 0
+key Space
+# With none open, the menu; and out of it again.
+wait 60
+key Escape
+expect text Paused
+key Escape
+expect not open Choices

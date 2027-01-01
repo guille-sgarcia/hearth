@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Diagnostics;
+using System.Reflection;
 using System.Threading;
 using Godot;
 
@@ -173,10 +175,44 @@ public static class WayOut
         People.Surfaces.SurfaceMaps.Drop();
         People.SkinRelief.Drop();
         People.Parts.Drop();
+        DropInterface();
         View.ShaderKeep.Drop();
         // (What C# has let go of but not yet collected still holds its own textures.)
         GC.Collect();
         GC.WaitForPendingFinalizers();
+    }
+
+    /// <summary>
+    /// What the interface keeps for good: its styles, letters, pictures and shaders. They stand in some sixty fields beside the parts that use them, and
+    /// one more is soon added; so they are looked for, not listed. (Only what is a resource; the nodes that show them have left the tree and hold their own.)
+    /// </summary>
+    static void DropInterface()
+    {
+        foreach (var type in typeof(WayOut).Assembly.GetTypes())
+        {
+            if (type.ContainsGenericParameters || type.Namespace is not { } space || !(space.StartsWith("Hearth.Hud") || space.StartsWith("Hearth.Menu") || space.StartsWith("Hearth.Build"))) continue;
+            foreach (var field in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+            {
+                if (field.IsLiteral || !Holds(field.FieldType)) continue;
+                try
+                {
+                    var kept = field.GetValue(null);
+                    if (kept is Resource one) one.Dispose();
+                    else if (kept is IDictionary many) { foreach (var value in many.Values) (value as Resource)?.Dispose(); if (!many.IsReadOnly) many.Clear(); }
+                    else if (kept is IEnumerable all) foreach (var value in all) (value as Resource)?.Dispose();
+                    if (!field.IsInitOnly && !field.FieldType.IsValueType) field.SetValue(null, null);
+                }
+                catch (Exception error) { GD.Print($"Way out: {type.Name}.{field.Name} was not handed back ({error.Message})"); }
+            }
+        }
+    }
+
+    /// <summary>A resource, or an array, list or table of them.</summary>
+    static bool Holds(Type kind)
+    {
+        if (typeof(Resource).IsAssignableFrom(kind)) return true;
+        if (kind.IsArray) return typeof(Resource).IsAssignableFrom(kind.GetElementType());
+        return kind.IsGenericType && typeof(IEnumerable).IsAssignableFrom(kind) && Array.Exists(kind.GetGenericArguments(), typeof(Resource).IsAssignableFrom);
     }
 
     /// <summary>

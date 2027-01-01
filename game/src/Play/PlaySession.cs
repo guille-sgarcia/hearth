@@ -191,6 +191,27 @@ public sealed class PlaySession : IHudSession, IDisposable
         });
     }
 
+    /// <summary>
+    /// The HUD's state of the world that is in now, for whoever is played in it, made new. Every state after it is of this world
+    /// too. (While the clock stands the same one is given again and again, so the next one to come says nothing.)
+    /// </summary>
+    public async Task CaptureDay()
+    {
+        try
+        {
+            await Sim.Ask((world) =>
+            {
+                HudCapture.Invalidate(world);
+                System.Threading.Volatile.Write(ref _hudState, HudCapture.Capture(world, null, null));
+                return true;
+            });
+        }
+        catch (Exception error)
+        {
+            Godot.GD.PushError($"HUD capture: {error.Message}");
+        }
+    }
+
     /// <summary>A HUD command: sim ones run on the sim thread (<see cref="HudSimCommands.Apply"/>), the rest here.</summary>
     public void Post(HudCommand command)
     {
@@ -302,7 +323,7 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     public void Walk(double x, double z, double story) => OnPlayer((world, agent) => Report(Actions.QueueWalk(world, agent, x, z, story)));
 
-    public void Stop(string? agentId = null) => OnPlayer((world, agent) => Actions.StopAction(world, agent), agentId);
+    public void Stop(string? agentId = null) => OnPlayer((world, agent) => Actions.StopAction(world, agent, asked: true), agentId);
 
     public void Drop(int index) => OnPlayer((_, agent) => Actions.DropQueued(agent, index));
 
@@ -373,10 +394,14 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     // Saving. One save after another (SaveDesk), each game in slots of its own.
 
-    public async void QuickSave() => Say(await SaveTo(SaveSlots.QUICK, "", Picture?.Invoke()) is { } wrong ? $"Could not save: {wrong}" : "Saved");
+    public async void QuickSave() => Say(await (_quick = QuickSaved()) is { } wrong ? $"Could not save: {wrong}" : "Saved");
+
+    /// <summary>The quick save asked for last: it is not with the desk until its picture is there.</summary>
+    Task<string?> _quick = Task.FromResult<string?>(null);
+    async Task<string?> QuickSaved() => await SaveTo(SaveSlots.QUICK, "", Picture is { } take ? await take() : null);
 
     /// <summary>The picture a quick save is shown with, taken now (a small PNG).</summary>
-    public Func<byte[]?>? Picture { get; set; }
+    public Func<Task<byte[]?>>? Picture { get; set; }
 
     /// <summary>The saves on their way to the disk.</summary>
     public SaveDesk Saves { get; }
@@ -399,7 +424,8 @@ public sealed class PlaySession : IHudSession, IDisposable
     /// <summary>What is being written is on the disk; false when that takes too long to stand and wait for.</summary>
     async Task<bool> Written()
     {
-        var writing = Saves.Idle;
+        async Task All() { await _quick; await Saves.Idle; }
+        var writing = All();
         return await Task.WhenAny(writing, Task.Delay(15000)) == writing;
     }
 

@@ -1,0 +1,29 @@
+# The choices lie on nobody's face: at the window's edge, beside a thing, and round two who talk.
+# godot --path game -- --script=game/scripts/ring-places.txt --new --hour=17 --max-people=4 --faces=mira,jonah --passers=off
+given autonomy mira off
+given autonomy jonah off
+given still jonah
+given still mira
+given at mira 10.6,5.4
+given at jonah 9.4,4.6
+wait 3
+see 11,4.5,0.6,0.95,9
+click object ash-fridge
+expect card larder
+expect ring clear
+shot ring-thing.png
+key Escape
+click person jonah
+expect card Jonah
+wait 1
+expect ring round
+shot ring-person.png
+click hud ActionCard/Friendly
+expect ring round
+shot ring-friendly.png
+key Escape
+key Escape
+see 5.5,5.4,0.35,0.8,6
+click person jonah
+expect ring clear
+shot ring-edge.png

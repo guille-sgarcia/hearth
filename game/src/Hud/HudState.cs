@@ -4,7 +4,11 @@ using Hearth.Core.Sim;
 namespace Hearth.Hud;
 
 /// <summary>One need bar: <c>needs.ts shownNeedIds / shownNeedValue</c>, 0..100.</summary>
-public sealed record HudNeed(string Id, string Label, double Value);
+public sealed record HudNeed(string Id, string Label, double Value)
+{
+    /// <summary>Seen to already (<c>NeedOrder.Seen</c>): "now", "listed", or empty.</summary>
+    public string Seen { get; init; } = "";
+}
 public sealed record HudHelp(HudNeed Need, string ObjectId, string Place, string Offer, string Verb, double X, double Z, double Story);
 
 /// <summary>
@@ -13,9 +17,14 @@ public sealed record HudHelp(HudNeed Need, string ObjectId, string Place, string
 /// </summary>
 public sealed record HudBond(string AgentId, string FirstName, string Word, string Title, string Stage = "")
 {
+    /// <summary>Two independent senses of closeness, never inferred from the pair's label.</summary>
+    public (int Mine, int Theirs)? Closeness { get; init; }
+    public bool Friend { get; init; }
     public string FullName { get; init; } = "";
     public string Style => Word switch { "Sore" => "knotted", "Guarded" => "frayed", "New" => "dotted",
         "Known" or "Distant" => "single", _ => "twisted" };
+    /// <summary>"brother", "grandmother"; empty for no kin.</summary>
+    public string Kin { get; init; } = "";
     public string Activity { get; init; } = "";
     public string Place { get; init; } = "";
     public string? ApologyId { get; init; }
@@ -25,8 +34,17 @@ public sealed record HudBond(string AgentId, string FirstName, string Word, stri
 /// <summary>One cause of the mood: "+6 Well rested", signed points, and where it comes from ("need", "memory", "place", "event", "fear").</summary>
 public sealed record HudCause(string Label, double Value, string Source)
 {
+    public string Id { get; init; } = "";
+    public string? About { get; init; }
     public string Memory { get; init; } = "";
     public MemoryLink? Evidence { get; init; }
+}
+
+public sealed record HudMemory(string Kind, string Text, string When, string? About, MemoryLink? Evidence)
+{
+    public string? MoodFades { get; init; }
+    public string? Mend { get; init; }
+    public ReactionThread? Reason { get; init; }
 }
 
 /// <summary>A want of the played person; a pinned one is kept and counts double when met.</summary>
@@ -51,6 +69,7 @@ public sealed record HudLife
     public List<HudCause> AllCauses { get; init; } = new();
     public List<HudWant> Wants { get; init; } = new();
     public List<string> Fears { get; init; } = new();
+    public IReadOnlyList<HudMemory> Memories { get; init; } = System.Array.Empty<HudMemory>();
     /// <summary>"Young adult", "Elder".</summary>
     public string Stage { get; init; } = "";
     /// <summary>"Turns 31 in 3 days".</summary>
@@ -65,10 +84,18 @@ public sealed record HudLife
 public sealed record HudStanding(string Label, string Reason, bool Good);
 
 /// <summary>A member of the controlled household, for the People menu.</summary>
-public sealed record HudMember(string Id, string Name, string? Occasion);
+public sealed record HudMember(string Id, string Name, string? Occasion)
+{
+    /// <summary>The emotion's id, for the mark on their picture.</summary>
+    public string Emotion { get; init; } = "content";
+    /// <summary>The need that is lowest, when it is low (<c>Needs</c>' ids); empty when none is.</summary>
+    public string Low { get; init; } = "";
+    /// <summary>What they are doing ("Cook a meal").</summary>
+    public string Doing { get; init; } = "";
+}
 
 /// <summary>A household on the lane, for the Homes menu.</summary>
-public sealed record HudHome(string Id, string Name, bool Played);
+public sealed record HudHome(string Id, string Name, bool Played, List<HudMember>? Residents = null);
 
 /// <summary>
 /// A pill over the shelf: what the played person does now (Stop), or a
@@ -78,6 +105,8 @@ public sealed record HudQueueItem(string Kind, string AgentId, int Index, string
 {
     /// <summary>A waiting use that can move up one place on the list.</summary>
     public bool Raisable { get; init; }
+    /// <summary>Of what runs: which of the things a person can do at once it is ("posture", "hands", "attention"); Stop ends that one.</summary>
+    public string Channel { get; init; } = "";
     public double Duration { get; init; }
     public double Remaining { get; init; }
 }
@@ -102,10 +131,15 @@ public sealed record HudGuide(List<(GuideStep Step, bool Done)> Steps);
 public sealed record HudPurse(double Earned, List<HomeCost> Costs, List<HomeBuy> Better, List<HomeBuy> Extras);
 
 /// <summary>Anyone, as the interface names them.</summary>
-public sealed record HudPerson(string First, string Wool);
+public sealed record HudPerson(string First, string Wool)
+{
+    public (Appearance Look, string Stage, string Emotion) Portrait { get; init; }
+}
 
 /// <summary>What the played person could use from where they stand. <see cref="Verb"/> is empty when it cannot be used now, and <see cref="Name"/> says why.</summary>
 /// <param name="Kind">"object", "person", "door" or "work".</param>
+public sealed record HudPhone(string ObjectId, string Offer, string Refusal);
+
 public sealed record HudReach(string Kind, string Id, string Verb, string Name, double X, double Y, double Z);
 
 /// <summary>One line of an action card.</summary>
@@ -184,6 +218,7 @@ public sealed record HudState
     public List<HudBond> Bonds { get; init; } = new();
     /// <summary>The played person's inner life; null when the world runs without lives.</summary>
     public HudLife? Life { get; init; }
+    public JusticeView? Justice { get; init; }
     public QuestionView? Question { get; init; }
     public MeetingReminder? Reminder { get; init; }
     public string? WorkReminder { get; init; }
@@ -205,7 +240,11 @@ public sealed record HudState
     public string Prompt { get; init; } = "";
     /// <summary>The same, in its parts and with where it is, for the label that hangs on it; null for nothing.</summary>
     public HudReach? Reach { get; init; }
+    /// <summary>The telephone of their own home, and what stands in the way of using it now; null without one.</summary>
+    public HudPhone? Phone { get; init; }
 
+    /// <summary>What they are at that a need does not break off (<c>NeedOrder.Bound</c>): "work", "school", "event", "this", or empty.</summary>
+    public string Bound { get; init; } = "";
     /// <summary>The played person's wool (<see cref="Hearth.Core.Sim.Look.Wools"/>).</summary>
     public string Wool { get; init; } = "";
     /// <summary>Everyone in the world by id: the first name and the wool, for labels and hoops.</summary>
@@ -221,6 +260,10 @@ public sealed record HudState
     public List<DutyView> Duties { get; init; } = new();
     /// <summary>The workplace the person works or stands in, or empty.</summary>
     public string DutyHere { get; init; } = "";
+    /// <summary>The workplace they are on duty at: on a shift there, or in it and employed there; else empty.</summary>
+    public string OnDuty { get; init; } = "";
+    /// <summary>They are on a shift now, not only in the place they work at.</summary>
+    public bool OnShift { get; init; }
 
     public List<HudQueueItem> Queue { get; init; } = new();
     public HudCard? Card { get; init; }
@@ -237,37 +280,4 @@ public sealed record HudState
     public HudFamily? Family { get; init; }
     /// <summary>The played person's work, skills and trade; null where homes have no costs.</summary>
     public HudWork? Work { get; init; }
-}
-
-/// <summary>Partition before drawing any page. Unknown offers have a home in More.</summary>
-public sealed class FanOffers
-{
-    public readonly List<HudCardItem> Quick = new(), Talk = new(), Gifts = new(), Romance = new(), More = new(), Refused = new();
-
-    public FanOffers(HudCard card)
-    {
-        foreach (var item in card.Topics)
-            if (!string.IsNullOrEmpty(item.Refusal)) Refused.Add(item);
-            else if (item.Id == Chatter.TOPIC_PREFIX + "small_talk") Quick.Add(item);
-            else Talk.Add(item);
-        foreach (var item in card.Items)
-        {
-            if (!string.IsNullOrEmpty(item.Refusal)) Refused.Add(item);
-            else if (card.Kind != "person") Quick.Add(item);
-            else if (item.Id is "gift" or "present") Gifts.Add(item);
-            else if (item.Id is "fond" or "plan_date" or "kiss" or "partner" or "movein" or "breakup" or "propose" or "wedding" or "child" or "adopt") Romance.Add(item);
-            else if (item.Id is "leave" or "join" or "sit" or "meal" or "play" or "apology" || item.Id.StartsWith("apology_for:"))
-                Quick.Insert(Quick.Count > 0 && Quick[0].Id == "topic:small_talk" ? 1 : 0, item);
-            else if (item.Id is "joke" or "kind" or "walk" || item.Id == "chat" && card.Topics.Count == 0) Quick.Add(item);
-            else More.Add(item);
-        }
-        if (card.Kind != "person") return;
-        var slots = 8 - (Talk.Count > 0 ? 1 : 0) - (Gifts.Count > 0 ? 1 : 0) - (Romance.Count > 0 ? 1 : 0) - (Refused.Count > 0 ? 1 : 0);
-        if (More.Count > 0 || Quick.Count > 4) slots--;
-        while (Quick.Count > System.Math.Min(4, slots))
-        {
-            More.Insert(0, Quick[^1]);
-            Quick.RemoveAt(Quick.Count - 1);
-        }
-    }
 }

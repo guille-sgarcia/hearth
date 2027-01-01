@@ -6,9 +6,9 @@ given purse 400
 expect purse 400
 click hud Build
 expect build on
-click hud Pieces
+click hud Beds
 click hud Plain bed
-click ground 7,5.5
+click ground 6,5.5
 expect built bed 1
 shot script-20-bed.png
 key Z
@@ -26,9 +26,10 @@ given purse 400
 expect purse 400
 click hud Build
 expect build on
-click hud Pieces
+click hud Beds
 click hud Plain bed
-click ground 11,5.5
+see 11.5,11.5
+click ground 11.5,10.5
 expect built bed 2
 click hud Cancel
 expect build off

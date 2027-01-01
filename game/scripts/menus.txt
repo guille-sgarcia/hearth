@@ -14,6 +14,7 @@ expect open Who
 # Paused, and saved under a name.
 key Escape
 expect text Paused
+shot menu-02-paused.png
 click hud Savegame
 expect open Naming
 click hud Page/Save
@@ -27,6 +28,8 @@ given purse 7
 expect purse 7
 key Escape
 click hud Loadgame
+expect open Slot-save-1
+shot menu-03-load.png
 click hud Slot-save-1/Play
 click hud Question/Open it
 expect not open Choices
@@ -35,6 +38,7 @@ expect playing jonah
 # Another key for the journal.
 key Escape
 click hud Settings
+shot menu-03-settings.png
 click hud Tab-controls
 click hud Key-journal
 key K
@@ -46,10 +50,10 @@ key Escape
 key Escape
 expect not open Choices
 key K
-expect open Journal
+expect open JournalSheet
 shot menu-06-journal.png
 key Escape
-expect not open Journal
+expect not open JournalSheet
 # The clock saves by itself.
 expect text Autosaved
 # Out to the title and back, by the keys alone.

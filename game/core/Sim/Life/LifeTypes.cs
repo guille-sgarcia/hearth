@@ -105,6 +105,11 @@ public sealed class AgentLife : JsObject
     public double? Expecting { get; set; }
     /// <summary>The day they stay home from work: a little one, a birth, a loss.</summary>
     public double? OffDay { get; set; }
+    /// <summary>The day the player had them leave their shift: they do not go back to it by themselves (<see cref="Shift.Leave"/>).</summary>
+    public double? LeftWork { get; set; }
+    /// <summary>What they had worked of an hour when they left, in the economy's seconds, and where: their next shift there goes on from it.</summary>
+    public double? PartHour { get; set; }
+    public string? PartHourAt { get; set; }
     /// <summary>Growing up: school, habits, how home has been. Null once grown.</summary>
     public Youth? Youth { get; set; }
     /// <summary>Got up for a crying little one: until this sim minute that comes first.</summary>

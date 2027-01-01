@@ -35,6 +35,8 @@ public partial class PeopleView : Node3D
         public People.LookData.Appearance? Morphing;
         public string MorphKey = "";
         public bool Queued;
+        /// <summary>One of those who are drawn at all (<see cref="MaxFigures"/>).</summary>
+        public bool Counted;
         /// <summary>The last figure asked for could not be cut.</summary>
         public bool Failed;
         /// <summary>This figure has just come and has not been stood in its place yet.</summary>
@@ -181,10 +183,22 @@ public partial class PeopleView : Node3D
         Builders.Add(_builder);
         Views.Add(this);
         _builder.Start();
+        Hearth.Hud.PicturePanel.PeopleLookChanged += OnPeopleLookChanged;
+    }
+
+    void OnPeopleLookChanged(int _)
+    {
+        foreach (var rig in _rigs.Values)
+        {
+            rig.BuiltKey = "";
+            rig.WantKey = "";
+            rig.ShownFlat = null;
+        }
     }
 
     public override void _ExitTree()
     {
+        Hearth.Hud.PicturePanel.PeopleLookChanged -= OnPeopleLookChanged;
         _closing = true;
         _jobs.CompleteAdding();
     }
@@ -270,6 +284,8 @@ public partial class PeopleView : Node3D
 
     /// <summary>Where a person is drawn (their smoothed feet), or null before they are built.</summary>
     public Vector3? DrawnAt(string id) => _rigs.TryGetValue(id, out var rig) && rig.Person is { } p && p.Visible ? p.Position : null;
+    /// <summary>They are built as they look now, seen or not (at work, say).</summary>
+    public bool Has(string id) => _rigs.TryGetValue(id, out var rig) && rig.Person != null && !rig.Stale;
     public Vector3? FaceAt(string id) => _rigs.TryGetValue(id, out var rig) && rig.Person is { Visible: true } p ? p.HeadWorld : null;
 
     public IEnumerable<(string Id, Person Person)> People()
@@ -311,13 +327,13 @@ public partial class PeopleView : Node3D
         {
             if (!_rigs.TryGetValue(agent.Id, out var rig)) _rigs[agent.Id] = rig = new Rig { Id = agent.Id };
             rig.Seen = true;
-            if (!ReferenceEquals(rig.LookRef, agent.Appearance) || rig.Stage != agent.DrawnStage)
+            if (!ReferenceEquals(rig.LookRef, agent.Appearance) || rig.Stage != agent.DrawnStage || !rig.Counted && agent.Id == controlledId)
             {
                 rig.LookRef = agent.Appearance;
                 bool older = rig.Stage != "" && rig.Stage != agent.DrawnStage;
                 rig.Stage = agent.DrawnStage;
                 var key = $"{LookBridge.KeyOf(agent.Appearance)}|{rig.Stage}|{_style}";
-                if (key != rig.WantKey)
+                if (key != rig.WantKey || !rig.Counted && agent.Id == controlledId)
                 {
                     rig.WantKey = key;
                     // On a figure in the world, paint and height are set in place and one shape key
@@ -341,8 +357,10 @@ public partial class PeopleView : Node3D
             wanted.Sort((a, b) => a.Item1.CompareTo(b.Item1));
             foreach (var (_, rig, look) in wanted)
             {
-                if (rig.Person == null && _cut >= MaxFigures) continue;
-                if (rig.Person == null) _cut++;
+                // (Whoever is played is always drawn.)
+                if (!rig.Counted && _cut >= MaxFigures && rig.Id != controlledId) continue;
+                if (!rig.Counted) _cut++;
+                rig.Counted = true;
                 Queue(rig, look);
             }
         }
@@ -353,6 +371,7 @@ public partial class PeopleView : Node3D
         {
             foreach (var id in gone)
             {
+                if (_rigs[id].Counted) _cut--;
                 _rigs[id].Duvet?.Release();
                 _rigs[id].Person?.QueueFree();
                 _rigs.Remove(id);
@@ -524,7 +543,9 @@ public partial class PeopleView : Node3D
             rig.Morphing = null;
             rig.ShownFlat = _flats.GetValueOrDefault(done.Key);
             if (_flats.Count > 4 * Math.Max(8, _rigs.Count)) _flats.Clear();
+            var since = Godot.Time.GetTicksUsec();
             using (Prof.Lap("arrive")) AddChild(person);
+            LongFrames.Did($"{done.Id} came in", since);
             if (old != null)
             {
                 if (goesOn) { person.TakeFrom(old); rig.Took = true; }

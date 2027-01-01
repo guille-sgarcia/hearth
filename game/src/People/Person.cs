@@ -168,6 +168,9 @@ public partial class Person : Node3D
     public float SeatHeight { get => Puppet.SeatHeight; set => Puppet.SeatHeight = value; }
     /// <summary>When true (the studio), the pose holds still at <see cref="Phase"/>; blink and sway stop.</summary>
     public bool Frozen;
+    /// <summary>A still's own touches: bones moved after the plain pose, and where the eyes look instead of straight ahead (a portrait's sitting).</summary>
+    public Action<Posing>? Arrange;
+    public Vector2? LookAway;
     /// <summary>The resting face and the body's carriage, from the sim's emotion (<see cref="FaceMap.For"/>).</summary>
     public Expression Mood = FaceMap.For("content", 0.3f);
     /// <summary>What the person attends to (world point), or null to look ahead.</summary>
@@ -401,14 +404,18 @@ public partial class Person : Node3D
     /// <summary>The studio's still: the pose at <see cref="Phase"/>, grounded, no motion.</summary>
     void Hold(float dt)
     {
+        // (Stood as they were cut, whatever People's look is moved to meanwhile.)
+        using var drawn = Style.Step == DrawnAs ? null : Style.For(DrawnAs);
         Anim.Mood = Mood;
         Puppet.Root = Transform;
         Puppet.Space = ParentSpace();
         Puppet.Still(dt, Phase, GlobalPosition.Y);
+        Arrange?.Invoke(Figure.Posing);
         Figure.ApplyPose();
         Figure.Position = new Vector3(0, Puppet.Lift, 0);
         _moodNow = Mood;
         Face(0);
+        if (LookAway is { } eyes) Figure.Gaze(eyes.X, eyes.Y);
     }
 
     Transform3D ParentSpace() => IsInsideTree() && GetParent() is Node3D parent ? parent.GlobalTransform : Transform3D.Identity;

@@ -148,9 +148,11 @@ public partial class LaneView : Node3D
         }
 
         Doors.Update(State.Bodies, inside, eye, dt);
-        Lights.Update(State, dark, viewed ?? inside);
+        // Warm indoor windows and lanterns glow at dusk/night and also on gloomy rainy days.
+        var glow = Mathf.Max(dark, look.Wet ? 0.72f : 0f);
+        Lights.Update(State, glow, viewed ?? inside);
+        Materials.SetWindowGlow(glow);
         Probes.WindowLight((float)Core.Sim.Time.SunAltitude(State.Hour * 60), Air.CloudCover);
-        Materials.SetWindowGlow(dark);
 
         // The street wets through over half a minute of rain and dries more slowly.
         var wantWet = look.Wet ? 1f : 0f;

@@ -5,10 +5,10 @@ shot rest-1-start.png
 see person mira
 wait 90
 shot rest-2-home.png
-click hud View
+click hud WallsButton
 wait 20
 shot rest-3-view.png
-click hud More
+click hud MoreButton
 wait 20
 shot rest-4-more.png
 key Escape

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Hearth.Hud.Cloth;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
 
 namespace Hearth.Hud;
@@ -34,12 +34,12 @@ public static class HudFit
     /// <summary>Where it is on the frame, whatever the scale of the layer it is in.</summary>
     static Rect2 On(Control c, Transform2D back) => back * c.GetGlobalTransform() * new Rect2(Vector2.Zero, c.Size);
 
-    /// <summary>What stands on the frame. (A plain layer over it is not a panel; what is in it is. Nor is the dimmer, nor a notice, which comes over anything for a moment.)</summary>
+    /// <summary>What stands on the frame. (A plain layer over it is not a panel; what is in it is. Nor is the dimmer, nor what comes over anything for a moment: a notice, the name under the pointer.)</summary>
     static IEnumerable<Control> Panels(Control layer)
     {
         foreach (var c in layer.GetChildren().OfType<Control>())
         {
-            if (c is ColorRect || !c.Visible) continue;
+            if (c is ColorRect || !c.Visible || c.Name == "Toasts" || c.Name == "Held" || c.Name == "Warm" || c.Name == "Person") continue;
             if (c.GetType() == typeof(Control)) foreach (var inner in Panels(c)) yield return inner;
             else yield return c;
         }

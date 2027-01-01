@@ -1,0 +1,103 @@
+# The keyboard and the pad get to every button of the HUD: at rest, with cards and a question, in the ring and in each panel.
+# godot --path game -- --script=game/scripts/hud-keys.txt --new --hour=11 --picture=low --max-people=4 --faces=jonah,adele --passers=off
+given still mira
+given autonomy mira off
+given at mira 10.6,5.4
+given still jonah
+given autonomy jonah off
+given at jonah 9.4,4.6
+see 10,5,0.6,0.95,9
+hover empty
+given question none
+wait 20
+# At rest, by the keyboard.
+key Up
+expect reach
+key Escape
+expect not focus Frame
+# By the pad.
+pad Down
+expect focus Needs
+expect reach
+pad A
+expect open NeedsPanel
+wait 20
+expect reach
+pad B
+expect not open NeedsPanel
+# The ring by the pad and by the keyboard, the focus in it.
+pad RightShoulder
+wait 20
+expect focus ActionCard
+expect reach
+pad B
+expect not focus ActionCard
+key T
+wait 20
+expect focus ActionCard
+expect reach
+key Escape
+expect not focus ActionCard
+# Everything at once.
+given need mira energy 3
+given arrears 6
+given guest adele
+given question jonah
+wait 40
+pad Up
+expect reach
+pad X
+wait 10
+given need mira energy 90
+given arrears 0
+# The ring over a person.
+click person jonah
+wait 20
+key Down
+expect reach
+pad B
+expect not card Jonah
+# Each panel.
+click hud PeopleButton
+wait 20
+key Down
+expect reach
+key Escape
+click hud JournalButton
+wait 20
+key Down
+expect reach
+key Escape
+click hud GoalsButton
+wait 20
+key Down
+expect reach
+key Escape
+click hud MoodButton
+wait 20
+key Down
+expect reach
+key Escape
+click hud Purse
+wait 20
+key Down
+expect reach
+key Escape
+# Family, by its key: the ring is on the first row.
+key Up
+key F
+wait 20
+expect focus Family
+shot keys-family.png
+key Escape
+key Escape
+key K
+wait 20
+key Down
+expect reach
+key Escape
+click hud MoreButton
+wait 20
+key Down
+expect reach
+key Escape

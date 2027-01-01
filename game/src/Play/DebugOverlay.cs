@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Hearth.Hud.Glass;
 
 namespace Hearth.Play;
 
@@ -9,7 +10,7 @@ public partial class DebugOverlay : CanvasLayer
     readonly PlaySession _session;
     readonly PeopleView _people;
     readonly MemoryProbe? _memory;
-    readonly Label _label = new();
+    readonly Label _label = Kit.Words("", 18, 560, Kit.Ink, figures: true);
     readonly Queue<string> _lines = new();
     double _tick;
 
@@ -30,11 +31,9 @@ public partial class DebugOverlay : CanvasLayer
 
     public override void _Ready()
     {
-        _label.Position = new Vector2(12, 10);
-        _label.AddThemeColorOverride("font_color", Colors.White);
-        _label.AddThemeColorOverride("font_outline_color", Colors.Black);
-        _label.AddThemeConstantOverride("outline_size", 4);
-        AddChild(_label);
+        var card = new Caption { Theme = Kit.Theme(), Position = new Vector2(12, 10) };
+        card.AddChild(_label);
+        AddChild(card);
     }
 
     public override void _Process(double delta)
@@ -43,6 +42,7 @@ public partial class DebugOverlay : CanvasLayer
         _tick -= delta;
         if (_tick > 0) return;
         _tick = 0.25;
+        Scale = Vector2.One * Kit.ScaleFor(GetViewport().GetVisibleRect().Size);
         var snap = _session.Snapshot;
         var minute = snap.Minute % 1440;
         var who = _session.Controlled is { } c ? $"{c.Name} ({c.Action ?? "idle"}{(c.Queue.Length > 0 ? ", then " + string.Join(", ", c.Queue) : "")})" : "nobody";

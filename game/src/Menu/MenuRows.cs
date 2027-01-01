@@ -64,7 +64,7 @@ public sealed partial class MenuRows : Node
         Prefs.Now.TextSize = 1;
         Prefs.Now.ReducedMotion = true;
         // (A pad was in the hand already as the menu came; a keyboard is first touched now, and its first press only takes the focus.)
-        HudParts.KeyboardNav = pad;
+        HudParts.KeyboardNav = Hearth.Hud.Glass.Nav.On = pad;
         using var read = new ManualResetEventSlim();
         Late(read, saves);
         var host = new FakeMenuHost(session, saves == "no saves");
@@ -97,7 +97,7 @@ public sealed partial class MenuRows : Node
             await Frames(4);
             return saves == "saves" ? host.Last.StartsWith("load ") && menu.Page == "" ? null : $"Enter on Continue did not go on: {menu.Page}{host.Last}" : menu.Page == "new" ? null : $"Enter on New game opened {menu.Page}{host.Last}";
         }
-        finally { read.Set(); GetViewport().GuiGetFocusOwner()?.ReleaseFocus(); HudParts.KeyboardNav = false; RemoveChild(menu); menu.QueueFree(); }
+        finally { read.Set(); GetViewport().GuiGetFocusOwner()?.ReleaseFocus(); HudParts.KeyboardNav = Hearth.Hud.Glass.Nav.On = false; RemoveChild(menu); menu.QueueFree(); }
     }
 
     async System.Threading.Tasks.Task<string?> Try(double text, bool title, string saves)

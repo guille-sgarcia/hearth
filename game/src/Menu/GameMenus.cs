@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using Hearth.Core.Menu;
@@ -29,25 +30,43 @@ public sealed partial class GameMenus : Node, IMenuHost
         /// <summary>Look at a place; null follows the played person.</summary>
         public required Action<Vector3?> Look { get; init; }
         public required Action<PictureSettings> Picture { get; init; }
+        /// <summary>Done when the played person of a day just put in stands there and has their picture: the menu stays over it until then.</summary>
+        public Func<Task>? Shown { get; init; }
+        /// <summary>How far that is, 0 to 1; null while no day is being opened.</summary>
+        public Func<float?>? Share { get; init; }
         /// <summary>The lane a new game begins on.</summary>
         public double Seed { get; init; } = 7;
         /// <summary>Real seconds between autosaves instead of the player's setting (a check's); 0: never. Null: the setting.</summary>
         public double? AutosaveSeconds { get; init; }
+        /// <summary>The street behind the title is a saved day's, not a new one's.</summary>
+        public bool OfSave { get; init; }
+        /// <summary>Called when leaving the title screen so play restores its wall cutaway mode.</summary>
+        public System.Action? LeftTitle { get; init; }
     }
 
-    // Down the lane from its open end, over the roofs.
-    static readonly Vector3 TITLE_AT = new(4, 1.5f, 3);
-    const float TitleYaw = -0.75f, TitlePitch = 0.3f, TitleDistance = 27;
+    const float TitleHour = 17.55f;
+    const float TitlePitch = 0.085f, TitleDistance = 7.8f;
     const int ThumbWide = 320, ThumbHigh = 180;
 
     readonly Hooks on = null!;
     readonly MenuLayer menu = null!;
     readonly AutosaveClock clock = new();
-    readonly List<(Node Node, ProcessModeEnum Mode, bool Visible)> resting = new();
+    /// <summary>What puts the parts at rest as they were.</summary>
+    readonly List<System.Action> resting = new();
     (float Yaw, float Pitch, float Distance) view;
+    Vector3 _titleBaseFocus = new(7.9f, 1.42f, 0.65f);
+    float _titleBaseYaw = -2.18f, _titleBasePitch = TitlePitch, _titleBaseDist = TitleDistance;
+    float _titleTime;
+    WeatherKind _titleWeather = WeatherKind.Clear;
+    string _initialHomeId = "ash";
+    string? _stagedHomeId, _stagedLeadId;
     double pace = 1;
-    byte[]? picture;
-    bool opening, onTitle, leaving, closing;
+    ulong chosen;
+    /// <summary>The picture for a save, on its way or there.</summary>
+    Task<byte[]?> picture = Task.FromResult<byte[]?>(null);
+    bool opening, onTitle, leaving, closing, played;
+
+    public bool OnTitle => onTitle;
 
     public GameMenus() { }
     public GameMenus(Hooks hooks)
@@ -90,13 +109,176 @@ public sealed partial class GameMenus : Node, IMenuHost
         onTitle = true;
         Day = null;
         Rest(true);
-        on.Look(TITLE_AT);
-        (on.Camera.Yaw, on.Camera.Pitch, on.Camera.TargetDistance) = (TitleYaw, TitlePitch, TitleDistance);
-        on.Camera.Cinematic = !Prefs.Now.ReducedMotion;
-        HudParts.Later(on.Camera, on.Camera.Snap);
+        _titleTime = 0;
+        _stagedHomeId = null;
+        _stagedLeadId = null;
+        // Preserve a saved rainy or stormy day (with lit windows); otherwise show warm clear late light.
+        var hasSave = on.OfSave || played;
+        var sky = Session.Snapshot.Sky;
+        _titleWeather = hasSave && WeatherLook.TryParse(sky, out var savedSky) && savedSky is WeatherKind.Rain or WeatherKind.Storm
+            ? savedSky
+            : WeatherKind.Clear;
+        _initialHomeId = hasSave && Session.Controlled is { HouseholdId: { Length: > 0 } hh } ? hh : "ash";
+        var leadId = hasSave ? Session.ControlledId : null;
+        StageHome(_initialHomeId, leadId, snap: true);
         // (The street goes on behind it; nothing of that day is kept.)
         Session.Sim.Pace = 1;
         menu.OpenTitle();
+    }
+
+    /// <summary>Drives the staged title street each frame: whole houses, warm late light, gentle camera drift (still under Reduced Motion).</summary>
+    public void TickTitle(float dt, LaneState state)
+    {
+        if (!onTitle) return;
+        state.Walls = WallMode.Up;
+        state.Player = null;
+        state.Hour = TitleHour;
+        state.Weather = _titleWeather;
+        if (!Prefs.Now.ReducedMotion) _titleTime += dt;
+        var drift = Prefs.Now.ReducedMotion ? 0f : Mathf.Sin(_titleTime * 0.08f) * 0.55f;
+        var yawDrift = Prefs.Now.ReducedMotion ? 0f : Mathf.Sin(_titleTime * 0.06f) * 0.022f;
+        on.Camera.Cinematic = false;
+        on.Camera.Focus = _titleBaseFocus + new Vector3(drift, 0, 0);
+        on.Camera.Yaw = _titleBaseYaw + yawDrift;
+        on.Camera.Pitch = _titleBasePitch;
+        on.Camera.TargetDistance = _titleBaseDist;
+    }
+
+    public void FocusHome(string householdId, string? agentId = null)
+    {
+        if (!onTitle) return;
+        var target = string.IsNullOrEmpty(householdId) ? _initialHomeId : householdId;
+        if (target == _stagedHomeId && (string.IsNullOrEmpty(agentId) || agentId == _stagedLeadId)) return;
+        StageHome(target, agentId, snap: true);
+    }
+
+    async void StageHome(string householdId, string? leadAgentId, bool snap)
+    {
+        _stagedHomeId = householdId;
+        _stagedLeadId = leadAgentId;
+        _titleTime = 0;
+        var framed = FrameForChunk(ChunkOfHome(householdId));
+        (_titleBaseFocus, _titleBaseYaw, _titleBasePitch, _titleBaseDist) = framed;
+        on.Camera.Cinematic = false;
+        on.Camera.Focus = _titleBaseFocus;
+        on.Camera.Yaw = _titleBaseYaw;
+        on.Camera.Pitch = _titleBasePitch;
+        on.Camera.TargetDistance = _titleBaseDist;
+        if (snap) Callable.From(on.Camera.Snap).CallDeferred();
+
+        try
+        {
+            var clearStage = _titleWeather == WeatherKind.Clear;
+            var chunkId = await Session.Sim.Ask((world) =>
+            {
+                if (clearStage)
+                {
+                    world.Clock.Minute = TitleHour * 60.0;
+                    for (var d = 0; d < 14 && Weathers.WeatherOf(world).Kind is "rain" or "storm"; d++)
+                        world.Clock.Day += 1;
+                }
+                var home = world.Households.Find((h) => h.Id == householdId) ?? world.Households.FirstOrDefault();
+                if (home == null) return "ash-house";
+                var structure = Layout.StructureById(home.HomeChunkId) ?? Layout.StructureById("ash-house");
+                if (structure == null || structure.DoorX is not { } doorX) return home.HomeChunkId;
+
+                var northOfLane = structure.MinZ > 0;
+                var doorZ = northOfLane ? structure.MinZ : structure.MaxZ;
+                var outZ = northOfLane ? -1.0 : 1.0;
+                var sideX = northOfLane ? -1.0 : 1.0;
+
+                // Gather residents of this household first, then friendly neighbours on the lane so at least 3 appear.
+                var grown = new List<Agent>();
+                foreach (var mid in home.MemberIds)
+                {
+                    var a = world.Agents.Find((one) => one.Id == mid);
+                    if (a != null && Grown.Is(a) && !grown.Contains(a)) grown.Add(a);
+                }
+                if (!string.IsNullOrEmpty(leadAgentId))
+                {
+                    var leadIdx = grown.FindIndex((a) => a.Id == leadAgentId);
+                    if (leadIdx > 0) { var picked = grown[leadIdx]; grown.RemoveAt(leadIdx); grown.Insert(0, picked); }
+                }
+                foreach (var a in world.Agents)
+                {
+                    if (grown.Count >= 3) break;
+                    if (Grown.Is(a) && !grown.Contains(a)) grown.Add(a);
+                }
+                if (grown.Count == 0) return structure.Id;
+
+                void ReadyPerson(World w, Agent a)
+                {
+                    Actions.CancelAction(w, a);
+                    if (a.Needs.Energy < 45) a.Needs.Energy = 70;
+                    if (a.Needs.Hunger < 45) a.Needs.Hunger = 70;
+                    if (a.Needs.Social < 45) a.Needs.Social = 65;
+                    Dress.ChangeInto(w, a, "everyday", "wake");
+                }
+
+                // 1. Stepping out through the front door (the door leaf swings open behind them).
+                var lead = grown[0];
+                ReadyPerson(world, lead);
+                lead.X = doorX;
+                lead.Z = doorZ + outZ * 0.35;
+                lead.Story = 0;
+                lead.Yaw = Math.Atan2(sideX * 0.25, outZ);
+                Actions.QueueWalk(world, lead, doorX + sideX * 0.35, doorZ + outZ * 1.95, 0);
+
+                // 2 & 3. Two neighbours/housemates talking together right beside the front hedge.
+                if (grown.Count >= 3)
+                {
+                    var talkA = grown[1];
+                    var talkB = grown[2];
+                    ReadyPerson(world, talkA);
+                    ReadyPerson(world, talkB);
+                    talkA.X = doorX + sideX * 2.15;
+                    talkA.Z = doorZ + outZ * 1.65;
+                    talkA.Story = 0;
+                    talkB.X = doorX + sideX * 1.15;
+                    talkB.Z = doorZ + outZ * 1.95;
+                    talkB.Story = 0;
+                    talkA.Yaw = Math.Atan2(talkB.X - talkA.X, talkB.Z - talkA.Z);
+                    talkB.Yaw = Math.Atan2(talkA.X - talkB.X, talkA.Z - talkB.Z);
+                    Actions.OfferSocial(world, talkA, talkB.Id, "chat");
+                }
+                return structure.Id;
+            });
+
+            if (!onTitle || _stagedHomeId != householdId) return;
+            var exact = FrameForChunk(chunkId);
+            (_titleBaseFocus, _titleBaseYaw, _titleBasePitch, _titleBaseDist) = exact;
+            on.Camera.Focus = _titleBaseFocus;
+            on.Camera.Yaw = _titleBaseYaw;
+            on.Camera.Pitch = _titleBasePitch;
+            on.Camera.TargetDistance = _titleBaseDist;
+            if (snap) Callable.From(on.Camera.Snap).CallDeferred();
+        }
+        catch (Exception) { }
+    }
+
+    static string ChunkOfHome(string householdId) => householdId switch
+    {
+        "ash" => "ash-house",
+        "birch" => "birch-house",
+        "cedar" => "cedar-house",
+        "maple" => "maple-house",
+        "willow" => "willow-house",
+        "moss" => "moss-house",
+        "orchard" => "orchard-house",
+        _ => "ash-house",
+    };
+
+    static (Vector3 Focus, float Yaw, float Pitch, float Dist) FrameForChunk(string chunkId)
+    {
+        var structure = Layout.StructureById(chunkId) ?? Layout.StructureById("ash-house")!;
+        var doorX = structure.DoorX ?? (structure.MinX + structure.MaxX) / 2.0;
+        var northOfLane = structure.MinZ > 0;
+        var doorZ = northOfLane ? structure.MinZ : structure.MaxZ;
+        var outZ = northOfLane ? -1.0 : 1.0;
+        var sideX = northOfLane ? -1.0 : 1.0;
+        var focus = new Vector3((float)(doorX + sideX * 1.4), 1.42f, (float)(doorZ + outZ * 2.25));
+        var yaw = northOfLane ? -2.35f : 0.79f;
+        return (focus, yaw, TitlePitch, TitleDistance);
     }
 
     /// <summary>Hold the day and open the pause menu.</summary>
@@ -108,6 +290,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         Session.Sim.Pace = 0;
         on.Hud.ClosePopups();
         Rest(true);
+        menu.Ahead();
         // (The picture for a save: the street without the HUD, once it has been drawn so.)
         for (var i = 0; i < 2; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (!IsInsideTree()) return;
@@ -127,6 +310,30 @@ public sealed partial class GameMenus : Node, IMenuHost
         SayRest();
     }
 
+    /// <summary>The new day stands still behind the menu until there is somebody to play in it.</summary>
+    async Task Settle()
+    {
+        if (on.Shown == null) return;
+        Session.Sim.Pace = 0;
+        // (Seen as it will be played: what the graphics card meets first in that view it meets before the menu goes.)
+        LeaveTitle();
+        await on.Shown();
+    }
+
+    /// <summary>The view is the played person's again, not the title's.</summary>
+    void LeaveTitle()
+    {
+        if (onTitle)
+        {
+            (on.Camera.Yaw, on.Camera.Pitch, on.Camera.TargetDistance) = view;
+            on.LeftTitle?.Invoke();
+        }
+        onTitle = false;
+        on.Camera.Cinematic = false;
+        on.Look(null);
+        HudParts.Later(on.Camera, on.Camera.Snap);
+    }
+
     /// <summary>A day was put in: leave the menu and play it.</summary>
     void Enter()
     {
@@ -135,14 +342,12 @@ public sealed partial class GameMenus : Node, IMenuHost
         // (What was said over people belongs to the day that was left.)
         on.Hud.pops.Wipe();
         Rest(false);
-        if (onTitle) (on.Camera.Yaw, on.Camera.Pitch, on.Camera.TargetDistance) = view;
-        onTitle = false;
-        on.Camera.Cinematic = false;
-        on.Look(null);
-        HudParts.Later(on.Camera, on.Camera.Snap);
+        LeaveTitle();
+        played = true;
         Session.Sim.Pace = 1;
         Session.CaptureHud();
         clock.Restart();
+        GD.Print($"Start: {(Godot.Time.GetTicksMsec() - chosen) / 1000.0:0.0} s from the choice to the day, at {Godot.Time.GetTicksMsec() / 1000.0:0.0} s");
         SayRest();
     }
 
@@ -153,21 +358,10 @@ public sealed partial class GameMenus : Node, IMenuHost
         on.Hud.Muted = rest;
         if (rest)
         {
-            foreach (var node in new Node?[] { on.Input, on.Hud, on.Build })
-            {
-                if (node == null) continue;
-                resting.Add((node, node.ProcessMode, node is not CanvasLayer layer || layer.Visible));
-                node.ProcessMode = ProcessModeEnum.Disabled;
-                if (node is CanvasLayer canvas) canvas.Visible = false;
-            }
+            foreach (var node in new Node?[] { on.Input, on.Hud, on.Build }) if (node != null) resting.Add(Hearth.Hud.AtRest.Put(node));
             return;
         }
-        foreach (var (node, mode, visible) in resting)
-        {
-            if (!IsInstanceValid(node)) continue;
-            node.ProcessMode = mode;
-            if (node is CanvasLayer canvas) canvas.Visible = visible;
-        }
+        foreach (var back in resting) back();
         resting.Clear();
     }
 
@@ -188,7 +382,9 @@ public sealed partial class GameMenus : Node, IMenuHost
     {
         // (What it has to say, an older save opened for a damaged one, waits for the HUD to be there.)
         var said = new List<string>();
+        chosen = Godot.Time.GetTicksMsec();
         if (await Session.OpenSlot(slot, said.Add) is { } wrong) return wrong;
+        await Settle();
         Enter();
         foreach (var line in said) Session.Say(line);
         return null;
@@ -196,7 +392,7 @@ public sealed partial class GameMenus : Node, IMenuHost
 
     public async Task<string?> Save(string id, string title, SaveSlot? over = null)
     {
-        var wrong = await Session.SaveTo(id, title, picture, over);
+        var wrong = await Session.SaveTo(id, title, await picture, over);
         if (wrong == null) clock.Restart();
         return wrong;
     }
@@ -205,10 +401,12 @@ public sealed partial class GameMenus : Node, IMenuHost
 
     public async Task<string?> Begin(string householdId, string agentId, bool makeOver)
     {
+        chosen = Godot.Time.GetTicksMsec();
         var chance = Random.Shared.NextDouble();
         var world = await Task.Run(() => NewGames.Begin(on.Seed, householdId, agentId, chance));
         GD.Print("Opened: a new game");
         await Session.Replace(world);
+        await Settle();
         Enter();
         if (!makeOver) return null;
         // (The creator opens on whoever is played: the new day's snapshot must be here first.)
@@ -217,6 +415,9 @@ public sealed partial class GameMenus : Node, IMenuHost
         return null;
     }
 
+    /// <summary>The cover of a start lies over everything, a question too.</summary>
+    public Func<bool>? Covered { get; set; }
+    public float? Opening => on.Share?.Invoke();
     public string? News { get; private set; }
     /// <summary>Waits for the HUD to be back.</summary>
     readonly List<string> unsaid = new();
@@ -247,7 +448,7 @@ public sealed partial class GameMenus : Node, IMenuHost
     }
 
     public Task<bool> Farewell(bool save, System.Action saving, Func<string?, Task<Parting>> ask) =>
-        Session.Saves.Leave(save && !onTitle ? () => Session.Autosave(picture) : Written, saving, ask);
+        Session.Saves.Leave(save && !onTitle ? async () => await Session.Autosave(await picture) : Written, saving, ask);
 
     async Task<string?> Written()
     {
@@ -269,7 +470,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         try
         {
             // (In the middle of opening a day: as soon as that is done. A save that takes long is no reason to wait to ask.)
-            closing = opening || menu.Busy && !Session.Saves.Busy;
+            closing = opening || Covered?.Invoke() == true || menu.Busy && !Session.Saves.Busy;
             if (closing) return;
             if (!menu.Active) Hold();
             menu.Leave(true, always: true);
@@ -291,7 +492,7 @@ public sealed partial class GameMenus : Node, IMenuHost
             if (!onTitle)
             {
                 Session.Sim.Pace = 0;
-                var saving = WayOut.LastSave = Session.Autosave(menu.Active ? picture : Thumb());
+                var saving = WayOut.LastSave = Session.Autosave(menu.Active ? Here : ThumbNow());
                 // (One that takes longer is waited for as the scene goes, and what became of it is said there: Main._ExitTree.)
                 await Task.WhenAny(saving, Task.Delay(5000));
             }
@@ -313,7 +514,7 @@ public sealed partial class GameMenus : Node, IMenuHost
         GetTree().Quit();
         if (onTitle) return Session.Saves.Idle.Wait(limit) ? null : "it took too long";
         Session.Sim.Pace = 0;
-        var saving = WayOut.LastSave = Session.Autosave(menu.Active ? picture : Thumb());
+        var saving = WayOut.LastSave = Session.Autosave(menu.Active ? Here : ThumbNow());
         return saving.Wait(limit) ? saving.Result : "it took too long";
     }
 
@@ -346,14 +547,14 @@ public sealed partial class GameMenus : Node, IMenuHost
             if (!leaving && !opening) LeaveTold();
             return;
         }
-        if (closing && !opening && !menu.Busy) CloseAsked();
+        if (closing && !opening && !menu.Busy && Covered?.Invoke() != true) CloseAsked();
         if (!clock.Tick(delta, !menu.Active && !opening && !Elsewhere && Session.Sim.Pace > 0 && Session.Snapshot.TimeScale > 0 && Session.Sim.Failure == null, Every)) return;
         Autosave();
     }
 
     async void Autosave()
     {
-        var wrong = await Session.Autosave(Thumb());
+        var wrong = await Session.Autosave(await Thumb());
         Session.Say(wrong == null ? "Autosaved" : $"The autosave failed: {wrong}");
     }
 
@@ -362,13 +563,30 @@ public sealed partial class GameMenus : Node, IMenuHost
         if (what == NotificationWMCloseRequest && on != null) CloseAsked();
     }
 
-    /// <summary>The middle of the picture on screen, small, as a PNG; null without a screen.</summary>
-    byte[]? Thumb()
+    /// <summary>The picture if it is there already, for a way out that cannot wait for it.</summary>
+    byte[]? Here => picture.IsCompletedSuccessfully ? picture.Result : null;
+
+    /// <summary>The middle of the picture on screen, clear of what stands in its corners, small, as a PNG; null without a screen. It is read, shrunk and packed beside the game.</summary>
+    async Task<byte[]?> Thumb()
     {
-        using var image = GetViewport().GetTexture()?.GetImage();
-        if (image == null || image.IsEmpty()) return null;
+        // (Nothing comes back while the window is minimised: then at once.)
+        if (!DisplayServer.WindowCanDraw()) return ThumbNow();
+        var read = Hearth.Hud.Glass.Snap.Of(GetViewport());
+        // (Minimised meanwhile: rather none than one with the menu on it.)
+        if (await Task.WhenAny(read, Task.Delay(4000)) != read) return null;
+        if (await read is not { } raw) return null;
+        return await Beside.Run(Task.Run(() => Small(raw.ToImage())));
+    }
+
+    /// <summary>The same, stood and waited for.</summary>
+    byte[]? ThumbNow() => GetViewport().GetTexture()?.GetImage() is { } image ? Small(image) : null;
+
+    static byte[]? Small(Image whole)
+    {
+        using var image = whole;
+        if (image.IsEmpty()) return null;
         var (w, h) = (image.GetWidth(), image.GetHeight());
-        var wide = Math.Min((int)(w * 0.62f), (int)(h * 0.62f * ThumbWide / ThumbHigh));
+        var wide = Math.Min((int)(w * 0.5f), (int)(h * 0.5f * ThumbWide / ThumbHigh));
         var high = wide * ThumbHigh / ThumbWide;
         if (wide < 16 || high < 9) return null;
         using var middle = image.GetRegion(new Rect2I((w - wide) / 2, (int)((h - high) * 0.4f), wide, high));
