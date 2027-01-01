@@ -204,7 +204,7 @@ void fragment() {
 
     readonly record struct FurnitureSig(
         string Kind, string? Catalog, string? Finish,
-        double X, double Z, double Rot, double W, double D, double Story, string? Builtin, string? Join, float Rest, bool Stocked, string House);
+        double X, double Z, double Rot, double W, double D, double Story, string? Builtin, string? Join, float Rest, bool Stocked, string House, Stand? Stand, double Lift);
 
     readonly Dictionary<string, (string Key, Node3D Node)> _wallNodes = new();
     readonly Dictionary<string, (string Key, Node3D Node)> _openingNodes = new();
@@ -291,17 +291,41 @@ void fragment() {
     static string HouseKey(HouseholdModel model) =>
         $"{model.ResidencePlaceId}|{model.ObjectPrefix}|{model.AdoptedStructureId}|{model.LaneFacade}|{model.Foundation?.Height}|{Stories.GroundWallTop(model):0.###}";
 
-    static FurnitureSig SigOf(HouseholdModel model, FurniturePiece p, string house)
+    /// <summary>(<paramref name="floors"/>: the ground story's floors, for whoever asks about many pieces.)</summary>
+    FurnitureSig SigOf(HouseholdModel model, FurniturePiece p, string house, List<List<Vec2>>? floors = null)
     {
         var story = (int)Stories.StoryOf(p.Story);
-        var rest = FloorAt(model, story, p.Position) + (Catalog.MountOf(p) == "top" ? (float)Catalog.TopUnder(model, p.Position, story) : 0);
+        var rest = FloorAt(model, story, p.Position, _lawn) + (Catalog.MountOf(p) == "top" ? (float)Catalog.TopUnder(model, p.Position, story) : 0);
         var stocked = p.Kind == "food_storage" && model.Storage.TryGetValue(p.Id, out var bin) && bin.Items.Sum((item) => item.Portions) > 0;
-        return new(p.Kind, p.Catalog, p.Finish, p.Position.X, p.Position.Z, p.Rotation, p.Footprint.Width, p.Footprint.Depth, story, p.Builtin, p.Join, rest, stocked, house);
+        return new(p.Kind, p.Catalog, p.Finish, p.Position.X, p.Position.Z, p.Rotation, p.Footprint.Width, p.Footprint.Depth, story, p.Builtin, p.Join, rest, stocked, house,
+            // (Out in the yard it stands on the ground as that is there, a rug on the paving under it.)
+            YardGround.Of(model, p, _lawn, floors), LaidUnder(model, p, floors));
+    }
+
+    /// <summary>Only the ground has another shape: the yard is laid anew, and what stands or lies differently on it is stood up again.</summary>
+    public void SyncGround(HouseholdModel model)
+    {
+        if (_drawn is not { } before) { Sync(model); return; }
+        var lawn = LawnOf(model);
+        var floors = Stories.WalkablePolygons(model, 0);
+        var moved = model.Furniture.Where(piece => Pieces.ContainsKey(piece.Id) && !StandsTheSame(before, model, piece, lawn, floors)).ToList();
+        _drawn = model;
+        _lawn = lawn;
+        foreach (var piece in moved)
+        {
+            StandUp(Pieces[piece.Id], model, piece, (int)Stories.StoryOf(piece.Story));
+            Rest[piece.Id] = Pieces[piece.Id].Position.Y;
+        }
+        var house = HouseKey(model);
+        foreach (var piece in model.Furniture)
+            if (_furnitureNodes.TryGetValue(piece.Id, out var kept)) _furnitureNodes[piece.Id] = (SigOf(model, piece, house, floors), kept.Node);
+        LayYard(model);
     }
 
     /// <summary>Rebuild the household from the model, but for the pieces in <paramref name="keep"/> (play hangs collision and lamps on the parts).</summary>
     public void Sync(HouseholdModel model, HashSet<Node>? keep = null)
     {
+        _lawn = LawnOf(model);
         foreach (var child in GetChildren())
         {
             if (keep?.Contains(child) == true) continue;
@@ -329,6 +353,7 @@ void fragment() {
     public void SyncEdit(HouseholdModel model)
     {
         _drawn = model;
+        _lawn = LawnOf(model);
         var house = HouseKey(model);
         Position = new Vector3((float)model.CityAnchor.X, (float)(model.Foundation?.Height ?? 0), (float)model.CityAnchor.Z);
         Rotation = new Vector3(0, (float)model.CityAnchor.Yaw, 0);
@@ -395,11 +420,12 @@ void fragment() {
         foreach (var (id, node) in Pieces) if (Rest.TryGetValue(id, out var y)) rests[id] = (node, y);
         Pieces.Clear();
         Rest.Clear();
+        var plates = Stories.WalkablePolygons(model, 0);
         nonRoofChanged |= SyncSection<FurniturePiece, FurnitureSig>(this, model.Furniture, _furnitureNodes,
             (p) => p.Id,
             (p) => Draws?.Invoke(p.Id) == false
                 ? (true, default)
-                : (false, SigOf(model, p, house)),
+                : (false, SigOf(model, p, house, plates)),
             (p) => PlaceFurniture(model, p, groundTop),
             (id, node) =>
             {
@@ -484,15 +510,7 @@ void fragment() {
             }
         }
 
-        var nextYardKey = YardFingerprint(model);
-        if (nextYardKey != _yardKey || _yardNode == null || !GodotObject.IsInstanceValid(_yardNode))
-        {
-            nonRoofChanged = true;
-            _yardKey = nextYardKey;
-            if (_yardNode != null && GodotObject.IsInstanceValid(_yardNode)) { RemoveChild(_yardNode); _yardNode.QueueFree(); }
-            _yardNode = PlaceYard(model);
-            AddChild(_yardNode);
-        }
+        nonRoofChanged |= LayYard(model);
         LastSyncOnlyRoofs = roofsChanged && !nonRoofChanged;
 
         // Edited roofs and upper floors can move or be cut away without
@@ -505,18 +523,37 @@ void fragment() {
 
     public IEnumerable<Node3D> RoofNodes => _roofNodes.Values.Select((v) => v.Node);
 
+    /// <summary>Lay the yard anew if it, the ground it lies on or the way to the door has changed.</summary>
+    bool LayYard(HouseholdModel model)
+    {
+        var key = YardFingerprint(model);
+        if (key == _yardKey && _yardNode != null && GodotObject.IsInstanceValid(_yardNode) && SameGround(_lawn, _yardLawn)) return false;
+        (_yardKey, _yardLawn) = (key, _lawn);
+        if (_yardNode != null && GodotObject.IsInstanceValid(_yardNode)) { RemoveChild(_yardNode); _yardNode.QueueFree(); }
+        _yardNode = PlaceYard(model);
+        AddChild(_yardNode);
+        return true;
+    }
+
+    /// <summary>The ground the yard was last laid on: a neighbour's hill may reach into it.</summary>
+    IReadOnlyList<FieldTerrain>? _yardLawn;
+
+    static bool SameGround(IReadOnlyList<FieldTerrain>? a, IReadOnlyList<FieldTerrain>? b) =>
+        ReferenceEquals(a, b) || (a?.Count ?? 0) == (b?.Count ?? 0) && (a == null || b == null || a.Zip(b).All((pair) => pair.First.SameShape(pair.Second)));
+
     static string YardFingerprint(HouseholdModel model)
     {
         var y = model.Yard;
         var f = model.Foundation;
-        var t = model.Terrain;
         var a = model.Addresses;
-        return $"{f?.Height}|{f?.IsCleared}|{y?.Plant}|"
-            + string.Join(",", (y?.Paths ?? new()).Select((p) => $"{p.Id}:{p.A.X:0.##},{p.A.Z:0.##}-{p.B.X:0.##},{p.B.Z:0.##}")) + "|"
+        // (The plot's own walk leads from the door, and the pad lies under the walls.)
+        var walk = HomePlots.Entrance(model) is { } door ? $"{door.Inside}{door.Outside}" : "";
+        var pad = model.Walls.Count == 0 ? "" : $"{model.Walls.Min((w) => Math.Min(w.A.X, w.B.X))},{model.Walls.Max((w) => Math.Max(w.A.X, w.B.X))},{model.Walls.Min((w) => Math.Min(w.A.Z, w.B.Z))},{model.Walls.Max((w) => Math.Max(w.A.Z, w.B.Z))}";
+        return $"{f?.Height}|{f?.IsCleared}|{y?.Plant}|{walk}|{pad}|"
+            + string.Join(",", (y?.Paths ?? new()).Select((p) => $"{p.Id}:{p.A.X:0.##},{p.A.Z:0.##}-{p.B.X:0.##},{p.B.Z:0.##}:{p.Width}")) + "|"
             + string.Join(",", (y?.Rails ?? new()).Select((p) => $"{p.Id}:{p.A.X:0.##},{p.A.Z:0.##}-{p.B.X:0.##},{p.B.Z:0.##}")) + "|"
             + string.Join(",", (y?.Fences ?? new()).Select((p) => $"{p.Id}:{p.Kind}:{p.A.X:0.##},{p.A.Z:0.##}-{p.B.X:0.##},{p.B.Z:0.##}")) + "|"
             + string.Join(",", (y?.Hedges ?? new()).Select((p) => $"{p.Id}:{p.A.X:0.##},{p.A.Z:0.##}-{p.B.X:0.##},{p.B.Z:0.##}")) + "|"
-            + string.Join(",", (t ?? new()).Select((p) => $"{p.Id}:{p.Kind}:{p.X:0.##},{p.Z:0.##}:{p.Height:0.##}")) + "|"
             + string.Join(",", (a ?? new()).Select((p) => $"{p.Id}:{p.Name}:{p.X:0.##},{p.Z:0.##}"));
     }
 
@@ -532,10 +569,9 @@ void fragment() {
                 var previous = before.Furniture.FirstOrDefault(p => p.Id == prop.Id);
                 // Worked out afresh, not added to: a table bought and sold again must leave the vase exactly where it stood.
                 if (previous?.Position == prop.Position && previous.Rotation == prop.Rotation &&
-                    Catalog.TopUnder(model, prop.Position, level) == Catalog.TopUnder(before, prop.Position, level)) continue;
+                    Catalog.TopUnder(model, prop.Position, level) == Catalog.TopUnder(before, prop.Position, level) && StandsTheSame(before, model, prop)) continue;
                 mounted.Rotation = new Vector3(0, (float)prop.Rotation, 0);
-                mounted.Position = RestOf(mounted, prop.Kind, prop.Catalog, prop.Footprint.Depth, prop.Rotation,
-                    prop.Position.X, prop.Position.Z, (int)level, model);
+                StandUp(mounted, model, prop, (int)level);
                 Rest[prop.Id] = mounted.Position.Y;
             }
         }
@@ -830,10 +866,10 @@ void fragment() {
     /// Where a piece's node stands (its origin, in the house's frame): on the finished floor of its story,
     /// a hood over its range, a picture hung at eye height against the back of its footprint (the wall).
     /// </summary>
-    public static Vector3 RestOf(Node3D node, string kind, string? catalog, double depth, double yaw, double x, double z, int story, HouseholdModel model)
+    public static Vector3 RestOf(Node3D node, string kind, string? catalog, double depth, double yaw, double x, double z, int story, HouseholdModel model, IReadOnlyList<FieldTerrain>? lawn = null, Stand? stand = null)
     {
         if (catalog == "hood") return new Vector3((float)x, StoryLift(story, (float)Stories.GroundWallTop(model)) + 1.84f, (float)z);
-        var floor = FloorAt(model, story, new Vec2(x, z));
+        var floor = stand is { } feet ? (float)(feet.Rise - (model.Foundation?.Height ?? 0)) : FloorAt(model, story, new Vec2(x, z), lawn);
         var box = LocalBox(node);
         if (kind == "prop" && Catalog.EntryOf(kind, catalog)?.Mount == "wall")
         {
@@ -855,9 +891,9 @@ void fragment() {
     /// The height of what is underfoot at a point of a story, in the house's frame: the story's finished floor, or out in
     /// the yard (the ground story, outside every room and floor) the lot, a foundation below the house.
     /// </summary>
-    public static float FloorAt(HouseholdModel model, int story, Vec2 at) =>
+    public static float FloorAt(HouseholdModel model, int story, Vec2 at, IReadOnlyList<FieldTerrain>? lawn = null) =>
         story == 0 && !Stories.OnWalkableFloor(model, 0, at)
-            ? (float)(Stories.EXTERIOR_GROUND - (model.Foundation?.Height ?? 0))
+            ? YardHeight(model, at, lawn)
             : (float)Stories.StorySurfaceY(model, story);
 
     /// <summary>The box of every mesh under <paramref name="root"/>, in root's own frame (root's transform left out).</summary>
@@ -914,7 +950,7 @@ void fragment() {
         // settle.ts: drop or lift until the lowest point sits on the finished floor. The hood hangs over a
         // range (its origin is the canopy's underside) and a picture on the wall: those keep their height.
         if (piece.Catalog == "hood" || Catalog.MountOf(piece) == "wall") node.SetMeta("hearth_mount", "wall");
-        node.Position = RestOf(node, piece.Kind, piece.Catalog, piece.Footprint.Depth, piece.Rotation, piece.Position.X, piece.Position.Z, (int)story, model);
+        StandUp(node, model, piece, (int)story);
         return node;
     }
 
@@ -1359,73 +1395,75 @@ void fragment() {
         }
         foreach (var path in model.Yard?.Paths ?? new List<YardPath>())
         {
+            if (Shaped(model, path.A, path.B, path.Width))
+            {
+                var paving = new Laid(model, _lawn);
+                paving.Add(path.A, path.B, path.Width, _ => YardGround.PathTop, Plain("path", Color.FromHtml("#c2b5a4"), 0.9f));
+                yard.AddChild(new MeshInstance3D { Name = $"Path_{path.Id}", Mesh = paving.Commit() });
+                continue;
+            }
             var length = (float)Geom.Dist(path.A, path.B);
             var node = new MeshInstance3D { Name = $"Path_{path.Id}", Mesh = new BoxMesh { Size = new Vector3(1, 0.04f, 1) }, MaterialOverride = Plain("path", Color.FromHtml("#c2b5a4"), 0.9f) };
-            Lay(node, path.A, path.B, 0.03f);
+            Lay(node, path.A, path.B, YardHeight(model, path.A, null) + (float)YardGround.PathTop - 0.02f);
             node.Scale = new Vector3(Mathf.Max(0.1f, length), 1, (float)path.Width);
             yard.AddChild(node);
         }
-        foreach (var rail in model.Yard?.Rails ?? new List<YardRail>()) yard.AddChild(Fence($"Rail_{rail.Id}", rail.A, rail.B, "wood-fence", "#6b4a32"));
+        foreach (var rail in model.Yard?.Rails ?? new List<YardRail>()) yard.AddChild(Fence(model, $"Rail_{rail.Id}", rail.A, rail.B, "wood-fence", "#6b4a32"));
         foreach (var fence in model.Yard?.Fences ?? new List<YardFence>())
-            yard.AddChild(Fence($"Fence_{fence.Id}", fence.A, fence.B, fence.Kind == "picket" ? "picket-fence" : "wood-fence", fence.Kind == "picket" ? "#f4f1ea" : "#8a5a32"));
+            yard.AddChild(Fence(model, $"Fence_{fence.Id}", fence.A, fence.B, fence.Kind == "picket" ? "picket-fence" : "wood-fence", fence.Kind == "picket" ? "#f4f1ea" : "#8a5a32"));
         foreach (var hedge in model.Yard?.Hedges ?? new List<YardHedge>())
         {
-            var length = (float)Geom.Dist(hedge.A, hedge.B);
-            var node = Kit.Make("hedge") ?? new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1, 0.78f, 0.44f), }, MaterialOverride = Plain("hedge", Color.FromHtml("#386632"), 0.92f), Position = new Vector3(0, 0.39f, 0) };
-            node.Name = $"Hedge_{hedge.Id}";
-            Lay(node, hedge.A, hedge.B, 0);
-            node.Scale = new Vector3(Mathf.Max(0.2f, length), 1, 1);
-            yard.AddChild(node);
+            foreach (var (a, b) in Lengths(model, hedge.A, hedge.B, 0, .04))
+            {
+                var node = Kit.Make("hedge") ?? new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1, 0.78f, 0.44f), }, MaterialOverride = Plain("hedge", Color.FromHtml("#386632"), 0.92f) };
+                node.Name = $"Hedge_{hedge.Id}";
+                node.Transform = Between(a, b);
+                yard.AddChild(node, true);
+            }
         }
         if (model.Yard?.Plant is { } plant)
         {
             var center = Revise.PlantCenter(model);
-            var node = new MeshInstance3D { Name = $"Plant_{plant}", Mesh = new BoxMesh { Size = new Vector3(6, 0.05f, 6) }, MaterialOverride = Plain("plant:" + plant, Color.FromHtml(plant == "herb" ? "#3f6b45" : "#6f8f4e"), 0.95f), Position = new Vector3((float)center.X, 0.02f, (float)center.Z) };
-            yard.AddChild(node);
-        }
-        foreach (var patch in model.Terrain ?? new List<TerrainPatch>())
-        {
-            // Terrain is in city metres: undo the anchor so it lands where it was claimed.
-            var local = Geom.CityToLocal(model.CityAnchor, new Vec2(patch.X, patch.Z));
-            var node = new MeshInstance3D
+            var green = Plain("plant:" + plant, Color.FromHtml(plant == "herb" ? "#3f6b45" : "#6f8f4e"), 0.95f);
+            Vec2 west = new(center.X - 3, center.Z), east = new(center.X + 3, center.Z);
+            MeshInstance3D node;
+            if (Shaped(model, west, east, 3))
             {
-                Name = $"Ground_{patch.Id}",
-                Mesh = new SphereMesh { Radius = (float)patch.Radius, Height = (float)patch.Radius, IsHemisphere = true, RadialSegments = 18, Rings = 6 },
-                MaterialOverride = Plain("ground:" + patch.Kind, Color.FromHtml(patch.Kind == "dip" ? "#6d7c58" : patch.Kind == "terrace" ? "#c2b5a4" : "#7f9a62"), 0.95f),
-                Position = new Vector3((float)local.X, 0, (float)local.Z),
-                Scale = new Vector3(1, Mathf.Max(0.08f, Mathf.Abs((float)patch.Height) / (float)patch.Radius) * 2, 1) * new Vector3(1, patch.Kind == "dip" ? -1 : 1, 1),
-            };
+                var bed = new Laid(model, _lawn);
+                var walk = YardGround.FrontWalk(model);
+                bed.Add(west, east, 6, p => Draped.PlantingOver(model.Yard, walk, p), green);
+                node = new MeshInstance3D { Mesh = bed.Commit() };
+            }
+            else node = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(6, 0.05f, 6) }, MaterialOverride = green, Position = new Vector3((float)center.X, YardHeight(model, center, null) + (float)YardGround.PlantingTop - 0.025f, (float)center.Z) };
+            node.Name = $"Plant_{plant}";
             yard.AddChild(node);
         }
         return yard;
     }
 
     /// <summary>A fence run: the kit's post and 1 m bay repeated along it, or plain posts and a rail.</summary>
-    Node3D Fence(string name, Vec2 a, Vec2 b, string stem, string color)
+    Node3D Fence(HouseholdModel model, string name, Vec2 a, Vec2 b, string stem, string color)
     {
         var group = new Node3D { Name = name };
-        var length = Mathf.Max(0.1f, (float)Geom.Dist(a, b));
         var yaw = WallYaw(a, b);
-        var ux = (float)(b.X - a.X) / length;
-        var uz = (float)(b.Z - a.Z) / length;
-        var bays = Math.Max(1, (int)Math.Round(length));
-        var step = length / bays;
+        // (A post at every end of a length: on a bank they stand closer.)
+        var lengths = Lengths(model, a, b, 1, .06).ToList();
+        var posts = lengths.Select(l => l.A).Append(lengths[^1].B);
         var kit = Kit.Make(stem);
         var post = kit != null ? BuildKit.FindSuffix(kit, "Post") : null;
         var bay = kit != null ? BuildKit.FindSuffix(kit, "Bay") : null;
         if (post is MeshInstance3D postMesh && bay is MeshInstance3D bayMesh)
         {
-            for (var i = 0; i <= bays; i++)
-                group.AddChild(new MeshInstance3D { Mesh = postMesh.Mesh, Position = new Vector3((float)a.X + ux * step * i, 0, (float)a.Z + uz * step * i), Rotation = new Vector3(0, yaw, 0) });
-            for (var i = 0; i < bays; i++)
-                group.AddChild(new MeshInstance3D { Mesh = bayMesh.Mesh, Position = new Vector3((float)a.X + ux * step * (i + 0.5f), 0, (float)a.Z + uz * step * (i + 0.5f)), Rotation = new Vector3(0, yaw, 0), Scale = new Vector3(step, 1, 1) });
+            foreach (var at in posts) group.AddChild(new MeshInstance3D { Mesh = postMesh.Mesh, Position = at, Rotation = new Vector3(0, yaw, 0) });
+            foreach (var (from, to) in lengths) group.AddChild(new MeshInstance3D { Mesh = bayMesh.Mesh, Transform = Between(from, to) });
         }
         else
         {
             var material = Plain("fence:" + color, Color.FromHtml(color), 0.7f);
-            for (var i = 0; i <= bays; i++)
-                group.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.1f, 0.9f, 0.1f) }, MaterialOverride = material, Position = new Vector3((float)a.X + ux * step * i, 0.35f, (float)a.Z + uz * step * i) });
-            group.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(length, 0.08f, 0.03f) }, MaterialOverride = material, Position = new Vector3((float)(a.X + b.X) / 2, 0.5f, (float)(a.Z + b.Z) / 2), Rotation = new Vector3(0, yaw, 0) });
+            foreach (var at in posts)
+                group.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.1f, 0.9f, 0.1f) }, MaterialOverride = material, Position = at + Vector3.Up * 0.35f });
+            foreach (var (from, to) in lengths)
+                group.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1, 0.08f, 0.03f) }, MaterialOverride = material, Transform = Between(from, to).Translated(Vector3.Up * 0.5f) });
         }
         kit?.Free();
         return group;

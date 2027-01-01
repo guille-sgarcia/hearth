@@ -397,6 +397,42 @@ public static class Model
         Addresses = model.Addresses?.Select((claim) => claim with { }).ToList(),
         Builtins = model.Builtins?.ToList(),
     };
+
+    /// <summary>
+    /// Whether two states of a house differ in its shaped ground and in nothing else. (Whatever the two have that is not compared
+    /// here by its contents makes them differ.)
+    /// </summary>
+    public static bool OnlyGroundDiffers(HouseholdModel a, HouseholdModel b)
+    {
+        static List<T>? Same<T>(List<T>? a, List<T>? b) => a != null && b != null && a.SequenceEqual(b) ? a : b;
+        static OrderedMap<T> SameMap<T>(OrderedMap<T> a, OrderedMap<T> b, System.Func<T, T, bool> same) =>
+            a.Count == b.Count && a.All(item => b.TryGetValue(item.Key, out var other) && same(item.Value, other)) ? a : b;
+        if (Same(a.Terrain, b.Terrain) == a.Terrain) return false;
+        return a == b with
+        {
+            Terrain = a.Terrain,
+            // (The first hill of a house adds a key to its save.)
+            JsonKeyOrder = a.JsonKeyOrder,
+            Walls = Same(a.Walls, b.Walls)!,
+            Openings = Same(a.Openings, b.Openings)!,
+            Furniture = Same(a.Furniture, b.Furniture)!,
+            Stairs = Same(a.Stairs, b.Stairs)!,
+            Floors = Same(a.Floors, b.Floors),
+            Roofs = Same(a.Roofs, b.Roofs)!,
+            FloorFinishes = SameMap(a.FloorFinishes, b.FloorFinishes, (x, y) => x == y),
+            Storage = SameMap(a.Storage, b.Storage, (x, y) => x == y with { Items = Same(x.Items, y.Items)! }),
+            Beds = SameMap(a.Beds, b.Beds, (x, y) => x == y),
+            Yard = a.Yard is { } yard && b.Yard is { } other && yard == other with
+            {
+                Paths = Same(yard.Paths, other.Paths)!,
+                Rails = Same(yard.Rails, other.Rails)!,
+                Fences = Same(yard.Fences, other.Fences),
+                Hedges = Same(yard.Hedges, other.Hedges),
+            } ? yard : b.Yard,
+            Addresses = Same(a.Addresses, b.Addresses),
+            Builtins = Same(a.Builtins, b.Builtins),
+        };
+    }
 }
 
 internal sealed class FoundationConverter : System.Text.Json.Serialization.JsonConverter<Foundation>

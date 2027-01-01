@@ -151,6 +151,8 @@ public partial class Person : Node3D
     public Motion Motion => Puppet.Motion;
     /// <summary>The ground height under the person (the view sets it; default 0).</summary>
     public Func<float, float, float> Ground { get => Puppet.Ground; set => Puppet.Ground = value; }
+    /// <summary>How that ground slopes (<see cref="Puppet.Slope"/>).</summary>
+    public Func<float, float, Vector2>? Slope { get => Puppet.Slope; set => Puppet.Slope = value; }
     /// <summary>How much of the open wind reaches this person (0 indoors, 1 outside).</summary>
     public float Shelter = 1;
     /// <summary>The pace a still (Frozen) walking figure is drawn at, m/s.</summary>

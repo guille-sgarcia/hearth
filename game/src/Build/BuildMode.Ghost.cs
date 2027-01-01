@@ -109,6 +109,9 @@ public partial class BuildMode
             """,
     };
 
+    /// <summary>What the ghost of a piece was last stood up for.</summary>
+    (Node3D, HouseholdModel, IReadOnlyList<FieldTerrain>, Vec2, double, int, Card)? _ghostSpot;
+
     void ClearGhost()
     {
         if (_ghost != null && GodotObject.IsInstanceValid(_ghost))
@@ -125,6 +128,7 @@ public partial class BuildMode
         _checkedPiece = null;
         _recheckAfter = null;
         _ghost = null;
+        _ghostSpot = null;
         _ghostKey = "";
         _ghostPoint = null;
         _ghostRay = null;
@@ -207,6 +211,7 @@ public partial class BuildMode
         _ghostKey = $"piece:{stem}:{_previewFinish ?? "orig"}";
         _ghostRoot.AddChild(_ghost);
         ApplyGhostLook();
+        if (_ghostPoint is { } at) StandGhost(_ghost, _tool, at);
     }
 
     void ApplyGhostLook()
@@ -226,17 +231,38 @@ public partial class BuildMode
         {
             if (n is not GeometryInstance3D g) continue;
             g.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            // (The footing under it is stone whatever the piece is made of.)
+            if (g.GetParent() is Hearth.View.Footstone) continue;
             if (!_ghostOk) g.MaterialOverride = BadGhostMaterial();
             else if (isRun) g.MaterialOverride = OkRunMaterial();
             else g.MaterialOverride = null;
         }
     }
 
+    /// <summary>Stand the piece held where the pointer is: on the floor, or out in the yard on the ground as that is there.</summary>
+    void StandGhost(Node3D node, Card card, Vec2 point)
+    {
+        // (The pointer moves far more often than the spot it snaps to, and a rug is bent to the ground anew.)
+        var spot = (node, _session.Model, (IReadOnlyList<FieldTerrain>)_patches, point, _yaw, _level, card);
+        if (spot.Equals(_ghostSpot)) return;
+        _ghostSpot = spot;
+        node.Rotation = new Vector3(0, (float)_yaw, 0);
+        HouseholdView.StandUp(node, _session.Model, new FurniturePiece { Id = "ghost", Kind = card.Kind!, Catalog = card.Catalog, Position = point, Rotation = _yaw, Story = _level,
+            Footprint = card.Footprint ?? new() { Width = 0.6, Depth = 0.6 } }, _level, _patches);
+    }
+
     void UpdateFootprintGuide(Vec2 center, double width, double depth, double yaw, bool ok)
     {
         EnsureFootprintGuide();
         var guide = _footprintGuide!;
-        var floorY = (float)Stories.FinishedFloorY(_level, Stories.GroundWallTop(_session.Model)) + 0.022f;
+        // Round footprint tiles up to clean 0.5 m grid steps around the piece (Sims-4 style).
+        float w = Mathf.Max(0.5f, Mathf.Ceil(((float)width + 0.12f) * 2f) * 0.5f);
+        float d = Mathf.Max(0.5f, Mathf.Ceil(((float)depth + 0.12f) * 2f) * 0.5f);
+        var floorY = Underfoot(center) + 0.022f;
+        // Out on a hill or in a hollow the tiles lie level over the ground under them.
+        if (_level == 0 && _patches.Count > 0 && !YardGround.Indoors(_session.Model, center) &&
+            YardGround.Under(_patches, Geom.LocalToCity(_session.Model.CityAnchor, center), yaw + _session.Model.CityAnchor.Yaw, w, d) is { } lies && (lies.Rise != 0 || lies.Low != 0))
+            floorY = (float)(lies.Rise - (_session.Model.Foundation?.Height ?? 0)) + 0.022f;
         guide.Position = new Vector3((float)center.X, floorY, (float)center.Z);
         guide.Rotation = new Vector3(0, (float)yaw, 0);
         guide.Visible = true;
@@ -244,10 +270,6 @@ public partial class BuildMode
         var state = (Math.Round(width, 3), Math.Round(depth, 3), ok);
         if (_guideState == state) return;
         _guideState = state;
-
-        // Round footprint tiles up to clean 0.5 m grid steps around the piece (Sims-4 style).
-        float w = Mathf.Max(0.5f, Mathf.Ceil(((float)width + 0.12f) * 2f) * 0.5f);
-        float d = Mathf.Max(0.5f, Mathf.Ceil(((float)depth + 0.12f) * 2f) * 0.5f);
 
         _guideTilesMesh!.Size = new Vector2(w, d);
         _guideTilesMat!.SetShaderParameter("footprint", new Vector2(w, d));
@@ -270,6 +292,9 @@ public partial class BuildMode
             : new Color(0.88f, 0.22f, 0.18f, 0.98f));
     }
 
+    /// <summary>The height (in the household's frame) of the floor at a point, or of the lawn as it is there.</summary>
+    float Underfoot(Vec2 at) => HouseholdView.FloorAt(_session.Model, _level, at, _patches);
+
     float Lift(int level) => (float)Stories.StoryBaseY(level, Stories.GroundWallTop(_session.Model));
 
     Node3D EnsureRunRoot()
@@ -277,18 +302,31 @@ public partial class BuildMode
         if (_runRoot != null && GodotObject.IsInstanceValid(_runRoot)) return _runRoot;
         _runRoot = new Node3D { Name = "RunGhost" };
         _runBars.Clear();
-        for (var i = 0; i < 4; i++)
-        {
-            var bar = new MeshInstance3D
-            {
-                Mesh = new BoxMesh(),
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                Visible = false,
-            };
-            _runRoot.AddChild(bar);
-            _runBars.Add(bar);
-        }
+        for (var i = 0; i < 4; i++) AddBar();
         return _runRoot;
+    }
+
+    void AddBar()
+    {
+        var bar = new MeshInstance3D
+        {
+            Mesh = new BoxMesh(),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Visible = false,
+        };
+        _runRoot!.AddChild(bar);
+        _runBars.Add(bar);
+    }
+
+    /// <summary>One length of a run that follows the ground: <paramref name="lies"/> takes a metre along x to it.</summary>
+    void SetLength(int idx, Transform3D lies, float height, float thickness)
+    {
+        while (_runBars.Count <= idx) AddBar();
+        var bar = _runBars[idx];
+        ((BoxMesh)bar.Mesh).Size = new Vector3(1, height, thickness);
+        bar.Transform = lies;
+        bar.MaterialOverride = _ghostOk ? OkRunMaterial() : BadGhostMaterial();
+        bar.Visible = true;
     }
 
     void SetBar(int idx, Vec2 a, Vec2 b, float y, float height, float thickness)
@@ -297,8 +335,7 @@ public partial class BuildMode
         var box = (BoxMesh)bar.Mesh;
         var length = Mathf.Max(0.05f, (float)Geom.Dist(a, b));
         box.Size = new Vector3(length, height, thickness);
-        bar.Position = new Vector3((float)(a.X + b.X) / 2, y + height / 2, (float)(a.Z + b.Z) / 2);
-        bar.Rotation = new Vector3(0, HouseholdView.WallYaw(a, b), 0);
+        bar.Transform = new Transform3D(new Basis(Vector3.Up, HouseholdView.WallYaw(a, b)), new Vector3((float)(a.X + b.X) / 2, y + height / 2, (float)(a.Z + b.Z) / 2));
         bar.MaterialOverride = _ghostOk ? OkRunMaterial() : BadGhostMaterial();
         bar.Visible = true;
     }
@@ -308,8 +345,7 @@ public partial class BuildMode
         var bar = _runBars[idx];
         var box = (BoxMesh)bar.Mesh;
         box.Size = new Vector3(Mathf.Max(0.05f, (float)Math.Abs(b.X - a.X)), top - bottom, Mathf.Max(0.05f, (float)Math.Abs(b.Z - a.Z)));
-        bar.Position = new Vector3((float)(a.X + b.X) / 2, (bottom + top) / 2, (float)(a.Z + b.Z) / 2);
-        bar.Rotation = Vector3.Zero;
+        bar.Transform = new Transform3D(Basis.Identity, new Vector3((float)(a.X + b.X) / 2, (bottom + top) / 2, (float)(a.Z + b.Z) / 2));
         bar.MaterialOverride = _ghostOk ? OkRunMaterial() : BadGhostMaterial();
         bar.Visible = true;
     }
@@ -335,9 +371,7 @@ public partial class BuildMode
             var stem = HouseholdView.StemOf(card.Kind, card.Catalog);
             var node = Ghost($"piece:{stem}:{_previewFinish ?? "orig"}", () => BuildKit.Shared.Make(stem) ?? BuildKit.Shared.Make("table"));
             if (node == null) return;
-            node.Rotation = new Vector3(0, (float)_yaw, 0);
-            var depth = card.Footprint?.Depth ?? 0.6;
-            node.Position = HouseholdView.RestOf(node, card.Kind, card.Catalog, depth, _yaw, point.X, point.Z, _level, model);
+            StandGhost(node, card, point);
             var fp = card.Footprint ?? new Footprint(0.8, 0.6);
             UpdateFootprintGuide(point, fp.Width, fp.Depth, _yaw, _ghostOk);
         }
@@ -357,7 +391,7 @@ public partial class BuildMode
         else if (card.Tool is "door" or "window")
         {
             HideFootprintGuide();
-            if (Edit.HitWall(model, r, _level) is not { } hit || model.Walls.FirstOrDefault((w) => w.Id == hit.WallId) is not { } wall)
+            if (WallUnder(r, _level) is not { } hit || model.Walls.FirstOrDefault((w) => w.Id == hit.WallId) is not { } wall)
             {
                 ClearGhost();
                 _hud.Tip("Point at a wall on this story", false);
@@ -406,7 +440,14 @@ public partial class BuildMode
                     break;
                 default:
                     var height = card.Tool switch { "path" => 0.05f, "hedge" => 0.78f, "rail" => 0.55f, _ => 0.9f };
-                    SetBar(0, start, end, 0, height, card.Tool == "path" ? 0.9f : 0.12f);
+                    var thickness = card.Tool == "path" ? 0.9f : 0.12f;
+                    if (_patches.Count == 0) SetBar(0, start, end, 0, height, thickness);
+                    else
+                    {
+                        // (Out on a hill it is cut into lengths that follow the ground.)
+                        var n = 0;
+                        foreach (var (from, to) in HouseholdView.Lengths(model, start, end, 0, .04, _patches)) SetLength(n++, HouseholdView.Between(from, to).Translated(Vector3.Up * height / 2), height, thickness);
+                    }
                     break;
             }
         }
@@ -460,7 +501,7 @@ public partial class BuildMode
         string hitPart = "";
         if (_tool.Tool is "door" or "window")
         {
-            var hit = Edit.HitWall(_session.Model, r, _level);
+            var hit = WallUnder(r, _level);
             hitPart = hit != null ? $"{hit.WallId}@{Math.Round(hit.Along, 2)}" : "none";
         }
         var cacheKey = $"{_world.BuildRevision}|{_tool.Id}|{_level}|{at.X:0.##},{at.Z:0.##}|{_yaw:0.###}|{_previewFinish ?? ""}|{_draft?.X:0.##},{_draft?.Z:0.##}|{_runHeight:0.##}|{Math.Round(Money)}|{hitPart}";
@@ -505,7 +546,7 @@ public partial class BuildMode
 
         var worldPos = _ghost != null && GodotObject.IsInstanceValid(_ghost) && _ghost.Visible
             ? _ghost.GlobalPosition + new Vector3(0, 0.55f, 0)
-            : Household.ToGlobal(new Vector3((float)at.X, Lift(_level) + 0.55f, (float)at.Z));
+            : Household.ToGlobal(new Vector3((float)at.X, Underfoot(at) + 0.55f, (float)at.Z));
         var dim = tool.Footprint is { } f ? $"{Math.Max(f.Width, f.Depth):0.##} m" : "";
         var swatches = CardSwatches(tool);
         _lastShownCost = price;
