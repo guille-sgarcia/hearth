@@ -15,6 +15,8 @@ public sealed class FamilyPanel : InfoPanel
     public PanelContainer Ask { get; } = Make<PanelContainer>("Card", "ChildAsk");
     readonly VBoxContainer askBody = Column(6);
     HudAsk? asked;
+    /// <summary>The partner's question waits for its answer, also while there is no place for its card.</summary>
+    internal bool Asking => asked != null;
     readonly Heading home = new(Kit.Icon("house", 34, Kit.IconInk));
     readonly Segments tabs;
     const int CareGap = 8;

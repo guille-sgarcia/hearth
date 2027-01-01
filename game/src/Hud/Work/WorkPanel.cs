@@ -70,8 +70,11 @@ public sealed class WorkPanel : InfoPanel
     /// <summary>Opens it at a page, or turns to that page when it is open.</summary>
     public void Toggle(bool on, string? at)
     {
+        var turned = on && Open;
         if (on && at != null && TABS.Any((t) => t.Id == at)) Page(at);
         Toggle(on);
+        // (Already open it only turned its page: the keyboard goes into it all the same.)
+        if (turned) Nav.Into(First, Root);
     }
 
     public new void Paint(HudState s)

@@ -21,6 +21,8 @@ public sealed partial class MenuLayer
     /// <summary>Null while the saves are being read.</summary>
     Shelf? shelf;
     int looks;
+    /// <summary>Where the list stood before it was read again, and for which look.</summary>
+    int heldAt, heldFor = -1;
     /// <summary>There may be something to load, as far as is known.</summary>
     bool Loadable => shelf is not { Slots.Count: 0, Trouble: null };
     /// <summary>Puts the saves on the page that is open, when that shows any.</summary>
@@ -82,7 +84,8 @@ public sealed partial class MenuLayer
     {
         // (Only a question is up: OpenQuestion.)
         if (!column.Visible) return;
-        var at = scroll.ScrollVertical;
+        var at = heldFor == looks && page.Length > 0 ? heldAt : scroll.ScrollVertical;
+        if (shelf != null) heldFor = -1;
         if (title) TitleChoices(); else PauseChoices();
         if (page == "load" && !Loadable) CloseSheet();
         fillSaves?.Invoke();
@@ -193,6 +196,8 @@ public sealed partial class MenuLayer
         if (title) TitleChoices(); else PauseChoices();
         MarkPageButtons();
         if (what == "load" && !Loadable) { CloseSheet(); return; }
+        // (The saves are still being read: Shelved goes back to the place when they are on the page.)
+        if (shelf == null) { (heldAt, heldFor) = (at, looks); return; }
         HudParts.Later(scroll, () => scroll.ScrollVertical = at);
     }
 

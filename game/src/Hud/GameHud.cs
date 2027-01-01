@@ -337,7 +337,12 @@ public partial class GameHud : CanvasLayer
     /// <summary>What does not fit just now (<see cref="HudFit"/>).</summary>
     internal System.Collections.Generic.List<string> Fit() => HudFit.Check(frame);
 
-    internal void ClosePopups(Control? except = null) => popups.CloseAll(except);
+    internal void ClosePopups(Control? except = null)
+    {
+        // (A ring that is still on its way is not seen yet, and goes too.)
+        if (card is { Target: not null } && except != card.Root && !CardOpen) card.Close();
+        popups.CloseAll(except);
+    }
 
     internal void Post(HudCommand command) => session?.Post(command);
 
@@ -473,7 +478,8 @@ public partial class GameHud : CanvasLayer
     void SeatQuestion()
     {
         const float air = 14;
-        Control? ask = Kit.Shown(work.Ask) ? work.Ask : Kit.Shown(family.Ask) ? family.Ask : null;
+        // (The partner's card is shown the old way: hidden here for want of a place, only the question itself says that it still waits.)
+        Control? ask = Kit.Shown(work.Ask) ? work.Ask : family.Asking ? family.Ask : null;
         if (ask == null) { seated = null; return; }
         var size = ask.GetGlobalRect().Size;
         var by = OldScale / AppliedScale;
@@ -629,6 +635,8 @@ public partial class GameHud : CanvasLayer
     /// <summary>The ring by a key or the pad: over what is in reach, else the nearest person in view; once more, over the next of them.</summary>
     void Choices()
     {
+        // (A door or the workplace has one thing to do and no ring: the pad's button does what the label says.)
+        if (Nav.Pad && card.Target == null && state?.Reach is { Kind: not ("object" or "person"), Verb.Length: > 0 } && UseReach != null) { UseReach(); return; }
         var reach = state?.Reach switch
         {
             { Kind: "object" } thing => thing.Id,
@@ -864,6 +872,13 @@ public partial class GameHud : CanvasLayer
             && !Muted && !popups.AnyOpen() && GetViewport().GuiGetFocusOwner() == null)
         {
             Nav.Into(bar.Needs);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        // (A ring on its way is called off.)
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } or InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B } && card.Target != null && !CardOpen && !popups.AnyOpen())
+        {
+            card.Close();
             GetViewport().SetInputAsHandled();
             return;
         }
