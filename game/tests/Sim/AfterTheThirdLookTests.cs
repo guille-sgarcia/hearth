@@ -91,6 +91,46 @@ public class AfterTheThirdLookTests : IDisposable
         }
     }
 
+    // ---- 2: up at three from a good bed, they lay down again for four hours, and the shift began at four
+
+    /// <summary>Whenever somebody with work ahead lies down, in whatever bed, they are up for it; and a night is still a night.</summary>
+    [Fact]
+    public void NobodyLiesDownForLongerThanUntilTheyMustBeUpForWork()
+    {
+        var w = Parents();
+        var baker = w.Agents.First((a) => Careers.JobOf(w, a.Id)?.CareerId == "bakery" && a.HouseholdId == Me(w).HouseholdId);
+        baker.Role = "resident";
+        var bed = w.Objects.First((o) => o.Kind == "bed" && o.ChunkId == baker.HomeChunkId);
+        var job = Commute.Schedule(w, baker)!;
+        var day = w.Clock.Day + 1;
+        while (!Town.WorkDay(job.Site.CareerId, day)) day++;
+        var wake = Rhythm.WakeMinute(w, baker, day);
+        foreach (var grade in new[] { 0, 1, 2 })
+        {
+            (w.Life!.Purse ??= new()).Better[bed.Id] = grade;
+            for (var at = -180; at < job.Start; at += 15)
+            {
+                (w.Clock.Day, w.Clock.Minute) = at < 0 ? (day - 1, 1440 + at) : (day, at);
+                baker.Life!.OffDay = null;
+                (baker.Channels, baker.Needs.Energy) = (null, 40);
+                baker.Action = new Action { Type = "use", ObjectId = bed.Id, Verb = "sleep", Clip = "sleep", Label = "Sleep", Remaining = 600, UntilRested = true, Stage = "hold", StageTime = 0 };
+                Channels.EnsureChannels(baker);
+                Rhythm.Tick(w, 0.1);
+                var up = at + (baker.Channels!.Posture ?? baker.Action)!.Remaining!.Value;
+                Assert.True(up <= Math.Max(wake, at + 5) + 0.01, $"bed {grade}, lies down at {at / 60.0:0.00}, up at {up / 60:0.00}; has to be up at {wake / 60:0.00} for {job.Start / 60:0.00}");
+                if (at <= 0) Assert.True(up - at >= 120, $"bed {grade}, a night of {up - at:0} min from {at / 60.0:0.00}");
+            }
+        }
+        // (With no work ahead a late night is slept out as before.)
+        Life.SetEmployment(w, baker.Id, (had, _) => (null, had != null));
+        (w.Clock.Day, w.Clock.Minute) = (day, 180);
+        baker.Channels = null;
+        baker.Action = new Action { Type = "use", ObjectId = bed.Id, Verb = "sleep", Clip = "sleep", Label = "Sleep", Remaining = 600, UntilRested = true, Stage = "hold", StageTime = 0 };
+        Channels.EnsureChannels(baker);
+        Rhythm.Tick(w, 0.1);
+        Assert.True((baker.Channels!.Posture ?? baker.Action)!.Remaining >= 180);
+    }
+
     // ---- 3: somebody stood in the way of what a housemate had been told, and it was dropped without a word
 
     /// <summary>The played one is told at once that somebody is in the way. Of a housemate nobody hears: they try again.</summary>
