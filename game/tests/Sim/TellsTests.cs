@@ -350,6 +350,7 @@ public class TellsTests : IDisposable
             var doer = mates[0];
             var target = world.Agents.First((agent) => agent != me && !mates.Contains(agent) && Grown.Is(agent) && agent.HouseholdId != me.HouseholdId && !Plots.OnlyCarer(world, agent));
             CrimeMotiveTests.Feud(world, doer.Id, target.Id, 20);
+            doer.Life!.Traits = new() { "hot-headed", "grudge-holder" };
             Crime.StateOf(world).Grudges.Add(new Grudge { Who = doer.Id, Target = target.Id, Kind = "feud", Text = "x", Heat = 95, Since = 0, Eased = Life.Now(world) });
             if (Plots.Begin(world, doer, target).Plan is not { } plan) continue;
             var last = new Dictionary<string, Hearth.Core.Sim.Action?>();

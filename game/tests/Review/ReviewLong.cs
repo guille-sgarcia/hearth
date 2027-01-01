@@ -155,6 +155,10 @@ public class ReviewLong : IDisposable
 
     void Look(World world, CrimeState state, double now, Dictionary<string, (object Thing, double At)> since, Dictionary<string, (string Child, string Home, string Parent)> homes, HashSet<string> known, double mineSince)
     {
+        // (Ours: a household of nobody is there only as long as nobody knows it.)
+        foreach (var home in world.Households) if (home.MemberIds.Count == 0 && home.Id != "ash" && !state.Bodies.Exists((body) => body.HouseholdId == home.Id)) Fault(world, "empty-household", home.Id);
+        foreach (var body in state.Bodies) if (now - body.At > 15 * 60) Fault(world, "never-found", body.Who);
+        foreach (var home in world.Economy!.Households) if (!world.Households.Exists((one) => one.Id == home.Id)) Fault(world, "purse-of-nobody", home.Id);
         var dark = Crime.DarkOf(world);
         if (world.Agents.Count((agent) => agent.Role == "player") != 1) Fault(world, "not-one-player", $"{world.Agents.Count((agent) => agent.Role == "player")}");
         // ---- jail
