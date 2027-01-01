@@ -87,5 +87,17 @@ public static class Lifespan
     }
 
     /// <summary>The age this person dies at, of old age: from seventy-eight to ninety-four, theirs from the start.</summary>
-    public static double LastYear(World world, string id) => 78 + (Life.Hash(world, id, "last-year") + Life.Hash(world, id, "last-year", 1)) * 8;
+    public static double LastYear(World world, string id) => Family.PersonOf(world, id)?.Until ?? 78 + (Life.Hash(world, id, "last-year") + Life.Hash(world, id, "last-year", 1)) * 8;
+
+    /// <summary>Days somebody has at least, who is old already when the game begins.</summary>
+    public const double AT_LEAST = 24;
+
+    /// <summary>Somebody put on the lane near or past the age they would die at has some time yet: three weeks and more.</summary>
+    internal static void Settle(World world, string id)
+    {
+        if (world.Agents.FirstOrDefault((agent) => agent.Id == id) is not { } agent || Family.PersonOf(world, id) is not { Until: null } person) return;
+        var years = Aging.YearsOf(agent);
+        if (years + AT_LEAST * ELDER_PACE < LastYear(world, id)) return;
+        person.Until = years + (AT_LEAST + Math.Floor(Life.Hash(world, id, "yet") * 24)) * ELDER_PACE;
+    }
 }

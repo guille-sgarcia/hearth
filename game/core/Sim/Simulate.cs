@@ -43,7 +43,7 @@ public static class SimLoop
         if (Moments.Speaking(world, agent)) return;
         var (running, only) = Channels.Running(agent);
         var stroll = running == 1 && only!.Type == "go" && only.Next!.Type == "idle" &&
-            (only.Next.Label != "Go here" || !Rhythm.On(world)) ? only : null;
+            (only.Next.Label != "Go here" && !Consent.Told(agent) || !Rhythm.On(world)) ? only : null;
         var due = NowMinutes(world) >= agent.ThinkAt;
         var pulledAt = PULLED_AT.GetValue(world, _ => new Dictionary<string, double>());
         var last = pulledAt.TryGetValue(agent.Id, out var at) ? at : double.NegativeInfinity;
@@ -56,6 +56,13 @@ public static class SimLoop
             agent.ThinkAt = NowMinutes(world) + 5;
             return;
         }
+        // Out on something a story has them do: it goes before whatever they might fancy, after what they need.
+        if (Errands.Holds(world, agent))
+        {
+            agent.ThinkAt = NowMinutes(world) + 1;
+            return;
+        }
+        Consent.Free(agent);
         var intent = Decisions.ChooseIntent(world, agent);
         if (!Autonomy.Allows(world, agent, intent))
         {

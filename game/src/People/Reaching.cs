@@ -181,6 +181,15 @@ public sealed partial class Posing
         R[foot].Q = (shin.Inverse() * new Quaternion(Vector3.Up, yaw) * sole * new Quaternion(Vector3.Right, tip)).Normalized();
     }
 
+    /// <summary>Turn a foot as the ground under it leans (skeleton space), where it is.</summary>
+    public void LeanFoot(int side, Quaternion by)
+    {
+        int foot = side > 0 ? Bone.FootL : Bone.FootR;
+        var g = Frames();
+        Quaternion shin = g[foot - 1].Basis.GetRotationQuaternion(), sole = g[foot].Basis.GetRotationQuaternion();
+        R[foot].Q = (shin.Inverse() * by * sole).Normalized();
+    }
+
     /// <summary>The layers over the pose: the body moved (<paramref name="turn"/>), the feet left standing where they were.</summary>
     public void Over(PoseDelta layer, bool stands, Action<PoseDelta> turn)
     {

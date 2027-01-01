@@ -3,8 +3,8 @@
 ## What is there
 
 - **Title screen.** Hearth opens on it, over the living lane: Continue (the newest save that reads), New game, Load game,
-  Settings, Quit. New game lists the households with who lives in each; pick a person and Begin, or "Make them my own",
-  which opens the creator on that household first.
+  Settings, Quit. New game begins three ways: somebody of Cinder Lane as it always was, of a lane of other people (by its number),
+  or a household of the player's own. Pick or make them and Begin, or "Make them my own" ("Dress them first"), which opens the creator on that household first.
 - **Pause menu.** Escape (once no pop-up is open), Menu on the HUD's shelf, or Start on a gamepad. The day is held.
 - **Saves.** Any number of named ones, and for each game its own quick save (F5, F9) and last three autosaves. Each shows its picture, name,
   person, household, day and hour, and when it was made. Rename, remove, save over.

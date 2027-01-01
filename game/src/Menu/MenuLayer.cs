@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Hearth.Core.Creator;
 using Hearth.Hud;
 using Hearth.Hud.Glass;
 using Control = Godot.Control;
@@ -117,7 +118,8 @@ public sealed partial class MenuLayer : CanvasLayer
         coming.AddChild(openingBar = new Bar { CustomMinimumSize = new Vector2(340, 17) });
 
         PadActions();
-        foreach (var part in new Control[] { choices, body, status, askBody }) part.MinimumSizeChanged += Settle;
+        // (A wrapped line's height is known only once it has its width, a frame or two after it is written.)
+        foreach (var part in new Control[] { choices, body, sheetFoot, status, askBody }) part.MinimumSizeChanged += Settle;
         GetViewport().SizeChanged += Anew;
         Prefs.Changed += OnPrefsChanged;
         Relayout();
@@ -211,6 +213,7 @@ public sealed partial class MenuLayer : CanvasLayer
         Nav.Leave(this);
     }
 
+    /// <summary>Open a page beside the choices: "new" (or "new:fresh", "new:own"), "load", "save", "settings" (or "settings:controls").</summary>
     public void Open(string what)
     {
         var parts = what.Split(':');
@@ -224,7 +227,7 @@ public sealed partial class MenuLayer : CanvasLayer
         HudParts.Clear(sheetFoot);
         switch (page)
         {
-            case "new": NewPage(); break;
+            case "new": NewPage(parts.Length > 1 ? parts[1] : ""); break;
             case "load": LoadPage(); break;
             case "save": SavePage(); break;
             case "settings": SettingsPage(parts.Length > 1 ? parts[1] : "picture"); break;
@@ -237,7 +240,8 @@ public sealed partial class MenuLayer : CanvasLayer
         scroll.ScrollVertical = 0;
         SnapHide(sheet);
         Kit.Show(sheet, true, new Vector2(18, 0));
-        FocusFirst(tabs.Visible ? tabs : body);
+        // (By keys one begins on the way to begin that is open, not on the first.)
+        FocusFirst(tabs.Visible ? tabs.GetChildren().OfType<Pill>().FirstOrDefault((one) => page == "new" && one.On) ?? (Control)tabs : body);
     }
 
     void MarkPageButtons()
@@ -516,6 +520,7 @@ public sealed partial class MenuLayer : CanvasLayer
         var from = what.EndsWith("+title");
         if (from) what = what[..^6];
         if (what == "title" || from) OpenTitle(); else OpenPause();
+        if (what == "new:own:many") own = HouseholdPlan.Fresh(4).Add(5, 31).Add(6, 66).Add(7, 9).Add(8, 2).Relate(0, 1, "partners").Relate(2, 0, "parent").Relate(0, 3, "parent").Relate(0, 4, "parent");
         if (what is not ("title" or "pause")) Open(what);
         if (asking) Ask("Save over this one?", "Before the move across the lane: Mara Venn, Tuesday, 14:20.", "Before the move", ("Save here", null), ("Cancel", null));
     }

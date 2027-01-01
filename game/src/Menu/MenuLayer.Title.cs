@@ -10,7 +10,7 @@ using SimTime = Hearth.Core.Sim.Time;
 
 namespace Hearth.Menu;
 
-/// <summary>The title screen, the pause menu column, and the New Game household & person picker, in The Thread's cloth-and-thread language.</summary>
+/// <summary>The title screen and the pause menu column, in The Thread's cloth-and-thread language. (The page that begins a new game: MenuLayer.NewGame.cs.)</summary>
 public sealed partial class MenuLayer
 {
     /// <summary>
@@ -119,7 +119,7 @@ public sealed partial class MenuLayer
         var all = TitleBanner();
         newest = Known?.Slots.FirstOrDefault((slot) => !slot.Damaged);
         all.Add(("Continue", Onward));
-        all.Add(("New game", () => Choice("New game", "house-line", "Choose a household, or make one your own", () => Toggle("new"), "new")));
+        all.Add(("New game", () => Choice("New game", "house-line", "", () => Toggle("new"), "new")));
         all.Add(("Load game", () => Choice("Load game", "folder-open", "", () => Toggle("load"), "load")));
         all.Add(("Settings", () => Choice("Settings", "gear-six", "", () => Toggle("settings"), "settings")));
         all.Add(("before the way out", GlassSheet.Divider));
@@ -145,7 +145,7 @@ public sealed partial class MenuLayer
         Able(Offered("Load game"), Loadable, NOTHING);
         Granted();
         // Preload households while the title is visible so New Game never opens on an empty sheet.
-        if (homes == null && !looking) LookUp();
+        if (!lanes.ContainsKey(LaneKey)) LookUp(LaneKey);
     }
 
     void PauseChoices()
@@ -173,138 +173,5 @@ public sealed partial class MenuLayer
         wished = null;
         if (page == what) CloseSheet();
         else Open(what);
-    }
-
-    // ---- New game
-
-    List<StartHome>? homes;
-    string? homeId, personId;
-
-    void NewPage()
-    {
-        Head("New game");
-        if (homes == null)
-        {
-            status.Text = "Looking up and down the lane…";
-            if (!looking) LookUp();
-            return;
-        }
-        DrawHomes();
-    }
-
-    /// <summary>The households are being read.</summary>
-    bool looking;
-
-    async void LookUp()
-    {
-        List<StartHome> found;
-        looking = true;
-        try { found = await host.Homes(); }
-        catch (Exception error) { if (IsInstanceValid(this) && IsInsideTree()) Say(error.Message); return; }
-        finally { looking = false; }
-        homes = found;
-        if (!IsInstanceValid(this) || !IsInsideTree() || page != "new") return;
-        Say("");
-        DrawHomes();
-        FocusFirst(body);
-    }
-
-    void DrawHomes()
-    {
-        HudParts.Clear(body);
-        HudParts.Clear(sheetFoot);
-        var picked = homes!.FirstOrDefault((home) => home.Id == homeId) ?? homes![0];
-        homeId = picked.Id;
-        var person = picked.People.FirstOrDefault((one) => one.Id == personId) ?? picked.People[0];
-        personId = person.Id;
-        host.FocusHome(picked.Id, person.Id);
-
-        body.AddChild(Kit.Words("Who will you play?", 21, 720, Kit.Ink));
-        foreach (var home in homes!)
-        {
-            var col = Kit.Column(10);
-            var card = GlassSheet.Card(col, 14, 12);
-            card.Name = $"Home-{home.Id}";
-            var head = Kit.Row(10);
-            var name = Kit.Words(home.Name, 24, 750, Kit.Ink);
-            name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            head.AddChild(name);
-            var facts = Kit.Words($"{home.Tenure} · {home.Marks:0} marks", 18, 600, Kit.Soft, figures: true);
-            facts.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-            head.AddChild(facts);
-            col.AddChild(head);
-
-            var people = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-            people.AddThemeConstantOverride("h_separation", 10);
-            people.AddThemeConstantOverride("v_separation", 10);
-            foreach (var one in home.People) people.AddChild(PersonCard(home, one, one == person));
-            col.AddChild(people);
-            body.AddChild(card);
-        }
-
-        var foot = Kit.Row(10);
-        var chosen = Kit.Words($"{person.Name}, {picked.Name}", 20, 680, Kit.Ink, most: 340);
-        chosen.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        chosen.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        foot.AddChild(chosen);
-
-        var makeOver = new Pill("Make them my own", Kit.Clear, 19, 640)
-        {
-            Icon = "palette",
-            High = 46,
-            Tip = "Their looks and clothes first, in the creator; then the first morning",
-        };
-        makeOver.Pressed += () => Start(true);
-        foot.AddChild(makeOver);
-
-        var play = new Pill("Begin", Kit.Green, 20, 740)
-        {
-            Name = "Begin",
-            Icon = "play",
-            High = 46,
-            Tip = "Play them as they are",
-        };
-        play.Pressed += () => Start(false);
-        foot.AddChild(play);
-        sheetFoot.AddChild(foot);
-        Relayout();
-    }
-
-    GlassCard PersonCard(StartHome home, StartPerson person, bool chosen)
-    {
-        var face = Kit.Row(10);
-        // Use the game's rendered portrait hoops, with the person's own wool letter until rendered.
-        var hoop = new HeadRound(52).Of(person.Id, person.Name, person.Wool).Plain();
-        face.AddChild(hoop);
-        var words = Kit.Column(2);
-        words.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        words.AddChild(Kit.Words(person.Name, 20, 700, Kit.Ink));
-        words.AddChild(Kit.Words(person.Line, 18, 540, Kit.Soft));
-        face.AddChild(words);
-        if (chosen) face.AddChild(Kit.Icon("check-circle", 20, Kit.Plus));
-        var btn = new GlassCard(face, () => Pick(home, person), $"Play {person.Name} first")
-        {
-            Name = $"Person-{person.Id}",
-            On = chosen,
-        };
-        return btn;
-    }
-
-    void Pick(StartHome home, StartPerson person)
-    {
-        (homeId, personId) = (home.Id, person.Id);
-        host.FocusHome(home.Id, person.Id);
-        var at = scroll.ScrollVertical;
-        DrawHomes();
-        HudParts.Later(scroll, () =>
-        {
-            scroll.ScrollVertical = at;
-            if (Nav.On) (body.FindChild($"Person-{person.Id}", true, false) as Control)?.GrabFocus();
-        });
-    }
-
-    void Start(bool makeOver)
-    {
-        if (homeId is { } home && personId is { } person) Do("The first morning…", () => host.Begin(home, person, makeOver), day: true);
     }
 }

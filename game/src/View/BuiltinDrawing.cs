@@ -24,6 +24,8 @@ public static class BuiltinDrawing
     static readonly List<(MeshInstance3D Mesh, int Surface, Material? Was)> Tinted = new();
     /// <summary>The lane nodes drawing each build piece now, with the height each rests at.</summary>
     static readonly Dictionary<string, List<(Node3D Node, float Height)>> Placed = new();
+    /// <summary>The bodies a bent rug's own shape stands in for, with the layer each was on.</summary>
+    static readonly List<(CollisionObject3D Body, uint Layer)> PutAway = new();
     static Node3D? named;
     const string Use = "hearth_use";
 
@@ -108,6 +110,22 @@ public static class BuiltinDrawing
         node.AddChild(body);
     }
 
+    /// <summary>A rug bent to the ground is picked by the shape it has there, not by the flat one it came with.</summary>
+    static void PickableBent(Node3D node)
+    {
+        foreach (var other in node.FindChildren("*", "CollisionObject3D", true, false).Cast<CollisionObject3D>())
+        {
+            if (other.CollisionLayer == 0) continue;
+            PutAway.Add((other, other.CollisionLayer));
+            other.CollisionLayer = 0;
+        }
+        var toLocal = node.GlobalTransform.AffineInverse();
+        var body = new StaticBody3D { Name = "PickBent", CollisionLayer = LaneCollision.WorldLayer, CollisionMask = 0 };
+        foreach (var part in BuildKit.Meshes(node).ToList())
+            if (part.Mesh?.CreateTrimeshShape() is { } shape) body.AddChild(new CollisionShape3D { Shape = shape, Transform = toLocal * part.GlobalTransform });
+        node.AddChild(body);
+    }
+
     public static void Apply(LaneIndex lane, HouseholdModel? model) =>
         ApplyAll(lane, model == null ? System.Array.Empty<HouseholdModel>() : new[] { model });
 
@@ -123,16 +141,25 @@ public static class BuiltinDrawing
         {
             if (!GodotObject.IsInstanceValid(rest.Node)) { Rest.Remove(id); continue; }
             rest.Node.GlobalTransform = rest.At;
+            HouseholdView.Settle(rest.Node, null, null, 0);
             rest.Node.Visible = rest.Visible;
             rest.Node.ProcessMode = Node.ProcessModeEnum.Inherit;
             if (rest.Node.HasMeta(Use)) rest.Node.RemoveMeta(Use);
             if (rest.Node.GetNodeOrNull<StaticBody3D>("PickBox") is { } box) box.CollisionLayer = 0;
+            if (rest.Node.GetNodeOrNull("PickBent") is { } bent) bent.Free();
         }
+        foreach (var (body, layer) in PutAway)
+            if (GodotObject.IsInstanceValid(body)) body.CollisionLayer = layer;
+        PutAway.Clear();
+        IReadOnlyList<FieldTerrain> lawn = FieldTerrain.All(models as IReadOnlyCollection<HouseholdModel> ?? models.ToList());
         foreach (var model in _models)
         foreach (var def in Builtins.Of(model.AdoptedStructureId))
         {
             if (!Builtins.Governed(model, def.Id)) continue;
             var piece = model.Furniture.FirstOrDefault((item) => item.Builtin == def.Id);
+            // Carried out into the yard it stands on the grass, not at the height of the floor it came from.
+            var outside = piece != null && Stories.StoryOf(piece.Story) == 0 && !Stories.OnWalkableFloor(model, 0, piece.Position);
+            var stand = outside ? YardGround.Of(model, piece!, lawn) : null;
             foreach (var node in NodesOf(lane, def))
             {
                 var key = node.GetInstanceId();
@@ -146,15 +173,26 @@ public static class BuiltinDrawing
                 }
                 var (turn, x, z) = Builtins.Pose(model, piece);
                 var (nx, nz) = Builtins.Carry(def, turn, x, z, rest.At.Origin.X, rest.At.Origin.Z);
+                var height = !outside ? model.Foundation?.Height ?? 0 : (stand?.Rise ?? 0) - Stories.FINISHED_FLOOR + HouseholdView.RugLift(model, piece, stand);
                 var basis = new Basis(Vector3.Up, (float)turn) * rest.At.Basis;
-                node.GlobalTransform = new Transform3D(basis, new Vector3((float)nx, rest.At.Origin.Y + (float)(model.Foundation?.Height ?? 0), (float)nz));
+                node.GlobalTransform = new Transform3D(basis, new Vector3((float)nx, rest.At.Origin.Y + (float)height, (float)nz));
+                if (stand is { Lies: true } under) HouseholdView.Bend(node, node.GlobalTransform, under, lawn);
+                else if (stand is { HasFooting: true } level && !Placed.ContainsKey(piece.Id))
+                {
+                    // (One for all its nodes, at the piece's own place and not at the node's, which the lane file puts anywhere.)
+                    var footing = HouseholdView.FootingOf(level, (float)level.Rise);
+                    footing.TopLevel = true;
+                    node.AddChild(footing);
+                    footing.GlobalTransform = new Transform3D(new Basis(Vector3.Up, (float)level.Yaw), new Vector3((float)level.At.X, 0, (float)level.At.Z));
+                }
                 if (piece.Finish != null) Tint(node, piece.Finish);
                 if (!Placed.TryGetValue(piece.Id, out var drawn)) Placed[piece.Id] = drawn = new();
                 drawn.Add((node, node.GlobalPosition.Y));
                 // Play picks it as the sim's piece: the layout's own id for what the sim has (ash-bed), raised-ID
                 // for decor it only has once the house is adopted (the plant, a rug).
                 node.SetMeta(Use, Builtins.SimId(piece, model));
-                Pickable(node);
+                if (HouseholdView.Shaped(node)) PickableBent(node);
+                else Pickable(node);
             }
         }
     }

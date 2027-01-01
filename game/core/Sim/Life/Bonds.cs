@@ -588,6 +588,8 @@ public static partial class Life
         if (marks - fromLeisure > 0) home = Economy.Money.DrawMarks(home, marks - fromLeisure).Household;
         homes[index] = home;
         world.Economy = world.Economy with { Households = homes };
+        // (On everybody's own figure at once, not at the next wage.)
+        Link.MirrorPurse(world);
     }
 
     /// <summary>The target said yes (or changed it to this).</summary>
@@ -784,6 +786,8 @@ public static partial class Life
         if (living && bond.Mover != null && bond.LeftHome != null && Households.HouseholdById(world, bond.LeftHome) != null)
         {
             var mover = Find(world, bond.Mover);
+            // (Somebody of the played household goes nowhere until the player has said so: the way back stays open, and "own_place" asks.)
+            if (mover != null && LifeGoals.Played(world, mover)) return;
             if (mover != null) Relocate(world, mover, bond.LeftHome);
         }
         bond.Mover = null;
@@ -816,6 +820,12 @@ public static partial class Life
         var host = target;
         if (Size(actor) <= 1 && Size(target) > 1) (mover, host) = (target, actor);
         if (Size(mover) <= 1 && mover.HouseholdId == "ash") (mover, host) = (host, mover);
+        // (Out of the played household nobody goes of their own accord: the other one comes, or it has to wait for the player.)
+        if (LifeGoals.Played(world, mover) && actor.Role != "player" && target.Role != "player")
+        {
+            (mover, host) = (host, mover);
+            if (Lodging.BedRoom(world, host.HomeChunkId) < 1) return;
+        }
         var left = mover.HouseholdId;
         bond.PartnersSince ??= bond.RomanceSince;
         bond.Romance = "living";
@@ -886,6 +896,7 @@ public static partial class Life
             world.Life?.Works?.Table.Remove(fromId);
             if (world.Life?.Meals is { } meals && meals.RemoveAll((meal) => meal.HouseholdId == from!.Id) > 0 && meals.Count == 0) world.Life.Meals = null;
             foreach (var key in world.Life?.Purse?.Had.Keys.Where((k) => k.StartsWith(from!.Id + ":", StringComparison.Ordinal)).ToList() ?? new()) world.Life!.Purse!.Had.Remove(key);
+            LifeSave.LetGo(world);
         }
         if (from != null && !emptied) NoteDeparture(world, agent, fromId);
         NoteArrival(world, agent, to.Id, quiet);

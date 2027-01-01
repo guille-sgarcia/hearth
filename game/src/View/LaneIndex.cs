@@ -151,6 +151,9 @@ public sealed class LaneIndex
         var pieceId = HearthMeta.Str(node, "hearth_id");
         if (pieceId != "" && node is Node3D piece) Pieces[pieceId] = piece;
         var name = node.Name.ToString();
+        // (The boards over Ash House's two ends, ash-house_gable_w.001 and _e.001, are down as walls, as no other house's are: with the roof off they were
+        // cut like one, and a strip was left hanging over the side yard.)
+        if (kind == "wall" && structure?.Kind == StructureKind.House && name.Contains("_gable_")) kind = "roof";
         switch (node)
         {
             case MeshInstance3D mesh:
