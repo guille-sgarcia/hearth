@@ -57,7 +57,9 @@ public static class RoofSlopes
                 for (var i = 0; i + 2 < index.Length; i += 3)
                 {
                     Vector3 a = at[index[i]], b = at[index[i + 1]], c = at[index[i + 2]], n = normal[index[i]];
-                    if (n.Dot(up) < Top || n.Z * side < 0) continue;
+                    // Only this side of the ridge: a tile's upright edges look up on both, and with those of the other side counted the
+                    // slope sank to where they would lie on it, two metres under its tiles and through the room.
+                    if (n.Dot(up) < Top || n.Z * side < 0 || (a.Z + b.Z + c.Z) * side < 0) continue;
                     faces.Add((a, b, c, paint.AlbedoColor));
                     lean += n * (b - a).Cross(c - a).Length();
                     foreach (var p in new[] { a, b, c })

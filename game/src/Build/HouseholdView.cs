@@ -871,6 +871,10 @@ void fragment() {
         var rise = roof.Form == "flat" ? Mathf.Min((float)roof.Rise, 0.22f) : (float)roof.Rise;
         node.Scale = new Vector3(length / BuildKit.RoofLength, Mathf.Max(0.05f, rise) / BuildKit.RoofRise, (float)roof.Depth / BuildKit.RoofDepth);
         Tag(node, "roof", Stories.StoryOf(roof.Story), roof.Id);
+        // (The kit's hip was saved with its depth up and its rise forward: lay it down, or it stands on edge through the room.)
+        if (hip)
+            foreach (var part in node.GetChildren().OfType<Node3D>())
+                part.Transform = new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2), Vector3.Zero) * part.Transform;
         if (slate) SlateGable(node, length, (float)roof.Depth, rise);
         else
         {
