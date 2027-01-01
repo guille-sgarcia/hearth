@@ -149,7 +149,7 @@ public class ReviewThirdTests : IDisposable
             if (NaturalCases.Natural(seed, 1).FirstOrDefault() is not { } real) continue;
             var world = SaveFormat.LoadWorld(real.Save);
             var item = Crime.CaseOf(world, real.CaseId)!;
-            if (Layout.ChunkById(item.Place)?.Kind != "house") continue;
+            if (Hearth.Core.Sim.Layout.ChunkById(item.Place)?.Kind != "house") continue;
             foreach (var clue in Crime.StateOf(world).Clues.Where((clue) => clue.CaseId == item.Id && clue.Points != null && clue.Kind is "trace" or "print" && clue.CaseId == item.Id)) (clue.Points == item.Doer ? doer : others).Add(clue.Kind);
         }
         Kit.Out($"SHOES at a house: the one who did it {doer.Count((kind) => kind == "trace")} of {doer.Count}, others {others.Count((kind) => kind == "trace")} of {others.Count}");
