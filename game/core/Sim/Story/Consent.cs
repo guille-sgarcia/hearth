@@ -81,7 +81,7 @@ public static class Consent
 
     /// <summary>What they were told to do next is at a piece somebody else is using: until it is free there is time for work, or school.</summary>
     internal static bool Waits(World world, Agent agent) => agent.Role != "player" && agent.Life is { Aside: { Count: > 0 } left } life && life.Told != true
-        && (left.Find((one) => Ready(world, one)) is not { } first || first.To == null && ObjectActions.ReservedBy(world, first.ObjectId, agent.Id));
+        && (Upbringing.Out(world, agent) || left.Find((one) => Ready(world, one)) is not { } first || first.To == null && ObjectActions.ReservedBy(world, first.ObjectId, agent.Id));
 
     static bool Ready(World world, QueuedUse one) => !(one.From > Life.Now(world));
 
@@ -164,6 +164,8 @@ public static class Consent
             if (Critical(agent) || Hunger.Eating(world, agent) || SocialModel.PostureOf(agent) is "sleep" or "work" || life.Tend > Life.Now(world) || SocialModel.GroupOf(world, agent.Id) != null) continue;
             var running = Channels.RunningActivities(agent);
             if (running.Any((action) => action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board" or "arrive")) continue;
+            // (Nor out of class, as not from a shift: it is for after school.)
+            if (Upbringing.Out(world, agent)) continue;
             // (Somebody is at it still, or they could not get there a moment ago: until then there is time for something else.)
             var ready = left.FindAll((one) => Ready(world, one));
             if (ready.Count == 0 || ready[0].To == null && ObjectActions.ReservedBy(world, ready[0].ObjectId, agent.Id)) continue;

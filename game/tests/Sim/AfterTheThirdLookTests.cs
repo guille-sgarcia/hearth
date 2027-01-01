@@ -63,6 +63,30 @@ public class AfterTheThirdLookTests : IDisposable
         Assert.True(sat, $"never done: {mira.Action?.Type} {mira.Action?.Label ?? mira.Action?.Next?.Label}, kept {Kept()}");
     }
 
+    // ---- 4: a child took an order up in class as soon as the piece was free, and it was gone from what is kept for after
+
+    [Fact]
+    public void WhatAChildWasToldIsKeptUntilAfterSchool()
+    {
+        var w = NewGames.Begin(new NewGame(NewGames.FRESH, 3) { Own = HouseholdPlan.Fresh(5).Add(6, 31).Add(7, 9).Relate(0, 1, "partners").Relate(0, 2, "parent") }, 0.37);
+        Quiet(w);
+        w.Clock.TimeScale = Hearth.Core.Sim.Time.PACE_SCALE[2];
+        var child = w.Agents.First((a) => a.HouseholdId == Me(w).HouseholdId && !Grown.Is(a));
+        while (!(w.Clock.Day == 2 && Upbringing.InClass(w, child) != null)) SimLoop.Simulate(w, 0.3);
+        var seat = w.Objects.First((o) => o.ChunkId == child.HomeChunkId && ObjectActions.FixtureOf(o) is "lounge" or "seat");
+        // (Nobody is at it: it could be taken up this minute.)
+        child.Life!.Aside = new() { new QueuedUse { ObjectId = seat.Id, Verb = "sit", Clip = "sit", Label = "Sit", Hold = 20 } };
+        while (w.Clock.Minute < 14 * 60)
+        {
+            SimLoop.Simulate(w, 0.2);
+            Assert.True(child.Life.Aside?.Any((one) => one.ObjectId == seat.Id) == true, $"gone at {w.Clock.Minute / 60:0.0}: {child.Action?.Type} {child.Action?.Label ?? child.Action?.Next?.Label}");
+            Assert.True(Upbringing.Out(w, child), $"out of school at {w.Clock.Minute / 60:0.0}");
+        }
+        var done = false;
+        Run(w, 9 * 60, 0.2, () => done |= Channels.RunningActivities(child).Any((a) => a.Type == "use" && a.ObjectId == seat.Id));
+        Assert.True(done, "never done after school");
+    }
+
     /// <summary>Not for ever: after that it is let go, and said.</summary>
     [Fact]
     public void WhatCannotBeGotToAtAllIsLetGoAndSaid()

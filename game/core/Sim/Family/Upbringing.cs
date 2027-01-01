@@ -175,6 +175,10 @@ public static class Upbringing
         return SchoolDay(world.Clock.Day) && Today(world) is { State: "planned" or "on" } school ? new Intent { Type = "event", EventId = school.Id } : null;
     }
 
+    /// <summary>In class, or out of the house in school hours and as good as there.</summary>
+    internal static bool Out(World world, Agent agent) => Family.On(world) && !Grown.Is(agent) && world.Clock.Minute >= SET_OUT && world.Clock.Minute < SCHOOL_END
+        && SchoolDay(world.Clock.Day) && Today(world) is { State: "planned" or "on" } && !Commute.AtHome(agent);
+
     static void Sit(World world, Agent agent, TownEvent school)
     {
         if (school.State is not ("planned" or "on")) return;
