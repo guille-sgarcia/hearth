@@ -118,3 +118,19 @@ jobs:
         with: {name: old, path: old.txt}
       - uses: actions/upload-artifact@v4
         with: {name: old-saves, path: ../old/*.json}
+  daily:
+    if: contains(github.event.head_commit.message, '[daily]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: |
+          dotnet build game/tests -c Release -p:WarningLevel=0 -o out
+          export REVIEW_DARK=everyone
+          for n in 997101 997106 997111 997116; do echo "$n 5"; done |
+            xargs -P4 -I{} sh -c 'F=$(echo "{}" | tr " " _); REVIEW_DAILY="{}" dotnet test out/Hearth.Core.Tests.dll --filter FullyQualifiedName~AnOrdinaryWeek --logger "console;verbosity=detailed" | grep -E "OUT |Exception|at Hearth" > part-$F.txt; true'
+          cat part-*.txt > lane.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: daily, path: lane.txt}

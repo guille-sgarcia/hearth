@@ -196,6 +196,7 @@ public class ReviewFourthTests : IDisposable
         {
             BuildLife.ResetPublished();
             var world = Hearth.Core.Menu.NewGames.Begin(seed, null);
+            if (Environment.GetEnvironmentVariable("REVIEW_DARK") is { Length: > 0 } dark) Crime.SetDark(world, dark);
             Kit.Out($"DAILY {seed} dark {Crime.DarkOf(world)} members {Households.HouseholdById(world, Me(world).HouseholdId)!.MemberIds.Count}");
             world.Clock.TimeScale = Time.PACE_SCALE[3];
             var (end, next) = (Life.Now(world) + 10 * 1440, 0.0);
@@ -212,7 +213,7 @@ public class ReviewFourthTests : IDisposable
                     var mate = Kit.P(world, row.Id);
                     var place = Trail.PlaceOf(mate);
                     var job = Careers.JobOf(world, mate.Id)?.CareerId;
-                    Kit.Out($"DAILY {seed} {world.Clock.Day:0} {Time.FormatClock(world.Clock.Minute)} mate {row.Id} {(row.Missing ?? "-").Replace(' ', '_')} at {(place == mate.HomeChunkId ? "home" : mate.Action?.Type == "shift" ? "work" : Grown.Is(mate) ? "out" : "child-out")} job {job ?? "none"} me {(Trail.PlaceOf(me) == me.HomeChunkId ? "home" : "out")}");
+                    Kit.Out($"DAILY {seed} {world.Clock.Day:0} {Time.FormatClock(world.Clock.Minute)} mate {row.Id} {(row.Missing ?? "-").Replace(' ', '_')} at {(place == mate.HomeChunkId ? "home" : mate.Action?.Type == "shift" ? "work" : Grown.Is(mate) ? "out" : "child-out")} job {job ?? "none"} me {(Trail.PlaceOf(me) == me.HomeChunkId ? "home" : "out")} plans {world.Life?.Crime?.Plans.Count((plan) => plan.State != "over") ?? 0}");
                 }
             }
         }
