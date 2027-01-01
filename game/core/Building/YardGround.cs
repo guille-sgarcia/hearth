@@ -57,17 +57,31 @@ public static class YardGround
         return new(at, yaw, width, depth, high, low);
     }
 
-    /// <summary>Null: it stands on a floor, hangs, or the lawn is level everywhere.</summary>
-    public static Stand? Of(HouseholdModel model, FurniturePiece piece, IReadOnlyList<FieldTerrain>? lawn)
+    /// <summary>
+    /// Null: it stands on a floor, hangs, or the lawn is level everywhere. <paramref name="floors"/>: the ground story's
+    /// <see cref="Stories.WalkablePolygons"/>, for whoever asks about many pieces (the rooms are worked out from the walls each time).
+    /// </summary>
+    public static Stand? Of(HouseholdModel model, FurniturePiece piece, IReadOnlyList<FieldTerrain>? lawn, List<List<Vec2>>? floors = null)
     {
         if (lawn is not { Count: > 0 } || Stories.StoryOf(piece.Story) != 0 || Catalog.MountOf(piece) is "wall" or "ceiling" ||
-            Stories.OnWalkableFloor(model, 0, piece.Position)) return null;
+            Indoors(model, piece.Position, floors)) return null;
         var at = Geom.LocalToCity(model.CityAnchor, piece.Position);
         var yaw = piece.Rotation + model.CityAnchor.Yaw;
         // What stands on a table is as high as that is.
-        if (Catalog.MountOf(piece) == "top" && Catalog.SupportOf(model, piece) is { } table && Of(model, table, lawn) is { } under)
+        if (Catalog.MountOf(piece) == "top" && Catalog.SupportOf(model, piece) is { } table && Of(model, table, lawn, floors) is { } under)
             return under with { At = at, Yaw = yaw, Width = piece.Footprint.Width, Depth = piece.Footprint.Depth, Low = under.Rise };
         return Under(lawn, at, yaw, piece.Footprint.Width, piece.Footprint.Depth, Catalog.MountOf(piece) == "flat");
+    }
+
+    public static bool Indoors(HouseholdModel model, Vec2 at, List<List<Vec2>>? floors = null) =>
+        (floors ?? Stories.WalkablePolygons(model, 0)).Any(floor => Geom.PointInPolygon(at, floor));
+
+    /// <summary>Whether any of the lane's own furniture that a house carries stands otherwise on the one ground than on the other.</summary>
+    public static bool MovesBuiltins(HouseholdModel model, IReadOnlyList<FieldTerrain> was, IReadOnlyList<FieldTerrain> now)
+    {
+        if (model.Builtins == null) return false;
+        var floors = Stories.WalkablePolygons(model, 0);
+        return model.Furniture.Any(piece => piece.Builtin != null && Of(model, piece, was, floors) != Of(model, piece, now, floors));
     }
 
     /// <summary>The top of whatever is laid on the grass under a rug, for that to lie on (house metres).</summary>

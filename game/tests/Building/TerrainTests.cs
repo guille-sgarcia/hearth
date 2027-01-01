@@ -414,6 +414,20 @@ public class TerrainTests
         }
     }
 
+    /// <summary>The lane's own furniture is drawn again after an edit to the ground only if some of it is out on what changed.</summary>
+    [Fact]
+    public void OnlyGroundUnderTheLanesOwnFurnitureMovesIt()
+    {
+        var model = Sample.CreateHousehold("yard", "alder-house");
+        model.Builtins = ["a-chair"];
+        model.Furniture = [new FurniturePiece { Id = "chair", Kind = "seat", Builtin = "a-chair", Position = new(81.4, 40.2), Footprint = new() { Width = .6, Depth = .6 } }];
+        FieldTerrain near = new("a", "rise", 80, 40, 3.2, 1.1), far = new("b", "rise", 95, 40, 3.2, 1.1);
+        Assert.True(YardGround.MovesBuiltins(model, [], [near]) && YardGround.MovesBuiltins(model, [near, far], [far]));
+        Assert.False(YardGround.MovesBuiltins(model, [near], [near, far]));
+        model.Floors = [new FloorSpan { Id = "f", A = new(79, 38), B = new(84, 43) }];
+        Assert.False(YardGround.MovesBuiltins(model, [], [near]));
+    }
+
     /// <summary>A rug (2.45 x 1.6 m, 2 cm thick) laid on the top of the build tool's own rise, and across its side, lies on the grass all over.</summary>
     [Theory]
     [InlineData(0, 0, 0)]

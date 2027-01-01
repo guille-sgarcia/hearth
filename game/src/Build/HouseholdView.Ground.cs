@@ -18,12 +18,18 @@ public partial class HouseholdView
     /// <summary>Whether a piece that has not moved would stand the same on this model's ground as it is drawn now.</summary>
     public bool StandsTheSame(HouseholdModel before, HouseholdModel model, FurniturePiece piece) => StandsTheSame(before, model, piece, LawnOf(model));
 
-    bool StandsTheSame(HouseholdModel before, HouseholdModel model, FurniturePiece piece, IReadOnlyList<FieldTerrain>? lawn) =>
-        YardGround.Of(before, piece, _lawn) == YardGround.Of(model, piece, lawn) && LaidUnder(before, piece) == LaidUnder(model, piece);
+    /// <summary>(<paramref name="floors"/>: the ground story's floors, where both models have the same.)</summary>
+    bool StandsTheSame(HouseholdModel before, HouseholdModel model, FurniturePiece piece, IReadOnlyList<FieldTerrain>? lawn, List<List<Vec2>>? floors = null)
+    {
+        // What hangs has no stand, but out in the yard it hangs over the ground.
+        if (Catalog.MountOf(piece) is "wall" or "ceiling")
+            return Stories.StoryOf(piece.Story) != 0 || YardHeight(before, piece.Position, _lawn) == YardHeight(model, piece.Position, lawn) || YardGround.Indoors(model, piece.Position, floors);
+        return YardGround.Of(before, piece, _lawn, floors) == YardGround.Of(model, piece, lawn, floors) && LaidUnder(before, piece, floors) == LaidUnder(model, piece, floors);
+    }
 
     /// <summary>The top of the paving or planting under a rug out in the yard: it lies on that.</summary>
-    static double LaidUnder(HouseholdModel model, FurniturePiece piece) =>
-        Catalog.MountOf(piece) == "flat" && Stories.StoryOf(piece.Story) == 0 && !Stories.OnWalkableFloor(model, 0, piece.Position) ? YardGround.LaidUnder(model, piece) : 0;
+    static double LaidUnder(HouseholdModel model, FurniturePiece piece, List<List<Vec2>>? floors = null) =>
+        Catalog.MountOf(piece) == "flat" && Stories.StoryOf(piece.Story) == 0 && !YardGround.Indoors(model, piece.Position, floors) ? YardGround.LaidUnder(model, piece) : 0;
 
     static float YardHeight(HouseholdModel model, Vec2 at, IReadOnlyList<FieldTerrain>? lawn)
     {

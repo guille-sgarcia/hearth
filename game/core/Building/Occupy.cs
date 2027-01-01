@@ -459,8 +459,11 @@ public static class Occupy
         };
         if (next.Terrain.Count > 0)
             foreach (var lot in placed)
+            {
+                var floors = Stories.WalkablePolygons(lot, 0);
                 foreach (var piece in lot.Furniture)
-                    if (Catalog.MountOf(piece) != "flat" && YardGround.Of(lot, piece, next.Terrain) is { } stand) next.Stands.Add(stand);
+                    if (Catalog.MountOf(piece) != "flat" && YardGround.Of(lot, piece, next.Terrain, floors) is { } stand) next.Stands.Add(stand);
+            }
         foreach (var shell in placed)
             if (Hearth.Core.Sim.HomePlots.Entrance(shell) is { } entry) next.Entries[shell.ResidencePlaceId] = entry;
         if (openLawn) next = next with { OmitPieces = new HashSet<string>(next.OmitPieces ?? new HashSet<string>()) { Hearth.Core.Sim.Layout.UNDRAWN } };

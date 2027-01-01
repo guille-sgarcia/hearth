@@ -71,12 +71,12 @@ public static class LanePick
         }
     }
 
-    /// <summary>The level sheet where the lawn lies lower than that.</summary>
+    /// <summary>A level sheet where the lawn lies lower than that. (The lane's file has two, neither drawn: the yards' at 0 and the fields' 5 cm under it.)</summary>
     static bool OverHollow(Godot.Collections.Dictionary hit, IReadOnlyList<FieldTerrain>? lawn)
     {
         if (lawn is not { Count: > 0 }) return false;
         var at = (Vector3)hit["position"];
-        return Mathf.Abs(at.Y) < .05f && ((Vector3)hit["normal"]).Y > .99f && Occupy.TerrainHeight(lawn, at.X, at.Z) < -.001;
+        return Mathf.Abs(at.Y) < .08f && ((Vector3)hit["normal"]).Y > .99f && Occupy.TerrainHeight(lawn, at.X, at.Z) < -.001;
     }
 
     /// <summary>A seat or a table's top in a hollow may be at the street's level too.</summary>

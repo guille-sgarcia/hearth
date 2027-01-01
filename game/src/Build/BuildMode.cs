@@ -294,10 +294,11 @@ public partial class BuildMode : Node3D
         {
             Household.RefreshPiece(_session.Model, pieceId);
             if (_whole is { } all) _whole = all with { Model = _session.Model };
-            FinishSync(message);
+            // (The lane's own furniture is drawn again only if some of it was dragged, or carried along.)
+            FinishSync(message, !_laneDrawn.SequenceEqual(_session.Model.Furniture.Where(piece => piece.Builtin != null)));
             return;
         }
-        if (_lane != null && _whole is var (drawn, level, walls) && level == _level && walls == _walls && Model.OnlyGroundDiffers(drawn, _session.Model))
+        if (_lane != null && _whole is var (drawn, onGround, wallsDown) && onGround == (_level == 0) && wallsDown == (_walls == "down") && Model.OnlyGroundDiffers(drawn, _session.Model))
         {
             DrawGround();
             return;
@@ -312,15 +313,16 @@ public partial class BuildMode : Node3D
             _lane!.Materials.Land?.Shape(_patches, _lane.Materials.Tufts, _lane.Materials.Flora);
             Household.Lawn = _patches;
             Household.SyncGround(_session.Model);
-            _whole = (_session.Model, _level, _walls);
+            _whole = (_session.Model, _level == 0, _walls == "down");
             // (The lane's own furniture stays as it is, unless some of it is out on the ground that changed.)
-            FinishSync(message, _world.Buildings.Values.Any(house => house.Builtins != null &&
-                house.Furniture.Any(piece => piece.Builtin != null && YardGround.Of(house, piece, was) != YardGround.Of(house, piece, _patches))));
+            FinishSync(message, _world.Buildings.Values.Any(house => YardGround.MovesBuiltins(house, was, _patches)));
         }
     }
 
     /// <summary>What <see cref="DrawHouse"/> last drew, and how: after an edit to the ground alone the house need not be drawn again.</summary>
-    (HouseholdModel Model, int Level, string Walls)? _whole;
+    (HouseholdModel Model, bool OnGround, bool WallsDown)? _whole;
+    /// <summary>The lane's own furniture this house carries, as <see cref="BuiltinDrawing"/> last drew it.</summary>
+    List<FurniturePiece> _laneDrawn = new();
 
     void ReleaseLane()
     {
@@ -386,14 +388,18 @@ public partial class BuildMode : Node3D
                 node.Visible = false;
             }
         }
-        _whole = (model, _level, _walls);
+        _whole = (model, _level == 0, _walls == "down");
         // The lane is paused. Retire any batch containing a wall the editor just hid.
         _lane?.Batches.Update(Camera.GlobalPosition, _session.Model.AdoptedStructureId, null);
     }
 
     void FinishSync(string? message, bool lanePieces = true)
     {
-        if (_lane != null && lanePieces) BuiltinDrawing.ApplyAll(_lane.Lane, _world.Buildings.Values);
+        if (_lane != null && lanePieces)
+        {
+            BuiltinDrawing.ApplyAll(_lane.Lane, _world.Buildings.Values);
+            _laneDrawn = _session.Model.Furniture.Where(piece => piece.Builtin != null).Select(piece => piece.DeepCopy()).ToList();
+        }
         ResumeSettles();
         _marked = null;
         if (message != null) Toast(message);
@@ -747,11 +753,20 @@ public partial class BuildMode : Node3D
         if (level != 0 || _patches.Count == 0) return flat;
         var indoors = flat is { } floor && Stories.OnWalkableFloor(_session.Model, 0, floor);
         // A floor is seen only if no hill is before it; over a hollow there is none.
-        if (HillUnder(r) is { } met) return indoors && met.Far > t ? flat : Geom.CityToLocal(_session.Model.CityAnchor, new Vec2(met.At.X, met.At.Z));
+        if (HillUnder(r) is { } met)
+        {
+            var at = Geom.CityToLocal(_session.Model.CityAnchor, new Vec2(met.At.X, met.At.Z));
+            return indoors && met.Far > t || met.Far > t && UnderHouse(at) ? flat : at;
+        }
         if (indoors || flat == null) return flat;
         // Level grass lies lower than the floor of a house on a raised foundation.
         var grass = (Stories.EXTERIOR_GROUND - (_session.Model.Foundation?.Height ?? 0) - r.Origin.Y) / r.Direction.Y;
-        return grass < 0 ? flat : new Vec2(r.Origin.X + r.Direction.X * grass, r.Origin.Z + r.Direction.Z * grass);
+        var lawn = new Vec2(r.Origin.X + r.Direction.X * grass, r.Origin.Z + r.Direction.Z * grass);
+        return grass < 0 || UnderHouse(lawn) ? flat : lawn;
+
+        // Below the floor's height the ray may go in through the foundation: nothing behind that is pointed at.
+        bool UnderHouse(Vec2 p) => flat is { } from && (Stories.OnWalkableFloor(_session.Model, 0, p) ||
+            _session.Model.Walls.Any(wall => Stories.StoryOf(wall.Story) == 0 && Geom.SegmentsCross(from, p, wall.A, wall.B)));
     }
 
     /// <summary>The hill or hollow the ray meets first, in city metres (<see cref="TerrainGrid.Meet"/>).</summary>

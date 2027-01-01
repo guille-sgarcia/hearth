@@ -215,9 +215,10 @@ void fragment() {
             before.Walls.Select(w => (w.A, w.B, w.Height, w.Story)).SequenceEqual(model.Walls.Select(w => (w.A, w.B, w.Height, w.Story))))
         {
             keep = new();
+            var floors = Stories.WalkablePolygons(model, 0);
             foreach (var piece in model.Furniture)
                 if (piece.Kind != "food_storage" && Pieces.TryGetValue(piece.Id, out var node) &&
-                    StandsTheSame(before, model, piece, lawn))
+                    StandsTheSame(before, model, piece, lawn, floors))
                     keep.Add(node);
         }
         Sync(model, keep);
@@ -228,7 +229,8 @@ void fragment() {
     {
         if (_drawn is not { } before) { Sync(model); return; }
         var lawn = LawnOf(model);
-        var moved = model.Furniture.Where(piece => Pieces.ContainsKey(piece.Id) && !StandsTheSame(before, model, piece, lawn)).ToList();
+        var floors = Stories.WalkablePolygons(model, 0);
+        var moved = model.Furniture.Where(piece => Pieces.ContainsKey(piece.Id) && !StandsTheSame(before, model, piece, lawn, floors)).ToList();
         _drawn = model;
         _lawn = lawn;
         foreach (var piece in moved)
