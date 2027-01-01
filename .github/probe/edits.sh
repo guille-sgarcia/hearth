@@ -1,6 +1,6 @@
 # edits.sh SIDE NAME: what the main thread does for each of ten ground edits, five undos, five redos (run in SIDE/game).
 cd "$1/game"
-ops="wait:40;walls:up;focus:10,27;view:0.2,0.9,42;marks:1;tool:terrain;wait:20;mark:settle"
+ops="wait:40;walls:up;focus:10,27;view:0.2,0.9,42;marks:1;marks:1;marks:1;tool:terrain;wait:20;mark:settle"
 i=0; for p in 0,27 5,32 10,27 15,32 20,27 0,34 7,25 12,33 17,25 22,33; do i=$((i+1)); ops="$ops;click:$p;wait:20;mark:edit$i"; done
 for i in 1 2 3 4 5; do ops="$ops;undo;wait:20;mark:undo$i"; done
 for i in 1 2 3 4 5; do ops="$ops;redo;wait:20;mark:redo$i"; done

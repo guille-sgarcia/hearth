@@ -22,9 +22,14 @@ open(p,'w').write(s)
 # Scenes for pictures: "plot" opens the alder plot, "hill:kind,x,z,r,h" shapes ground as an old save could.
 p=sys.argv[1]+'/game/src/Build/BuildMode.cs'; s=open(p).read()
 s=s.replace('    public bool CanUndo =>','''    public void PLOT() { var (w, c, l) = (_world, _playCamera, _lane); Exit(); GD.Print(HomePlots.Buy(w, "ash", "alder-house").Ok); Enter(w, c!, l, BuildLife.OpenHome(w, "alder-house").Value); }
-    public void HILL(string[] v) { double N(int i) => double.Parse(v[i], System.Globalization.CultureInfo.InvariantCulture); var next = Model.CloneModel(_session.Model); next.Terrain = (next.Terrain ?? new()).Append(new TerrainPatch { Id = $"old{next.Terrain?.Count ?? 0}", Kind = v[0], X = N(1), Z = N(2), Radius = N(3), Height = N(4) }).ToList(); _session.Replace(next); Sync(); }
+    public void HILL(string[] v) { double N(int i) => double.Parse(v[i], System.Globalization.CultureInfo.InvariantCulture); var next = Model.CloneModel(_session.Model); next.Terrain = (next.Terrain ?? new()).Append(new TerrainPatch { Id = $"old{next.Terrain?.Count ?? 0}", Kind = v[0], X = N(1), Z = N(2), Radius = N(3), Height = N(4) }).ToList(); _session.Remember(); _session.Replace(next); Sync(); }
     public bool CanUndo =>''',1)
 open(p,'w').write(s)
 p=sys.argv[1]+'/game/src/Build/BuildScript.cs'; s=open(p).read()
 s=s.replace('            case "marks":','            case "plot": _build.PLOT(); break;\n            case "hill": _build.HILL(value.Split(\',\')); break;\n            case "marks":',1)
+open(p,'w').write(s)
+# The lot rule is worked out as always and then let through: the scripted edits lie in the open field beside Ash.
+p=sys.argv[1]+'/game/core/Sim/BuildLife.cs'; s=open(p).read()
+a='    public static bool OutsideLot(HouseholdModel model, HouseholdModel? before = null)\n'; assert s.count(a)==1
+s=s.replace(a,'    public static bool OutsideLot(HouseholdModel model, HouseholdModel? before = null) { OutsideLot0(model, before); return false; }\n    static bool OutsideLot0(HouseholdModel model, HouseholdModel? before = null)\n')
 open(p,'w').write(s)
