@@ -9,8 +9,9 @@ namespace Hearth.Core.Tests.Sim;
 [Collection("Walk field")]
 public class DailyTests
 {
-    // (In the last two she came two minutes late, as the talk ran on past the time to leave.)
-    [Theory, InlineData(811), InlineData(806), InlineData(821)]
+    // (In 806 and 821 she came two minutes late, as the talk ran on past the time to leave. In 806, 802 and 805 she also
+    // set out on foot when a walk no longer got her there in time.)
+    [Theory, InlineData(811), InlineData(806), InlineData(821), InlineData(802), InlineData(805)]
     public void MiraFinishesJonahsChatBeforeLeavingForWork(int seed)
     {
         BuildLife.ResetPublished();
