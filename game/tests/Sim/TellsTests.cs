@@ -170,6 +170,13 @@ public class TellsTests : IDisposable
         Assert.Contains(_said.Keys, (key) => Shows(key[(key.IndexOf(": ", StringComparison.Ordinal) + 2)..]));
     }
 
+    const string TOLD = "960401 14", HOURS = "960101 7";
+
+    static readonly Dictionary<int, List<NaturalCases.Real>> Lived = new();
+
+    /// <summary>What happened in a lane in its time. Living through one is the dear part, so each is lived once for all who ask about it.</summary>
+    static List<NaturalCases.Real> Lane(int seed) => Lived.TryGetValue(seed, out var had) ? had : Lived[seed] = NaturalCases.Natural(seed, 4).ToList();
+
     /// <summary>
     /// Everybody is asked, and says something or nothing. Neither may say who it was: whoever did it has eyes and ears too, and tells of what they
     /// truly saw about as often as the others do.
@@ -178,12 +185,12 @@ public class TellsTests : IDisposable
     public void WhoTellsSomethingIsNotClearedByIt()
     {
         var asked = Environment.GetEnvironmentVariable("HEARTH_TOLD");
-        var parts = (asked is { Length: > 0 } ? asked : "960401 14").Split(' ').Select(int.Parse).ToArray();
+        var parts = (asked is { Length: > 0 } ? asked : TOLD).Split(' ').Select(int.Parse).ToArray();
         var told = new SortedDictionary<string, (int Doer, int OfDoer, int Other, int OfOther)>(StringComparer.Ordinal);
         for (var seed = parts[0]; seed < parts[0] + parts[1]; seed++)
         {
             BuildLife.ResetPublished();
-            foreach (var real in NaturalCases.Natural(seed, 4))
+            foreach (var real in Lane(seed))
                 foreach (var late in new[] { false, true })
                 {
                     var world = SaveFormat.LoadWorld(real.Save);
@@ -219,12 +226,12 @@ public class TellsTests : IDisposable
     public void NoHourIsOnlyEverThatOfTheOneWhoDidIt()
     {
         var asked = Environment.GetEnvironmentVariable("HEARTH_HOURS");
-        var parts = (asked is { Length: > 0 } ? asked : "960101 7").Split(' ').Select(int.Parse).ToArray();
+        var parts = (asked is { Length: > 0 } ? asked : HOURS).Split(' ').Select(int.Parse).ToArray();
         var said = new SortedDictionary<string, (List<double> Doer, List<double> Other)>(StringComparer.Ordinal);
         for (var seed = parts[0]; seed < parts[0] + parts[1]; seed++)
         {
             BuildLife.ResetPublished();
-            foreach (var real in NaturalCases.Natural(seed, 4))
+            foreach (var real in Lane(seed))
             {
                 var world = SaveFormat.LoadWorld(real.Save);
                 world.Clock.TimeScale = Time.PACE_SCALE[3];
@@ -496,12 +503,13 @@ public class TellsTests : IDisposable
     public void AFalsePlaceIsNamedByOthersToo()
     {
         var asked = Environment.GetEnvironmentVariable("HEARTH_WHERE");
-        var parts = (asked is { Length: > 0 } ? asked : "960601 24").Split(' ').Select(int.Parse).ToArray();
+        // (By itself: the lanes the two above have lived through already.)
+        var seeds = (asked is { Length: > 0 } ? new[] { asked } : new[] { TOLD, HOURS }).Select((row) => row.Split(' ').Select(int.Parse).ToArray()).SelectMany((row) => Enumerable.Range(row[0], row[1]));
         var said = new SortedDictionary<string, (int Doer, int Other)>(StringComparer.Ordinal);
-        for (var seed = parts[0]; seed < parts[0] + parts[1]; seed++)
+        foreach (var seed in seeds)
         {
             BuildLife.ResetPublished();
-            foreach (var real in NaturalCases.Natural(seed, 4))
+            foreach (var real in Lane(seed))
             {
                 var world = SaveFormat.LoadWorld(real.Save);
                 var item = Crime.CaseOf(world, real.CaseId)!;
