@@ -22,6 +22,8 @@ public sealed class WallCutaway
     public const float ShortStub = 0.6f;
     /// <summary>How fast a wall eases toward cut, hide or show.</summary>
     const float PictureRate = 5.5f;
+    /// <summary>And no slower than this when it is to go altogether (of its height, a second).</summary>
+    const float SinkRate = 1.5f;
     /// <summary>Heights above the feet sighted at (knees, hands, chest, crown) when deciding what hides a person.</summary>
     static readonly float[] SightHeights = { 0.5f, 1.0f, 1.5f, 1.75f };
     static readonly Color CutTint = new("#8a7766");
@@ -133,6 +135,9 @@ public sealed class WallCutaway
 
     /// <summary>Whether the cutaway has this mesh as the file does: whole, in its place and its own colours.</summary>
     public bool AtRest(MeshInstance3D mesh) => !_rest.TryGetValue(mesh, out var rest) || !(rest.Stubbed || rest.Hidden || rest.Easing || rest.Tinted);
+
+    /// <summary>The structure whose roof and ceiling are off this frame, or null.</summary>
+    public string? OpenRoof { get; private set; }
 
     /// <summary>Whether it is the cutaway that has this mesh out of sight.</summary>
     public bool Took(MeshInstance3D mesh) => _away.Contains(mesh) || (_rest.TryGetValue(mesh, out var rest) && rest.Hidden);
@@ -262,7 +267,8 @@ public sealed class WallCutaway
                     }
         }
 
-        foreach (var (roof, structure) in _roofs) Put(roof, structure != openRoof?.Id);
+        OpenRoof = openRoof?.Id;
+        foreach (var (roof, structure) in _roofs) Put(roof, structure != OpenRoof);
 
         foreach (var (canopy, box) in _canopies)
         {
@@ -289,7 +295,7 @@ public sealed class WallCutaway
             else if (_goals.ContainsKey(layer)) _goals[layer] = (Goal.Show, 0);
         }
         var step = 1f - Mathf.Exp(-Mathf.Max(0f, dt) * PictureRate);
-        foreach (var (mesh, goal) in _goals) Step(mesh, goal.Goal, goal.Floor, step);
+        foreach (var (mesh, goal) in _goals) Step(mesh, goal.Goal, goal.Floor, step, dt * SinkRate);
         // A coping or a crown moulding lies on its wall's top. Put away, it did not go down with the wall but was pressed flat where it
         // hung, a white strip across the open rooms for most of a second: it is there when its wall stands, and not on the way.
         foreach (var (mesh, _) in _goals)
@@ -327,7 +333,7 @@ public sealed class WallCutaway
         return wall.Scale.Y < rest.Sy * 0.62f;
     }
 
-    void Step(MeshInstance3D m, Goal goal, float floorY, float step)
+    void Step(MeshInstance3D m, Goal goal, float floorY, float step, float least)
     {
         var rest = RestOf(m);
         switch (goal)
@@ -336,7 +342,9 @@ public sealed class WallCutaway
             {
                 const float k = 0.02f;
                 rest.Hidden = true;
-                var there = Blend(m, rest.Sy * k, (rest.Base - rest.ParentY) * (1 - k) + k * rest.Py, step);
+                // (It goes into the floor and does not creep there: eased alone, the last of it lay about the house for half a second as bright slabs.)
+                float left = (m.Scale.Y / rest.Sy - k) / (1 - k);
+                var there = Blend(m, rest.Sy * k, (rest.Base - rest.ParentY) * (1 - k) + k * rest.Py, left > 0 ? Mathf.Min(1, step + least / left) : 1);
                 rest.Easing = !there;
                 m.Visible = !there;
                 if (there) Tint(m, rest, false);

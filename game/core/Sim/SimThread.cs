@@ -37,13 +37,23 @@ public readonly record struct AgentSnapshot(
 {
     /// <summary>The running action's verb, stage ("enter", "hold", "exit") and seconds in that stage (a use).</summary>
     public string? Verb { get; init; }
+    /// <summary>They have a dish to wash yet.</summary>
+    public bool Dish { get; init; }
     public string? Stage { get; init; }
     public double StageTime { get; init; }
+    /// <summary>The sim minutes a use still has to go (its hold; -1 without one): the view ends what the body is at in time, it decides nothing.</summary>
+    public double HoldLeft { get; init; } = -1;
+    /// <summary>What they are dressed for ("everyday", "active"...), and their fitness, 0..5: read by the view, which decides nothing by them.</summary>
+    public string Wearing { get; init; } = "everyday";
+    public int Fitness { get; init; }
     /// <summary>The channels' running activities by type (posture, hands, attention), as readChannels gives them.</summary>
     public string? Posture { get; init; }
     public string? Attention { get; init; }
     /// <summary>The next point of their way is on another floor.</summary>
     public bool Climbing { get; init; }
+    /// <summary>Where their way ends (not a number without one): the view has them dressed before it leads out of the house.</summary>
+    public double GoalX { get; init; } = double.NaN;
+    public double GoalZ { get; init; } = double.NaN;
     /// <summary>In a conversation group (isSpeaking).</summary>
     public bool Speaking { get; init; }
     /// <summary>moodLabel: "Content", "Steady", "Hungry"...</summary>
@@ -200,11 +210,17 @@ public sealed class SimSnapshot
                 agent.Appearance)
             {
                 Verb = action?.Verb,
+                Dish = agent.Carried?.Kind == "dish",
                 Stage = action?.Stage,
                 StageTime = action?.StageTime ?? 0,
+                HoldLeft = action?.Type == "use" ? action.Remaining ?? -1 : -1,
+                Wearing = agent.Wearing.Occasion,
+                Fitness = Skills.Level(agent, "fitness"),
                 Posture = body.Posture?.Type,
                 Attention = body.Attention?.Type,
                 Climbing = action?.Waypoints is { Count: > 0 } way && (way[0].Story ?? agent.Story ?? 0) != (agent.Story ?? 0),
+                GoalX = action?.Waypoints is { Count: > 0 } there ? there[^1].X : double.NaN,
+                GoalZ = action?.Waypoints is { Count: > 0 } last ? last[^1].Z : double.NaN,
                 Speaking = SocialModel.IsSpeaking(agent),
                 Mood = Needs.MoodLabel(agent),
                 HouseholdId = agent.HouseholdId,

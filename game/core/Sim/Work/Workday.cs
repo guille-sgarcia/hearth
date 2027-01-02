@@ -21,7 +21,7 @@ internal static class Workday
         var offer = offers.FirstOrDefault(o => o.Id == intent.OfferId) ?? LiveOffers.Find(w, a, obj, intent.OfferId)
             ?? offers.FirstOrDefault(o => o.Verb == intent.Type) ?? offers.FirstOrDefault();
         if (offer == null) return false;
-        var hold = Disposition.Stay(w, a, offer);
+        var hold = ObjectActions.HoldIn(w, offer.Clip, Disposition.Stay(w, a, offer));
         if (offer.Clip == "bathe") hold /= 1 + HomePurse.HygieneBonus * HomePurse.Grade(w, obj.Id);
         var duration = UseMinutes(offer.Clip, hold);
         // Taking a snack out of the fridge queues the eating itself.
@@ -55,7 +55,8 @@ internal static class Workday
         var left = job.Start - w.Clock.Minute;
         var metres = Math.Abs(job.Site.UseX - a.X) + Math.Abs(a.Z) + job.Site.UseZ;
         var spare = left - metres * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
-        if (spare < -3 || spare > 7 + 10 * Needs.TraitAxis(a.Traits.Diligence, .5)) return false;
+        // Allow four sim minutes for corners and the entrance before committing to a walk.
+        if (spare < 4 || spare > 7 + 10 * Needs.TraitAxis(a.Traits.Diligence, .5)) return false;
         return !Weathers.WeatherOf(w).Wet && a.Motives is not { Hygiene: < 20 };
     }
 

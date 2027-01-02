@@ -57,9 +57,7 @@ public static class FurnishProps
     /// <summary>The chair whoever works at a desk sits on (0.62 m back from its middle, as <c>Placing</c> seats them): it goes where the desk goes.</summary>
     static void DrawUp(Node3D desk)
     {
-        const string path = "res://models/props/bedroom/desk-chair.glb";
-        if (!ResourceLoader.Exists(path)) return;
-        var chair = GD.Load<PackedScene>(path).Instantiate<Node3D>();
+        if (Hearth.Build.BuildKit.Shared.Make("bedroom/desk-chair") is not { } chair) return;
         chair.Name = "DeskChair";
         // (Its own id would be picked before the desk's.)
         foreach (var node in chair.FindChildren("*", "Node3D", true, false)) node.RemoveMeta("extras");

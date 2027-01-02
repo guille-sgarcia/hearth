@@ -26,6 +26,8 @@ public static class CrispMeshes
     public static void Fix(MeshInstance3D node)
     {
         if (node.Mesh is not ArrayMesh mesh || node.Skin != null) return;
+        // (A kit model standing in for a piece of the file has its edges as it was made, and its copy for afar too.)
+        if (Hearth.Build.HomeCopies.IsCopy(node) || !node.VisibilityParent.IsEmpty) return;
         var id = mesh.GetInstanceId();
         if (Made.TryGetValue(id, out var known)) { node.Mesh = known; return; }
         var count = mesh.GetSurfaceCount();

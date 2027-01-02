@@ -36,6 +36,8 @@ public sealed class BuildKit
 
     public bool Has(string stem) => Scene(stem) != null;
 
+    /// <summary>Where the audit, which runs without an import, takes the models from.</summary>
+    internal static System.Func<string, PackedScene?>? Source;
     /// <summary>Those being read beside the game (<see cref="Ask"/>).</summary>
     readonly HashSet<string> _asked = new();
 
@@ -58,7 +60,9 @@ public sealed class BuildKit
 
     PackedScene? Scene(string stem)
     {
+        People.MainThread.Only(stem);
         if (_scenes.TryGetValue(stem, out var found)) return found;
+        if (Source != null) return _scenes[stem] = Source(stem);
         var path = PathOf(stem);
         // (One that is still being read is waited for: whoever needs it now cannot do without.)
         var scene = _asked.Remove(stem) ? ResourceLoader.LoadThreadedGet(path) as PackedScene

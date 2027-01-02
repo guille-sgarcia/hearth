@@ -214,22 +214,73 @@ public class BedTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.InRange(most, 0, 0.13f);
     }
 
-    /// <summary>The kit bed's duvet has its rounded edges in the frame's surface: they go with it, and nothing else of the bed does.</summary>
+    /// <summary>The sheet turned back over the kit bed's duvet and the throw across it go with it, and nothing else of the bed does.</summary>
     [Fact]
     public void TheDuvetsEdgesGoWithIt()
     {
         var surfaces = Surfaces("models/building/bed.glb", null);
         var duvet = Duvet.Of(surfaces, 0)!;
-        var strip = Assert.Single(duvet.Strips);
-        var faces = surfaces[strip.Surface];
-        Assert.DoesNotContain(strip.Surface, duvet.Aside);
-        Assert.InRange(strip.Triangles.Length, 1, faces.Count / 3 - 1);
-        for (int t = 0; t < faces.Count / 3; t++)
+        var own = surfaces[duvet.Aside[0]];
+        bool On(Vector3 p) => p.Y > own.Min(q => q.Y) - .004f && p.Y < own.Max(q => q.Y) + .004f && p.X > own.Min(q => q.X) - .004f && p.X < own.Max(q => q.X) + .004f;
+        Assert.Equal(2, duvet.Strips.Count);
+        foreach (var (surface, triangles) in duvet.Strips)
         {
-            bool inside = true;
-            for (int k = 0; k < 3; k++) { var p = faces[t * 3 + k]; inside &= p.Y > 0.44f && p.Y < 0.58f && MathF.Abs(p.X) < 0.515f && p.Z > -0.295f && p.Z < 0.7f; }
-            Assert.Equal(inside, Array.BinarySearch(strip.Triangles, t) >= 0);
+            Assert.DoesNotContain(surface, duvet.Aside);
+            foreach (int t in triangles) for (int k = 0; k < 3; k++) Assert.True(On(surfaces[surface][t * 3 + k]));
         }
+        // The throw whole; of the sheets a part: there is a bed under it still.
+        Assert.Contains(duvet.Strips, s => s.Triangles.Length == surfaces[s.Surface].Count / 3);
+        Assert.Contains(duvet.Strips, s => s.Triangles.Length < surfaces[s.Surface].Count / 3);
         Assert.Empty(Duvet.Of(Surfaces("models/props/bedroom/single-bed.glb", null), 0)!.Strips);
+    }
+
+    /// <summary>
+    /// A bed is made from its side: the near edge goes up with the hands, the far side after it, nothing jumps, and it lies as
+    /// the bed's own does when they are done.
+    /// </summary>
+    [Theory]
+    [InlineData("models/props/bedroom/single-bed.glb")]
+    [InlineData("models/props/bedroom/double-bed.glb")]
+    public void TheCoverIsThrownOutAndSmoothed(string path)
+    {
+        var duvet = Duvet.Of(Surfaces(path, null, 0), 0)!;
+        // (Beside it at its middle, the bed to the left of them.)
+        float across = (duvet.Left + duvet.Right) / 2, along = duvet.Start + duvet.Long * 0.5f;
+        Vector3 World(float x, float y, float z) { var o = duvet.Bed.Head; var w = new Vector2(MathF.Sin(duvet.Bed.Yaw), MathF.Cos(duvet.Bed.Yaw)); var s = new Vector2(w.Y, -w.X); var q = o + s * x + w * z; return new Vector3(q.X, y, q.Y); }
+        var into = World(1, 0, 0) - World(0, 0, 0); var way = new Vector2(into.X, into.Z);
+        var throws = ActClips.For("throw cover"); var air = new Airing();
+        duvet.Lay([], duvet.Start - 0.085f, 1);
+        var made = (Vector3[])duvet.At.Clone();
+        float near = 0, far = 0, nearAt = 0, farAt = 0, most = 0, rough = 0; Vector3[]? was = null;
+        void One(string move, float round, float done, bool over, float high, float t)
+        {
+            float x = duvet.Left + 0.1f;
+            air.Step(duvet, move, round, done, over, World(x, duvet.Top + high, along - 0.24f), World(x, duvet.Top + high, along + 0.24f), way, 1 / 60f);
+            duvet.Lay([], duvet.Start - 0.085f, 1, air: air);
+            float a = duvet.Height(x + 0.02f, along) - duvet.Top, b = duvet.Height(duvet.Right - 0.15f, along) - duvet.Top;
+            if (a > near) (near, nearAt) = (a, t);
+            if (b > far) (far, farAt) = (b, t);
+            if (was != null) for (int i = 0; i < was.Length; i++) most = MathF.Max(most, was[i].DistanceTo(duvet.At[i]));
+            was = (Vector3[])duvet.At.Clone();
+            Assert.All(duvet.At, p => Assert.True(p.IsFinite()));
+        }
+        for (int f = 0; f < 78; f++)
+        {
+            float round = f / 78f;
+            float high = round < ActClips.Takes ? 0.05f : round < ActClips.Tops ? 0.05f + 0.4f * Mixer<int>.Smooth((round - ActClips.Takes) / (ActClips.Tops - ActClips.Takes)) : 0.45f - 0.4f * Mixer<int>.Smooth(MathF.Min(1, (round - ActClips.Tops) / (ActClips.Lands - ActClips.Tops)));
+            One("throw cover", round, 0.5f * round, false, high, f / 60f);
+            if (f == 12) for (int i = 0; i < Duvet.Across * Duvet.Along; i++) rough = MathF.Max(rough, MathF.Abs(duvet.At[i].Y - made[i].Y));
+        }
+        for (int f = 0; f < 80; f++) One("smooth sheet", 0, 0.5f + 0.5f * f / 80, false, 0.03f, 1.3f + f / 60f);
+        for (int f = 0; f < 30; f++) One("", 0, 1, true, 0.4f, 9);
+        Assert.InRange(rough, 0.008f, 0.06f);
+        Assert.InRange(near, 0.28f, 0.50f);
+        Assert.InRange(far, 0.05f, near);
+        Assert.InRange(farAt - nearAt, 0.1f, 0.6f);
+        Assert.InRange(most, 0.005f, 0.09f);
+        var end = (Vector3[])duvet.At.Clone();
+        duvet.Lay([], duvet.Start - 0.085f, 1);
+        for (int i = 0; i < end.Length; i++) Assert.True(end[i].DistanceTo(duvet.At[i]) < 0.002f, $"{i}: {end[i] - duvet.At[i]}");
+        Assert.Equal(1.3f, throws.Seconds);
     }
 }

@@ -19,6 +19,7 @@ public partial class ModelAudit : Node
         foreach (var entry in File.ReadLines(OS.GetCmdlineUserArgs()[0]))
         {
             var parts = entry.Split('\t');
+            if (parts[0] == "@words") continue;
             try
             {
                 var doc = new GltfDocument();
@@ -63,6 +64,9 @@ public partial class ModelAudit : Node
                         var far = model.GetNodeOrNull<MeshInstance3D>("Far");
                         if (far == null)
                             throw new InvalidDataException("missing distant mesh");
+                        if (near.Any(m => HomeCopies.Comes(m) && !m.VisibilityParent.IsEmpty))
+                            throw new InvalidDataException("a part that comes and goes must not hang on the distant mesh");
+                        near.RemoveAll(HomeCopies.Comes);
                         foreach (var m in near)
                             if (m.GetNodeOrNull<Node>(m.VisibilityParent) != far || m.VisibilityRangeEnd != 0)
                                 throw new InvalidDataException("independent visibility ranges can leave a gap");
@@ -103,6 +107,8 @@ public partial class ModelAudit : Node
             }
             catch (Exception ex) { errors.Add($"{parts[1]}: {ex.Message}"); }
         }
+        CheckSwatches();
+        CheckHouses();
         foreach (var error in errors) GD.PushError(error);
         GD.Print($"Checked {checkedModels} models including {copies} combined copies and {liners} house liners");
         WayOut.Quit(GetTree(), errors.Count == 0 && copies > 0 ? 0 : 1);
@@ -334,7 +340,8 @@ public partial class ModelAudit : Node
         var points = new Dictionary<Vector3I, List<(Vector3 Position, Vector3 Color)>>();
         for (int s = 0; s < far.Mesh.GetSurfaceCount(); ++s)
         {
-            var material = (BaseMaterial3D)far.GetActiveMaterial(s);
+            // (A television's picture, once it is switched in, is a shader: both copies share it, and no swatch is for it.)
+            if (far.GetActiveMaterial(s) is not BaseMaterial3D material) continue;
             var farPaint = Diffuse(material);
             var arrays = far.Mesh.SurfaceGetArrays(s);
             var positions = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
@@ -355,7 +362,7 @@ public partial class ModelAudit : Node
         foreach (var mesh in near)
         for (int s = 0; s < mesh.Mesh.GetSurfaceCount(); ++s)
         {
-            var material = (BaseMaterial3D)mesh.Mesh.SurfaceGetMaterial(s);
+            if ((mesh.GetSurfaceOverrideMaterial(s) ?? mesh.Mesh.SurfaceGetMaterial(s)) is not BaseMaterial3D material) continue;
             if (material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled && material.AlbedoColor.A < .9f) continue;
             var paint = Diffuse(material);
             if (far.Mesh.SurfaceGetMaterial(0)?.ResourceName == "fitting_copy" &&

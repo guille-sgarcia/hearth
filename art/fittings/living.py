@@ -175,7 +175,8 @@ def kit_sofa():
               tilt=1.24, seed=9.4, seam_shade=0.80, pinch=0.88)
 
     path = 'src/building/assets/sofa.glb'
-    p.save(path, {})
+    # (The feet, not the piping: a swatch is blended with the base colour, and the piping has to go with its cloth.)
+    p.save(path, {}, lead=brass)
     write_contract(
         path, 'art/fittings/living.py', 'furniture', 'sofa',
         contacts={'floor': [0, 0, 0], 'seat': [-0.333, 0.442, 0.08], 'seat_right': [0.333, 0.441, 0.08]},
@@ -259,7 +260,7 @@ def living_sofa():
               tilt=1.24, seed=10.3, seam_shade=0.80, pinch=0.88)
 
     path = 'public/models/props/living/sofa.glb'
-    p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='living', hearth_piece='sofa'))
+    p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='living', hearth_piece='sofa'), lead=brass)
     write_contract(
         path, 'art/fittings/living.py', 'furniture', 'living/sofa',
         contacts={'floor': [0, 0, 0], 'seat': [0, 0.435, 0.08]},
@@ -528,7 +529,7 @@ def armchair():
               tilt=1.26, seed=9.1, seam_shade=0.80, pinch=0.88)
 
     path = 'public/models/props/living/armchair.glb'
-    p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='living', hearth_piece='armchair'))
+    p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='living', hearth_piece='armchair'), lead=brass)
     write_contract(
         path, 'art/fittings/living.py', 'furniture', 'living/armchair',
         contacts={'floor': [0, 0, 0], 'seat': [0, 0.46, 0.10]},
@@ -807,7 +808,7 @@ def loveseat():
               tilt=1.26, seed=11.4, seam_shade=0.80, pinch=0.88)
 
     path = 'public/models/props/living/loveseat.glb'
-    p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='living', hearth_piece='loveseat'))
+    p.save(path, dict(hearth_status='stylized', hearth_kind='prop', hearth_room='living', hearth_piece='loveseat'), lead=brass)
     write_contract(
         path, 'art/fittings/living.py', 'furniture', 'living/loveseat',
         contacts={'floor': [0, 0, 0], 'seat': [-0.294, 0.440, 0.07], 'seat_right': [0.294, 0.439, 0.07]},

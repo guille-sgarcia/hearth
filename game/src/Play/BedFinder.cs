@@ -21,7 +21,8 @@ public sealed class BedFinder(LaneIndex lane)
     {
         _pieces.Clear();
         _beds.Clear();
-        foreach (var (id, node) in lane.Pieces) Add(id, node);
+        // (A lane piece out of physics is put away: the house draws that one itself. A house's own is out of it only while nobody is on that floor.)
+        foreach (var (id, node) in lane.Pieces) if (GodotObject.IsInstanceValid(node) && node.ProcessMode != Node.ProcessModeEnum.Disabled) Add(id, node);
         foreach (var house in houses) Include(house);
         Include(ash);
 
@@ -38,8 +39,7 @@ public sealed class BedFinder(LaneIndex lane)
 
         void Add(string id, Node3D node)
         {
-            if (_pieces.ContainsKey(id) || !GodotObject.IsInstanceValid(node) || !node.IsInsideTree() ||
-                node.IsQueuedForDeletion() || node.ProcessMode == Node.ProcessModeEnum.Disabled) return;
+            if (_pieces.ContainsKey(id) || !Stands(node)) return;
             _pieces[id] = (node, Measure(node));
         }
     }
@@ -50,6 +50,11 @@ public sealed class BedFinder(LaneIndex lane)
         if (!_pieces.TryGetValue(id, out var piece) || !GodotObject.IsInstanceValid(piece.Node)) return null;
         return _beds[id] = MadeBed.Of(piece.Node);
     }
+
+    /// <summary>The node a piece is drawn with (null: it is not). Asked every frame by whoever works at it.</summary>
+    public Node3D? Drawn(string id) => _pieces.TryGetValue(id, out var piece) && Stands(piece.Node) ? piece.Node : null;
+
+    static bool Stands(Node node) => GodotObject.IsInstanceValid(node) && node.IsInsideTree() && !node.IsQueuedForDeletion();
 
     public Vector3? TopOf(string id) => _pieces.TryGetValue(id, out var piece) ? piece.Top : null;
 

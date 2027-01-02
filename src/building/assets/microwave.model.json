@@ -1,0 +1,19 @@
+{
+  "class": "accessory",
+  "source": "art/fittings/appliances.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "handle": [
+      0.062,
+      0.16,
+      0.204
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "microwave",
+  "front": "+Z"
+}

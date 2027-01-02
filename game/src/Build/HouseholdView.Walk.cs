@@ -104,6 +104,7 @@ public partial class HouseholdView
             }
             planter.Scale = new Vector3(1.14f, 1.18f, 1.37f);
             yard.AddChild(planter);
+            HomeCopies.Add(planter, "flower-bed", null);
         }
     }
 }

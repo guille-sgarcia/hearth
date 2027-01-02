@@ -100,6 +100,14 @@ void fragment() {
         Reach(0);
     }
 
+    IReadOnlyList<(Vector2 At, Vector2 Half, float Turn)> _laid = Array.Empty<(Vector2, Vector2, float)>();
+
+    public void Lay(IReadOnlyList<(Vector2 At, Vector2 Half, float Turn)> laid)
+    {
+        _laid = laid;
+        RefreshBare();
+    }
+
     /// <summary>The same plan for the flowers, which leave only the stone free.</summary>
     public void Lend(ShaderMaterial flowers)
     {
@@ -113,6 +121,11 @@ void fragment() {
     public override void _Process(double delta)
     {
         if (_stones == Footstone.Changes) return;
+        RefreshBare();
+    }
+
+    void RefreshBare()
+    {
         _stones = Footstone.Changes;
         var plan = (byte[])_plan.Clone();
         int w = (int)Plan.Size.X * Fine, h = (int)Plan.Size.Y * Fine;
@@ -127,6 +140,16 @@ void fragment() {
                 {
                     float dx = Plan.Position.X + (i + .5f) / Fine - x, dz = Plan.Position.Y + (j + .5f) / Fine - z;
                     if (Mathf.Abs(dx * c - dz * s) <= halfW && Mathf.Abs(dx * s + dz * c) <= halfD) plan[j * w + i] = Stone;
+                }
+        }
+        foreach (var (at, half, turn) in _laid)
+        {
+            var (middle, most) = ((at - Plan.Position) * Fine, Mathf.CeilToInt(half.Length() * Fine));
+            for (var y = Math.Max(0, (int)middle.Y - most); y <= Math.Min(h - 1, (int)middle.Y + most); y++)
+                for (var x = Math.Max(0, (int)middle.X - most); x <= Math.Min(w - 1, (int)middle.X + most); x++)
+                {
+                    var own = (new Vector2(x + 0.5f, y + 0.5f) - middle).Rotated(turn) / Fine;
+                    if (Mathf.Abs(own.X) <= half.X && Mathf.Abs(own.Y) <= half.Y) plan[y * w + x] = 255;
                 }
         }
         using var image = Picture(plan);

@@ -123,13 +123,13 @@ public static class Director
         var hour = Commute.MinuteOfDay(world.Clock.Minute) / 60;
         if (hour is >= 8 and < 21.5) foreach (var row in state.Later.Where((row) => now >= row.Due).ToList()) Come(world, state, row);
         Endings.Tick(world, state);
-        if (!state.Open.Any((ask) => Consent.Ours(world, ask.Me)) && (now >= state.NextOwn || now >= LastOwn(world, state) + OWN_GAP * 1440 && now > OWN_GAP * 1440))
+        if (state.NextOwn != double.MaxValue && !state.Open.Any((ask) => Consent.Ours(world, ask.Me)) && (now >= state.NextOwn || now >= LastOwn(world, state) + OWN_GAP * 1440 && now > OWN_GAP * 1440))
         {
             // (Somebody who has waited long is looked in on each half hour: a storm or a tired evening is over by the next look.)
             var due = now >= state.NextOwn || now - Math.Max(LastOwn(world, state), 0) > PARCHED * 1440;
             // (Somebody on their own has fewer things that fit them: a little further apart, or they have had them all before the season is out.)
             if (Begin(world, state, now, true, !due)) state.NextOwn = Some(world, now, world.Agents.Count((agent) => LifeGoals.Played(world, agent)) == 1 ? OWN_GAP * 1.3 : OWN_GAP, OWN_SPREAD, "own");
-            else if (due) state.NextOwn = Soon(world, now);
+            else if (due) state.NextOwn = SoonOwn(world, now);
         }
         if (now >= state.NextAt) state.NextAt = Begin(world, state, now, false, false) ? Some(world, now, GAP, SPREAD, "gap") : Soon(world, now);
     }
@@ -147,6 +147,25 @@ public static class Director
     {
         var at = now + 50 + Life.Hash(world, "story", "again", now) * 90;
         return at % 1440 is >= 8.5 * 60 and < 23.4 * 60 ? at : Math.Floor(at / 1440) * 1440 + (at % 1440 < 8.5 * 60 ? 0 : 1440) + (8.5 + Life.Hash(world, "story", "morning", now) * 4) * 60;
+    }
+
+    /// <summary>When everyone in the played household is at work or school, spread the retry across the free hours after the first returns, rather than piling up at the end of the shift.</summary>
+    static double SoonOwn(World world, double now)
+    {
+        var earliest = double.PositiveInfinity;
+        var any = false;
+        foreach (var agent in world.Agents)
+        {
+            if (agent.Life == null || !LifeGoals.Played(world, agent) || !Grown.Is(agent) && Aging.YearsOf(agent) < 8) continue;
+            if (!Taken(world, agent)) return Soon(world, now);
+            any = true;
+            if (Upbringing.InClass(world, agent) != null) earliest = Math.Min(earliest, Upbringing.SCHOOL_END);
+            else if (Commute.Today(world, agent) is { } job && Channels.RunningActivities(agent).Any((action) => action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board"))
+                earliest = Math.Min(earliest, job.End);
+        }
+        var from = earliest + 30;
+        if (!any || !double.IsFinite(earliest) || from <= now % 1440 || from >= 19.5 * 60) return Soon(world, now);
+        return Math.Floor(now / 1440) * 1440 + from + Life.Hash(world, "story", "after work", now) * (19.8 * 60 - from);
     }
 
     static StoryView? See(World world, string kind, string meId, string? otherId, string? thirdId, string? what)

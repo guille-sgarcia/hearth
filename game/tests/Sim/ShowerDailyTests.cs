@@ -43,6 +43,25 @@ public class ShowerDailyTests(ITestOutputHelper log)
         Assert.Equal(5.5, Needs.UseGain("work", "soak").Hygiene);
     }
 
+    /// <summary>Twenty minutes in a lived world; the eight of the first sim where that is replayed.</summary>
+    [Theory]
+    [InlineData(true, 20), InlineData(false, 8)]
+    public void ABathIsLongOnlyWhereDaysHaveARhythm(bool lived, double minutes)
+    {
+        BuildLife.ResetPublished();
+        var w = Worlds.CreateLane(11);
+        Life.Ensure(w);
+        w.Town!.Rhythm = lived;
+        var tub = w.Objects.First(o => ObjectActions.FixtureOf(o) == "tub");
+        var a = w.Agents[0];
+        foreach (var other in w.Agents) Actions.CancelAction(w, other);
+        (a.X, a.Z, a.Story) = (tub.UseX, tub.UseZ, tub.Story ?? 0);
+        Assert.True(Actions.QueueUse(w, a, tub.Id, "wash-up").Ok);
+        for (int i = 0; i < 100 && a.Action?.Stage != "hold"; i++) Actions.ProgressAction(w, a, .05, .075);
+        Assert.Equal("soak", a.Action?.Clip);
+        Assert.Equal(minutes, a.Action!.Remaining!.Value, 6);
+    }
+
     [Theory]
     [InlineData(601, 2)]
     [InlineData(602, 3)]

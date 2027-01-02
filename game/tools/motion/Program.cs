@@ -81,6 +81,12 @@ switch (args.FirstOrDefault())
         break;
     case "contact":
     {
+        // ("do pull ups, new": how a beginner does it; only the hands.)
+        if (names.Contains(", new"))
+        {
+            foreach (var (name, look) in looks) { var parts = FigureParts.Of(look).Dress(); foreach (var script in Scripts()) { var (far, where) = Contact.Worst(parts, script); Console.WriteLine($"{name,-12} {script.Name,-24} worst {far * 1000,4:0} {where}"); } }
+            break;
+        }
         // The hands against what they work with (mm): the mean in the bare pose people were in before acts, the mean and the worst now, and the feet's slide.
         foreach (var (name, look) in looks)
         {
@@ -96,6 +102,15 @@ switch (args.FirstOrDefault())
         }
         break;
     }
+    case "stops":
+        // Each hand at each stop of a loop, at the moment it is due there (mm).
+        foreach (var (name, look) in looks)
+        {
+            var parts = FigureParts.Of(look).Dress();
+            foreach (var move in names.Split(';'))
+                Console.WriteLine($"{name,-12} {move,-20} " + string.Join("  ", Contact.Stops(parts, MotionScript.Find("do " + move), move).Select(s => $"{(s.Side > 0 ? "L" : "R")}{s.T:0.00}:{s.Off * 1000:0}")));
+        }
+        break;
     case "holes":
     {
         // Leg seen through a skirt or a dress, from eight sides: the worst side of each frame.
@@ -784,12 +799,14 @@ switch (args.FirstOrDefault())
                     float dist = 3.9f / zoom;
                     raster.Look(focus + new Vector3(MathF.Sin(yaw) * dist, Val("rise", 0.12f) * dist, MathF.Cos(yaw) * dist), focus);
                     if (script.Seat is { } seat) raster.Box(new(-0.25f, 0, -0.28f), new(0.25f, seat, 0.18f), new Rgb(0.3f, 0.22f, 0.15f));
-                    if (script.Top is > 0.3f and var top) raster.Box(new(-0.5f, script.Seat is null ? 0 : top - 0.03f, script.Seat is null ? 0.17f : 0.2f), new(0.5f, top, 0.75f), new Rgb(0.42f, 0.36f, 0.28f));
+                    if (script.Top is > 0.3f and var top && !m.Puppet.Anim.Acts.Move.Contains("drum") && !m.Puppet.Anim.Acts.Move.Contains("dial") && !m.Puppet.Anim.Acts.Move.Contains("in hands")) raster.Box(new(-0.5f, script.Seat is null ? 0 : top - 0.03f, script.Seat is null ? 0.17f : 0.2f), new(0.5f, top, 0.75f), new Rgb(0.42f, 0.36f, 0.28f));
                     if (script.Bed is { } bed) raster.Box(new(-0.45f, 0, -1.15f), new(0.45f, bed, 0.95f), new Rgb(0.6f, 0.58f, 0.52f));
                     if (script.Name == "stairs") for (int k = 0; k < 8; k++) raster.Box(new(-0.4f, 0, 0.6f + k * 0.29f), new(0.4f, (k + 1) * 0.17f, 0.6f + (k + 1) * 0.29f), new Rgb(0.45f, 0.4f, 0.35f));
+                    Props.Washroom(raster, script.Name);
+                    if (!script.Name.StartsWith("visit ")) Props.Machine(raster, !script.Name.StartsWith("do ") ? "do " + m.Puppet.Anim.Acts.Move : script.Name, m.Puppet.Anim.Acts.Round);
                     foreach (var s in m.Meshes)
                         raster.Draw(s.At, s.Normal, s.Index, v => s.Colour[v], s.TwoSided);
-                    foreach (var with in m.Puppet.Anim.Acts.With) Props.Draw(raster, m.Puppet.Skeleton * m.Puppet.Posing.ToolAt(Tools.For(with)), Tools.For(with));
+                    if (m.Puppet.Anim.Acts.Has) foreach (var with in m.Puppet.Anim.Acts.With) Props.Draw(raster, m.Puppet.Skeleton * m.Puppet.Posing.ToolAt(Tools.For(with)), Tools.For(with));
                     raster.Into(sheet, cols * w, shot * w, row * h);
                     shot++;
                 }

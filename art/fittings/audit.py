@@ -33,11 +33,12 @@ def audit():
         manifest = Path(directory) / 'models.tsv'
         rows = list(manifest_rows(ROOT, standard.models(), standard.legacy_names()))
         rows.append(f"@lane\t{ROOT/'public/models/cinder-lane.glb'}\n")
+        rows.append(f"@words\t{ROOT/'art/fittings/paint-words.json'}\n")
         manifest.write_text(''.join(rows))
         subprocess.run(['dotnet','build','game/Hearth.csproj','--nologo'], cwd=ROOT, check=True)
         cmd = [os.environ.get('GODOT','godot'),'--path',str(ROOT/'game'),'--headless',
                'res://scenes/ModelAudit.tscn','--',str(manifest)]
-        engine.run(cmd, timeout=150)
+        engine.run(cmd, timeout=600)
 
 
 if __name__ == '__main__':

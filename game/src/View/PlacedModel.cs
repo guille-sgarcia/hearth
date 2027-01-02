@@ -10,7 +10,7 @@ public static class PlacedModel
     {
         if (HomeCopies.Has(stem)) HomeCopies.Add(model, stem, finish, propTint);
         TelevisionView.Attach(model, stem, id);
-        if (stem.EndsWith("-lamp") || stem.StartsWith("home/lamp-"))
+        if (stem.EndsWith("-lamp") || stem.StartsWith("home/lamp-") || stem is "decor/ceiling-light" or "dining/chandelier" or "dining/pendant" or "kitchen/pendant")
             LampView.Attach(model, stem, id);
     }
 }

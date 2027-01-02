@@ -114,6 +114,8 @@ public sealed partial class Posing
         HipsPos = _j[0] + (old.HipsPos - old._j[0]) * (_j[0].Y / old._j[0].Y);
         (ShapeL, ShapeR, FloorY, CarrySide, CarryGrip, Cradle) = (old.ShapeL, old.ShapeR, old.FloorY, old.CarrySide, old.CarryGrip, old.Cradle);
         (Top, LegsUp, Covered, Toward, Pillow, LegRoom) = (old.Top, old.LegsUp, old.Covered, old.Toward, old.Pillow, old.LegRoom);
+        (Borne, CarryKeeps, Away) = (old.Borne, old.CarryKeeps, old.Away);
+        Array.Copy(old._drawnIn, _drawnIn, 2);
         Array.Copy(old._hung, _hung, _hung.Length);
         if (old.Room is { } room) Room?.TakeFrom(room);
     }
@@ -418,12 +420,10 @@ public sealed partial class Posing
                     }
                     else if (manner == 2)
                     {
-                        armR.X = -0.25f;
-                        armR.Z = ArmDown + 0.05f;
-                        foreR.X = -1.45f;
-                        handR.X = -0.3f;
-                        handR.Y = -0.6f;
-                        ShapeR = HandShape.Open;
+                        // (Loose at the side, a little bent: held out with the palm up it asked for something, all the while they stood.)
+                        armR.X = -0.03f;
+                        foreR.X = -0.42f;
+                        handR.X = -0.1f;
                         head.Z = -0.09f;
                         chest.Y = -0.08f;
                     }

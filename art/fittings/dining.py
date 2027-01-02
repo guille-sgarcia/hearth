@@ -51,7 +51,7 @@ def kit_table():
     b(dark, OAK_DARK, 0.0, 0.706, 0.0, 0.940, 0.018, 0.530)
 
     path = 'src/building/assets/table.glb'
-    p.save(path, dict(hearth_kind='prop'))
+    p.save(path, dict(hearth_kind='prop'), lead=brass)
     write_contract(
         path, 'art/fittings/dining.py', 'furniture', 'table',
         contacts={'floor': [0, 0, 0], 'top': [0, 0.760, 0]},

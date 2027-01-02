@@ -173,7 +173,7 @@ public static class ActivityRules
         // Ongoing activity cues during "hold" or standing acts: MinEverySec >= ClipDurationSec + breathing gap!
         switch (actId)
         {
-            case "cook" or "cook with care" or "cook angrily" or "grill":
+            case "cook" or "cook with care" or "cook angrily" or "grill" or "grill, open":
                 if (tool == "knife") return new ActivityCue("act-chop", 2.9f, 4.3f, -5f);
                 if (tool == "spoon")
                     return (roll % 3) == 0
@@ -187,7 +187,7 @@ public static class ActivityRules
                     _ => new ActivityCue("act-kettle", 4.6f, 7.2f, -8f),
                 };
 
-            case "eat" or "eat standing" or "fridge snack":
+            case "eat" or "eat standing" or "fridge snack" or "dish from the cupboard":
                 return new ActivityCue("act-cutlery", 2.8f, 4.8f, -7f);
 
             case "wash hands":
@@ -196,7 +196,7 @@ public static class ActivityRules
             case "brush teeth":
                 return new ActivityCue("act-brush-teeth", 2.5f, 3.8f, -7f);
 
-            case "shower":
+            case "shower" or "shower, singing":
                 return new ActivityCue("act-shower", 4.05f, 4.45f, -6f);
 
             case "bath":

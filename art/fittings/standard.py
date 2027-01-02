@@ -7,9 +7,11 @@ import subprocess
 from pathlib import Path
 
 from kit import ROOT, cross
+from paint import UNPAINTED, WORDS
 
 HERE = Path(__file__).resolve().parent
 LEGACY = 'art/fittings/legacy.json'
+LOST = 'art/fittings/colours-lost.json'
 # Near triangles, materials, minimum fraction of corners along curved or bevelled edges.
 LIMITS = {'accessory': (120, 3000, 3, .025), 'held': (300, 4500, 4, .025),
           'garden': (240, 6500, 5, .015), 'street': (500, 9000, 5, .025),
@@ -30,16 +32,16 @@ def models():
     return set(git('ls-files','-z','--cached','--others','--exclude-standard','*.glb').split('\0'))-{''}
 
 
-def legacy_names(base=None):
-    names = json.loads((ROOT/LEGACY).read_text())
-    require(names == sorted(set(names)), 'legacy.json must be sorted and unique')
+def legacy_names(base=None, file=LEGACY):
+    names = json.loads((ROOT/file).read_text())
+    require(names == sorted(set(names)), f'{Path(file).name} must be sorted and unique')
     if base and base.strip('0'):
         try:
-            prior = set(json.loads(git('show',base+':'+LEGACY)))
+            prior = set(json.loads(git('show',base+':'+file)))
         except subprocess.CalledProcessError:
             # First adoption on a branch which did not yet have the standard.
             prior = set(git('ls-tree','-r','--name-only',base).splitlines())
-        require(not set(names)-prior, f'legacy list grew: {sorted(set(names)-prior)}')
+        require(not set(names)-prior, f'{"legacy" if file == LEGACY else "lost colours"} list grew: {sorted(set(names)-prior)}')
     return set(names)
 
 
@@ -61,6 +63,54 @@ def sub(a,b):
 
 def length(v):
     return math.sqrt(sum(x*x for x in v))
+
+
+def lost_colours(path):
+    """The surfaces whose corner colours never reach the game: 'mesh/material' of each.
+
+    Godot 4.7's importer lets a material use corner colours only when an earlier surface of the same mesh had some
+    (gltf_document.cpp, _parse_meshes: the flag is asked for before the surface's own colours are read). So the first
+    surface with colours shows its base colour alone, unless another mesh uses the same material further on.
+    """
+    data = Path(path).read_bytes()
+    n = struct.unpack_from('<I', data, 12)[0]
+    doc = json.loads(data[20:20+n])
+    kept, firsts = set(), []
+    for mesh in doc.get('meshes', []):
+        begun = False
+        for prim in mesh['primitives']:
+            if begun:
+                kept.add(prim.get('material'))
+            elif 'COLOR_0' in prim['attributes']:
+                begun = True
+                firsts.append((mesh, prim))
+    # (White corners have nothing to lose.)
+    return [f"{mesh.get('name') or 'mesh'}/{doc['materials'][prim['material']].get('name') if 'material' in prim else 'no material'}"
+            for mesh, prim in firsts if prim.get('material') not in kept
+            and min(min(c[:3]) for c in section(data, doc, 28+n, prim['attributes']['COLOR_0'])) < .98]
+
+
+def check_colours(paths, base=None):
+    errors = []
+    try:
+        listed = legacy_names(base, LOST)
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        errors.append(f'{LOST}: {exc}')
+        listed = set(json.loads((ROOT/LOST).read_text()))
+    errors.extend(f'{LOST}: retire deleted {name}' for name in sorted(listed-paths))
+    for name in sorted(paths):
+        try:
+            lost = lost_colours(ROOT/name)
+        except (OSError, ValueError, IndexError, KeyError, TypeError, struct.error) as exc:
+            errors.append(f'{name}: corner colours unreadable: {exc}')
+            continue
+        if lost and name not in listed:
+            errors.append(f'{name}: the game will not show the corner colours of {", ".join(lost)}. Godot\'s importer drops '
+                          'them on the first coloured surface of a mesh, which then shows its plain base colour (often white). '
+                          'Put a surface of one tone first, that tone as its base colour and its corners white: Piece.first in kit.py')
+        elif name in listed and not lost:
+            errors.append(f'{LOST}: {name} keeps its colours now, take it off the list')
+    return errors
 
 
 def mesh_budget(doc, contract, materials):
@@ -100,6 +150,12 @@ def inspect(path, contract):
     mats = doc['materials']
     review(1<=len(mats)<=cap, f'{len(mats)} materials, limit {cap}')
     review(all(m.get('name','').strip() for m in mats),'name every material')
+    if size not in UNPAINTED:
+        for m in mats:
+            part = m.get('extras',{}).get('hearth_paint')
+            review(part in WORDS, f'{m.get("name")}: say what a swatch does with it: Piece.part in kit.py')
+            review(part in (None,'none') or m.get('pbrMetallicRoughness',{}).get('metallicFactor',1) < .3,
+                   f'{m.get("name")} is metal: a swatch must leave it alone')
     review(all(not img.get('uri') and 'bufferView' in img for img in doc.get('images',[])), 'embed images')
     used,meshes,nodes,colors = set(),set(),set(),set()
     points,faces = [],[]
@@ -214,6 +270,7 @@ def check_all(base=None):
         errors.append(f'{LEGACY}: {exc}')
         legacy=set(json.loads((ROOT/LEGACY).read_text()))
     errors.extend(f'{LEGACY}: retire deleted {name}' for name in sorted(legacy-paths))
+    errors.extend(check_colours(paths,base))
     for name in sorted(paths-legacy):
         sidecar=(ROOT/name).with_suffix('.model.json')
         try:

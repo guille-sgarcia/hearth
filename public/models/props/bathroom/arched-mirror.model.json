@@ -1,0 +1,14 @@
+{
+  "class": "accessory",
+  "source": "art/fittings/bathroom.py",
+  "contacts": {
+    "wall": [
+      0,
+      0.46,
+      0
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "bathroom/arched-mirror",
+  "front": "+Z"
+}

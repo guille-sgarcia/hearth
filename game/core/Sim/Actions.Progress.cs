@@ -313,10 +313,42 @@ public static partial class Actions
         var path = Roomy(Grid.FindPath(agent.X, agent.Z, goal.X, goal.Z, story, avoid, Rhythm.On(world)), story, Rhythm.On(world));
         action.Replans = (action.Replans ?? 0) + 1;
         if (path == null || path.Count == 0) return false;
+        if (Rhythm.On(world) && StepOut(agent, path[0], goal, story, avoid) is { } round) path = round;
         var joined = path.Select(point => new Waypoint(point.X, point.Z, goal.Story)).Concat(points.Skip(end + 1)).ToList();
         action.Waypoints = SmoothWaypoints(world, agent, joined);
         action.Stuck = 0;
         return true;
+    }
+
+    /// <summary>
+    /// The way looked for begins at the middle of a cell, and the step to it is looked at by nobody: whoever two others had begun to
+    /// talk across was led out between the two, again each time. They step back out of it first, and go round from there.
+    /// Null: the first step is free, or there is nowhere to step to.
+    /// </summary>
+    static List<PathPoint>? StepOut(Agent agent, PathPoint first, Waypoint goal, double story, List<Avoid> bodies)
+    {
+        static Waypoint At(double x, double z) => new(x, z);
+        var here = At(agent.X, agent.Z);
+        if (!Through(bodies, here, At(first.X, first.Z))) return null;
+        var tried = 0;
+        for (var ring = 1; ring <= 5; ring += 1)
+        {
+            for (var k = 0; k < 12; k += 1)
+            {
+                // (Straight back from where they wanted to go, then more and more to the side.)
+                var turn = (k % 2 != 0 ? 1 : -1) * Math.Ceiling(k / 2.0) * Math.PI / 6;
+                var angle = JsTrig.Atan2(agent.Z - first.Z, agent.X - first.X) + turn;
+                var (x, z) = (agent.X + JsTrig.Cos(angle) * ring * 0.25, agent.Z + JsTrig.Sin(angle) * ring * 0.25);
+                if (bodies.Any(body => JsMath.Hypot(x - body.X, z - body.Z) < body.R) || Through(bodies, here, At(x, z))) continue;
+                if (Grid.BodyBlocked(x, z, Grid.BODY_RADIUS, story) || !SegmentClear(agent.X, agent.Z, x, z, story)) continue;
+                if (++tried > 4) return null;
+                var path = Roomy(Grid.FindPath(x, z, goal.X, goal.Z, story, bodies, true), story, true);
+                if (path == null || path.Count == 0 || Through(bodies, At(x, z), At(path[0].X, path[0].Z))) continue;
+                path.Insert(0, new PathPoint(x, z));
+                return path;
+            }
+        }
+        return null;
     }
 
     static string FirstName(Agent agent) => agent.Name.Split(' ')[0];
@@ -565,6 +597,13 @@ public static partial class Actions
         if (clip == "call") EndAnswers(world, objectId);
         var finished = Channels.RunningActivities(agent).FirstOrDefault(action => action.Type == "use" && action.ObjectId == objectId && action.Verb == verb);
         if (clip == "answer")
+        {
+            Commit(world, agent, finished, null);
+            PromoteQueue(world, agent);
+            return;
+        }
+        // (A light switched is no work done, and nothing to remember.)
+        if (obj != null && ObjectActions.FixtureOf(obj) == "lamp")
         {
             Commit(world, agent, finished, null);
             PromoteQueue(world, agent);
@@ -1152,6 +1191,8 @@ public static partial class Actions
             {
                 action.Stage = "hold";
                 action.StageTime = 0;
+                // (The hand is at the switch.)
+                if (ObjectActions.Switched(FindObject(world, action.ObjectId), action.Label)) { action.Stage = "exit"; action.Remaining = 0; }
                 if (clip == "call") BeginAnswer(world, agent, action.ObjectId!);
             }
             return;
@@ -1164,7 +1205,7 @@ public static partial class Actions
         }
         var before = agent.Needs.Energy;
         // The last fast-forward step may cover more than the remaining wash.
-        if (clip == "bathe") simMinutes = Math.Min(simMinutes, Math.Max(0, action.Remaining ?? 0));
+        if (clip == "bathe" || clip == "soak" && Rhythm.On(world)) simMinutes = Math.Min(simMinutes, Math.Max(0, action.Remaining ?? 0));
         Needs.ApplyUseNeeds(agent, action.Verb!, clip, simMinutes, InPublic(world, action.ObjectId!));
         HomePurse.Boost(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);
         Upkeep.Hamper(world, agent, action.ObjectId, action.Verb!, clip, simMinutes);

@@ -55,7 +55,7 @@ public class AssetsTests
         foreach (var (_, file) in Assets.BUILDING_ASSET_FILES)
         {
             var gen = Gltf.Generator(Gltf.Document(file));
-            if (file == "table.glb") Assert.Equal("Hearth fittings", gen);
+            if (file is "table.glb" or "bed.glb" or "pantry.glb" or "seat.glb") Assert.Equal("Hearth fittings", gen);
             else Assert.True(gen.Contains("Blender"), file);
         }
         var house = Gltf.Document(Assets.AssetFile("house"));

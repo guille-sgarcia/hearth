@@ -594,7 +594,7 @@ public sealed class ActionCard
     void Choose(HudCard card, string actionId)
     {
         var agent = hud.State?.AgentId ?? "";
-        HudCommand command = card.Kind switch
+        HudCommand command = HudCapture.OverheadOf(actionId) is { } lamp ? new HudCommand.Use(agent, lamp.ObjectId, lamp.OfferId) : card.Kind switch
         {
             "ground" => new HudCommand.Walk(agent, card.X, card.Z, card.Story),
             "stair" => new HudCommand.Stairs(agent, card.Target[HudCapture.STAIR_PREFIX.Length..]),

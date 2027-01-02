@@ -1,0 +1,22 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/house.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "shelf": [
+      0,
+      0.675,
+      0.1
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "pantry",
+  "front": "+Z",
+  "moving_parts": [
+    "Food.kit.loaf"
+  ]
+}

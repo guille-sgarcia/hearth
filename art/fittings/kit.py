@@ -4,6 +4,7 @@ import struct
 import zlib
 from math import cos, sin, tau, sqrt
 from pathlib import Path
+from paint import extras as swatch_word
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -57,6 +58,7 @@ class Piece:
         self.materials = {}
         self.base_colors = {}
         self.diffuse = {}
+        self.parts = {}
         self.group = self.groups[name]
 
     def material(self, name, roughness, metal=0, opacity=1, relief=None, base=None):
@@ -64,9 +66,66 @@ class Piece:
         self.materials[name] = (roughness,metal,opacity,relief)
         return name
 
+    def part(self, m, word):
+        """What a swatch does with m: wood, cloth, body or none (paint.py, where the usual materials are listed)."""
+        self.parts[m] = word
+
+    def first(self, m):
+        """Make m its mesh's first surface, its corners white: Godot's importer drops the corner colours there, so
+        this has to be a material whose base colour or tile says it all. Call it when all of m is built."""
+        for name, group in self.groups.items():
+            if m in group:
+                vertices, indices = group.pop(m)
+                self.groups[name] = {m: ([(*v[:3], (1, 1, 1)) for v in vertices], indices), **group}
+                if self.group is group: self.group = self.groups[name]
+
+    def base_of(self, m):
+        """The base colour of m, linear."""
+        return self.base_colors.get(m, (1, 1, 1))
+
+    def set_base(self, m, rgb):
+        self.base_colors[m] = rgb
+
+    def settle(self, lead=None):
+        """Begin every mesh with a surface that can do without corner colours, since the importer drops them there.
+
+        Where the piece has not chosen one (Piece.first), take the surface whose shading strays least from its middle
+        tone, counted over its share of the faces, and put that tone in its base colour: the rest keep their paint.
+        (One of several colours, a stack of towels, is taken last, however small: 8 levels of 255 is the line.)
+        lead names the surface instead, where the faintest paint is what shows: the pleats of a lampshade.
+        """
+        def strays(m):
+            base, tones, total = self.base_of(m), [], 0
+            for group in self.groups.values():
+                vertices, indices = group.get(m, ((), ()))
+                for at in zip(*[iter(indices)]*3):
+                    a, b, c = (vertices[i][0] for i in at)
+                    face = cross([q-p for p, q in zip(a, b)], [q-p for p, q in zip(a, c)])
+                    area = sqrt(sum(f*f for f in face))/2
+                    tones.append((area, [base[k]*sum(vertices[i][3][k] for i in at)/3 for k in range(3)]))
+                    total += area
+            middle = tuple(sum(area*tone[k] for area, tone in tones)/total for k in range(3))
+            strayed = sum(area*(tone[k]**(1/2.2)-middle[k]**(1/2.2))**2 for area, tone in tones for k in range(3))/3
+            return (strayed/total > (8/255)**2, strayed), middle
+
+        for name in list(self.groups):
+            painted = {m for group in self.groups.values() for m in list(group)[1:]}
+            now = next(iter(self.groups[name]))
+            if now in painted or all(min(v[3]) > .98 for v in self.groups[name][now][0]):
+                continue
+            ((many, _), middle), m = min(((strays(m), m) for m in ([lead] if lead in self.groups[name] else self.groups[name])), key=lambda found: found[0][0])
+            if many and m != lead:
+                raise ValueError(f'{self.name}: no surface of {name} is near one tone, give it one (Piece.first) or name the lead')
+            self.set_base(m, middle)
+            self.first(m)
+
     def hinge(self, name, pivot):
         self.group = self.groups[name] = {}
         self.pivots[name] = pivot
+
+    def fixed(self):
+        """Back to what does not move."""
+        self.group = self.groups[self.name]
 
     def grid(self, mat, color, rows, reverse=False):
         vertices, indices = self.group.setdefault(mat, ([],[]))
@@ -151,7 +210,8 @@ class Piece:
             rows.append(row)
         self.grid(m,color,rows)
 
-    def save(self, path, extras, model_class="furniture"):
+    def save(self, path, extras, model_class="furniture", lead=None):
+        self.settle(lead)
         data = bytearray()
         g = dict(asset=dict(version='2.0',generator='Hearth fittings'),scene=0,
                  scenes=[dict(nodes=[])],nodes=[],meshes=[],materials=[],accessors=[],bufferViews=[])
@@ -173,7 +233,7 @@ class Piece:
         textures = {}
         for name,(rough,metal,alpha,kind) in self.materials.items():
             mat = dict(name=name,pbrMetallicRoughness=dict(baseColorFactor=[*self.base_colors.get(name,(1,1,1)),alpha],
-                       metallicFactor=metal,roughnessFactor=rough))
+                       metallicFactor=metal,roughnessFactor=rough),**swatch_word(name,self.parts,model_class))
             if alpha<1:
                 mat.update(alphaMode='BLEND',doubleSided=True)
             if kind:
@@ -211,7 +271,7 @@ class Piece:
                                        material=list(self.materials).index(material)))
                 total += len(indices)//3
             g['scenes'][0]['nodes'].append(len(g['nodes']))
-            g['nodes'].append(dict(name=name,mesh=len(g['meshes']),translation=pivot,extras=extras if name==self.name else {}))
+            g['nodes'].append(dict(name=name,mesh=len(g['meshes']),translation=orient(pivot),extras=extras if name==self.name else {}))
             g['meshes'].append(dict(primitives=primitives))
         from standard import LIMITS
         minimum,maximum,cap,_ = LIMITS[model_class]

@@ -13,6 +13,7 @@ import zlib
 from math import cos, sin, exp, tau, sqrt, pi, copysign
 from pathlib import Path
 
+from paint import extras as swatch_word
 from kit import Piece, ROOT, cross, tile as kit_tile, unit
 
 BRASS = 'dfb065'
@@ -57,6 +58,7 @@ def grain_tile():
 
 
 def _hex_linear(hex_col):
+    if isinstance(hex_col, tuple): return hex_col  # (Linear already: Piece.settle.)
     return tuple((v / 255.0) ** 2.2 for v in bytes.fromhex(hex_col))
 
 
@@ -105,6 +107,13 @@ class FurnPiece(Piece):
                     d = start + j * width + i
                     a, b, c = d - width - 1, d - width, d - 1
                     indices.extend((a, c, b, b, c, d) if reverse else (a, b, c, b, d, c))
+
+    def base_of(self, m):
+        base = self._mat_extra[m].get('base_color')
+        return _hex_linear(base) if base else (1, 1, 1)
+
+    def set_base(self, m, rgb):
+        self._mat_extra[m]['base_color'] = rgb
 
     def box_rot_y(self, m, color, x, y, z, w, h, d, r=0, yaw=0, shade_scale=1.0):
         """Bevelled box rotated around local Y (useful for angled books, trays, splayed parts)."""
@@ -575,7 +584,8 @@ class FurnPiece(Piece):
                 for i, ((x, y, z), (a, b, c), uv, color) in enumerate(vertices):
                     vertices[i] = ((x, y * factor, z), _safe_unit((a, b / factor, c)), uv, color)
 
-    def save(self, path, extras, model_class='furniture', max_tris=None):
+    def save(self, path, extras, model_class='furniture', max_tris=None, lead=None):
+        self.settle(lead)
         data = bytearray()
         g = dict(asset=dict(version='2.0', generator='Hearth fittings'), scene=0,
                  scenes=[dict(nodes=[])], nodes=[], meshes=[], materials=[], accessors=[], bufferViews=[])
@@ -609,7 +619,7 @@ class FurnPiece(Piece):
             extra = self._mat_extra.get(name, {})
             bc = list(_hex_linear(extra['base_color'])) + [alpha] if extra.get('base_color') else [1.0, 1.0, 1.0, alpha]
             mat = dict(name=name, pbrMetallicRoughness=dict(
-                baseColorFactor=bc, metallicFactor=metal, roughnessFactor=rough))
+                baseColorFactor=bc, metallicFactor=metal, roughnessFactor=rough), **swatch_word(name, self.parts, model_class))
             if alpha < 1:
                 mat.update(alphaMode='BLEND', doubleSided=True)
             if extra.get('emissive'):
@@ -671,8 +681,8 @@ class FurnPiece(Piece):
         return total
 
 
-def write_contract(path, source, model_class, stem, contacts, front='+Z'):
-    """Write the .model.json sidecar beside the GLB."""
+def write_contract(path, source, model_class, stem, contacts, front='+Z', moving=()):
+    """Write the .model.json sidecar beside the GLB. moving: the nodes that turn on a hinge."""
     doc = {
         'class': model_class,
         'source': source,
@@ -681,5 +691,7 @@ def write_contract(path, source, model_class, stem, contacts, front='+Z'):
         'stem': stem,
     }
     doc['front'] = front
+    if moving:
+        doc['moving_parts'] = list(moving)
     sidecar = (ROOT / path).with_suffix('.model.json')
     sidecar.write_text(json.dumps(doc, indent=2) + '\n')

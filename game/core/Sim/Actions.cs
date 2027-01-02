@@ -1177,6 +1177,8 @@ public static partial class Actions
             if (blocking.Length > 0 && Rhythm.On(world) && (channels.Posture != null || channels.Hands != null)) return;
             if (blocking.Length == 0 && !here && channels.Posture != null) return;
             if (blocking.Length == 0 && (channels.Get(channel) != null || Channels.IsBlocked(channels, channel))) return;
+            // (Off the list it is no longer known how long they waited: their turn is theirs until they are on the way.)
+            Washroom.LetIn(agent, next.Since != null ? obj.Id : null);
             queue.RemoveAt(0);
             agent.Queue = queue;
             if (here)
@@ -1188,6 +1190,7 @@ public static partial class Actions
                 continue;
             }
             Go(world, agent, approach.X, approach.Z, followup, obj.Id, StoryOf(obj));
+            Washroom.LetIn(agent, null);
             var posture = agent.Channels?.Posture;
             var started =
                 (posture?.Type == "go" && posture.Next!.Type == "use" && posture.Next.ObjectId == obj.Id) ||
@@ -1250,7 +1253,11 @@ public static partial class Actions
         if (offer.Clip == "cook" && obj.Servings <= 0) return Outcome.Fail($"{obj.Label} is empty");
         var source = obj;
         obj = Kitchen.Station(world, agent, obj, offer);
-        if (ObjectActions.ApplyOffer(obj, offer)) return Outcome.Done;
+        // (A lamp is switched by hand: they walk to it. At once only where it hangs from the ceiling or nobody can get to it, where somebody sits under it already,
+        // and in the worlds replayed against the first sim.)
+        var switches = offer.Light != null && Rhythm.On(world) && obj.Unreachable != true && !ObjectActions.Overhead(obj) &&
+            (OnList(agent).Contains(obj.Id) || !AlreadyListed(world, agent, obj.Id) && !ObjectActions.PieceTaken(world, obj.Id, agent.Id));
+        if (!switches && ObjectActions.ApplyOffer(obj, offer)) return Outcome.Done;
         if (obj.Unreachable == true) return Outcome.Fail($"Nowhere to stand at the {obj.Label.ToLowerInvariant()}");
         if (offer.Verb == "eat" && OutOfFood(obj, agent)) return Outcome.Fail($"{obj.Label} is empty");
         if (CafeShut(world, obj))
@@ -1261,7 +1268,9 @@ public static partial class Actions
             return Outcome.Fail("The counter is closed");
         }
         if (!Autonomy.PlayingSelf(agent) && AlreadyListed(world, agent, obj.Id)) return Outcome.Fail("Already on your list");
-        if (ObjectActions.ReservedBy(world, obj.Id, agent.Id))
+        // (The bathroom is somebody's, not the piece: it goes on their list and they wait outside. Whoever plans for themselves does something else.)
+        var waits = !Autonomy.PlayingSelf(agent) && !ObjectActions.PieceTaken(world, obj.Id, agent.Id);
+        if (!waits && ObjectActions.ReservedBy(world, obj.Id, agent.Id))
         {
             var holder = ObjectActions.UsedBy(world, obj.Id, agent.Id);
             return Outcome.Fail(holder != null ? $"{holder.Name.Split(' ')[0]} is using the {obj.Label.ToLowerInvariant()}" : "Someone is already using that");
@@ -1303,6 +1312,9 @@ public static partial class Actions
         if (agent.Role == "player") Guide.Do(world, "use");
         return Outcome.Done;
     }
+
+    /// <summary>To a place to wait at, keeping what is on their list.</summary>
+    internal static void WaitBeside(World world, Agent agent, double x, double z, double story, string label) => Go(world, agent, x, z, Followup.Idle(label), null, story);
 
     /// <summary>A shift ends where the person stands.</summary>
     static void EndShift(World world, Agent agent)

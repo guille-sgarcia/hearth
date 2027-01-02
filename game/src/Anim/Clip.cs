@@ -103,13 +103,16 @@ public sealed class PoseDelta
 
     /// <summary>Hands brought to places, the later over the earlier (see <see cref="HandTrack"/>).</summary>
     public readonly List<HandAim> Aims = new(6);
+    /// <summary>What carries the body, and feet brought to places, the later over the earlier (see <see cref="BodyTrack"/>).</summary>
+    public readonly List<BodyAim> Bodies = new(3);
+    public readonly List<FootAim> Feet = new(6);
     /// <summary>How far each foot (left, right) is moved from where it stands: x, y, z of the left, then of the right.</summary>
     public readonly float[] Step = new float[6];
 
     public void Clear()
     {
         Array.Clear(Rot);
-        Aims.Clear(); Array.Clear(Step);
+        Aims.Clear(); Bodies.Clear(); Feet.Clear(); Array.Clear(Step);
         Array.Clear(Neck); Array.Clear(Heart); Array.Clear(Mouth);
         Hx = Hy = Hz = 0;
     }
@@ -128,6 +131,8 @@ public sealed class PoseDelta
         for (int i = 0; i < 2; i++) { Neck[i] += other.Neck[i] * w; Heart[i] += other.Heart[i] * w; Mouth[i] += other.Mouth[i] * w; }
         for (int i = 0; i < Step.Length; i++) Step[i] += other.Step[i] * w;
         foreach (var aim in other.Aims) { var a = aim; a.W *= w; Aims.Add(a); }
+        foreach (var body in other.Bodies) { var b = body; b.W *= w; Bodies.Add(b); }
+        foreach (var foot in other.Feet) { var f = foot; f.W *= w; Feet.Add(f); }
     }
 
     public void Scale(float w)
@@ -137,6 +142,8 @@ public sealed class PoseDelta
         for (int i = 0; i < 2; i++) { Neck[i] *= w; Heart[i] *= w; Mouth[i] *= w; }
         for (int i = 0; i < Step.Length; i++) Step[i] *= w;
         for (int i = 0; i < Aims.Count; i++) { var a = Aims[i]; a.W *= w; Aims[i] = a; }
+        for (int i = 0; i < Bodies.Count; i++) { var b = Bodies[i]; b.W *= w; Bodies[i] = b; }
+        for (int i = 0; i < Feet.Count; i++) { var f = Feet[i]; f.W *= w; Feet[i] = f; }
     }
 
     public void CopyFrom(PoseDelta other)
@@ -146,6 +153,7 @@ public sealed class PoseDelta
         for (int i = 0; i < 2; i++) { Neck[i] = other.Neck[i]; Heart[i] = other.Heart[i]; Mouth[i] = other.Mouth[i]; }
         Array.Copy(other.Step, Step, Step.Length);
         Aims.Clear(); Aims.AddRange(other.Aims);
+        Bodies.Clear(); Bodies.AddRange(other.Bodies); Feet.Clear(); Feet.AddRange(other.Feet);
     }
 
     public bool IsZero
@@ -155,6 +163,8 @@ public sealed class PoseDelta
             foreach (var r in Rot) if (r != 0) return false;
             foreach (var f in Step) if (f != 0) return false;
             foreach (var a in Aims) if (a.W > 0) return false;
+            foreach (var b in Bodies) if (b.W > 0) return false;
+            foreach (var f in Feet) if (f.W > 0) return false;
             return Hx == 0 && Hy == 0 && Hz == 0 && Neck[0] == 0 && Neck[1] == 0 && Heart[0] == 0 && Heart[1] == 0 && Mouth[0] == 0 && Mouth[1] == 0;
         }
     }
@@ -173,6 +183,15 @@ public sealed class Clip
     public readonly List<Track> Tracks = new();
     /// <summary>The hands that go somewhere in it.</summary>
     public readonly List<HandTrack> Hands = new();
+    /// <summary>What carries the body in it, where that is not its feet; and feet that go to places.</summary>
+    public BodyTrack? Body;
+    public readonly List<FootTrack> Feet = new();
+    /// <summary>Done walking or running on a belt: how fast that goes under the feet (m/s; 0: none).</summary>
+    public float Belt;
+    /// <summary>A held clip that is a step of a job: gone through once in the time the step has, and kept at its end.</summary>
+    public bool Stays;
+    /// <summary>The part of the clip in which what it is done with is in the hands (0..1).</summary>
+    public float Has = 0, Lets = 1;
     /// <summary>Upper-body only (gestures): a layer that leaves the legs to the pose under it.</summary>
     public bool Upper;
 
@@ -180,9 +199,11 @@ public sealed class Clip
     public void Sample(float t, PoseDelta into, float weight = 1)
     {
         if (weight == 0) return;
+        bool round = Loop && !Stays;
+        if (Stays) t = Math.Clamp(t, 0, 1);
         foreach (var tr in Tracks)
         {
-            float v = tr.Sample(t, Loop) * weight;
+            float v = tr.Sample(t, round) * weight;
             switch (tr.Ch)
             {
                 case Ch.RX: into.Rot[tr.Bone * 3] += v; break;
@@ -199,7 +220,9 @@ public sealed class Clip
                 case Ch.Heart: into.Heart[tr.Bone < Rig.ArmR ? 0 : 1] += v; break;
             }
         }
-        foreach (var hand in Hands) into.Aims.Add(hand.At(t, Loop, weight));
+        foreach (var hand in Hands) into.Aims.Add(hand.At(t, round, weight, Loop));
+        if (Body is { } body) into.Bodies.Add(body.At(t, round, weight));
+        foreach (var foot in Feet) into.Feet.Add(foot.At(t, round, weight));
     }
 
     /// <summary>One channel at a time (tests and the gait's leg sampling).</summary>
@@ -226,6 +249,12 @@ public sealed class Clip
         Hands.Add(new HandTrack { Side = side, Space = space, Stops = stops });
         return this;
     }
+
+    /// <summary>The body carried through a clip by something other than its feet.</summary>
+    public Clip Borne(Bear by, float bar, params Put[] spots) { Body = new BodyTrack { Bear = by, Bar = bar, Spots = spots }; return this; }
+    public Clip Borne(Bear by, params Put[] spots) => Borne(by, 0, spots);
+    /// <summary>A foot's way through places (<paramref name="sized"/>: lengths go with the body's size).</summary>
+    public Clip Foot(int side, bool sized, params Put[] spots) { Feet.Add(new FootTrack { Side = side, Sized = sized, Spots = spots }); return this; }
 
     /// <summary>A hand's way in a one-shot: at the first place by <paramref name="from"/>, let go of the last at <paramref name="until"/>.</summary>
     public Clip Reach(int side, Space space, float from, float until, params Stop[] stops)

@@ -20,7 +20,7 @@ namespace Hearth.Play;
 /// </summary>
 public partial class PeopleView : Node3D
 {
-    sealed class Rig
+    sealed partial class Rig
     {
         public required string Id;
         public Person? Person;
@@ -45,6 +45,8 @@ public partial class PeopleView : Node3D
         public bool Took;
         /// <summary>Sat out on a shaped lawn (<see cref="SoleHeight"/>).</summary>
         public bool OnGrass;
+        /// <summary>Up on a machine that stands out on a shaped lawn, or on the way onto it.</summary>
+        public bool OnDeck;
         /// <summary>The figure there is of someone in the world before this one, who looked otherwise: nobody is shown until theirs is there.</summary>
         public bool Stale;
         public float Floor;
@@ -71,6 +73,9 @@ public partial class PeopleView : Node3D
         public double TouchStamp = double.NaN;
         /// <summary>How far they have made way for two at a touch.</summary>
         public Vector2 Give;
+        /// <summary>The piece and what is done there, and the bench's act, that the things in hand were last asked for.</summary>
+        public (string? Id, string? Clip) Brought;
+        public string? BroughtFor;
         public Person? SeenAs;
     }
     readonly Random _random = Person.Seed is { } seed ? new Random(seed) : new Random();
@@ -177,6 +182,8 @@ public partial class PeopleView : Node3D
         // The asset is loaded here, once, so the builder never races to load it.
         HumanAsset.Load();
         FigureShaders.Ready();
+        FittingShaders.Ready(this);
+        Person.Copied = Hearth.Build.HomeCopies.AddHeld;
         // While figures are cut beside the game, full collections run beside it too rather than stop it.
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         Figure.Lines = Math.Max(720, GetTree().Root.Size.Y);
@@ -303,6 +310,7 @@ public partial class PeopleView : Node3D
             _objectsFrame = snap.Frame;
             _objects.Clear();
             foreach (var obj in snap.Objects) _objects[obj.Id] = obj;
+            KeepSides(snap);
         }
         foreach (var rig in _rigs.Values) rig.Seen = false;
         var ticks = Godot.Time.GetTicksMsec();
@@ -340,7 +348,7 @@ public partial class PeopleView : Node3D
                     rig.WantKey = key;
                     // On a figure in the world, paint and height are set in place and one shape key
                     // morphs at once (the creator's fast path); only the rest waits for a new figure.
-                    if (!older && !rig.Queued && rig.Person is { } now && now.DrawnAs == _style && TakeInPlace(rig, agent.Appearance, key))
+                    if (!older && !rig.Queued && rig.Person is { } now && rig.Wears == Costume.Own && now.DrawnAs == _style && TakeInPlace(rig, agent.Appearance, key))
                     {
                         if (another) rig.Stale = rig.BuiltKey != key;
                         continue;
@@ -363,7 +371,10 @@ public partial class PeopleView : Node3D
             {
                 if (_rigs[id].Counted) _cut--;
                 _rigs[id].Duvet?.Release();
+                Away(_rigs[id]);
                 _rigs[id].Person?.QueueFree();
+                _rigs[id].Dressed?.QueueFree();
+                foreach (var costume in _rigs[id].Costumes) if (costume != _rigs[id].Person) costume?.QueueFree();
                 _rigs.Remove(id);
             }
         }
@@ -380,8 +391,11 @@ public partial class PeopleView : Node3D
             }
         }
         TakeBuilt(snap);
+        Person.FetchNext();
         foreach (var rig in _rigs.Values) if (rig.Morphing != null) StepMorph(rig);
 
+        if (snap.TimeScale > 0) _minutesASecond = snap.TimeScale;
+        _stopped = snap.TimeScale <= 0;
         state.Bodies.Clear();
         Look();
         Meet(snap);
@@ -389,6 +403,14 @@ public partial class PeopleView : Node3D
         foreach (var agent in snap.Agents)
         {
             var rig = _rigs[agent.Id];
+            Bring(rig, agent);
+            Train(rig, agent);
+            Washroom(rig, agent);
+            Settle(rig, agent, snap);
+            Reach(rig, agent);
+            Runs(rig, agent);
+            Mount(rig);
+            Bathe(rig, agent);
             if (rig.Person is not { } person)
             {
                 // (Nothing more is coming for them: whoever waits for everybody need not wait on.)
@@ -397,6 +419,7 @@ public partial class PeopleView : Node3D
             }
             if (!rig.Stale) built++;
             Place(rig, person, agent, snap);
+            AtHome(rig, person, agent);
             // (A node added now is not processed before the next frame, and one still at the world's middle counts as out of
             // sight: whoever changed clothes was gone for a tenth of a second.)
             if (rig.Fresh && person.Visible)
@@ -407,6 +430,7 @@ public partial class PeopleView : Node3D
             if (person.Visible) state.Bodies.Add(person.Position);
         }
         Built = built;
+        Answer((float)_dt);
         SayHowLong();
     }
 
@@ -427,6 +451,7 @@ public partial class PeopleView : Node3D
             rig.MemoryStamp = rig.TalkStamp = -1; rig.React = (null, -1); rig.ReactLook = rig.Glance = rig.Using = null; rig.TouchStamp = double.NaN;
             rig.Give = Vector2.Zero; rig.FloorAt = (float.NaN, 0, 0, false);
             rig.Duvet?.Release(); rig.Duvet = null; rig.SeenAs = null;
+            Leave(rig);
         }
     }
 
@@ -470,7 +495,7 @@ public partial class PeopleView : Node3D
     /// <summary>A morph waiting for its ends: put it on once they are shaped (a cut that lands first wins).</summary>
     void StepMorph(Rig rig)
     {
-        if (rig.Person is not { } person || rig.Morphing is not { } drawn || rig.WantKey != rig.MorphKey)
+        if (rig.Wears != Costume.Own || rig.Person is not { } person || rig.Morphing is not { } drawn || rig.WantKey != rig.MorphKey)
         {
             rig.Morphing = null;
             return;
@@ -484,13 +509,18 @@ public partial class PeopleView : Node3D
     void Queue(Rig rig, CoreLook look)
     {
         rig.Queued = true;
+        _flats[rig.WantKey] = LookPalette.Flat(look.ToRender());
+        Send(rig.Id, LookBridge.ToDrawn(look, rig.Id, rig.Stage), rig.WantKey);
+    }
+
+    void Send(string id, People.LookData.Appearance drawn, string key)
+    {
         Interlocked.Increment(ref _pending);
         if (KeepsShapes) Interlocked.Increment(ref _residentsPending);
         Interlocked.Increment(ref _allPending);
-        var drawn = LookBridge.ToDrawn(look, rig.Id, rig.Stage);
-        _flats[rig.WantKey] = LookPalette.Flat(look.ToRender());
-        if (_threaded) _jobs.Add((rig.Id, drawn, rig.WantKey, _style, rig.Person != null));
-        else _sync.Enqueue((rig.Id, drawn, rig.WantKey, _style));
+        bool gently = _rigs.GetValueOrDefault(id)?.Person != null;
+        if (_threaded) _jobs.Add((id, drawn, key, _style, gently));
+        else _sync.Enqueue((id, drawn, key, _style));
     }
     readonly Queue<(string Id, People.LookData.Appearance Look, string Key, int Style)> _sync = new();
 
@@ -510,6 +540,7 @@ public partial class PeopleView : Node3D
             if (KeepsShapes) Interlocked.Decrement(ref _residentsPending);
             Interlocked.Decrement(ref _allPending);
             if (_took.TryRemove(done.Id, out var took)) Landed?.Invoke(done.Id, took);
+            if (TookCostume(_rigs.GetValueOrDefault(done.Id), done.Id, done.Person, done.Key)) break;
             if (!_rigs.TryGetValue(done.Id, out var rig))
             {
                 done.Person?.Free();
@@ -529,19 +560,15 @@ public partial class PeopleView : Node3D
             Cuts++;
             _origins[(int)done.Person.Figure.Origin]++;
             GD.Print($"People: {done.Id} {(_notes.TryRemove(done.Id, out var note) ? note : "?")}, managed heap {GC.GetTotalMemory(false) / (1024 * 1024)} MB");
-            var old = rig.Person;
+            // (In a towel just now: the new clothes wait where the old ones did.)
+            bool beside = rig.Wears != Costume.Own;
+            var old = beside ? rig.Dressed : rig.Person;
             var person = done.Person;
             // (In the same world, and seen as themselves: the new figure goes on from the very pose and touch of the old.)
-            bool goesOn = old != null && !wasStale && !rig.Fresh;
-            person.Name = done.Id;
-            uint own = 2166136261; foreach (char c in done.Id) own = (own ^ c) * 16777619; // (the same every time the game is opened)
-            person.Manner = (int)((own ^ own >> 13) % 4);
-            person.Ground = (x, z) => SoleHeight(rig, x, z);
-            person.Slope = (x, z) => SoleSlope(rig, x, z);
-            var id = done.Id;
-            person.Footfall += (_, at) => Footfall?.Invoke(id, at);
-            rig.Person = person;
-            rig.Fresh = true;
+            bool goesOn = old != null && !beside && !wasStale && !rig.Fresh;
+            Settle(rig, person, done.Id);
+            if (beside) { rig.Dressed = person; person.Visible = false; }
+            else { rig.Person = person; rig.Fresh = true; }
             rig.BuiltKey = done.Key;
             rig.Morphing = null;
             rig.ShownFlat = _flats.GetValueOrDefault(done.Key);
@@ -551,7 +578,12 @@ public partial class PeopleView : Node3D
             LongFrames.Did($"{done.Id} came in", since);
             if (old != null)
             {
-                if (goesOn) { person.TakeFrom(old); rig.Took = true; }
+                if (goesOn)
+                {
+                    person.TakeFrom(old); rig.Took = true;
+                    // (Out of the water a moment ago: their hair is as wet on the new figure.)
+                    if (rig.WetShown > 0) person.Figure.Wet(rig.WetShown);
+                }
                 else person.MoveTo(old.Position.X, old.Position.Z, old.Rotation.Y);
                 old.QueueFree();
             }
@@ -608,6 +640,11 @@ public partial class PeopleView : Node3D
     void Place(Rig rig, Person person, in AgentSnapshot agent, SimSnapshot snap)
     {
         var place = Placing.Of(agent, snap, _objects);
+        InShower(rig, ref place);
+        AtStation(rig, agent, ref place);
+        AtBed(rig, agent, ref place);
+        InWashroom(rig, ref place);
+        InNook(rig, ref place);
         person.Puppet.Grown = agent.Grown && Growth.Grown(person.Look);
         person.Visible = !place.Hidden && !rig.Stale;
         KeepNear(rig, person);
@@ -623,6 +660,7 @@ public partial class PeopleView : Node3D
         }
         var standing = place.Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk or PoseKind.Work;
         // Sat out on a shaped lawn: the seat where its piece stands, each foot on its own grass.
+        rig.OnDeck = false;
         rig.OnGrass = (place.Kind == PoseKind.Sit && !place.OnBed || OnFloor.GetValueOrDefault(rig.Id)) && story == 0 && Occupy.WalkField().Terrain.Count > 0 &&
             Hearth.Core.Sim.Layout.InsideClosedHouse(place.X, place.Z) == null;
         if (rig.OnGrass) place.Floor = (float)Occupy.SeatGround(place.X, place.Z);
@@ -630,12 +668,25 @@ public partial class PeopleView : Node3D
         if (place.Floor is { } given) floor = given;
         else
         {
-            var at = rig.FloorAt;
-            if (at.Story == story && at.Standing == standing && MathF.Abs(at.X - place.X) + MathF.Abs(at.Z - place.Z) < 0.01f && _clock - rig.FloorTime < 0.5) floor = rig.Floor;
+            var at = rig.FloorAt; var (fx, fz) = place.Feet ?? (place.X, place.Z);
+            // (In the shower and on a machine, the room's floor: felt for under them it would be the tray, the bench or the deck.)
+            if ((rig.Tray != null || rig.Training != null || rig.Bath != null || rig.Toilet != null) && agent.ObjectId is { } tray && _objects.TryGetValue(tray, out var bath))
+            {
+                floor = rig.TrayFloor ??= FloorUnder((float)bath.UseX, (float)bath.UseZ, story, rig.Floor, true, false);
+                // (Out on a shaped lawn: in a tub or on a machine, the level it stands on; before a grill or a plant, the grass where they stand themselves.)
+                if (OnBareLawn(bath, story, floor))
+                {
+                    bool before = rig.Training is { Station.Up: <= 0 };
+                    floor = (float)(before ? Occupy.TerrainHeight(fx, fz) : Occupy.SeatGround(bath.X, bath.Z));
+                    rig.FloorAt = (fx, fz, story, standing);
+                    rig.OnDeck = rig.Training is { Station.Up: > 0 };
+                }
+            }
+            else if (at.Story == story && at.Standing == standing && MathF.Abs(at.X - fx) + MathF.Abs(at.Z - fz) < 0.01f && _clock - rig.FloorTime < 0.5) floor = rig.Floor;
             else
             {
-                floor = FloorUnder(place.X, place.Z, story, rig.Floor, standing, agent.Climbing);
-                rig.FloorAt = (place.X, place.Z, story, standing);
+                floor = FloorUnder(fx, fz, story, rig.Floor, standing, agent.Climbing);
+                rig.FloorAt = (fx, fz, story, standing);
                 rig.FloorTime = _clock;
             }
         }
@@ -672,14 +723,18 @@ public partial class PeopleView : Node3D
         // Whoever is stood too near two at a touch makes room for them, and comes back after.
         var give = Vector2.Zero;
         if (touch == null && place.Kind is PoseKind.Idle or PoseKind.Talk && agent.Action != "use")
+        {
             foreach (var pair in _touches) if (give == Vector2.Zero) give = pair.Room(new Vector2(x, z));
+            if (give == Vector2.Zero) give = DoorRoom(rig, new Vector2(x, z));
+        }
         rig.Give = rig.Give.Lerp(give, 1 - MathF.Exp(-(float)_dt / 0.35f));
         if (touch != null || rig.Give.LengthSquared() < 1e-6f) rig.Give = Vector2.Zero;
         (x, z) = (x + rig.Give.X, z + rig.Give.Y);
         CoverUp(rig, person, made, place.OnBed);
         rig.Floor = floor;
         person.Puppet.SeatFloor = rig.OnGrass ? floor : null;
-        person.SeatHeight = place.Seat;
+        // (Kept while they get up: the sitting body fades out over a moment yet, and with no seat under it it was on the floor.)
+        if (place.Kind == PoseKind.Sit || place.Seat > 0) person.SeatHeight = place.Seat;
         if (place.Kind == PoseKind.Sit && !place.OnBed) person.Puppet.Posing.LegsUp = 0;
         if (place.OnBed && Beds?.Of(agent.ObjectId ?? "") is { } under)
         {
@@ -703,13 +758,18 @@ public partial class PeopleView : Node3D
             var tz = them.Position.Z - z;
             if (tx * tx + tz * tz > 0.04f) yaw = MathF.Atan2(tx, tz);
         }
-        person.MoveTo(x, z, yaw);
+        person.MoveTo(x, z, yaw + (rig.Whirl < 1 ? MathF.Tau * Mixer<int>.Smooth(rig.Whirl) : 0));
         person.Talking = place.Talking;
         // What is in hand (a book, a plate, groceries) is drawn from the prop GLBs where there is one.
         person.HeldOwner = agent.Id;
         if (agent.Held == "baby")
             foreach (var infant in snap.Infants) if (infant.HeldBy == agent.Id) person.HeldSkin = infant.Skin;
-        person.Held = Posted.ContainsKey(agent.Id) ? null : agent.Held;
+        // (Shopping is set down for work and for a party.)
+        // (Nor a plate into the water, or out of it in a towel.)
+        // The cupboard animation supplies the plate only when the hand reaches the shelf.
+        bool cupboardPlate = agent.Held == "plate" && agent.Action == "use" && agent.Stage is "enter" or "hold"
+            && agent.ObjectId is { } cupboardId && Doored(cupboardId, agent.Clip);
+        person.Held = cupboardPlate || Posted.ContainsKey(agent.Id) || rig.PlateAt != null && agent.Action == "use" && agent.Clip == "eat" && agent.Stage == "exit" || rig.Shower != null || rig.Bath != null || rig.Toilet != null || rig.Wears is Costume.Towel or Costume.Swim || agent.Held is "groceries" or "bag" && (agent.LingerAt != null || agent.Action == "shift") ? null : agent.Held;
         person.Eating = place.Eating;
         person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
         // Who holds the floor: both sides of a pair agree from the shared clock.
@@ -744,7 +804,7 @@ public partial class PeopleView : Node3D
         }
         // What the body is at: a piece in use, a shift, a happening, a row, or nothing, by how they feel.
         var act = touch != null || person.Puppet.Little != null ? null : ActOf(rig, person, agent, place, snap);
-        person.Do(act, act is null ? null : rig.Top);
+        person.Do(act, act is null ? null : rig.Top, LeftOf(rig, agent), rig.Away);
         person.LookTarget = touch != null ? touch.Mien(person.Puppet).Look
             : person.Puppet.Little is { Looks: { } spot } ? spot : LookFor(rig, person, agent, place, snap);
     }
@@ -832,33 +892,63 @@ public partial class PeopleView : Node3D
         }
     }
 
+    /// <summary>What they mean to do at the piece they are off to, or at the bench: the things for it are read on the way (not across the street: nobody sees them in hand there).</summary>
+    void Bring(Rig rig, in AgentSnapshot agent)
+    {
+        if (rig.Person is not { } person || person.Position.DistanceTo(_eye) > 40) return;
+        if (rig.Nook is { } nook && rig.BroughtFor != nook.Act.Id) { rig.BroughtFor = nook.Act.Id; Person.Fetch(new[] { nook.Act }); }
+        if (agent.Action is not ("go" or "use") || agent.ObjectId is not { } id || rig.Brought == (id, agent.Clip) || !_objects.TryGetValue(id, out var piece)) return;
+        rig.Brought = (id, agent.Clip);
+        Person.Fetch(Acts.At(piece.Fixture, agent.Clip));
+    }
+
     /// <summary>The act (core/Sim/Live/Acts) for what someone is doing now; null while they are on the way to it or asleep.</summary>
     Act? ActOf(Rig rig, Person person, in AgentSnapshot agent, in Placement place, SimSnapshot snap)
     {
-        if (place.Sleeping || person.Kind is PoseKind.Walk or PoseKind.Sleep or PoseKind.Lie) return null;
+        // (On a belt they walk and run where they are: that is the act.)
+        if (place.Sleeping || person.Kind is PoseKind.Walk && person.Anim is not { Acts.OnBelt: true } || person.Kind is PoseKind.Sleep or PoseKind.Lie) return null;
         if (Posted.ContainsKey(agent.Id)) return IdleOf(person, agent, snap);
         if (agent.Action == "use" && agent.ObjectId is { } id && _objects.TryGetValue(id, out var obj))
         {
             var clip = agent.Clip ?? ObjectActions.ClipFor(agent.Verb ?? "sit");
             var use = id + " " + clip;
-            if (use != rig.Using) { rig.Using = use; rig.Roll = _random.NextDouble(); rig.Top = null; }
-            if (agent.Stage is not (null or "hold")) return null;
-            rig.Top ??= TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
-            var act = Acts.ForUse(clip, obj.Fixture, agent.UseLabel, rig.Roll);
+            if (use != rig.Using) { rig.Using = use; rig.Roll = FilmRoll ?? _random.NextDouble(); rig.Top = null; rig.Away = 0; }
+            // (A chore is begun as soon as they stand there.)
+            bool early = agent.Stage == "enter" && rig.Training != null && AtDoors(id, clip) && agent.StageTime > Begun * ObjectActions.ENTER_SECONDS[clip];
+            if (rig.Bath is { } bath) { if (bath.Move == "") return null; }
+            else if (rig.Visit is { } visit) { if (!visit.Acts) return null; }
+            else if (agent.Stage is not (null or "hold") && !early && rig.Wears != Costume.Lowered || rig.Shower is { Washing: false } || rig.Toilet is { Stands: true }) return null;
+            if (rig.BedAt != null && rig.BedOn < 0.95f) return null;
+            if (rig.Top == null && clip == "eat") rig.Away = Beyond(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
+            rig.Top ??= obj.Fixture == "chess" ? 0.73f : clip == "cook" && obj.Fixture == "grill" ? (Lidded(id) ? 0.88f : 0.85f) : clip == "rinse" && rig.Roll >= 0.5 && TapOf(obj) is { } tap ? tap.Tip.Y - rig.Floor - 0.22f : TopAhead(person, Placing.TopOf(clip, obj.Fixture), rig.Floor);
+            var act = FilmAct != null && rig.Training != null ? Acts.ById(FilmAct) : ForPiece(id, clip, obj, agent, rig.Roll);
+            if (act.Id == "toilet" && rig.Wears == Costume.Lowered) return Acts.ById("toilet, undone");
             // (Free hands on a seat go by the mood.)
             if (act.Id == "sit") return IdleOf(person, agent, snap);
             return act;
         }
-        rig.Using = null;
+        (rig.Using, rig.Away) = (null, 0);
         if (place.Talking)
         {
             if (person.Kind != PoseKind.Talk) return null;
             return Acts.ForTone(agent.TalkTone, person.Speaking);
         }
-        if (agent.Action == "shift") { rig.Top = Placing.TopOf("cook", ""); return Acts.ForAction("shift"); }
+        if (rig.Nook is { } nook) { rig.Top = nook.Top; return nook.Settled ? nook.Act : null; }
+        // (At work with no bench of their own free: they stand by.)
+        if (agent.Action == "shift") return IdleOf(person, agent, snap);
         if (agent.LingerAt is { } at) { rig.Top = at == "planting" ? 0 : 0.8f; return Acts.ForAction("linger", at); }
         if (agent.Posture is "go" or "ride" || agent.Held != null) return null;
         return IdleOf(person, agent, snap);
+    }
+
+    /// <summary>The seconds there are for what the body is at (NaN: not known).</summary>
+    float LeftOf(Rig rig, in AgentSnapshot agent)
+    {
+        if (agent.Action != "use" || agent.HoldLeft < 0) return float.NaN;
+        float left = (float)(agent.HoldLeft / _minutesASecond);
+        if (agent.Stage == "enter") left += (float)(ObjectActions.ENTER_SECONDS.GetValueOrDefault(agent.Clip ?? "", 0.9) - agent.StageTime);
+        if (rig.BedAt is { } bed) return MathF.Max(0.3f, left - MathF.Max(0, bed.Takes - BedOut));
+        return rig.Shower is null ? left : MathF.Max(0.5f, left - ShowerWay.Out);
     }
 
     Act IdleOf(Person person, in AgentSnapshot agent, SimSnapshot snap)
@@ -889,7 +979,12 @@ public partial class PeopleView : Node3D
             var first = rig.SeenAs != person;
             rig.SeenAs = person;
             if (made?.Duvet == null || person.Figure == null) return;
-            foreach (var other in _rigs.Values) if (other.Duvet?.Over(made) == true) return;
+            foreach (var other in _rigs.Values)
+            {
+                if (other.Duvet?.Over(made) == true) return;
+                // (Whoever makes it leaves it to them.)
+                if (other.Making?.Over(made) == true) { other.Making.Release(); other.Making = null; }
+            }
             // (Someone first seen asleep has it over them already.)
             AddChild(rig.Duvet = new DuvetView(made, person, person.Kind == PoseKind.Sleep || first));
         }
@@ -902,7 +997,7 @@ public partial class PeopleView : Node3D
     /// </summary>
     Vector3? LookFor(Rig rig, Person person, in AgentSnapshot agent, Placement place, SimSnapshot snap)
     {
-        if (place.Sleeping) return null;
+        if (place.Sleeping || rig.Shower != null || rig.Bath != null || rig.Whirl < 1) return null;
         if (rig.ReactLeft > 0)
         {
             rig.ReactLeft -= (float)_dt;
@@ -914,7 +1009,7 @@ public partial class PeopleView : Node3D
         {
             var floor = rig.Floor;
             float y = place.Working || place.Eating ? 0.8f : place.Kind == PoseKind.Sit ? 1.1f : 1.0f;
-            if (obj.Fixture is "television" or "screen") y = 1.0f;
+            if (obj.Fixture is "television" or "screen") return ScreenOf(id) ?? new Vector3((float)obj.X, floor + 0.9f, (float)obj.Z);
             if (place.Kind == PoseKind.Sit && obj.Fixture is "seat" or "bench" or "lounge") return null;
             return new Vector3((float)obj.X, floor + y, (float)obj.Z);
         }
@@ -956,12 +1051,17 @@ public partial class PeopleView : Node3D
         // (Not looked for yet, just after another game is opened: what they stood on is all there is.)
         if (rig.FloorAt.Story != 0 || !rig.OnGrass && float.IsNaN(rig.FloorAt.X) || Occupy.WalkField().Terrain.Count == 0) return false;
         height = (float)Occupy.TerrainHeight(x, z);
-        if (rig.OnGrass) return true;
+        if (rig.OnGrass || rig.OnDeck && Hearth.Core.Sim.Layout.InsideClosedHouse(x, z) == null) return true;
         // A tread or porch caught by the ray carries the whole stance.
         var centre = Occupy.TerrainHeight(rig.FloorAt.X, rig.FloorAt.Z);
         if (rig.Floor > centre + .005 || height == 0 && centre == 0) return false;
         return Hearth.Core.Sim.Layout.InsideClosedHouse(x, z) == null;
     }
+
+    /// <summary>Whether people come to this piece over the shaped lawn itself, not a floor or a step laid on it.</summary>
+    static bool OnBareLawn(in ObjectSnapshot piece, float story, float floor) =>
+        story == 0 && Occupy.WalkField().Terrain.Count > 0 && MathF.Abs(floor - (float)Occupy.TerrainHeight(piece.UseX, piece.UseZ)) < 0.03f &&
+        Hearth.Core.Sim.Layout.InsideClosedHouse(piece.UseX, piece.UseZ) == null;
 
     static float SoleHeight(Rig rig, float x, float z) => OnLawn(rig, x, z, out var height) ? height : rig.Floor;
 

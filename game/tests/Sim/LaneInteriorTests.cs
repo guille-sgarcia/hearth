@@ -17,6 +17,30 @@ public class LaneInteriorTests : IDisposable
         Occupy.SetWalkField(null);
     }
 
+    /// <summary>A shower stall's door folds out a quarter of a metre: nothing may stand there, and whoever showers stands clear of it.</summary>
+    [Fact]
+    public void TheDoorOfEveryShowerStallHasRoomToFold()
+    {
+        var w = Worlds.CreateFurnishedLane(11);
+        var stalls = 0;
+        foreach (var home in w.Buildings.Values)
+            foreach (var stall in home.Furniture.Where(p => p.Catalog == "bathroom/shower-stall"))
+            {
+                stalls++;
+                // (The glass is 0.34 m before the piece's middle; the leaves reach 0.21 m further, and a hand's breadth.)
+                var (s, c) = (Math.Sin(stall.Rotation), Math.Cos(stall.Rotation));
+                foreach (var other in home.Furniture.Where(p => p != stall && (p.Story ?? 0) == (stall.Story ?? 0) && Catalog.MountOf(p) is not ("flat" or "wall" or "ceiling" or "top")))
+                {
+                    var (dx, dz) = (other.Position.X - stall.Position.X, other.Position.Z - stall.Position.Z);
+                    var (x, z) = (dx * c - dz * s, dx * s + dz * c);
+                    var side = Math.Abs(Math.Cos(other.Rotation - stall.Rotation)) > 0.7;
+                    var (half, deep) = side ? (other.Footprint.Width / 2, other.Footprint.Depth / 2) : (other.Footprint.Depth / 2, other.Footprint.Width / 2);
+                    Assert.False(Math.Abs(x) - half < 0.44 && z + deep > 0.34 && z - deep < 0.58, $"{home.ResidencePlaceId}: {other.Id} at {x:0.00}, {z:0.00} is where the door of {stall.Id} folds");
+                }
+            }
+        Assert.Equal(5, stalls);
+    }
+
     [Fact]
     public void RebuildOnlyTheEditedLotAndKeepItsNeighboursAcrossUndoAndLoad()
     {

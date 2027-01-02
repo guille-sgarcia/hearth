@@ -91,7 +91,7 @@ public partial class ModelAudit
         foreach (var mesh in meshes)
         for (int s = 0; s < mesh.Mesh.GetSurfaceCount(); ++s)
         {
-            var material = (BaseMaterial3D)mesh.GetActiveMaterial(s);
+            if (mesh.GetActiveMaterial(s) is not BaseMaterial3D material) continue;
             var glass = material.Transparency != BaseMaterial3D.TransparencyEnum.Disabled && material.AlbedoColor.A < .9f;
             if (glass && material.AlbedoColor.A < HomeCopies.Smoked) continue;
             var owner = material.ResourceName;

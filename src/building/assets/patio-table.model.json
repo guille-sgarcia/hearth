@@ -1,0 +1,19 @@
+{
+  "class": "garden",
+  "source": "art/fittings/garden.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "top": [
+      0,
+      0.74,
+      0
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "patio-table",
+  "front": "+Z"
+}

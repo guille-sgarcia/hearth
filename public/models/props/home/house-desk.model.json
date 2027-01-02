@@ -1,0 +1,19 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/rooms.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      -0.05
+    ],
+    "top": [
+      0,
+      0.65,
+      -0.05
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "home/house-desk",
+  "front": "+Z"
+}

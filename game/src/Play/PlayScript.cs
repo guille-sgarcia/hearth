@@ -88,6 +88,8 @@ public partial class PlayScript : Node
     string _step = "";
     /// <summary>So many milliseconds into a step it says that it is still there, and again each time as many have passed: only a game that stands still says nothing.</summary>
     const int STILL = 20000;
+    /// <summary>A strip is being taken: bodies and sim at one speed.</summary>
+    bool _filming;
 
     /// <summary>
     /// On a slow machine a frame can take a second: the day must not run past while the pointer is on its way or a still is
@@ -101,7 +103,7 @@ public partial class PlayScript : Node
         _frameAt = now;
         if (_step.Length > 0 && now - _saidAt > STILL) { _saidAt = now; GD.Print(FormattableString.Invariant($"Script: still at step {_step}: {Engine.GetProcessFrames()} frames so far, the clock at {Minutes():0.00} minutes")); }
         if (_playing) _session.Sim.Pace = 1;
-        else if (_session.Sim.Pace > 0) _session.Sim.Pace = Math.Clamp((_waiting ? 0.3 : 0.02) / took, 0.002, 1);
+        else if (_session.Sim.Pace > 0) _session.Sim.Pace = Math.Clamp((_waiting ? 0.3 : _filming ? 0.12 : 0.02) / took, 0.002, 1);
     }
 
     public async void Run()
@@ -146,9 +148,20 @@ public partial class PlayScript : Node
         return null;
     }
 
+    /// <summary>Frames that take longer than this many milliseconds are printed (0: none): <c>slow MS</c>.</summary>
+    double _slow, _drawn;
+    ulong _slowAt;
+
     async Task Frames(int count)
     {
-        for (var i = 0; i < count; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        for (var i = 0; i < count; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (_slow <= 0) continue;
+            var now = Godot.Time.GetTicksUsec();
+            if (now - _slowAt > _slow * 1000 && _slowAt > 0) GD.Print($"Script: frame of {(now - _slowAt) / 1000.0:0} ms at {now / 1e6:0.00} s, {Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw) - _drawn:0} pipelines at the draw");
+            (_slowAt, _drawn) = (now, Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw));
+        }
     }
 
     static double Num(string text) => double.Parse(text, CultureInfo.InvariantCulture);
@@ -258,6 +271,11 @@ public partial class PlayScript : Node
                     return not ? wrong == null ? "it is so" : null : wrong;
                 }, !not && kind == "reaction" ? MEETING : !not && kind is "doing" or "upstairs" || what == "open Recap" ? DOING : PATIENCE);
             }
+            case "play": return await Play(Num(kind));
+            case "cost": return await HudCost((int)Num(kind));
+            case "build" or "lay" or "perform" or "strip" or "attend" or "alone" or "shift" or "slow" or "next" or "during" or "every": return await Film(step);
+            case "watch": return Watch(kind == "on");
+            case "steady": return await Steady(Num(kind), rest.Split(' ')[0], rest.Split(' ')[1].Split(','));
             // smooth SECONDS MS: that long, and no frame longer than that (the worst is printed)
             case "smooth":
             {
@@ -286,8 +304,6 @@ public partial class PlayScript : Node
                 for (var i = 0; i < taken.Count; i++) taken[i].SavePng(System.IO.Path.Combine(folder, $"{kind}-{i:00}.png"));
                 return null;
             }
-            case "play": return await Play(Num(kind));
-            case "cost": return await HudCost((int)Num(kind));
             // (By hand, after the art has changed: tools/portraits.sh.)
             case "portraits" when rest == "ship": return Hearth.Hud.Glass.Faces.Source is FaceStudio all ? await Until(() => all.Ship(_hud.State?.People.Keys.ToList() ?? []), 900) : "no pictures here";
             case "portraits": return await Portraits(kind, (int)Num(rest));
@@ -1149,6 +1165,25 @@ public partial class PlayScript : Node
                     Reactions.Stage(world, "married", world.Agents.First((a) => a.Id == w[1]), world.Agents.First((a) => a.Id == w[2]));
                     return null;
                 case "child": return Expect.Give(world, w[1], w[2], Num(w[3]), w.Length > 4 ? char.ToUpperInvariant(w[4][0]) + w[4][1..] : null, w.Length > 5 ? w[5] == "girl" ? "feminine" : "masculine" : null) != null ? null : "no child came";
+                // given repaint shower oak: a piece of the house drawn anew; given beside shower home/plant-floor 0,1.1: something new next to it (its own way round)
+                case "repaint" or "beside":
+                {
+                    foreach (var (key, house) in world.Buildings)
+                    {
+                        if (house.Furniture.LastOrDefault((p) => p.Builtin == w[1] || p.Id.StartsWith(w[1], StringComparison.Ordinal)) is not { } piece) continue;
+                        if (w[0] == "repaint") world.Buildings[key] = house with { Furniture = house.Furniture.Select((p) => p == piece ? p with { Finish = w[2] } : p).ToList() };
+                        else
+                        {
+                            var off = w[3].Split(',').Select(Num).ToArray(); double sin = Math.Sin(piece.Rotation), cos = Math.Cos(piece.Rotation);
+                            world.Buildings[key] = house with { Furniture = [.. house.Furniture, new Hearth.Core.Building.FurniturePiece { Id = $"given-{house.Furniture.Count}", Kind = "prop", Catalog = w[2], Story = piece.Story, Footprint = new(0.4, 0.4),
+                                Position = new(piece.Position.X + cos * off[0] + sin * off[1], piece.Position.Z - sin * off[0] + cos * off[1]) }] };
+                        }
+                        world.BuildRevision += 1;
+                        BuildLife.PublishHousehold(world);
+                        return null;
+                    }
+                    return $"no such piece; there are {string.Join(" ", world.Buildings.Values.SelectMany((h) => h.Furniture).Select((p) => p.Id))}";
+                }
                 // given hungry otto: awake and ready for a feed, the other little ones content
                 case "hungry":
                     foreach (var infant in Family.StateOf(world).Infants)

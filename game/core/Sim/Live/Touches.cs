@@ -15,9 +15,9 @@ public sealed record Touching(string Kind, string With, bool Leads, double Stamp
 /// </summary>
 public static class Touches
 {
-    public const string HUG = "hug", LONG_HUG = "long hug", KISS = "kiss", COMFORT = "comfort", HOLD_HANDS = "hold hands", CUDDLE = "cuddle", HIGH_FIVE = "high five", PICK_UP = "pick up", SHOVE = "shove", DANCE = "dance";
+    public const string HUG = "hug", LONG_HUG = "long hug", KISS = "kiss", COMFORT = "comfort", HOLD_HANDS = "hold hands", CUDDLE = "cuddle", HIGH_FIVE = "high five", PICK_UP = "pick up", SHOVE = "shove", CUFF = "cuff", DANCE = "dance";
 
-    public static readonly string[] ALL = { HUG, LONG_HUG, KISS, COMFORT, HOLD_HANDS, CUDDLE, HIGH_FIVE, PICK_UP, SHOVE, DANCE };
+    public static readonly string[] ALL = { HUG, LONG_HUG, KISS, COMFORT, HOLD_HANDS, CUDDLE, HIGH_FIVE, PICK_UP, SHOVE, DANCE, CUFF };
     /// <summary>Between two grown people who may be more than friends, or not at all.</summary>
     static readonly HashSet<string> ROMANTIC = new() { KISS, HOLD_HANDS, CUDDLE, DANCE };
 
@@ -29,7 +29,7 @@ public static class Touches
     /// A kind there is no touch for is none.
     /// </summary>
     public static bool AgesAllow(string kind, bool leadGrown, bool otherGrown) =>
-        IsRomantic(kind) ? leadGrown && otherGrown : kind switch { SHOVE => leadGrown == otherGrown, PICK_UP => leadGrown && !otherGrown, _ => System.Array.IndexOf(ALL, kind) >= 0 };
+        IsRomantic(kind) ? leadGrown && otherGrown : kind switch { SHOVE => leadGrown == otherGrown, PICK_UP => leadGrown && !otherGrown, CUFF => leadGrown && otherGrown, _ => System.Array.IndexOf(ALL, kind) >= 0 };
 
     /// <summary>May these two do this at all?</summary>
     public static bool Allows(World world, Agent a, Agent b, string kind)
