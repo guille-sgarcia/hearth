@@ -346,7 +346,14 @@ public static class Errands
         var turn = person ? Math.Atan2(agent.X - to.X, agent.Z - to.Z) : at * 2.1;
         var far = person ? 0.95 : alone ? 0 : 0.75;
         var spot = Clear(to.X + Math.Sin(turn) * far, to.Z + Math.Cos(turn) * far, to.Story) ?? Clear(to.X, to.Z, to.Story) ?? new Spot(to.X, to.Z);
-        if (agent.Action is { Type: "go", Next.Type: "idle" } going && going.Next.Label == errand.Label && going.Waypoints is { Count: > 0 } way && JsMath.Hypot(way[^1].X - spot.X, way[^1].Z - spot.Z) < 1.2) return;
+        if (agent.Action is { Type: "go", Next.Type: "idle" } going && going.Next.Label == errand.Label && going.Waypoints is { Count: > 0 } way)
+        {
+            if (JsMath.Hypot(way[^1].X - spot.X, way[^1].Z - spot.Z) < 1.2) return;
+            // A moving host changed the destination. Measure progress from the new route
+            // while still counting time spent stuck in the same spot.
+            if (person && agent.Life?.Walk is { } watch && watch.Key == errand.Label)
+                watch.Key = "";
+        }
         // They are expected: nobody is left on the step.
         if (Layout.InsideClosedHouse(to.X, to.Z)?.Id is { } house && world.Households.FirstOrDefault((home) => home.HomeChunkId == house) is { } host && host.Id != agent.HouseholdId && !Households.IsGuest(world, agent.Id, host.Id))
         {
