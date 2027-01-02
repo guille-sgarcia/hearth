@@ -32,7 +32,7 @@ def tube(c,path,r=.018):
 
 
 def disc(c,x,y,z,r,h,up=False,m=metal):
-    p.disc(m,c,x-76,y,z+19,r,h,24,up)
+    p.disc(m,c,x-76,y,z+19,r,h,22,up)
 
 
 def board(x,z,side=False):
@@ -411,5 +411,9 @@ meta = {'class':'building','source':'art/fittings/station.py','far':'levels','ma
         'contacts':{'floor':[0,0,0],'desk':[0,1,3.55],'lab':[-5,.9,-4.98],
                     'board':[-7.62,1.45,3.8],'interview':[5.5,.76,3.8],
                     'bunk':[.6,.46,-2.5],'notice':[3,1.45,6.6]}}
+# Godot enables vertex colours on shared materials used after the first
+# surface. Lead WallArt with enamel so both it and the masonry qualify.
+art = p.groups['WallArt']
+art[stone] = art.pop(stone)
 p.save(path,{},'building')
 (ROOT/path).with_suffix('.model.json').write_text(json.dumps(meta,indent=2)+'\n')
