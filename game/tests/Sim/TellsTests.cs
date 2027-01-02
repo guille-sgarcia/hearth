@@ -340,7 +340,10 @@ public class TellsTests : IDisposable
         me = world.Agents.First((agent) => agent.Role == "player");
         Assert.Equal(loaded, Words(world, me));
         // Six hours on, and somebody living has been out of sight for as long.
-        var living = world.Agents.First((agent) => agent != me && Grown.Is(agent) && Hearth.Core.Sim.Relationships.RelationshipsFor(world, me.Id).Any((row) => row.Other == agent));
+        // (Nobody the house has before its eyes: of them it says what they are doing.)
+        var eyes = world.Agents.Where((agent) => agent.HouseholdId == me.HouseholdId).ToList();
+        var living = world.Agents.First((agent) => agent != me && Grown.Is(agent) &&
+            eyes.All((eye) => eye == agent || Trail.PlaceOf(eye) != Trail.PlaceOf(agent) && double.Hypot(eye.X - agent.X, eye.Z - agent.Z) > Sight.RANGE) && Hearth.Core.Sim.Relationships.RelationshipsFor(world, me.Id).Any((row) => row.Other == agent));
         Crime.StateOf(world).LastSeen[living.Id] = Life.Now(world);
         string Says(string id) => Seen(world, me).Bonds.Find((row) => row.AgentId == id)!.Activity;
         var (was, minute) = (Says(who), world.Clock.Minute);
