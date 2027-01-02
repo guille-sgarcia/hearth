@@ -17,6 +17,8 @@ public sealed class Left : JsObject
     public double At { get; set; }
     public double Seat { get; set; }
     public Economy.Employment? Job { get; set; }
+    /// <summary>The other side of a private conversation in the instant before it ended.</summary>
+    public Action? Reply { get; set; }
     /// <summary>What they chose to do last, and why: a line on their card that no save has.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string? Why { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public string? WhyWhat { get; set; }
@@ -69,6 +71,9 @@ public static class Believed
         };
         // (Whoever is played when it happens: it is not them any more.)
         left.Who.Role = "resident";
+        if (Channels.LiveTalk(agent)?.PartnerId is { } partner &&
+            Life.Find(world, partner)?.Action is { Type: "talk" } reply && reply.PartnerId == id)
+            left.Reply = JsJson.CloneExact(reply);
         // (How they felt is worked out by the minute and never saved: kept here, and worked out once more after a load.)
         if (left.Who.Life is { } theirs && agent.Life is { } was) (theirs.Mood, theirs.Shown, theirs.Feeling) = (was.Mood, was.Shown, was.Feeling);
         if (agent.Life is { } last) (left.Why, left.WhyWhat) = (last.Why, last.WhyWhat);
@@ -119,6 +124,16 @@ public static class Believed
             undo.Add(() => (life.Bonds, life.Promises) = (bonds, promises));
             (life.Bonds, life.Promises) = (bonds.ToList(), promises.ToList());
             foreach (var body in bodies) if (body.Left is { } left) Back(world, left, undo);
+            // Cancellation ends both sides in the simulation. Until the clock advances,
+            // show the same conversation on both cards, without restarting it.
+            foreach (var body in bodies)
+                if (body.At == Life.Now(world) && body.Left is { Reply: { Type: "talk" } reply } left &&
+                    reply.PartnerId == body.Who && Channels.LiveTalk(left.Who)?.PartnerId is { } partner &&
+                    Life.Find(world, partner) is { Action: null } other)
+                {
+                    undo.Add(() => other.Action = null);
+                    other.Action = reply;
+                }
             foreach (var body in bodies) if (body.Left?.Who is { Life: { Feeling: null } } who) Moods.Refresh(world, who);
             return read();
         }

@@ -49,7 +49,7 @@ public static class HudSimCommands
             case HudCommand.SeeTo see when Find(see.AgentId) is { } agent:
                 if (NeedOrder.Send(world, agent, see.Need, see.Now) is { Ok: false, Reason: { } no }) notice?.Invoke(no);
                 break;
-            case HudCommand.Stop stop when Find(stop.AgentId) is { } agent && (Player() is not { } me || HouseholdSay.Shares(me, agent)):
+            case HudCommand.Stop stop when (Find(stop.AgentId) ?? Believed.Unfound(world, stop.AgentId)) is { } agent && (Player() is not { } me || HouseholdSay.Shares(me, agent)):
                 Pressed.Stop(world, agent, stop.Channel, stop.What);
                 break;
             case HudCommand.Drop drop when Find(drop.AgentId) is { } agent:

@@ -27,8 +27,9 @@ public static class Aftermath
         body.Career = career;
         // (As far as anybody knows they are still about.)
         body.Left = Believed.Of(world, target);
-        body.Close = Passing.Depart(world, target, body).Select((row) => new Near { Who = row.Who.Id, How = row.How, Relation = row.Relation }).ToList();
+        // Keep the household's unsold work through the cleanup that runs when somebody leaves.
         state.Bodies.Add(body);
+        body.Close = Passing.Depart(world, target, body).Select((row) => new Near { Who = row.Who.Id, How = row.How, Relation = row.Relation }).ToList();
         // (Nor does the family tree say so until they are found.)
         if (Family.PersonOf(world, target.Id) is { } person) (person.Died, person.Aged) = (null, null);
     }
@@ -61,7 +62,6 @@ public static class Aftermath
         var item = Crime.CaseOf(world, body.CaseId);
         var name = body.Name.Split(' ')[0];
         LaidToRest(world, body, true);
-        state.Bodies.Remove(body);
         if (item == null) return;
         (item.Found, item.FoundBy) = (now, finder?.Id);
         if (finder != null)
@@ -93,6 +93,10 @@ public static class Aftermath
         Passing.Inherit(world, body.Heir, body.Name.Split(' ')[0], body.Marks ?? 0);
         (body.Heir, body.Marks) = (null, null);
         Passing.Closed(world, body.HouseholdId);
+        // Closure was deferred. Forget the maker and any household that has now
+        // disappeared using the same cleanup as a normal death or a reload.
+        world.Life!.Crime!.Bodies.Remove(body);
+        LifeSave.LetGo(world);
     }
 
     // ---- it did not
