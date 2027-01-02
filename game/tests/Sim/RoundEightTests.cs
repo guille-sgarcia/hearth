@@ -399,6 +399,15 @@ public class RoundEightTests : IDisposable
         w.Clock.TimeScale = Time.PACE_SCALE[3];
         while (w.Clock.Day < 6) SimLoop.Simulate(w, 0.2);
         var who = w.Agents.First((a) => a.Id == "idris");
+        // Vacancies change with the town. Set up the late hire and the old wake time explicitly.
+        Actions.CancelAction(w, who);
+        var bed = w.Objects.First(o => o.ChunkId == who.HomeChunkId && o.Kind == "bed");
+        (who.X, who.Z, who.Story) = (bed.UseX, bed.UseZ, bed.Story);
+        who.Channels = null;
+        who.Action = new Hearth.Core.Sim.Action { Type = "use", ObjectId = bed.Id, Verb = "sleep", Clip = "sleep",
+            Stage = "hold", Remaining = 600, UntilRested = false };
+        Lodging.Hire(w, who, "bakery");
+        Assert.True(who.Action.UntilRested);
         var job = Commute.Schedule(w, who);
         Assert.Equal("bakery", job?.Site.CareerId);
         while (w.Clock.Minute < job!.Start) SimLoop.Simulate(w, 0.2);

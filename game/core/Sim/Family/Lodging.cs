@@ -92,7 +92,7 @@ public static class Lodging
         return Workplaces.WORK_SITES.Select((site) => site.CareerId).Distinct().Where((career) => !held.Contains(career) && Catalog.CAREERS.Any((item) => item.Id == career)).ToList();
     }
 
-    static void Hire(World world, Agent agent, string careerId)
+    internal static void Hire(World world, Agent agent, string careerId)
     {
         var site = Workplaces.WORK_SITES.First((item) => item.CareerId == careerId);
         Life.SetEmployment(world, agent.Id, (_, _) => (new Employment { CharacterId = agent.Id, CareerId = careerId, WorkplacePlaceId = site.Id, StepIndex = 0, BlocksOnStep = 0, BankedSimSeconds = 0 }, true));
