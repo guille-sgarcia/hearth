@@ -77,7 +77,7 @@ def grill(path, enamel, shade):
                 m = (0,sin(a),cos(a))
                 row.append(((x,y,z),tuple(-q for q in m) if flip else m,(x*2,j/n),.84+.16*sin(a)))
             rows.append(row)
-        p.grid(coat,col,rows,not flip)
+        p.grid(coat,col,rows,flip)
     for side in (-1,1):
         for x,flip,col in ((.300*side,side>0,shade),(.288*side,side<0,'2f3436')):
             rows = [[((x,.888+(y-.888)*k,z*(.72+.28*k)),((1 if flip else -1),0,0),(z*2,y*2),.80+.2*k) for _,y,z in (at(j,0,.204,.186) for j in range(n+1))] for k in (0,.5,1)]
