@@ -14,6 +14,19 @@ public class JournalTests
     static Agent P(World w, string id) => w.Agents.First((item) => item.Id == id);
 
     [Fact]
+    public void ReloadKeepsTheWholeEveningsVisitsNotJustTheFirst()
+    {
+        var w = Fresh();
+        var first = new JournalEntry { Id = "j1", Kind = "visit", Day = 1, Minute = 900, Text = "One visit." };
+        var both = new JournalEntry { Id = "j1", Kind = "visit", Day = 1, Minute = 1100, Text = "Two visits.", Of = new() { "j1", "j2" } };
+        w.Life!.Journal = new() { Today = new() { first }, Days = new() { new() { Day = 1, Lines = new() { both } } } };
+        var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(w, "2026-01-01T00:00:00.000Z"));
+        var line = loaded.Life!.Journal!.Days.Single().Lines.Single();
+        Assert.Equal(both.Text, line.Text);
+        Assert.Equal(both.Of, line.Of);
+    }
+
+    [Fact]
     public void EveryRecapLineComesFromSomethingRecordedThatDay()
     {
         var w = Worlds.CreateLane(42);
@@ -65,6 +78,8 @@ public class JournalTests
         mira.Life!.Goals ??= new GoalBook();
         Assert.True(LifeGoals.Choose(w, mira, "cook"));
         var book = mira.Life.Goals!;
+        // (The first way of the two it turns: the best cook on the lane.)
+        book.Held[0].Path = "a";
         (book.Cooked, book.Fed, book.CookDays) = (30, 30, 30);
         mira.Skills = new List<Skill> { new() { Id = "cooking", Part = Skills.PART, Tick = 100 } };
         while (LifeGoals.Check(w, mira)) { }
@@ -90,14 +105,15 @@ public class JournalTests
     {
         var w = Fresh();
         var (maren, soren) = (P(w, "maren"), P(w, "soren"));
-        Life.Remember(w, maren, "broken_promise", "Soren never came by like they said", soren.Id, -0.6, 55);
+        var promise = Life.Remember(w, maren, "broken_promise", "Soren never came by like they said", soren.Id, -0.6, 55);
         w.Life!.Bonds.RemoveAll((b) => b.A == "maren" && b.B == "soren");
         w.Life.Bonds.Add(new PairBond { A = "maren", B = "soren", Stage = "acquaintance" });
         foreach (var (a, b) in new[] { ("maren", "soren"), ("soren", "maren") })
         {
             var row = SocialModel.Feelings(w, a, b);
-            (row.Resentment, row.Friendship) = (55, 25);
+            (row.Resentment, row.Friendship) = (42, 25);
         }
+        SocialModel.NudgeFrom(w, maren.Id, soren.Id, promise, ("resentment", 5));
         w.Clock.Minute = 629.9;
         w.Life.Minute = 10 + Math.Floor(Life.Now(w)) - 11;
         w.Clock.Minute = 630;
@@ -251,5 +267,24 @@ public class JournalTests
         foreach (var world in new[] { w, copy }) Journal.Note(world, "cold", 26, "One did not want to talk to the other", tess.Id, adele.Id);
         Assert.Equal(27, w.Life.Journal.Days[^1].Lines[0].Weight);
         Assert.Equal(27, copy.Life!.Journal!.Days[^1].Lines[0].Weight);
+    }
+
+    [Fact]
+    public void TheOldestPageStaysTillMidnightInALoadedGameToo()
+    {
+        var world = Worlds.CreateLane(7);
+        Life.Ensure(world);
+        SimLoop.Simulate(world, 1);
+        world.Clock.Day = 40;
+        world.Clock.Minute = 22 * 60;
+        world.Life!.Minute = Math.Floor(Life.Now(world));
+        var book = world.Life.Journal ??= new JournalState();
+        book.Days.Clear();
+        for (var day = 40 - Journal.KEEP_DAYS; day <= 40; day++)
+            book.Days.Add(new JournalDay { Day = day, Household = "ash", Lines = new() { new JournalEntry { Id = $"j{day}", Day = day, Kind = "row", Text = $"Day {day}.", Weight = 50, Who = new() { "mira" } } } });
+        book.Offered = 40;
+        var copy = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world, "x"));
+        Assert.Equal(book.Days.Select((page) => page.Day), copy.Life!.Journal!.Days.Select((page) => page.Day));
+        foreach (var one in new[] { world, copy }) { Journal.EndDay(one, 40); Assert.Equal((Journal.KEEP_DAYS, 13), (one.Life!.Journal!.Days.Count, one.Life.Journal.Days[0].Day)); }
     }
 }

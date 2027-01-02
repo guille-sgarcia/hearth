@@ -22,6 +22,9 @@ public sealed record HomeCost(string Id, string Label, double Marks);
 /// <summary>Something the purse can buy now: a better piece, a supper sent in, a treat. <paramref name="Why"/>: why not, when it cannot.</summary>
 public sealed record HomeBuy(string Kind, string Target, string Label, string Effect, double Marks, string Why);
 
+/// <summary>A better piece the shop would take back, and for how much.</summary>
+public sealed record HomeSale(string ObjectId, string Label, double Marks);
+
 /// <summary>
 /// What a home costs and what its marks are good for. Each morning at six the food, the upkeep of a home that is
 /// owned and of its better pieces, and the lane's dues on a good day's pay come out of the purse. Nothing here is
@@ -175,9 +178,10 @@ public static class HomePurse
     static int ShelfGrade(World world, string objectId)
     {
         const string built = "raised-";
-        if (!objectId.StartsWith(built, StringComparison.Ordinal) || world.Building is not { } model) return 0;
+        if (!objectId.StartsWith(built, StringComparison.Ordinal)) return 0;
+        foreach (var model in world.Buildings.Values)
         foreach (var piece in model.Furniture)
-            if (piece.Id.Length == objectId.Length - built.Length && objectId.EndsWith(piece.Id, StringComparison.Ordinal)) return Hearth.Core.Building.Catalog.EntryOf(piece)?.Grade ?? 0;
+            if (Builtins.SimId(piece, model) == objectId) return Hearth.Core.Building.Catalog.EntryOf(piece)?.Grade ?? 0;
         return 0;
     }
 
@@ -202,9 +206,27 @@ public static class HomePurse
         foreach (var obj in world.Objects)
         {
             if (obj.ChunkId != agent.HomeChunkId || BetterOf(world, agent, obj) is not { } buy) continue;
-            // (Two beds are told apart by their names.)
-            if (world.Objects.Any((o) => o != obj && o.ChunkId == obj.ChunkId && ObjectActions.FixtureOf(o) == ObjectActions.FixtureOf(obj))) buy = buy with { Label = buy.Label.EndsWith(obj.Label, StringComparison.OrdinalIgnoreCase) ? buy.Label : $"{buy.Label} ({obj.Label.ToLowerInvariant()})" };
+            // (Two beds are told apart by their names; two sinks, that are both only "Sink", by the room they stand in.)
+            var twins = world.Objects.Where((o) => o != obj && o.ChunkId == obj.ChunkId && ObjectActions.FixtureOf(o) == ObjectActions.FixtureOf(obj)).ToList();
+            if (twins.Count > 0)
+            {
+                var named = !buy.Label.EndsWith(obj.Label, StringComparison.OrdinalIgnoreCase);
+                var alike = twins.Exists((o) => o.Label.Equals(obj.Label, StringComparison.OrdinalIgnoreCase));
+                var room = alike ? HomeRooms.RoomAt(world, obj.UseX, obj.UseZ, obj.Story ?? 0)?.Kind ?? "" : "";
+                var which = string.Join(", ", new[] { named ? obj.Label.ToLowerInvariant() : "", room }.Where((word) => word.Length > 0));
+                if (which.Length > 0) buy = buy with { Label = $"{buy.Label} ({which})" };
+            }
             list.Add(buy);
+        }
+        // (Two in one room, or in two bedrooms, are still alike: they are counted, in the order they stand in the house.)
+        foreach (var alike in list.GroupBy((buy) => buy.Label).Where((group) => group.Count() > 1).ToList())
+        {
+            var count = 0;
+            foreach (var buy in alike.ToList())
+            {
+                count++;
+                list[list.IndexOf(buy)] = buy with { Label = buy.Label.EndsWith(')') ? $"{buy.Label[..^1]}, {count})" : $"{buy.Label} ({count})" };
+            }
         }
         return list.OrderBy((buy) => buy.Marks).ToList();
     }
@@ -225,6 +247,25 @@ public static class HomePurse
         return (true, $"{buy.Label}: {char.ToLowerInvariant(buy.Effect[0])}{buy.Effect[1..]}");
     }
 
+    /// <summary>The dearest thing the household bought better, and what the shop gives for it back: half.</summary>
+    internal static HomeSale? Sellable(World world, Agent agent)
+    {
+        if (world.Life?.Purse is not { } book) return null;
+        return world.Objects.Where((obj) => obj.ChunkId == agent.HomeChunkId && book.Better.TryGetValue(obj.Id, out var grade) && grade >= 1 && LINES.ContainsKey(ObjectActions.FixtureOf(obj)))
+            .Select((obj) => new HomeSale(obj.Id, $"{(book.Better[obj.Id] >= 2 ? "fine" : "good")} {LINES[ObjectActions.FixtureOf(obj)].Name}", Math.Floor(Price(LINES[ObjectActions.FixtureOf(obj)], (int)book.Better[obj.Id]) / 2)))
+            .OrderByDescending((sale) => sale.Marks).ThenBy((sale) => sale.ObjectId, StringComparer.Ordinal).FirstOrDefault();
+    }
+
+    /// <summary>It goes back to the shop, and the one before it comes home. (The marks are for whoever asked to pay out.)</summary>
+    internal static bool SellBack(World world, HomeSale sale)
+    {
+        if (world.Life?.Purse is not { } book || !book.Better.TryGetValue(sale.ObjectId, out var grade) || grade < 1) return false;
+        if (grade <= 1) book.Better.Remove(sale.ObjectId); else book.Better[sale.ObjectId] = grade - 1;
+        HomeRooms.Forget(world);
+        return true;
+    }
+    internal const double HygieneBonus = .35;
+
     /// <summary>What a better piece adds to its use this step, over what it gave before.</summary>
     public static void Boost(World world, Agent agent, string? objectId, string verb, string clip, double simMinutes)
     {
@@ -234,7 +275,7 @@ public static class HomePurse
         if (verb == "sleep" && gain.Energy > 0) agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy + gain.Energy * 0.25 * grade * simMinutes);
         if (agent.Motives is not { } side) return;
         if (gain.Fun > 0) side.Fun = Needs.ClampNeed(side.Fun + gain.Fun * 0.25 * grade * simMinutes);
-        if (gain.Hygiene > 0) side.Hygiene = Needs.ClampNeed(side.Hygiene + gain.Hygiene * 0.35 * grade * simMinutes);
+        if (gain.Hygiene > 0) side.Hygiene = Needs.ClampNeed(side.Hygiene + gain.Hygiene * HygieneBonus * grade * simMinutes);
     }
 
     /// <summary>A resident's night in a better bed is this much shorter (minutes): they are rested sooner.</summary>
@@ -314,7 +355,7 @@ public static class HomePurse
     /// <summary>An unplayed household spends too: a better piece now and then, when there is enough by for it.</summary>
     static void Treat(World world, Hearth.Core.Sim.Household home, double today)
     {
-        var agent = world.Agents.FirstOrDefault((a) => a.HouseholdId == home.Id && !LifeStages.Young(LifeStages.StageOf(a)));
+        var agent = world.Agents.FirstOrDefault((a) => a.HouseholdId == home.Id && !LifeStages.Young(LifeStages.StageOf(a)) && !Law.Kept(world, a.Id));
         if (agent == null || Purse(world, home.Id) is not { } purse || Life.Hash(world, home.Id, "buys", today) > 0.4) return;
         var picks = Offers(world, agent).Where((buy) => buy.Marks + KEEP_BY <= purse.Marks).ToList();
         if (picks.Count == 0) return;

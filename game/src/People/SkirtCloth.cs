@@ -72,7 +72,7 @@ public sealed class SkirtCloth : Swing
                 }
             }
         _shell = BodyShell.ForSkirt(person);
-        _cloth = new ClothSolver(n, _shell.Count) { Skin = 0.015f, Friction = 0.2f };
+        _cloth = new ClothSolver(n, _shell.Count, BodyShell.LegBars) { Skin = give > 0.5f ? 0.024f : 0.015f, Friction = 0.2f, Lost = 0.62f };
         var between = new List<(int, int)>();
         int At(int r, int c) => r * Columns + (c + Columns) % Columns;
         // (Seated, what is over the lap is tugged down and drawn in round it: the front has ease lengthwise, the back none.)
@@ -225,6 +225,9 @@ public sealed class SkirtCloth : Swing
             _shell.Pose(_cloth.Body, _world, at.Scale);
             _cloth.Size(at.Scale);
             _cloth.Seat = at.Seat;
+            _cloth.Guests = at.Other is null ? 0 : BodyShell.LegBars;
+            if (at.Other is { } other) BodyShell.Legs(other, _cloth.Body.AsSpan(_shell.Count));
+            if (_cloth.Afresh(dt)) _lap = float.NaN;
             float lap = at.Seat.On && at.Seat.Edge < Ledge.Endless ? 1 : 0;
             _lap = float.IsNaN(_lap) ? lap : Math.Clamp(_lap + (lap > _lap ? 1 : -1) * dt / 0.5f, MathF.Min(lap, _lap), MathF.Max(lap, _lap));
             _cloth.Loosen(Ease(_lap));

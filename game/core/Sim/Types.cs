@@ -14,8 +14,8 @@ namespace Hearth.Core.Sim;
 
 public static class SimSchema
 {
-    /// <summary>2: agents carry `look` and `wearing` (Appearance v2); `appearance` is derived and not saved.</summary>
-    public const double SCHEMA_VERSION = 2;
+    /// <summary>3: edited shells indexed by lot. Schema 2 introduced looks.</summary>
+    public const double SCHEMA_VERSION = 3;
 }
 
 public sealed class NeedValues : JsObject
@@ -101,6 +101,9 @@ public sealed class Memory : JsObject
     public string? From { get; set; }
     /// <summary>Second-hand: the kind the teller's own memory had ("saw_row"), so what the lane says of someone can be read back (null on old saves).</summary>
     public string? Told { get; set; }
+    public string? StoryId { get; set; }
+    /// <summary>The person responsible has already made amends for this specific hurt.</summary>
+    public bool? Repaired { get; set; }
     /// <summary>Weight lost per sim minute; notable memories fade slower than the journal's 0.035.</summary>
     public double? Fade { get; set; }
 
@@ -117,6 +120,7 @@ public sealed class FloorPoint : JsObject
 
 public sealed class QueuedUse : JsObject
 {
+    public string? PantryId { get; set; }
     public string ObjectId { get; set; } = "";
     public string Verb { get; set; } = "";
     public string Clip { get; set; } = "";
@@ -124,6 +128,13 @@ public sealed class QueuedUse : JsObject
     public double Hold { get; set; }
     public bool? UntilRested { get; set; }
     public FloorPoint? To { get; set; }
+    /// <summary>Waits until this is over: "work", "school" or "event" (<see cref="NeedOrder.Bound"/>). Absent: until they are free.</summary>
+    public string? After { get; set; }
+    /// <summary>The sim minute they began to wait outside a bathroom for this (<see cref="Washroom"/>); null otherwise.</summary>
+    public double? Since { get; set; }
+    /// <summary>They could not get there before: how often, and the sim minute before which they do not try again (<see cref="Consent.Later"/>).</summary>
+    public double? Tries { get; set; }
+    public double? From { get; set; }
 }
 
 /// <summary>`{ place: "work", workplaceId } | { place: "home" }`.</summary>
@@ -153,12 +164,14 @@ public sealed class Followup : JsObject
     /// <summary>Keys go in the order they are set, as in the TypeScript literal it stands for.</summary>
     public Followup() { JsonKeyOrder = System.Array.Empty<string>(); }
 
-    public string Type { get => _type; set { if (value != null) JsJson.NoteKey(this, "type"); _type = value; } }
+    public string Type { get => _type; set { if (value != null) JsJson.NoteKey(this, "type"); _type = value!; } }
     string _type = "idle";
     public string? Label { get => _label; set { if (value != null) JsJson.NoteKey(this, "label"); _label = value; } }
     string? _label;
     public string? ObjectId { get => _objectId; set { if (value != null) JsJson.NoteKey(this, "objectId"); _objectId = value; } }
     string? _objectId;
+    public string? PantryId { get => _pantryId; set { if (value != null) JsJson.NoteKey(this, "pantryId"); _pantryId = value; } }
+    string? _pantryId;
     public string? Verb { get => _verb; set { if (value != null) JsJson.NoteKey(this, "verb"); _verb = value; } }
     string? _verb;
     public string? Clip { get => _clip; set { if (value != null) JsJson.NoteKey(this, "clip"); _clip = value; } }
@@ -169,6 +182,9 @@ public sealed class Followup : JsObject
     bool? _untilRested;
     public string? PartnerId { get => _partnerId; set { if (value != null) JsJson.NoteKey(this, "partnerId"); _partnerId = value; } }
     string? _partnerId;
+    /// <summary>How often they set out for it before and could not get there (<see cref="QueuedUse.Tries"/>).</summary>
+    public double? Tries { get => _tries; set { if (value != null) JsJson.NoteKey(this, "tries"); _tries = value; } }
+    double? _tries;
     public CommuteAim? Aim { get => _aim; set { if (value != null) JsJson.NoteKey(this, "aim"); _aim = value; } }
     CommuteAim? _aim;
     public string? By { get => _by; set { if (value != null) JsJson.NoteKey(this, "by"); _by = value; } }
@@ -199,7 +215,7 @@ public sealed class Action : JsObject
     /// <summary>Keys go in the order they are set, as in the TypeScript literal it stands for.</summary>
     public Action() { JsonKeyOrder = System.Array.Empty<string>(); }
 
-    public string Type { get => _type; set { if (value != null) JsJson.NoteKey(this, "type"); _type = value; } }
+    public string Type { get => _type; set { if (value != null) JsJson.NoteKey(this, "type"); _type = value!; } }
     string _type = "";
     // go / ride
     public List<Waypoint>? Waypoints { get => _waypoints; set { if (value != null) JsJson.NoteKey(this, "waypoints"); _waypoints = value; } }
@@ -219,6 +235,8 @@ public sealed class Action : JsObject
     // use
     public string? ObjectId { get => _objectId; set { if (value != null) JsJson.NoteKey(this, "objectId"); _objectId = value; } }
     string? _objectId;
+    public string? PantryId { get => _pantryId; set { if (value != null) JsJson.NoteKey(this, "pantryId"); _pantryId = value; } }
+    string? _pantryId;
     public string? Verb { get => _verb; set { if (value != null) JsJson.NoteKey(this, "verb"); _verb = value; } }
     string? _verb;
     public string? Clip { get => _clip; set { if (value != null) JsJson.NoteKey(this, "clip"); _clip = value; } }
@@ -240,6 +258,10 @@ public sealed class Action : JsObject
     public string? PartnerId { get => _partnerId; set { if (value != null) JsJson.NoteKey(this, "partnerId"); _partnerId = value; } }
     string? _partnerId;
     // shift
+    public PoliceOrder? PoliceOrder { get => _policeOrder; set { if (value != null) JsJson.NoteKey(this, "policeOrder"); _policeOrder = value; } }
+    PoliceOrder? _policeOrder;
+    public List<string>? PoliceWait { get => _policeWait; set { if (value != null) JsJson.NoteKey(this, "policeWait"); _policeWait = value; } }
+    List<string>? _policeWait;
     public string? WorkplaceId { get => _workplaceId; set { if (value != null) JsJson.NoteKey(this, "workplaceId"); _workplaceId = value; } }
     string? _workplaceId;
     public double? Banked { get => _banked; set { if (value != null) JsJson.NoteKey(this, "banked"); _banked = value; } }
@@ -247,6 +269,11 @@ public sealed class Action : JsObject
     // ride
     public CommuteAim? Aim { get => _aim; set { if (value != null) JsJson.NoteKey(this, "aim"); _aim = value; } }
     CommuteAim? _aim;
+    // ride on the lane (Road/Actions.Rides.cs): metres driven and metres a second. Absent in saves from before cars kept to the road.
+    public double? Along { get => _along; set { if (value != null) JsJson.NoteKey(this, "along"); _along = value; } }
+    double? _along;
+    public double? Speed { get => _speed; set { if (value != null) JsJson.NoteKey(this, "speed"); _speed = value; } }
+    double? _speed;
     // linger (Town/Happenings): the happening this person is at
     public string? EventId { get => _eventId; set { if (value != null) JsJson.NoteKey(this, "eventId"); _eventId = value; } }
     string? _eventId;
@@ -309,6 +336,7 @@ public sealed class Carried : JsObject
 
 public sealed class Agent : JsObject
 {
+    internal (Commute.DepartureKey Key, double LeaveBy)? EarlyDeparture;
     // Optional keys note themselves when first set, so a save lists them in the order the
     // TypeScript object gained them (see JsJson.NoteKey).
     public string Id { get; set; } = "";
@@ -368,6 +396,9 @@ public sealed class Agent : JsObject
     /// <summary>Moodlets, wants, fears and standing (core/Sim/Life). Missing on old saves; made on the first life tick.</summary>
     public AgentLife? Life { get => _life; set { if (value != null) JsJson.NoteKey(this, "life"); _life = value; } }
     AgentLife? _life;
+    /// <summary>The name of their wool in the interface (<see cref="Look.Wools"/>). Missing on old saves; chosen when the interface first shows them.</summary>
+    public string? Wool { get => _wool; set { if (value != null) JsJson.NoteKey(this, "wool"); _wool = value; } }
+    string? _wool;
 }
 
 public sealed class Block : JsObject
@@ -494,12 +525,29 @@ public sealed class World : JsObject
     public EconomyState Economy { get; set; } = null!;
     public double EconomyRemainder { get; set; }
     public CityRelationships BondCity { get; set; } = null!;
-    public HouseholdModel Building { get; set; } = null!;
+    public Dictionary<string, HouseholdModel> Buildings { get; set; } = new();
+    public Dictionary<string, string> PlotOwners { get; set; } = new();
+    public string BuildingLot { get; set; } = "cinder-green";
+
+    /// <summary>The current workbench for single-lot tools. Also reads the schema 2 building.</summary>
+    public HouseholdModel Building
+    {
+        get => Buildings.GetValueOrDefault(BuildingLot)!;
+        set
+        {
+            if (value == null) return;
+            BuildingLot = value.AdoptedStructureId ?? value.ResidencePlaceId;
+            Buildings[BuildingLot] = value;
+        }
+    }
     public double BuildRevision { get; set; }
     public DutyState Duties { get; set; } = new();
     public double? ShopBank { get; set; }
     /// <summary>Bond stages, promises, house tidiness and the lane's story log (core/Sim/Life). Missing on old saves.</summary>
     public LifeState? Life { get; set; }
+    internal DirectedFeelings? PreviewFeelings;
+    internal bool PreviewingOffer;
+    internal SocialMenu? PreviewMenu;
     /// <summary>
     /// Runs the sim without the life layer (memories that matter, moodlets, wants, bond arcs, life
     /// stages): the base sim as the TypeScript build ran it, for the parity traces. Not stored.
@@ -510,15 +558,29 @@ public sealed class World : JsObject
     public TownState? Town { get; set; }
     /// <summary>The creator's saved looks (the library's JSON text), kept in the save slot as well as on disk. Null on a save from before it.</summary>
     public string? Looks { get; set; }
+    /// <summary>
+    /// Which game this is, so its autosaves take only each other's places (<see cref="Hearth.Core.Menu.SaveSlots.NextAuto"/>).
+    /// Given at a game's first save; null until then, and on a save from before it.
+    /// </summary>
+    public string? Game { get; set; }
     /// <summary>Camera on the ground plane. Not stored.</summary>
     [JsonIgnore]
     public Watch? Watch { get; set; }
+    /// <summary>Recent knocks when visitors call at a house door (for spatial knock sound). Not stored.</summary>
+    [JsonIgnore]
+    public List<DoorKnock> DoorKnocks { get; } = new();
 }
+
+/// <summary>One visitor calling at a house door (transient view audio cue; never serialized).</summary>
+public readonly record struct DoorKnock(string AgentId, double X, double Z, double Story, double Stamp);
 
 // ---- social/types.ts
 
 public sealed class DirectedFeelings : JsObject
 {
+    public List<BondChange>? Contributions { get; set; }
+    // Daily easing since the current feud started, in remaining resentment points.
+    public double? TimeRelief { get; set; }
     public string From { get; set; } = "";
     public string To { get; set; } = "";
     public double Friendship { get; set; }
@@ -600,6 +662,7 @@ public sealed class Point2 : JsObject
 
 public sealed class Conversation : JsObject
 {
+    public List<BondChange>? PendingFeelings { get; set; }
     public string Id { get; set; } = "";
     public List<string> MemberIds { get; set; } = new();
     public Point2 Center { get; set; } = new();
@@ -625,6 +688,7 @@ public sealed class SocialMark : JsObject
     public string OfferId { get; set; } = "";
     public string Result { get; set; } = "";
     public string? Instead { get; set; }
+    public string? MemoryId { get; set; }
 }
 
 public sealed class GatheringMark : JsObject

@@ -25,23 +25,166 @@ public sealed record StairPortal
     public Vec2 Land { get; init; }
 }
 
-public sealed record FieldTerrain(string Id, string Kind, double X, double Z, double Radius, double Height);
+public sealed record FieldTerrain(string Id, string Kind, double X, double Z, double Radius, double Height)
+{
+    // Taper both cuts and fills to level ground at the foundation. Keep the
+    // nearby floor outlines with the patch so previews need no live walk field.
+    readonly List<List<Vec2>> _foundations = new();
+    // Limit the combined fill or cut. A difference of distance-to-wall
+    // cannot exceed distance travelled, so the taper itself never blocks
+    // a half-metre grid step, even when several rises coincide.
+    public const double Grade = Occupy.STEP_HEIGHT * .98 / Sim.Layout.CELL;
+    const double Apron = .2;
+
+    public static List<FieldTerrain> Of(HouseholdModel model, List<FloorPlate>? floors = null) =>
+        All([model], floors);
+
+    // Derive the foundation from the walls, including public buildings that
+    // have no house record. A hedge does not enclose a building.
+    static IEnumerable<(string Id, List<Vec2> Polygon)> Buildings()
+    {
+        foreach (var walls in Sim.Layout.WALLS.Where(w => w.Surface != "hedge").GroupBy(w => w.StructureId))
+        {
+            var left = walls.Min(w => w.X - w.Sx / 2);
+            var right = walls.Max(w => w.X + w.Sx / 2);
+            var top = walls.Min(w => w.Z - w.Sz / 2);
+            var bottom = walls.Max(w => w.Z + w.Sz / 2);
+            yield return (walls.Key, [new(left, top), new(right, top), new(right, bottom), new(left, bottom)]);
+        }
+    }
+
+    // What the lane file stands in the yards and nobody can move: doorsteps, planters, Ash House's garden table, its bird
+    // bath, mailbox, bin and hose reel. They are drawn at the lane's own level.
+    static readonly Sim.Box[] Fixed =
+    {
+        new(10, 2.5, 2.1, .7), new(-12.5, 2.4, 1.5, .7), new(-29, 2.9, 1.5, 1.7),
+        new(7.8, 1.9, .5, .5), new(12.2, 1.9, .5, .5), new(7.8, -10.9, .5, .5), new(12.2, -10.9, .5, .5),
+        new(-31.2, -10.9, .5, .5), new(-26.8, -10.9, .5, .5), new(-14.7, -10.9, .5, .5), new(-10.3, -10.9, .5, .5),
+        new(23.8, -10.9, .5, .5), new(28.2, -10.9, .5, .5),
+        new(10, 14.2, 2.4, .8), new(3.2, 3.7, .5, .5), new(7.4, 1.6, .6, .3), new(12.6, 1.8, .5, .5), new(16.4, 8.1, .4, .5),
+    };
+
+    // The road and its two pavements, which are drawn flat (curb_north and curb_south in the lane file), and the cars on it.
+    static readonly (double West, double East, double South, double North) Street = (Sim.Road.WEST, Sim.Road.EAST, -10.55, -1);
+
+    // The lawn is level round these as it is round a wall, so an old save's hill neither buries nor undermines them.
+    // A piece the house has taken in as its own is drawn where the ground is instead.
+    static IEnumerable<List<Vec2>> Standing(IReadOnlyCollection<HouseholdModel> models)
+    {
+        static List<Vec2> Outline(double x, double z, double sx, double sz) =>
+            [new(x - sx / 2, z - sz / 2), new(x + sx / 2, z - sz / 2), new(x + sx / 2, z + sz / 2), new(x - sx / 2, z + sz / 2)];
+        foreach (var box in Fixed) yield return Outline(box.X, box.Z, box.Sx, box.Sz);
+        yield return Outline((Street.West + Street.East) / 2, (Street.North + Street.South) / 2, Street.East - Street.West, Street.North - Street.South);
+        foreach (var hedge in Sim.Layout.WALLS)
+            if (hedge.Surface == "hedge") yield return Outline(hedge.X, hedge.Z, hedge.Sx, hedge.Sz);
+        foreach (var prop in Sim.Layout.PROP_TEMPLATES)
+            if (prop.Block is { } block && (prop.Story ?? 0) == 0 && Sim.Layout.InsideClosedHouse(prop.X, prop.Z) == null &&
+                !models.Any(m => Sim.Builtins.Governed(m, prop.Id))) yield return Outline(prop.X, prop.Z, block.Sx, block.Sz);
+        foreach (var model in models) if (Steps(model) is { } steps) yield return steps;
+    }
+
+    /// <summary>How far the steps drawn before a plot's outside door reach from the sill, and half their width.</summary>
+    public const double StepsReach = .93, StepsHalf = 1.02;
+
+    /// <summary>The steps the game draws before the door somebody built on a plot (HouseholdView.Walk).</summary>
+    static List<Vec2>? Steps(HouseholdModel model)
+    {
+        if (Sim.HomePlots.Entrance(model) is not { } door) return null;
+        var inside = Geom.LocalToCity(model.CityAnchor, new(door.Inside.X, door.Inside.Z));
+        var outside = Geom.LocalToCity(model.CityAnchor, new(door.Outside.X, door.Outside.Z));
+        var length = Geom.Dist(inside, outside);
+        double ux = (outside.X - inside.X) / length, uz = (outside.Z - inside.Z) / length;
+        // (Inside is three quarters of a metre behind the sill.)
+        Vec2 At(double along, double across) => new(inside.X + ux * (.75 + along) - uz * across, inside.Z + uz * (.75 + along) + ux * across);
+        List<Vec2> corners = [At(0, -StepsHalf), At(StepsReach, -StepsHalf), At(StepsReach, StepsHalf), At(0, StepsHalf)];
+        if (Math.Abs(ux) > 1e-9 && Math.Abs(uz) > 1e-9) return corners;
+        double left = corners.Min(p => p.X), right = corners.Max(p => p.X), top = corners.Min(p => p.Z), bottom = corners.Max(p => p.Z);
+        return [new(left, top), new(right, top), new(right, bottom), new(left, bottom)];
+    }
+
+    public static List<FieldTerrain> All(IReadOnlyCollection<HouseholdModel> models, List<FloorPlate>? floors = null)
+    {
+        if (!models.Any(m => m.Terrain is { Count: > 0 })) return new();
+        var patches = models.SelectMany(m => m.Terrain ?? new()).ToList();
+        var outlines = floors?.Where(f => f.Story == 0).Select(f => f.Polygon).ToList() ?? new();
+        foreach (var model in models)
+        {
+            Vec2 City(Vec2 point) => Geom.LocalToCity(model.CityAnchor, point);
+            if (floors == null)
+                foreach (var poly in Stories.WalkablePolygons(model, 0)) outlines.Add(poly.ConvertAll(City));
+            foreach (var wall in model.Walls)
+                if (Stories.StoryOf(wall.Story) == 0) outlines.Add([City(wall.A), City(wall.B)]);
+        }
+        foreach (var (id, polygon) in Buildings())
+            if (!models.Any(m => m.AdoptedStructureId == id)) outlines.Add(polygon);
+        outlines.AddRange(Standing(models));
+        var result = new List<FieldTerrain>();
+
+        foreach (var p in patches)
+        {
+            var t = new FieldTerrain(p.Id, p.Kind, p.X, p.Z, p.Radius, p.Height);
+            var sum = patches.Where(q => Math.Abs(q.X - p.X) <= p.Radius + q.Radius &&
+                Math.Abs(q.Z - p.Z) <= p.Radius + q.Radius).Sum(q => Math.Abs(q.Height));
+            var reach = p.Radius + Apron + sum / Grade;
+            foreach (var poly in outlines)
+                if (poly.Count > 0 && poly.Min(v => v.X) < p.X + reach && poly.Max(v => v.X) > p.X - reach
+                    && poly.Min(v => v.Z) < p.Z + reach && poly.Max(v => v.Z) > p.Z - reach)
+                    t._foundations.Add(poly);
+            result.Add(t);
+        }
+        return result;
+    }
+
+    public bool SameShape(FieldTerrain other) =>
+        Id == other.Id && Kind == other.Kind && X == other.X && Z == other.Z && Radius == other.Radius && Height == other.Height &&
+        _foundations.Count == other._foundations.Count && _foundations.Zip(other._foundations).All(pair => pair.First.SequenceEqual(pair.Second));
+
+    public double Limit(double x, double z)
+    {
+        var point = new Vec2(x, z);
+        double nearest = double.PositiveInfinity;
+        foreach (var poly in _foundations)
+        {
+            if (poly.Count == 4 && poly[0].X == poly[3].X && poly[1].X == poly[2].X &&
+                poly[0].Z == poly[1].Z && poly[2].Z == poly[3].Z && poly[0].X <= poly[2].X && poly[0].Z <= poly[2].Z)
+            {
+                var dx = x - Math.Clamp(x, poly[0].X, poly[2].X);
+                var dz = z - Math.Clamp(z, poly[0].Z, poly[2].Z);
+                nearest = Math.Min(nearest, Math.Sqrt(dx * dx + dz * dz));
+                continue;
+            }
+            if (Geom.PointInPolygon(point, poly)) return 0;
+            for (int i = 0; i < poly.Count; i++)
+                nearest = Math.Min(nearest, Geom.DistToSegment(poly[i], poly[(i + 1) % poly.Count], point));
+        }
+        return Math.Max(0, nearest - Apron) * Grade;
+    }
+}
 
 public sealed record FieldAddress(string Id, string Name, double X, double Z);
 
 public sealed record WalkField
 {
-    public string? OmitStructureId { get; init; }
+    public HashSet<string> OmitStructures { get; init; } = new();
+    public Dictionary<string, Hearth.Core.Sim.PlotDoor> Entries { get; } = new();
+    public List<WalkField>? Lots { get; init; }
     /// <summary>The layout pieces the shell carries itself (<see cref="HouseholdModel.Builtins"/>), whose baked footprints go.</summary>
     public HashSet<string>? OmitPieces { get; init; }
     public List<SolidSpan> Solids { get; init; } = new();
     /// <summary>The solids that are walls (no furniture, no rails): what stops a look as well as a step.</summary>
     public List<SolidSpan> Walls { get; init; } = new();
+    /// <summary>What a happening has on the Green now (<see cref="Hearth.Core.Sim.OnTheGreen"/>), and the ground it takes. Not among the solids: those belong to houses, and lift whoever is near onto a foundation.</summary>
+    public List<Hearth.Core.Sim.Standing> Standing { get; init; } = new();
+    public List<SolidSpan> StandingSolids { get; init; } = new();
     public List<FloorPlate> Floors { get; init; } = new();
     public List<StairPortal> Stairs { get; init; } = new();
     public List<FieldTerrain> Terrain { get; init; } = new();
+    /// <summary>What each piece out on a shaped lawn stands on; empty while the lawn is level.</summary>
+    public List<Stand> Stands { get; init; } = new();
     public List<FieldAddress> Addresses { get; init; } = new();
     public double Foundation { get; init; }
+    /// <summary>The Bellows stands (<see cref="Hearth.Core.Sim.ClubPlan"/>): the played lane, not the parity world.</summary>
+    public bool Club { get; init; }
 }
 
 /// <summary>A walker the stair can move between stories.</summary>
@@ -65,7 +208,23 @@ public static class Occupy
     /// <summary>Treads in the straight and return kits. The walker uses the same count the mesh draws.</summary>
     public const double FLIGHT_TREADS = 8;
 
-    private static WalkField field = new();
+    static WalkField published = new();
+    [ThreadStatic] static WalkField? preview;
+    static WalkField field => preview ?? published;
+
+    // Build checks and the moving van try layouts that must never appear in
+    // the renderer, another thread's routes, or the next simulation step.
+    internal static T Preview<T>(HouseholdModel model, Func<T> inspect)
+    {
+        var previous = preview;
+        var next = FieldFromModel(model);
+        next = next with { OmitPieces = next.OmitPieces ?? new HashSet<string>() };
+        next.OmitPieces.Add(Hearth.Core.Sim.Layout.UNDRAWN);
+        if (Hearth.Core.Sim.HomePlots.Entrance(model) is { } entry) next.Entries[model.ResidencePlaceId] = entry;
+        preview = WithAshLoft(next);
+        try { return Hearth.Core.Sim.Grid.InPreview(inspect); }
+        finally { preview = previous; }
+    }
 
     static Occupy()
     {
@@ -112,11 +271,15 @@ public static class Occupy
         };
     }
 
-    public static void SetWalkField(WalkField? next) => field = WithAshLoft(next ?? new WalkField());
+    public static void SetWalkField(WalkField? next) => published = WithAshLoft(next ?? new WalkField());
+
+    /// <summary>The same ground with these things on it. A new field, so that every answer kept about the old one goes.</summary>
+    internal static void PutUp(List<Hearth.Core.Sim.Standing> standing, List<SolidSpan> solids) =>
+        published = published with { Standing = standing, StandingSolids = solids };
 
     public static WalkField WalkField() => field;
 
-    public static string? OmittedStructure() => field.OmitStructureId;
+    public static HashSet<string> OmittedStructures() => field.OmitStructures;
 
     public static IReadOnlyCollection<string>? OmittedPieces() => field.OmitPieces;
 
@@ -127,7 +290,7 @@ public static class Occupy
     public const double PIECE_CLEARANCE = 0.06;
 
     /// <summary>Whether a piece stands in the way of a walker: everything on the floor, not rugs, what hangs on a wall or what stands on a table.</summary>
-    public static bool Blocks(FurniturePiece piece) => Catalog.MountOf(piece) is not ("flat" or "wall" or "top");
+    public static bool Blocks(FurniturePiece piece) => Catalog.MountOf(piece) is not ("flat" or "wall" or "top" or "ceiling");
 
     /// <summary>A piece's footprint as a solid span (a capsule along its long side), shrunk by the clearance, in house-local metres.</summary>
     public static (Vec2 A, Vec2 B, double Thickness) PieceSpan(FurniturePiece piece, double clearance = PIECE_CLEARANCE)
@@ -215,7 +378,7 @@ public static class Occupy
         {
             var doors = model.Openings
                 .Where((opening) => opening.WallId == wall.Id && opening.Kind == "door")
-                .Select((opening) => (opening.Along, opening.Width))
+                .Select(LaneOpenings.Passage)
                 .ToList();
             foreach (var span in SolidSpans(wall, doors))
             {
@@ -266,24 +429,51 @@ public static class Occupy
         }
         return new WalkField
         {
-            OmitStructureId = model.AdoptedStructureId,
+            OmitStructures = model.AdoptedStructureId is { } id ? new() { id } : new(),
             OmitPieces = model.AdoptedStructureId != null && model.Builtins is { Count: > 0 } taken ? new HashSet<string>(taken) : null,
             Solids = solids,
             Walls = walls,
             Floors = floors,
             Stairs = model.Stairs.Select((stair) => PortalFor(model, stair)).ToList(),
-            Terrain = (model.Terrain ?? new List<TerrainPatch>()).Select((patch) => new FieldTerrain(patch.Id, patch.Kind, patch.X, patch.Z, patch.Radius, patch.Height)).ToList(),
+            Terrain = FieldTerrain.Of(model, floors),
             Addresses = (model.Addresses ?? new List<AddressClaim>()).Select((claim) => new FieldAddress(claim.Id, claim.Name, claim.X, claim.Z)).ToList(),
             Foundation = model.Foundation?.Height ?? 0,
         };
     }
 
-    public static void PublishModel(HouseholdModel? model, bool ashBath = false, bool openLawn = false)
+    public static bool Placed(HouseholdModel model) => model.AdoptedStructureId != null ||
+        model.Walls.Count + (model.Terrain?.Count ?? 0) + (model.Addresses?.Count ?? 0) + (model.Floors?.Count ?? 0) + model.Stairs.Count > 0;
+
+    public static void PublishModel(HouseholdModel? model, bool ashBath = false, bool openLawn = false) =>
+        PublishModels(model != null && Placed(model) ? new[] { model } : Array.Empty<HouseholdModel>(), ashBath, openLawn);
+
+    public static void PublishModels(IEnumerable<HouseholdModel> models, bool ashBath, bool openLawn, bool club = false)
     {
-        var placed = model != null &&
-            model.Walls.Count + (model.Terrain?.Count ?? 0) + (model.Addresses?.Count ?? 0) + (model.Floors?.Count ?? 0) + model.Stairs.Count > 0;
-        var next = placed && model != null ? FieldFromModel(model) : new WalkField();
+        var placed = models.ToList();
+        var lots = placed.Select(FieldFromModel).ToList();
+        var next = lots.Count == 1 ? lots[0] : new WalkField
+        {
+            Lots = lots,
+            OmitStructures = lots.SelectMany(l => l.OmitStructures).ToHashSet(),
+            OmitPieces = lots.Where(l => l.OmitPieces != null).SelectMany(l => l.OmitPieces!).ToHashSet(),
+            Solids = lots.SelectMany(l => l.Solids).ToList(),
+            Walls = lots.SelectMany(l => l.Walls).ToList(),
+            Floors = lots.SelectMany(l => l.Floors).ToList(),
+            Stairs = lots.SelectMany(l => l.Stairs).ToList(),
+            Terrain = FieldTerrain.All(placed, lots.SelectMany(l => l.Floors).ToList()),
+            Addresses = lots.SelectMany(l => l.Addresses).ToList(),
+        };
+        if (next.Terrain.Count > 0)
+            foreach (var lot in placed)
+            {
+                var floors = Stories.WalkablePolygons(lot, 0);
+                foreach (var piece in lot.Furniture)
+                    if (Catalog.MountOf(piece) != "flat" && YardGround.Of(lot, piece, next.Terrain, floors) is { } stand) next.Stands.Add(stand);
+            }
+        foreach (var shell in placed)
+            if (Hearth.Core.Sim.HomePlots.Entrance(shell) is { } entry) next.Entries[shell.ResidencePlaceId] = entry;
         if (openLawn) next = next with { OmitPieces = new HashSet<string>(next.OmitPieces ?? new HashSet<string>()) { Hearth.Core.Sim.Layout.UNDRAWN } };
+        if (club) next = Hearth.Core.Sim.ClubPlan.Close(next);
         SetWalkField(ashBath ? AshBath.Close(next) : next);
     }
 
@@ -313,6 +503,41 @@ public static class Occupy
         return null;
     }
 
+    // Sampling every five centimetres along a path used to visit every solid in
+    // every house. Index the whole published field, including neighbouring lots.
+    // Clamp outlying coordinates into the edge buckets so no span is lost.
+    sealed class NearbySolids
+    {
+        public const double Margin = 0.5;
+        readonly Dictionary<int, List<SolidSpan>> cells = new();
+        public readonly List<SolidSpan> Source;
+        static int Cell(double v) => (int)Math.Floor(Math.Clamp(v, -256, 256) / 2);
+        static int Key(int x, int z) => x + z * 257;
+
+        public NearbySolids(List<SolidSpan> solids)
+        {
+            Source = solids;
+            foreach (var span in solids)
+            {
+                var pad = span.Thickness / 2 + Margin + 1e-6;
+                var right = Cell(Math.Max(span.A.X, span.B.X) + pad);
+                var bottom = Cell(Math.Max(span.A.Z, span.B.Z) + pad);
+                for (int z = Cell(Math.Min(span.A.Z, span.B.Z) - pad); z <= bottom; z++)
+                    for (int x = Cell(Math.Min(span.A.X, span.B.X) - pad); x <= right; x++)
+                    {
+                        var key = Key(x, z);
+                        if (!cells.TryGetValue(key, out var list)) cells[key] = list = new();
+                        list.Add(span);
+                    }
+            }
+        }
+
+        public List<SolidSpan>? At(Vec2 point) => cells.GetValueOrDefault(Key(Cell(point.X), Cell(point.Z)));
+    }
+
+    [ThreadStatic] static NearbySolids? liveSolids;
+    [ThreadStatic] static NearbySolids? previewSolids;
+
     /// <summary>True when the city point cannot be stepped on at this story.</summary>
     public static bool LiveBlocked(Vec2 point, double story, double radius = 0)
     {
@@ -322,39 +547,79 @@ public static class Occupy
             foreach (var plate in field.Floors) if (plate.Story == story && Geom.PointInPolygon(point, plate.Polygon)) { inside = true; break; }
             if (!inside && OnStair(point, story) == null) return true;
         }
-        foreach (var span in field.Solids)
+        var solids = field.Solids;
+        if (radius <= NearbySolids.Margin && solids.Count >= 16)
+        {
+            ref var index = ref (preview == null ? ref liveSolids : ref previewSolids);
+            if (index?.Source != solids) index = new NearbySolids(solids);
+            if (index.At(point) is not { } near) return false;
+            solids = near;
+        }
+        foreach (var span in solids)
         {
             if (span.Story != story) continue;
             if (HitsSpan(span, point, radius)) return true;
         }
-        return false;
+        if (story != 0) return false;
+        foreach (var span in field.StandingSolids) if (HitsSpan(span, point, radius)) return true;
+        return field.Club && Hearth.Core.Sim.ClubPlan.Blocks(point, radius);
     }
 
-    public static double TerrainHeight(double x, double z)
+    public static double TerrainHeight(double x, double z) => TerrainHeight(field.Terrain, x, z);
+
+    /// <summary>The ground a seat out in the yard is measured from: the level its piece stands on, or the lawn.</summary>
+    public static double SeatGround(double x, double z)
+    {
+        foreach (var stand in field.Stands) if (stand.Holds(new(x, z))) return stand.Rise;
+        return TerrainHeight(x, z);
+    }
+
+    public static double TerrainHeight(IReadOnlyList<FieldTerrain> terrain, double x, double z)
     {
         double height = 0;
-        foreach (var patch in field.Terrain)
+        var limit = double.PositiveInfinity;
+        for (int i = 0; i < terrain.Count; i++)
         {
-            var distance = JsMath.Hypot(x - patch.X, z - patch.Z);
-            if (distance > patch.Radius) continue;
-            var edge = distance / patch.Radius;
-            if (patch.Kind == "terrace")
-            {
-                if (edge < 0.82) height += patch.Height;
-                else height += patch.Height * ((1 - edge) / 0.18);
-            }
-            else
-            {
-                height += patch.Height * Math.Cos((edge * Math.PI) / 2);
-            }
+            var patch = terrain[i];
+            var lift = TerrainLift(patch, x, z);
+            if (lift == 0) continue;
+            height += lift;
+            limit = Math.Min(limit, patch.Limit(x, z));
         }
-        return height;
+        return Math.Clamp(height, -limit, limit);
+    }
+
+    /// <summary>No ground these shape is steeper than this: that of them all together, or as steep as levelling beside a wall may be.</summary>
+    public static double Steepest(IReadOnlyList<FieldTerrain> terrain)
+    {
+        double all = 0;
+        foreach (var patch in terrain) all += Math.Abs(patch.Height) / patch.Radius * (patch.Kind == "terrace" ? 1 / .18 : Math.PI / 2);
+        return Math.Max(FieldTerrain.Grade, all);
+    }
+
+    static double TerrainLift(FieldTerrain patch, double x, double z)
+    {
+        if (Math.Abs(x - patch.X) >= patch.Radius || Math.Abs(z - patch.Z) >= patch.Radius) return 0;
+        var distance = JsMath.Hypot(x - patch.X, z - patch.Z);
+        if (distance >= patch.Radius) return 0;
+        var edge = distance / patch.Radius;
+        var lift = patch.Height;
+        if (patch.Kind == "terrace") return edge < .82 ? lift : lift * ((1 - edge) / .18);
+        return lift * Math.Cos(edge * Math.PI / 2);
     }
 
     public static bool HeightStepBlocked(Vec2 from, Vec2 to) =>
         Math.Abs(TerrainHeight(to.X, to.Z) - TerrainHeight(from.X, from.Z)) > STEP_HEIGHT;
 
     public static double FoundationAt(double x, double z)
+    {
+        if (field.Lots == null) return FoundationAt(field, x, z);
+        foreach (var lot in field.Lots)
+            if (FoundationAt(lot, x, z) is > 0 and var height) return height;
+        return 0;
+    }
+
+    static double FoundationAt(WalkField field, double x, double z)
     {
         if (field.Foundation <= 0) return 0;
         var home = field.Floors.FirstOrDefault((plate) => plate.Story == 1);
@@ -393,6 +658,13 @@ public static class Occupy
         // short of where going up switches, so the two never flap).
         else if (story == stair.ToStory && along <= last - 1.5 / Math.Max(1, stair.Steps)) person.Story = stair.FromStory;
     }
+
+    /// <summary>
+    /// The tread under the feet of somebody on a flight, or null: they are on none, or only pass underneath it. They are on it when they
+    /// are on their way to the other floor (<paramref name="climbing"/>), or when it is a step from where their feet were last.
+    /// </summary>
+    public static double? TreadUnder(double x, double z, double story, double last, bool climbing) =>
+        StairVisual(x, z, story) is { } tread && (climbing || Math.Abs(tread - last) < 0.5) ? tread : null;
 
     public static double? PlateTopAt(double x, double z, double story)
     {

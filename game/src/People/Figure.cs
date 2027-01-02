@@ -43,13 +43,18 @@ public partial class Figure : Node3D
     /// <summary>The bones they turn.</summary>
     public ExtraPose? Extra;
     MeshInstance3D? _teeth, _lowerTeeth, _tongue;
+    /// <summary>How far back the teeth are set: from farther off the lips are cut coarser, and teeth stood as close behind them came through.</summary>
+    public float TeethBack;
     Vector3 _teethRest, _lowerRest, _tongueRest, _jawDrop;
-    readonly float[] _face = new float[7], _sent = [float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN];
+    readonly float[] _face = new float[HumanMorph.MoveNames.Length], _sent = Enumerable.Repeat(float.NaN, HumanMorph.MoveNames.Length).ToArray();
+    /// <summary>Whether it was cut on this machine or came ready-cut.</summary>
+    public Origin Origin { get; private set; }
     /// <summary>How long each stage of the last build took (ms).</summary>
     public static readonly Dictionary<string, double> LastBuild = new();
 
     /// <summary>The lips meet at rest; the jaw holds shut at or below this.</summary>
     public const float RestJaw = -0.1f;
+
 
     public static Figure Build(Appearance look)
     {
@@ -73,7 +78,7 @@ public partial class Figure : Node3D
         Mark("light meshes");
         var person = cut.Person;
         var plan = person.Plan;
-        var fig = new Figure { Name = "Figure", Person = person, Plan = plan, Look = look };
+        var fig = new Figure { Name = "Figure", Person = person, Plan = plan, Look = look, Origin = cut.Origin };
         fig.Scaled = new Node3D { Name = "Scaled", Scale = Vector3.One * plan.Marks.Scale };
         fig.AddChild(fig.Scaled);
         fig.Skeleton = BodyMesh.Skeleton(plan.Joints);
@@ -166,6 +171,11 @@ public partial class Figure : Node3D
     /// <summary>From how far tier <paramref name="tier"/> stands in for the near cut (0 is the near cut).</summary>
     static float Reach(int tier) => Shown is { } only ? tier <= only ? 0.01f : 10000 : FigureCut.Tiers[tier - 1].From * MathF.Max(0.7f, Lines / 1080);
 
+    // At 50° FOV a 4.5 mm cloth fold spans one pixel at 3.9 m on
+    // 810 lines. Keep a metre of margin; faces retain their full range.
+    static float PieceBias => Shown == null && PlayLook.On ? 0.72f : 1;
+    static float PieceReach(int tier) => tier == 1 ? Reach(1) * PieceBias : Reach(tier);
+
     /// <summary>
     /// Give a mesh its lighter copies, each drawn from its own distance on: they share the skeleton and the material,
     /// and differ from the near cut by less than a pixel where they take over. The renderer measures a distance to the
@@ -180,7 +190,10 @@ public partial class Figure : Node3D
         for (int t = 0; t < FigureCut.Tiers.Length; t++)
         {
             if (cut.LightMesh(number, t) is not { } mesh) continue;
-            var mi = new MeshInstance3D { Name = $"{near.Name}_{t + 1}", Mesh = mesh, Skin = near.Skin, MaterialOverride = near.MaterialOverride, VisibilityRangeBegin = Reach(t + 1) };
+            var mi = new MeshInstance3D { Name = $"{near.Name}_{t + 1}", Mesh = mesh, Skin = near.Skin, MaterialOverride = near.MaterialOverride, VisibilityRangeBegin = near == Body ? Reach(t + 1) : PieceReach(t + 1) };
+            // Keep the renderer's index selection in step with the lighter
+            // skinned copy. Never lower the detail of a portrait or the body.
+            if (near != Body) mi.LodBias = PieceBias;
             Skeleton.AddChild(mi);
             mi.Skeleton = mi.GetPathTo(Skeleton);
             last.VisibilityParent = last.GetPathTo(mi);
@@ -247,6 +260,19 @@ public partial class Figure : Node3D
                 if (piece.Recolour is { } recolour && mi.MaterialOverride is { } mat) recolour(mat, next);
     }
 
+    /// <summary>Hair and beard wet through (1) to dry (0): darker, and they shine.</summary>
+    public void Wet(float amount)
+    {
+        foreach (var (mi, piece) in _pieces)
+        {
+            if (piece.Recolour is not { } recolour || mi.MaterialOverride is not ShaderMaterial mat || mat.GetShaderParameter("hair_color").VariantType != Variant.Type.Vector3) continue;
+            recolour(mat, Look);
+            mat.SetShaderParameter("hair_color", mat.GetShaderParameter("hair_color").AsVector3() * (1 - 0.45f * amount));
+            mat.SetShaderParameter("roughness_base", 0.72f - 0.34f * amount);
+            mat.SetShaderParameter("shine", 0.6f + 0.7f * amount);
+        }
+    }
+
     System.Threading.Tasks.Task<FacePainting>? _facePaint;
     Appearance? _faceWant;
 
@@ -262,7 +288,7 @@ public partial class Figure : Node3D
             Look = look, Human = Person.Human, Gain = Person.Gain, Lift = Person.Lift, Plan = Person.Plan, Major = Person.Major,
             EyeL = Person.EyeL, EyeR = Person.EyeR, EyeRadius = Person.EyeRadius,
         };
-        _facePaint = System.Threading.Tasks.Task.Run(() => FacePaint.Paint(shaped));
+        _facePaint = Beside.Run(System.Threading.Tasks.Task.Run(() => FacePaint.Paint(shaped)));
     }
 
     /// <summary>Lay a finished face repaint on the skin (main thread; the newest wins).</summary>
@@ -357,26 +383,27 @@ public partial class Figure : Node3D
         float arch = MathF.Max(0.012f, teethFront.Z - teethAt.Z);
         float cornerHalf = 0;
         foreach (var v in asset.Landmarks["mouthCorners"]) cornerHalf = MathF.Max(cornerHalf, MathF.Abs(P[v * 3] - teethAt.X));
-        float wrap = MathF.Min(0.95f, MathF.Asin(MathF.Min(1, cornerHalf * 0.8f / arch)));
+        float wrap = MathF.Min(1.32f, MathF.Asin(MathF.Min(0.97f, cornerHalf * 1.05f / arch)));
         var lips = asset.Landmarks["lipLoop"];
         float seam = 0, front = float.NegativeInfinity;
         foreach (var v in lips) { seam += P[v * 3 + 1]; front = MathF.Max(front, P[v * 3 + 2]); }
         seam /= lips.Length;
-        var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.45f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
-        _teethRest = new Vector3(teethAt.X - headAt.X, seam - (Plan.Marks.Feminine ? 0.0012f : 0.0032f) - headAt.Y, MathF.Min(teethFront.Z + 0.008f, front - 0.001f) - arch - headAt.Z);
-        _teeth = new MeshInstance3D { Name = "Teeth", Mesh = Parts.TeethRow(arch, wrap, false), MaterialOverride = mat, Position = _teethRest, Visible = false };
+        var mat = new ShaderMaterial { Shader = Parts.Enamel };
+        _teethRest = new Vector3(teethAt.X - headAt.X, seam - (Plan.Marks.Feminine ? 0.0012f : 0.0032f) - headAt.Y, MathF.Min(teethFront.Z + 0.0098f, front - 0.0006f) - arch - headAt.Z);
+        _teeth = new MeshInstance3D { Name = "Teeth", Mesh = Parts.TeethFitted(person, headAt), MaterialOverride = mat, Visible = false };
         _lowerTeeth = new MeshInstance3D { Name = "LowerTeeth", Mesh = Parts.TeethRow(arch, wrap, true), MaterialOverride = mat, Scale = new Vector3(0.9f, 0.8f, 0.9f), Visible = false };
         int low = lips[0];
         foreach (var v in lips) if (P[v * 3 + 1] < P[low * 3 + 1]) low = v;
         _jawDrop = new Vector3(jawMove[low * 3], jawMove[low * 3 + 1], jawMove[low * 3 + 2]);
-        _lowerRest = _teethRest + new Vector3(0, -0.0165f, -0.0075f);
+        // (Of the lower row a mouth shows an edge at most: it was a white block standing in it.)
+        _lowerRest = _teethRest + new Vector3(0, -0.0242f, -0.0105f);
         _lowerTeeth.Position = _lowerRest;
         _tongueRest = _lowerRest + new Vector3(0, 0.0015f, -0.002f);
         _tongue = new MeshInstance3D
         {
             Name = "Tongue", Mesh = new SphereMesh { Radius = 1, Height = 2, RadialSegments = 16, Rings = 8 }, Position = _tongueRest,
             Scale = new Vector3(arch * 0.6f, 0.0045f, arch * 0.8f), Visible = false,
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.04f, 0.008f, 0.01f), Roughness = 0.9f },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.27f, 0.115f, 0.11f), Roughness = 1, SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled, MetallicSpecular = 0 }, // (as dark as the throat it showed nothing but the sky it mirrored, and was slate)
         };
         HeadAttach.AddChild(_teeth);
         HeadAttach.AddChild(_lowerTeeth);
@@ -411,8 +438,9 @@ public partial class Figure : Node3D
         bool pursed = pucker > 0.6f;
         if (_teeth is not null)
         {
-            _teeth.Position = _teethRest + new Vector3(0, 0.0025f, -0.007f) * pucker;
-            _teeth.Visible = jaw > 0.06f && !pursed;
+            float grin = _face[(int)HumanMove.Grin];
+            _teeth.Position = new Vector3(0, 0.0025f, -0.007f) * pucker + new Vector3(0, 0, -TeethBack);
+            _teeth.Visible = (jaw > 0.06f || grin > 0.05f) && !pursed;
             _lowerTeeth!.Position = _lowerRest + _jawDrop * jaw + new Vector3(0, -0.001f, -0.006f) * pucker;
             _lowerTeeth.Visible = jaw > 0.2f && !pursed;
             _tongue!.Position = _tongueRest + _jawDrop * jaw * 0.8f + new Vector3(0, -0.001f, -0.006f) * pucker;

@@ -54,6 +54,13 @@ public static class HomeShelf
         H("lamp-plain", "Plain lamp", 4, 0.4, 0.4, 0.5, "lamp", "fabric", light: 1),
         H("lamp-good", "Good lamp", 14, 0.5, 0.5, 1.5, "lamp", COVERED, light: 1, grade: 1),
         H("lamp-fine", "Fine lamp", 36, 0.5, 0.5, 3, "lamp", null, light: 1.5, grade: 2),
+        // (For training: sized as the club's, docs/swarm/CLUB.md, so the same clips fit them.)
+        H("treadmill-plain", "Plain treadmill", 24, 0.78, 1.76, 0.25, "treadmill", null),
+        H("treadmill-good", "Good treadmill", 85, 0.82, 1.84, 0.5, "treadmill", null, grade: 1),
+        H("treadmill-fine", "Fine treadmill", 230, 0.88, 1.88, 1, "treadmill", "wood", grade: 2),
+        H("weights-plain", "Plain weights", 16, 1.58, 1.28, 0.25, "press", COVERED),
+        H("weights-good", "Good weights", 60, 1.72, 1.28, 0.5, "press", "fabric", grade: 1),
+        H("weights-fine", "Fine weights", 170, 1.88, 1.28, 1, "press", "wood", grade: 2),
     };
 
     /// <summary>The small things, and what there is to do with an afternoon.</summary>
@@ -81,6 +88,8 @@ public static class HomeShelf
         H("guitar", "Guitar", 20, 0.42, 0.42, 1.5, "guitar", null),
         H("telescope", "Telescope", 30, 0.6, 0.64, 2, "telescope", "wood"),
         H("exercise-mat", "Exercise mat", 6, 0.84, 1.64, 0.25, "mat", null, "flat"),
+        H("mat-good", "Good exercise mat", 18, 0.84, 1.76, 0.5, "mat", null, "flat", grade: 1),
+        H("mat-fine", "Fine exercise mat", 45, 0.9, 1.78, 1, "mat", COVERED, "flat", grade: 2),
         H("garden-seat", "Slatted bench", 14, 1.36, 0.66, 1.5, "bench", "wood"),
         H("brick-grill", "Brick grill", 32, 1.18, 0.74, 1.5, "grill", null),
         H("swing-seat", "Swing seat", 40, 1.92, 1.24, 3, "bench", COVERED),
@@ -91,6 +100,8 @@ public static class HomeShelf
     /// <summary>The kit's and the older pieces' tops, by shelf id (metres): what a small thing can stand on.</summary>
     public static readonly IReadOnlyDictionary<string, double> TOPS = new Dictionary<string, double>
     {
-        ["table"] = 0.76, ["city-desk"] = 0.77, ["city-counter"] = 0.9, ["side-table"] = 0.55, ["coffee-table"] = 0.5, ["nightstand"] = 0.59, ["dresser"] = 0.88,
+        ["table"] = .765, ["city-desk"] = .74, ["city-counter"] = .9, ["city-cupboard"] = 1.1015,
+        ["side-table"] = .5478, ["coffee-table"] = .46, ["nightstand"] = .586, ["dresser"] = .875,
+        ["bookshelf"] = 1.8, ["desk-plain"] = .75, ["desk-good"] = .752, ["desk-fine"] = .7595,
     };
 }

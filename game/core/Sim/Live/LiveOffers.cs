@@ -31,6 +31,12 @@ public static class LiveOffers
     static bool Little(World w, Agent a, SimObject o) => LifeStages.StageOf(a) != "child" && w.Households.FirstOrDefault((h) => h.HomeChunkId == o.ChunkId) is { } home && Care.Neediest(w, home.Id) != null;
     static bool Schoolwork(World w, Agent a, SimObject o) => o.ChunkId == a.HomeChunkId && Upbringing.HasHomework(w, a);
     static bool Partnered(World w, Agent a, SimObject o) => CuddlePartner(w, a, o) != null;
+    // A remodel can remove the last place to eat. The lane keeps a cold supper on the
+    // Green for that case; otherwise starvation interrupts every other choice indefinitely.
+    static bool NeedsSupper(World w, Agent a, SimObject o) =>
+        o.Id == "green-bench" && a.Needs.Hunger < 25 && !w.Objects.Any(piece =>
+            piece.ChunkId == a.HomeChunkId && piece.Unreachable != true &&
+            ObjectActions.FixtureOf(piece) is "larder" or "cupboard" or "table" && !Headway.Avoids(w, a, piece.Id));
 
     public const string COOK_QUICK = "Cook something quick";
     public const string COOK_MEAL = "Cook a proper meal";
@@ -50,10 +56,15 @@ public static class LiveOffers
 
     static readonly Extra[] EXTRAS =
     {
+        new("counter", new("cafe-snack", "Have a bite at the café", "eat", "eat", 6),
+            (w, a, o) => o.Id == "green-counter" && Calendar.PlaceOpen(o.ChunkId, w.Clock.Day, w.Clock.Minute)),
+        new("bench", new("lane-supper", "Eat a packed supper on the Green", "eat", "eat", 9), NeedsSupper),
         new("larder", new("cook-quick", COOK_QUICK, "work", "cook", 5), Always),
         new("larder", new("cook-meal", COOK_MEAL, "work", "cook", 12), Always),
         new("larder", new("cook-family", COOK_FAMILY, "work", "cook", 16), Family),
         new("larder", new("cook-angry", COOK_ANGRY, "work", "cook", 6), Angry),
+        new("counter", new("wash-dishes", "Wash the dishes", "work", "rinse", 5),
+            (w, a, o) => a.Carried?.Kind == "dish" && o.ChunkId == a.HomeChunkId && w.Buildings.ContainsKey(o.ChunkId)),
         new("counter", new("cook-meal", COOK_MEAL, "work", "cook", 12), Always),
         new("counter", new("cook-family", COOK_FAMILY, "work", "cook", 16), Family),
         new("counter", new("cook-angry", COOK_ANGRY, "work", "cook", 6), Angry),
@@ -78,16 +89,20 @@ public static class LiveOffers
         new("cot", new("baby-change", Care.CHANGE, "care", "work", 7), Little),
         new("cot", new("baby-bed", Care.BED, "care", "admire", 6), Little),
         new("cot", new("baby-play", Care.PLAY, "care", "admire", 12), Little),
+        new("cot", new("baby-days", Care.ARRANGE, "care", "admire", 2), (world, agent, obj) => Little(world, agent, obj) && Grown.Is(agent) && LifeGoals.Played(world, agent)),
         new("desk", new("homework", Upbringing.HOMEWORK, "work", "work", 35), Schoolwork),
         new("table", new("homework", Upbringing.HOMEWORK, "work", "sit", 35), Schoolwork),
         new("bed", new("homework", Upbringing.HOMEWORK, "work", "recline", 35), Schoolwork),
+        new("mat", Workouts.ALL.First((row) => row.OfferId == "yoga").Offer, Always),
+        new("mat", Workouts.ALL.First((row) => row.OfferId == "stretch").Offer, Always),
         new("bookcase", new("browse", BROWSE, "work", "read", 5), Always),
         new("bookcase", new("cookbook", COOKBOOK, "work", "read", 10), Always),
         new("bookcase", new("poetry", POETRY, "work", "read", 10), NightOwl),
     };
 
     /// <summary>Every extra offer there is, whoever may see it.</summary>
-    public static IEnumerable<(string Fixture, ObjectOffer Offer)> EveryOffer => EXTRAS.Select((extra) => (extra.Fixture, extra.Offer)).Concat(Crafts.EveryOffer);
+    public static IEnumerable<(string Fixture, ObjectOffer Offer)> EveryOffer => EXTRAS.Select((extra) => (extra.Fixture, extra.Offer))
+        .Concat(Crafts.EveryOffer).Concat(Disposition.All.Select(d => (d.Fixture, d.Offer)));
 
     /// <summary>The extra offers this person sees on this piece now (none without a life).</summary>
     public static List<ObjectOffer> For(World world, Agent agent, SimObject obj)
@@ -103,6 +118,7 @@ public static class LiveOffers
             list.Add(offer);
         }
         Crafts.For(world, agent, obj, list);
+        foreach (var d in Disposition.Of(agent)) if (d.Fixture == fixture) list.Add(d.Offer);
         return list;
     }
 
@@ -130,19 +146,23 @@ public static class LiveOffers
     // ---- a use finished
 
     /// <summary>The extra offer's effect, and the meal and skill side of any cooking. Called from the finish of a use.</summary>
-    public static void OnFinished(World world, Agent agent, string verb, string clip, SimObject? obj, string? label)
+    public static void OnFinished(World world, Agent agent, string verb, string clip, SimObject? obj, string? label, string? pantryId = null)
     {
         if (world.LifeOff || agent.Life == null) return;
         Crafts.Finished(world, agent, clip, obj, label);
+        Disposition.Finished(world, agent, label);
         var offer = ByLabel(label);
         var id = offer?.Id;
-        if (clip == "cook") Cooked(world, agent, obj, id ?? "cook");
+        if (clip == "cook") Cooked(world, agent, obj, id ?? "cook", pantryId);
         if (verb == "eat" && clip is "eat" or "dish" or "snack" && obj != null) AteAtHome(world, agent, obj);
         if (clip == "water" && obj != null) Plants.Watered(world, agent, obj);
         switch (id)
         {
             case "baby-feed" or "baby-comfort" or "baby-change" or "baby-bed" or "baby-play":
                 Care.Finished(world, agent, id);
+                break;
+            case "baby-days":
+                Care.Arrange(world, agent);
                 break;
             case "homework":
                 Upbringing.HomeworkDone(world, agent);
@@ -160,13 +180,13 @@ public static class LiveOffers
                 Life.Remember(world, agent, "cried", "Cried it out", null, 0.1, 22);
                 break;
             case "study":
-                if (Skills.Practice(agent, "logic", 4 * HomePurse.Practice(world, obj))) LevelUp(world, agent, "logic");
+                Crafts.Learn(world, agent, "logic", 4 * HomePurse.Practice(world, obj));
                 Wants.Fulfil(world, agent, (want) => want.Kind == "study");
                 LifeGoals.NoteStudied(world, agent);
                 agent.Needs.Purpose = Needs.ClampNeed(agent.Needs.Purpose + 6);
                 break;
             case "write":
-                if (Skills.Practice(agent, "writing", 4 * HomePurse.Practice(world, obj))) LevelUp(world, agent, "writing");
+                Crafts.Learn(world, agent, "writing", 4 * HomePurse.Practice(world, obj));
                 Wants.Fulfil(world, agent, (want) => want.Kind == "write");
                 LifeGoals.NoteWrote(world, agent);
                 var level = Skills.Level(agent, "writing");
@@ -180,7 +200,7 @@ public static class LiveOffers
                 Life.AddMoodlet(world, agent, "browsed", "Found a good book", 2, "happy", 120);
                 break;
             case "cookbook":
-                if (Skills.Practice(agent, "cooking", 3)) LevelUp(world, agent, "cooking");
+                Crafts.Learn(world, agent, "cooking", 3);
                 break;
             case "poetry":
                 Life.AddMoodlet(world, agent, "poetry", "Lost in a poem", 4, "happy", 180);
@@ -217,13 +237,16 @@ public static class LiveOffers
         _ => "superb",
     };
 
-    static void Cooked(World world, Agent agent, SimObject? obj, string offerId)
+    static void Cooked(World world, Agent agent, SimObject? obj, string offerId, string? pantryId)
     {
         var quality = Quality(world, agent, offerId, obj);
         LifeGoals.NoteCooked(world, agent);
         var practice = offerId switch { "cook-quick" => 2, "cook-meal" => 5, "cook-family" => 6, "cook-angry" => 2, _ => 3 };
-        if (Skills.Practice(agent, "cooking", practice)) LevelUp(world, agent, "cooking");
-        if (obj != null && obj.Servings is > 0 && offerId is "cook-meal" or "cook-family" or "cook-quick") obj.Servings = Math.Max(0, obj.Servings.Value - (offerId == "cook-family" ? 2 : 1));
+        Crafts.Learn(world, agent, "cooking", practice);
+        // A fridge or cupboard supplies the meal even when the cook works at a stove.
+        var pantry = pantryId == null ? obj : world.Objects.FirstOrDefault(o => o.Id == pantryId && o.ChunkId == obj?.ChunkId);
+        if (pantry?.Servings is > 0 && offerId is "cook-meal" or "cook-family" or "cook-quick")
+            pantry.Servings = Math.Max(0, pantry.Servings.Value - (offerId == "cook-family" ? 2 : 1));
         if (offerId == "cook-angry")
         {
             Life.AddMoodlet(world, agent, "vent-cook", "Took it out on the onions", 5, "content", 180);
@@ -293,10 +316,10 @@ public static class LiveOffers
         if (cook == null || cook.Id == agent.Id) return;
         var liked = meal.Quality >= 0.4;
         if (liked) LifeGoals.NoteFed(cook);
-        SocialModel.Nudge(world, agent.Id, cook.Id, ("friendship", liked ? (leftover ? 1 : 2) : -1), ("closeness", liked && !leftover ? 1 : 0));
-        Life.Remember(world, agent, "meal",
+        var mealMemory = Life.Remember(world, agent, "meal",
             liked ? (leftover ? $"Had {Life.First(cook)}'s {meal.Dish} cold from the larder" : $"{Life.First(cook)} cooked us {meal.Dish}") : $"{Life.First(cook)} burnt the {meal.Dish}",
             cook.Id, liked ? (leftover ? 0.3 : 0.45) : -0.2, leftover ? 24 : 30);
+        SocialModel.NudgeFrom(world, agent.Id, cook.Id, mealMemory, ("friendship", liked ? (leftover ? 1 : 2) : -1), ("closeness", liked && !leftover ? 1 : 0));
         // The cook remembers how it went down (once a meal: the first to eat it says so).
         if (meal.Ate.Count == 1 || (meal.Ate.Count == 2 && meal.Ate[0] == cook.Id))
         {
@@ -348,7 +371,11 @@ public static class LiveOffers
     public static void Offer(World world, Agent agent, Calendar.DayPlan plan, Action<double, Intent> consider)
     {
         if (world.LifeOff || agent.Life == null) return;
+        if (agent.Needs.Hunger < 25 && world.Objects.FirstOrDefault(o => o.Id == "green-bench") is { } bench &&
+            NeedsSupper(world, agent, bench) && !ObjectActions.ReservedBy(world, bench.Id, agent.Id))
+            consider(220, Intent.Use("eat", bench.Id, "lane-supper"));
         Crafts.Offer(world, agent, consider);
+        Disposition.Consider(world, agent, consider);
         var feeling = Feeling(agent);
         var home = world.Households.FirstOrDefault((h) => h.Id == agent.HouseholdId);
         var family = home != null && home.MemberIds.Count >= 2;
@@ -370,7 +397,9 @@ public static class LiveOffers
             {
                 if (obj.Servings is <= 0) continue;
                 // Supper for everyone: the meal hour, someone who likes to cook, nothing on the table yet.
-                if (family && plan.Meal > 0 && agent.Needs.Hunger < 70 && agent.Needs.Energy > 30 && MealFor(world, agent.HouseholdId) == null)
+                var cookingForOthers = family && plan.Meal > 0 && (Disposition.Has(agent, "family-minded") || Disposition.Has(agent, "generous")) &&
+                    world.Agents.Any(p => p.Id != agent.Id && p.HouseholdId == agent.HouseholdId && p.Needs.Hunger < 75);
+                if (family && plan.Meal > 0 && (agent.Needs.Hunger < 70 || cookingForOthers) && agent.Needs.Energy > 30 && MealFor(world, agent.HouseholdId) == null)
                 {
                     var care = Needs.TraitAxis(agent.Traits.Neatness, 0.5) * 8 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 6 + cookSkill * 3;
                     consider(26 + plan.Meal + care - far, Intent.Use("work", obj.Id, "cook-family"));

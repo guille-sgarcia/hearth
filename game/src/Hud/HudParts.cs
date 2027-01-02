@@ -5,13 +5,45 @@ using Godot;
 namespace Hearth.Hud;
 
 /// <summary>
-/// The HUD's pop-ups (hud.ts <c>popups</c>): opening one closes the others, Escape closes them all.
+/// The HUD's pop-ups (hud.ts <c>popups</c>): Escape unwinds the most recent visible layer.
 /// </summary>
 public sealed class HudPopups
 {
     readonly List<(Control Root, Action<bool> Toggle)> popups = new();
 
-    public void Register(Control root, Action<bool> toggle) => popups.Add((root, toggle));
+    readonly List<Control> order = new();
+    public void Track(Control root)
+    {
+        root.VisibilityChanged += () =>
+        {
+            // (Only one that was seen: a part made hidden, or hidden with the whole HUD behind a menu, has not just gone.)
+            if (order.Remove(root) && !root.Visible) gone = Godot.Time.GetTicksMsec();
+            if (root.IsVisibleInTree()) order.Add(root);
+        };
+        root.TreeExiting += () => order.Remove(root);
+    }
+
+    /// <summary>The topmost: the one opened last. (One on its way out is gone already: Escape goes to what is under it.)</summary>
+    public Control? Latest => order.FindLast(Glass.Kit.Shown);
+
+    /// <summary>How long after a panel has gone Escape is still taken for that panel (milliseconds).</summary>
+    const ulong Late = 250;
+    ulong gone;
+
+    /// <summary>
+    /// A panel is on its way out or has gone this moment: by itself (whom the ring was over walked off), or by the press before. An Escape
+    /// that comes now was meant for it, and must not go on to what is behind: with nothing open that is the pause menu.
+    /// </summary>
+    public bool JustShut => gone != 0 && Godot.Time.GetTicksMsec() - gone < Late || popups.Exists((p) => p.Root.IsVisibleInTree() && !Glass.Kit.Shown(p.Root));
+
+    public void Register(Control root, Action<bool> toggle)
+    {
+        popups.Add((root, toggle));
+        Track(root);
+    }
+
+    /// <summary>Closes this one.</summary>
+    public void Close(Control root) { foreach (var (r, toggle) in popups) if (r == root) toggle(false); }
 
     public void CloseAll(Control? except = null)
     {
@@ -27,11 +59,18 @@ public sealed class HudPopups
         foreach (var (root, _) in popups) if (root.Visible) yield return root;
     }
 
+    /// <summary>The pop-up this belongs to, or null.</summary>
+    public Control? Of(Control part)
+    {
+        foreach (var (root, _) in popups) if (root == part || root.IsAncestorOf(part)) return root;
+        return null;
+    }
+
     public bool AnyOpen()
     {
         foreach (var (root, _) in popups)
         {
-            if (root.Visible && root.Modulate.A > 0.01f) return true;
+            if (Glass.Kit.Shown(root) && root.IsVisibleInTree()) return true;
         }
         return false;
     }
@@ -42,7 +81,7 @@ public static class HudParts
 {
     public const float Quick = 0.14f;
     /// <summary>True while the player moves through the HUD with the keyboard: focus rings show only then.</summary>
-    public static bool KeyboardNav;
+    public static bool KeyboardNav { get => Glass.Nav.On; set => Glass.Nav.On = value; }
     public const float Ease = 0.22f;
 
     public static T Make<T>(string? variation = null, string? name = null) where T : Control, new()
@@ -121,6 +160,9 @@ public static class HudParts
         };
     }
 
+    /// <summary>Do this at the end of the frame, if what it is done to is still there by then: a menu may be closed or painted again in between.</summary>
+    public static void Later(GodotObject to, Action what) => Callable.From(() => { if (GodotObject.IsInstanceValid(to) && !(to is Node node && node.IsQueuedForDeletion())) what(); }).CallDeferred();
+
     /// <summary>A button whose face is another control (two lines, a glyph): sized from it.</summary>
     public static Button Composed(string variation, Control face, Action? pressed = null, string? tip = null)
     {
@@ -140,7 +182,7 @@ public static class HudParts
         }
         margin.MinimumSizeChanged += Fit;
         button.ThemeChanged += Fit;
-        button.TreeEntered += () => Callable.From(Fit).CallDeferred();
+        button.TreeEntered += () => Later(margin, Fit);
         return button;
     }
 
@@ -149,6 +191,7 @@ public static class HudParts
     {
         var tween = control.HasMeta("hud_tween") ? control.GetMeta("hud_tween").As<Tween>() : null;
         tween?.Kill();
+        control.SetMeta("hud_leaving", !open);
         if (!control.IsInsideTree() || Menu.Prefs.Now.ReducedMotion)
         {
             control.Visible = open;

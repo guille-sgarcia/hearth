@@ -309,8 +309,9 @@ public class FamilyTests
         foreach (var other in world.Agents.Where((agent) => agent != a && agent.Role == "player")) other.Role = "resident";
         var least = 100.0;
         var stayed = false;
-        var end = Life.Now(world) + 3 * 1440;
-        while (Life.Now(world) < end)
+        // (A word first, then a day to do better by, and only then.)
+        var end = Life.Now(world) + 8 * 1440;
+        while (Life.Now(world) < end && !stayed)
         {
             SimLoop.Simulate(world, 2);
             foreach (var parent in new[] { a, b }) { Actions.CancelAction(world, parent); (parent.X, parent.Z) = (60, 2.3); }

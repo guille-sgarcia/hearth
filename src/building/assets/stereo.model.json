@@ -1,0 +1,19 @@
+{
+  "class": "accessory",
+  "source": "art/fittings/house.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "dial": [
+      0,
+      0.258,
+      -0.128
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "stereo",
+  "front": "-Z"
+}

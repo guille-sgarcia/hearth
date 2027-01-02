@@ -11,6 +11,8 @@ public struct Placement
     public float X, Z, Yaw;
     /// <summary>The floor under the body (world metres); null to find it under the feet.</summary>
     public float? Floor;
+    /// <summary>Getting onto a seat or off it: where in front of it the feet stand, for the floor to be felt for there (under the body it is the cushion).</summary>
+    public (float X, float Z)? Feet;
     public PoseKind Kind;
     /// <summary>Sitting: the cushion above the floor. Lying: the mattress top above the floor.</summary>
     public float Seat;
@@ -46,7 +48,7 @@ public static class Placing
         "sleep" or "nap" => 0.22f,
         "tidy" => 0.95f,
         "recline" => 0.16f,
-        "sit" or "work" => fixture switch { "desk" => 0.62f, "lounge" => 0.2f, "bench" => 0.1f, _ => 0.05f },
+        "sit" or "work" => fixture switch { "desk" => 0.62f, "lamp" => 0.55f, "lounge" => 0.2f, "bench" => 0.1f, _ => 0.05f },
         "eat" => 0.5f,
         "wash" or "dry" or "craft" => 0.58f,
         "toilet" => 0.12f,
@@ -55,7 +57,7 @@ public static class Placing
         "soak" => 0.02f,
         "call" => 0.55f,
         "read" or "listen" => 0.62f,
-        "exercise" => 0.25f,
+        "exercise" => (float)(Workouts.Short(fixture) ?? 0.25),
         _ => 0.46f,
     };
 
@@ -66,6 +68,8 @@ public static class Placing
         if (clip == "toilet" || fixture == "toilet") return 0.46f;
         if (clip == "recline" || fixture == "lounge") return 0.42f;
         if (fixture == "bench") return 0.44f;
+        if (fixture == "clubstool") return 0.82f; // (Its counter is at 1.07.)
+        if (fixture == "seat") return 0.47f; // (chairs are 46 to 48 centimetres high)
         return 0.46f;
     }
 
@@ -80,12 +84,6 @@ public static class Placing
         "tidy" => fixture == "rug" ? null : 0.53f,
         _ => null,
     };
-
-    /// <summary>
-    /// How much further on than <see cref="StopShort"/> says someone sits, on a chair whose back is drawn further in than
-    /// the others': Ash House's desk chair has it 9 cm behind the middle of the seat, and they sat through it.
-    /// </summary>
-    static float FurtherOn(string id) => id == "ash-desk-chair" ? 0.12f : 0;
 
     static float Smooth(float v)
     {
@@ -161,36 +159,52 @@ public static class Placing
     /// </summary>
     static bool Down(float u, bool leaving) => u > (leaving ? 0.85f : 0.3f);
 
+    // The Ash two-seater has two separate cushions. Approach the left cushion
+    // in its local frame instead of sitting in the seam, even after rotation.
+    static void SeatOnCushion(ref Placement place, in ObjectSnapshot seat, float onto)
+    {
+        if (seat.Id != "ash-sofa") return;
+        var (x, z) = SeatFacing(seat);
+        place.X -= (.333f * z + .12f * x) * onto;
+        place.Z += (.333f * x - .12f * z) * onto;
+        place.Seat = .442f;
+    }
+
     /// <summary>Sat on `seat` facing `yaw`: on the seat point, at its cushion.</summary>
     static Placement SitOn(in ObjectSnapshot seat, float yaw, float u, bool leaving, float approachX, float approachZ)
     {
         var dx = (float)(seat.X - seat.UseX);
         var dz = (float)(seat.Z - seat.UseZ);
         var len = MathF.Max(1e-4f, MathF.Sqrt(dx * dx + dz * dz));
-        var full = MathF.Max(0, len - StopShort("sit", seat.Fixture) + FurtherOn(seat.Id));
+        var full = MathF.Max(0, len - StopShort("sit", seat.Fixture));
         var onto = Smooth(u / 0.72f);
         var approach = MathF.Atan2(dx, dz);
-        return new Placement
+        var place = new Placement
         {
             X = (float)seat.UseX + dx / len * full * onto,
             Z = (float)seat.UseZ + dz / len * full * onto,
             Yaw = approach + TurnBetween(approach, yaw) * Smooth(u / 0.45f),
             Kind = Down(u, leaving) ? PoseKind.Sit : PoseKind.Idle,
             Seat = ContactHeight("sit", seat.Fixture),
-            Floor = null,
+            Feet = ((float)seat.UseX, (float)seat.UseZ),
         };
+        SeatOnCushion(ref place, seat, onto);
+        return place;
     }
 
     public static Placement Of(in AgentSnapshot agent, SimSnapshot snap, IReadOnlyDictionary<string, ObjectSnapshot> objects)
     {
         var place = new Placement { X = (float)agent.X, Z = (float)agent.Z, Yaw = (float)agent.Yaw, Kind = PoseKind.Idle, FreeYaw = true };
         var action = agent.Action;
-        // (A rider is in a cab the street draws; there is no cab in this view yet.)
+        // PeopleView puts the rider in the car only when the street has a visible seat.
         if (agent.Posture == "ride" || action == "ride")
         {
             place.Hidden = true;
             return place;
         }
+        // Station seat contacts are separate from the unobstructed walking targets.
+        if (Station.SeatOf(agent) is { } chair)
+            return new() { X = chair.X, Z = chair.Z, Seat = .46f, Floor = 0, Kind = PoseKind.Sit, Yaw = chair.Yaw };
         var talking = agent.Attention == "talk" || action == "talk" || agent.Speaking;
         if (action == "use" && agent.ObjectId is { } id && objects.TryGetValue(id, out var obj))
         {
@@ -210,9 +224,16 @@ public static class Placing
             return place;
         }
         place.Talking = talking;
-        place.Working = action == "shift";
+        // (On the way somewhere on duty they walk, and do not write as they go.)
+        place.Working = action == "shift" && !agent.Walking;
         if (talking && agent.Posture != "go") place.Kind = PoseKind.Talk;
         else if (place.Working) place.Kind = PoseKind.Work;
+        // At work they are at the piece they work at, not a step away from it.
+        if (WorkSpots.Of(agent) is { } spot)
+        {
+            (place.X, place.Z, place.Yaw, place.FreeYaw) = (spot.X, spot.Z, spot.Yaw, false);
+            if (spot.Seat is { } seat) (place.Kind, place.Seat) = (PoseKind.Sit, seat);
+        }
         // Talking where they stand, they face the one they talk with.
         if (talking && agent.Posture != "go" && agent.PartnerId is { } partnerId)
         {
@@ -221,7 +242,7 @@ public static class Placing
                 if (other.Id != partnerId) continue;
                 var tx = other.X - agent.X;
                 var tz = other.Z - agent.Z;
-                if (tx * tx + tz * tz > 0.04) place.Yaw = MathF.Atan2((float)tx, (float)tz);
+                if (tx * tx + tz * tz > 0.04 && place.Kind != PoseKind.Sit) place.Yaw = MathF.Atan2((float)tx, (float)tz);
                 break;
             }
         }
@@ -266,7 +287,7 @@ public static class Placing
             return new Placement { X = (float)agent.X, Z = (float)agent.Z, Yaw = MathF.Atan2((float)(obj.X - agent.X), (float)(obj.Z - agent.Z)), Kind = u > 0.3f ? PoseKind.Work : PoseKind.Idle };
 
         var holdBack = StopShort(clip, fixture);
-        var full = MathF.Max(0, len - holdBack + FurtherOn(obj.Id));
+        var full = MathF.Max(0, len - holdBack);
         var satOn = Sits.Contains(clip) && (SatOn.Contains(fixture) || (fixture == "seat" && Furnish.SeatedFromFront(obj.Id)));
         var settled = !satOn ? approach : obj.Front is { } front ? (float)front : MathF.Atan2(-dx, -dz);
         var yaw = approach + TurnBetween(approach, settled) * Smooth(u / 0.42f);
@@ -282,6 +303,7 @@ public static class Placing
         };
         if (seated)
         {
+            place.Feet = ((float)obj.UseX, (float)obj.UseZ);
             place.Kind = Down(u, agent.Stage == "exit") ? PoseKind.Sit : PoseKind.Idle;
             // (In bed the legs go along it: sat on its middle they went through it to the floor.)
             if (clip is "sleep" or "nap" && obj.Kind == "bed")
@@ -292,6 +314,7 @@ public static class Placing
             }
             if (place.OnBed) place.Kind = u > (agent.Stage == "exit" ? 0.35f : 0.3f) ? PoseKind.Sit : PoseKind.Idle;
             place.Seat = obj.Kind == "bed" ? 0.5f : fixture == "toilet" || clip == "toilet" ? 0.46f : ContactHeight(clip, fixture);
+            if (clip == "sit") SeatOnCushion(ref place, obj, onto);
         }
         else if (Handy.Contains(clip) && u > 0.35f) place.Kind = PoseKind.Work;
         return place;

@@ -78,6 +78,7 @@ public static partial class Layout
             .Where((prop) => prop.Block != null)
             .Select((prop) => new Box(prop.X, prop.Z, prop.Block!.Sx, prop.Block.Sz))
             .Concat(ASH_SOLIDS)
+            .Concat(Station.Pieces.Select(p => p.Bounds))
             .ToArray();
 
         /// <summary>The layout piece each solid footprint is (null: one of Ash's extra solids), by index.</summary>
@@ -85,6 +86,7 @@ public static partial class Layout
             .Where((prop) => prop.Block != null)
             .Select((prop) => (string?)prop.Id)
             .Concat(ASH_SOLIDS.Select((box) => box.X == 6.55 || ASH_FLOWER_BEDS.Any((bed) => bed.X == box.X && bed.Z == box.Z) ? UNDRAWN : null))
+            .Concat(Station.Pieces.Select(_ => (string?)null))
             .ToArray();
     }
 
@@ -177,13 +179,14 @@ public static partial class Layout
     public static Structure? StructureById(string id)
     {
         foreach (var s in STRUCTURES) if (s.Id == id) return s;
-        return null;
+        return HomePlots.Find(id);
     }
 
     public static Chunk? ChunkById(string id)
     {
+        if (id == Station.Id) return Station.Chunk;
         foreach (var c in CHUNKS) if (c.Id == id) return c;
-        return null;
+        return HomePlots.Find(id) is { } plot ? HomePlots.Chunk(plot) : null;
     }
 
     public static double DistanceToAabb(double x, double z, Aabb box)
@@ -195,6 +198,7 @@ public static partial class Layout
 
     public static Chunk? ChunkContaining(double x, double z)
     {
+        if (DistanceToAabb(x, z, Station.Chunk.Bounds) == 0) return Station.Chunk;
         Chunk? best = null;
         var bestArea = double.PositiveInfinity;
         foreach (var chunk in CHUNKS)
@@ -210,6 +214,7 @@ public static partial class Layout
                 }
             }
         }
+        if (best == null && InsideClosedHouse(x, z) is { } house && HomePlots.Find(house.Id) != null) return HomePlots.Chunk(house);
         return best;
     }
 
@@ -230,6 +235,10 @@ public static partial class Layout
             if (s.Kind != "house") continue;
             if (x > s.MinX + 0.2 && x < s.MaxX - 0.2 && z > s.MinZ + 0.28 && z < s.MaxZ - 0.2) return s;
         }
+        if (z <= -12 && x >= 36)
+            foreach (var plot in HomePlots.Sites)
+                if (x >= plot.MinX && x <= plot.MaxX && z >= plot.MinZ && z <= plot.MaxZ &&
+                    Hearth.Core.Building.Occupy.PlateTopAt(x, z, 0) != null) return plot;
         return null;
     }
 
@@ -260,7 +269,7 @@ public static partial class Layout
             Rows = (int)Math.Ceiling((BOUNDS.MaxZ - BOUNDS.MinZ) / CELL);
             Walls = Fill(WALLS.Count, i => (WALLS[i].X, WALLS[i].Z, WALLS[i].Sx / 2, WALLS[i].Sz / 2));
             Boxes = Fill(Derived.SolidFootprints.Length, i => (Derived.SolidFootprints[i].X, Derived.SolidFootprints[i].Z, Derived.SolidFootprints[i].Sx / 2, Derived.SolidFootprints[i].Sz / 2));
-            Trees = Fill(TREES.Count, i => (TREES[i].X, TREES[i].Z, 0.32, 0.32));
+            Trees = Fill(TREES.Count + 1, i => (TreeAt(i).X, TreeAt(i).Z, 0.32, 0.32));
             Shrubs = Fill(SHRUBS.Count, i => (SHRUBS[i].X, SHRUBS[i].Z, 0.12, 0.12));
             Lamps = Fill(LAMPS.Count, i => (LAMPS[i].X, LAMPS[i].Z, 0.18, 0.18));
         }
@@ -292,6 +301,31 @@ public static partial class Layout
         }
     }
 
+    /// <summary>
+    /// The street tree that stood before the door of the Bellows and hid its sign, and where it stands on a lane that has the
+    /// club (<see cref="ClubPlan.Stands"/>). In the parity world it is where it was.
+    /// </summary>
+    public const int MOVED_TREE = 15;
+    public static Tree MOVED_TO => Moved.To;
+
+    /// <summary>The trees as they stand on the played lane.</summary>
+    public static IReadOnlyList<Tree> LANE_TREES => Moved.Trees;
+
+    // (A class of its own: the layout's data is set up in another file, in no order that can be relied on.)
+    static class Moved
+    {
+        public static readonly Tree To = TREES[MOVED_TREE] with { X = 39.4 };
+        public static readonly Tree[] Trees = TREES.Select((tree, i) => i == MOVED_TREE ? To : tree).ToArray();
+    }
+
+    /// <summary>The layout's trees, and after them the moved one in its new place; one of the two stands.</summary>
+    static Tree TreeAt(int i) => i == TREES.Count ? MOVED_TO : TREES[i];
+    static bool TreeStands(int i) => i != MOVED_TREE && i != TREES.Count || i == TREES.Count == ClubPlan.Stands;
+
+    /// <summary>Whether a cell's baked answer may be the moved tree's.</summary>
+    internal static bool ByMovedTree(double x, double z) =>
+        Math.Abs(z - MOVED_TO.Z) < 1 && (Math.Abs(x - MOVED_TO.X) < 1 || Math.Abs(x - TREES[MOVED_TREE].X) < 1);
+
     /// <summary>The widest radius the near index answers for; wider tests look at every obstacle.</summary>
     const double NEAR_REACH = 1.0;
 
@@ -299,18 +333,18 @@ public static partial class Layout
     static NearIndex Near => near ??= new NearIndex();
 
     /// <summary>The figure's body overlaps a baked obstacle. Door gaps stay open.</summary>
-    public static bool CircleBlocked(double x, double z, double radius, string? structureId = null, IReadOnlyCollection<string>? omitPieces = null)
+    public static bool CircleBlocked(double x, double z, double radius, string? structureId = null, IReadOnlyCollection<string>? omitPieces = null, HashSet<string>? structures = null)
     {
-        if (radius <= 0) return PointBlockedExcept(x, z, structureId, omitPieces);
+        if (radius <= 0) return PointBlockedExcept(x, z, structureId, omitPieces, structures);
         if (x < BOUNDS.MinX || x >= BOUNDS.MaxX || z < BOUNDS.MinZ || z >= BOUNDS.MaxZ) return true;
-        if (radius > NEAR_REACH) return CircleBlockedEverywhere(x, z, radius, structureId, omitPieces);
+        if (radius > NEAR_REACH) return CircleBlockedEverywhere(x, z, radius, structureId, omitPieces, structures);
         var index = Near;
         var cell = index.CellOf(x, z);
         var skip = !string.IsNullOrEmpty(structureId);
         foreach (var i in index.Walls[cell])
         {
             var w = WALLS[i];
-            if (skip && w.StructureId == structureId) continue;
+            if (skip && w.StructureId == structureId || structures?.Contains(w.StructureId) == true) continue;
             if (CircleHits(x, z, radius, w.X, w.Z, w.Sx, w.Sz)) return true;
         }
         foreach (var i in index.Boxes[cell])
@@ -320,7 +354,7 @@ public static partial class Layout
         }
         foreach (var i in index.Trees[cell])
         {
-            if (JsMath.Hypot(x - TREES[i].X, z - TREES[i].Z) < 0.32 + radius) return true;
+            if (JsMath.Hypot(x - TreeAt(i).X, z - TreeAt(i).Z) < 0.32 + radius && TreeStands(i)) return true;
         }
         foreach (var i in index.Lamps[cell])
         {
@@ -329,20 +363,20 @@ public static partial class Layout
         return false;
     }
 
-    static bool CircleBlockedEverywhere(double x, double z, double radius, string? structureId, IReadOnlyCollection<string>? omitPieces)
+    static bool CircleBlockedEverywhere(double x, double z, double radius, string? structureId, IReadOnlyCollection<string>? omitPieces, HashSet<string>? structures)
     {
         foreach (var w in WALLS)
         {
-            if (!string.IsNullOrEmpty(structureId) && w.StructureId == structureId) continue;
+            if (!string.IsNullOrEmpty(structureId) && w.StructureId == structureId || structures?.Contains(w.StructureId) == true) continue;
             if (CircleHits(x, z, radius, w.X, w.Z, w.Sx, w.Sz)) return true;
         }
         for (var i = 0; i < Derived.SolidFootprints.Length; i++)
         {
             if (!SkipBox(i, omitPieces) && CircleHitsFootprint(x, z, radius, Derived.SolidFootprints[i])) return true;
         }
-        foreach (var tree in TREES)
+        for (var i = 0; i <= TREES.Count; i++)
         {
-            if (JsMath.Hypot(x - tree.X, z - tree.Z) < 0.32 + radius) return true;
+            if (JsMath.Hypot(x - TreeAt(i).X, z - TreeAt(i).Z) < 0.32 + radius && TreeStands(i)) return true;
         }
         foreach (var lamp in LAMPS)
         {
@@ -351,8 +385,8 @@ public static partial class Layout
         return false;
     }
 
-    /// <summary>Skip one structure's baked walls. The edited shell supplies those instead.</summary>
-    public static bool PointBlockedExcept(double x, double z, string? structureId, IReadOnlyCollection<string>? omitPieces = null)
+    /// <summary>Skip adopted structures’ baked walls. The edited shell supplies those instead.</summary>
+    public static bool PointBlockedExcept(double x, double z, string? structureId, IReadOnlyCollection<string>? omitPieces = null, HashSet<string>? structures = null)
     {
         if (x < BOUNDS.MinX || x >= BOUNDS.MaxX || z < BOUNDS.MinZ || z >= BOUNDS.MaxZ) return true;
         var index = Near;
@@ -361,7 +395,7 @@ public static partial class Layout
         foreach (var i in index.Walls[cell])
         {
             var w = WALLS[i];
-            if (skip && w.StructureId == structureId) continue;
+            if (skip && w.StructureId == structureId || structures?.Contains(w.StructureId) == true) continue;
             if (Math.Abs(x - w.X) <= w.Sx / 2 && Math.Abs(z - w.Z) <= w.Sz / 2) return true;
         }
         foreach (var i in index.Boxes[cell])
@@ -372,7 +406,7 @@ public static partial class Layout
         }
         foreach (var i in index.Trees[cell])
         {
-            if (JsMath.Hypot(x - TREES[i].X, z - TREES[i].Z) < 0.32) return true;
+            if (JsMath.Hypot(x - TreeAt(i).X, z - TreeAt(i).Z) < 0.32 && TreeStands(i)) return true;
         }
         foreach (var i in index.Shrubs[cell])
         {

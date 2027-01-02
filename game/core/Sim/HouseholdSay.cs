@@ -11,6 +11,12 @@ public static class HouseholdSay
     public static bool Shares(Agent player, Agent other) =>
         other.Id == player.Id || (!string.IsNullOrEmpty(player.HouseholdId) && other.HouseholdId == player.HouseholdId);
 
+    /// <summary>They are asked to stop, and do; and do not take it up again by themselves a moment later.</summary>
+    public static void Stop(World world, Agent agent)
+    {
+        Consent.Stop(world, agent);
+    }
+
     /// <summary>What <paramref name="other"/> is doing now that the played person can stop, or null.</summary>
     public static Action? Stoppable(Agent player, Agent other)
     {

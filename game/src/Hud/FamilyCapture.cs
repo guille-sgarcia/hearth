@@ -44,7 +44,10 @@ public static class FamilyCapture
         var little = Family.InfantsAt(world, player.HouseholdId).ToList();
         var beds = home == null ? 0 : world.Objects.Count((obj) => obj.ChunkId == home.HomeChunkId && obj.Unreachable != true && ObjectActions.FixtureOf(obj) == "bed");
         var heads = home?.MemberIds.Count ?? 0;
-        var cot = Care.CotOf(world, player.HouseholdId)?.Id ?? "";
+        var bed = little.Count == 0 ? null : Care.CotOf(world, player.HouseholdId);
+        var cot = bed?.Id ?? "";
+        var first = bed == null ? null : Care.Neediest(world, player.HouseholdId);
+        var carer = bed == null ? null : world.Agents.Find(a => a.Action?.ObjectId == cot || a.Action?.Next?.ObjectId == cot);
         return new HudFamily
         {
             Home = home?.Name ?? "",
@@ -54,10 +57,27 @@ public static class FamilyCapture
             Little = little.Select((infant) =>
             {
                 var away = Care.Away(world, infant);
-                // (Someone else has them in arms, or is at the cot: nothing to press.)
-                var need = away || infant.Asleep || infant.Held is { } by && by != player.Id || world.Objects.Any((obj) => obj.Id == cot && obj.OccupantId is { } at && at != player.Id) || cot.Length == 0 || Care.Neediest(world, player.HouseholdId) != infant ? "" : Care.NeedOf(infant);
-                return new HudLittle(infant.Id, infant.Name.Split(' ')[0], infant.Years < 1 ? "baby" : $"{Math.Floor(infant.Years):0} years old",
-                    away ? $"staying with {Family.NameOf(world, infant.StaysWith)}" : infant.Held != null ? $"{Care.Word(infant)}, with {Family.NameOf(world, infant.Held)}" : Care.Word(infant), !away && infant.Crying != null, cot, need, Care.LabelOf(need));
+                var name = infant.Name.Split(' ')[0];
+                var need = away || infant.Asleep || carer != null || infant.Held is { } by && by != player.Id ||
+                    bed?.OccupantId is { } at && at != player.Id || first != infant ? "" : Care.NeedOf(infant);
+                string how = Care.Word(infant);
+                if (away) how = infant.StaysWith == Care.MINDER ? "With the childminder" : $"{(infant.Day == true ? "With" : "Staying with")} {Family.NameOf(world, infant.StaysWith)}";
+                else if (carer?.Action is { } use && (infant.Held == carer.Id ||
+                    infant.Held == null && infant == first && !little.Any(other => other.Held == carer.Id)))
+                {
+                    var verb = use.Type == "go" ? "on the way to" : use.Stage != "hold" ? "with" : use.Label switch
+                    {
+                        Care.FEED => "feeding", Care.CHANGE => "changing", Care.PLAY => "playing with",
+                        Care.BED => "settling", Care.COMFORT => "comforting", _ => "with"
+                    };
+                    how += $"\n{Life.First(carer)} is {verb} {name}";
+                }
+                else if (infant.Held != null) how += $"\nWith {Family.NameOf(world, infant.Held)}";
+                else if (need == "" && !infant.Asleep)
+                    how += bed == null ? "\nA cot is needed at home" :
+                        first != null && first != infant ? $"\n{first.Name.Split(' ')[0]} needs the cot first" : "\nThe cot is in use";
+                return new HudLittle(infant.Id, name, infant.Years < 1 ? "baby" : $"{Math.Floor(infant.Years):0} years old",
+                    how, !away && infant.Crying != null, cot, need, Care.LabelOf(need));
             }).ToList(),
             Pupils = world.Agents.Where((agent) => agent.HouseholdId == player.HouseholdId && !Grown.Is(agent)).Select((agent) =>
                 new HudPupil(agent.Id, Life.First(agent), Upbringing.Report(world, agent), Upbringing.CanSend(world, agent))).ToList(),
@@ -78,7 +98,7 @@ public static class FamilyCapture
     static IReadOnlyDictionary<string, HudKin> KinOf(World world, FamilyState state)
     {
         var couples = world.Life!.Bonds.Where((bond) => bond.Romance is "partners" or "living").Select((bond) => bond.A + bond.B + bond.Romance);
-        var key = $"{state.People.Count}|{state.Infants.Count}|{world.Agents.Count}|{Math.Floor(Life.Now(world) / 720)}|{string.Join(",", couples)}|{string.Join(",", state.Infants.Select((infant) => infant.Name))}";
+        var key = $"{state.People.Count}|{state.Infants.Count}|{world.Agents.Count}|{world.Life!.Crime?.Bodies.Count}|{Math.Floor(Life.Now(world) / 720)}|{string.Join(",", couples)}|{string.Join(",", state.Infants.Select((infant) => infant.Name))}";
         if (kept is { } last && ReferenceEquals(last.Of, state) && last.Key == key) return last.Kin;
         var kin = state.People.ToDictionary((person) => person.Id, (person) => new HudKin(person.Id, person.Name, FamilyTree.Around(world, person.Id)));
         kept = (state, key, kin);

@@ -1,115 +1,216 @@
 using System.Collections.Generic;
 using Godot;
+using Hearth.Build;
+using Hearth.People;
 
 namespace Hearth.View;
 
-/// <summary>Someone riding along the lane: who, where the sim has them, and their heading.</summary>
-public readonly record struct Rider(string Id, float X, float Z, float Yaw);
+/// <summary>Someone riding along the lane: who, where the sim has them, their heading, and whether they are getting in or out (and for how long).</summary>
+public readonly record struct Rider(string Id, float X, float Z, float Yaw, CabStage Stage = CabStage.Drives, float Time = 0);
 
 /// <summary>
 /// The lane cab (street-ride.ts): one small carriage per person riding, on the carriageway where the
-/// sim has them, its wheels turning and a lamp on the front. The rider is hidden by the people view
-/// while they ride; this draws what carries them. In-code geometry, no model.
+/// sim has them, its wheels turning and a lamp on the front. The people view draws the rider and a driver in it,
+/// where this says they sit (<see cref="Seat"/>): only as near as one sees into a car, for from further off its panes are dark.
 /// </summary>
-public partial class StreetRides : Node3D
+public partial class StreetRides : Node3D, ICabs
 {
     sealed class Cab
     {
         public required Node3D Root;
-        public required List<Node3D> Wheels;
+        public required bool Police;
+        public required SpotLight3D Beam;
+        public readonly List<Node3D> Wheels = new();
+        public readonly List<(MeshInstance3D Mesh, int Surface, bool Beacon, Material Off, Material On)> Lamps = new();
         public float Spin;
-        public bool Placed;
+        public bool Placed, Seen;
+        public bool? Night, Flash;
+        public required Node3D Door;
+        public required Vector3 Passenger, Wheel;
+        public CabStage Stage;
+        public float Time;
+        /// <summary>Near enough to see who is in it, and which driver sits in it (-1: none yet).</summary>
+        public bool Near;
+        public int Driver = -1;
     }
+
+    /// <summary>A car's near model is drawn up to here (HomeCopies), and a little further for a camera above it.</summary>
+    const float SeenInside = HomeCopies.Far + 1.5f;
+
+    /// <summary>At most this many drivers are drawn, in the cars nearest first come. They are the same few people every day.</summary>
+    public const int Drivers = 3;
+    public static readonly string[] DriverIds = { "driver-0", "driver-1", "driver-2" };
+    /// <summary>People of the town, in everyday clothes. Their figures come with the game (<see cref="Hearth.Play.BakeFigures"/>).</summary>
+    public static Hearth.Core.Sim.Appearance DriverLook(int driver) => Hearth.Core.Sim.Townsfolk.Looks[(2 * driver + 1) % Hearth.Core.Sim.Townsfolk.Looks.Count];
+    readonly Cab?[] _driven = new Cab?[Drivers];
+
+    public bool Seat(string id, out CabSeat seat)
+    {
+        seat = default;
+        var driver = System.Array.IndexOf(DriverIds, id);
+        var cab = driver >= 0 ? _driven[driver] : _cabs.GetValueOrDefault(id);
+        if (cab == null || !CabDoor.Visible(PictureSettings.ShowCabOccupants, cab.Near, driver >= 0, cab.Stage)) return false;
+        seat = new CabSeat { Cab = cab.Root.Transform, Hips = driver >= 0 ? cab.Wheel : cab.Passenger, Driver = driver >= 0, Stage = driver >= 0 ? CabStage.Drives : cab.Stage, Time = cab.Time };
+        return true;
+    }
+
+    /// <summary>A driver for a car one can see into: the one who would be its own if they are free, else another, else one whose car is far off by now.</summary>
+    void FindDriver(string id, Cab cab)
+    {
+        var own = id.Length + id[0] + id[^1];
+        for (var round = 0; round < 2; round++)
+            for (var i = 0; i < Drivers; i++)
+            {
+                var slot = (own + i) % Drivers;
+                if (_driven[slot] is { } other && (round == 0 || other.Near)) continue;
+                if (_driven[slot] is { } had) had.Driver = -1;
+                _driven[slot] = cab;
+                cab.Driver = slot;
+                return;
+            }
+    }
+
+    void Drop(Cab cab)
+    {
+        if (cab.Driver >= 0) _driven[cab.Driver] = null;
+        cab.Root.QueueFree();
+    }
+
+    /// <summary>As modelled (art/fittings/street.py).</summary>
+    const float WheelRadius = .3024f;
 
     readonly Dictionary<string, Cab> _cabs = new();
+    readonly Dictionary<string, bool> _police = new();
+    readonly Dictionary<Material, (Material Off, Material On)> _lights = new();
+    float _clock;
 
-    static StandardMaterial3D Mat(string hex, float rough, float metal = 0f, string? glow = null, float glowEnergy = 0f)
+    // Reserve the livery for this ride. Ordinary traffic never requests a patrol car.
+    public void SetPolice(string id, bool police, bool flashing)
     {
-        var mat = new StandardMaterial3D { AlbedoColor = new Color(hex), Roughness = rough, Metallic = metal };
-        if (glow != null)
+        if (police) _police[id] = flashing;
+        else _police.Remove(id);
+    }
+
+    public override void _Ready()
+    {
+        // Populate the kit, distance mesh and lamp caches while loading the lane. Both cars then stand under the ground for
+        // some frames with their lamps lit, so that the driver has made their shaders before the first ride.
+        foreach (var police in new[] { false, true })
         {
-            mat.EmissionEnabled = true;
-            mat.Emission = new Color(glow);
-            mat.EmissionEnergyMultiplier = glowEnergy;
+            var cab = Build("warm", police);
+            cab.Root.Position = new Vector3(0, -40, 0);
+            foreach (var lamp in cab.Lamps) lamp.Mesh.SetSurfaceOverrideMaterial(lamp.Surface, lamp.On);
+            AddChild(cab.Root);
+            _warm.Add(cab.Root);
         }
-        return mat;
     }
 
-    static readonly StandardMaterial3D Body = Mat("#c4552a", 0.62f, 0.08f);
-    static readonly StandardMaterial3D Cabin = Mat("#efe6d4", 0.84f, 0.02f);
-    static readonly StandardMaterial3D Roof = Mat("#163828", 0.68f);
-    static readonly StandardMaterial3D Lamp = Mat("#e6c56a", 0.35f, 0.4f, "#ffcf7a", 1.4f);
-    static readonly StandardMaterial3D Pennant = Mat("#f0c94a", 0.55f, 0f, "#8a6a18", 0.25f);
-    static readonly StandardMaterial3D Tyre = Mat("#1a1c1e", 0.9f);
-    static readonly StandardMaterial3D Glass = new() { AlbedoColor = new Color(0.55f, 0.65f, 0.7f, 0.45f), Roughness = 0.1f, Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
+    readonly List<Node3D> _warm = new();
+    int _warmFor = 30;
 
-    static MeshInstance3D Piece(Node3D parent, Mesh mesh, Vector3 at, StandardMaterial3D mat)
+    Cab Build(string id, bool police)
     {
-        var node = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat, Position = at };
-        parent.AddChild(node);
-        return node;
-    }
-
-    static Cab Build(string id)
-    {
-        var root = new Node3D { Name = $"ride-{id}" };
-        Piece(root, new BoxMesh { Size = new Vector3(1.15f, 0.48f, 2.55f) }, new Vector3(0, 0.48f, 0), Body);
-        Piece(root, new BoxMesh { Size = new Vector3(0.96f, 0.62f, 1.15f) }, new Vector3(0, 0.92f, -0.12f), Cabin);
-        // Windows either side and at the front of the cabin.
-        Piece(root, new BoxMesh { Size = new Vector3(0.98f, 0.3f, 0.8f) }, new Vector3(0, 1.0f, -0.12f), Glass);
-        Piece(root, new BoxMesh { Size = new Vector3(0.8f, 0.3f, 0.02f) }, new Vector3(0, 1.0f, 0.46f), Glass);
-        Piece(root, new BoxMesh { Size = new Vector3(1.08f, 0.06f, 1.28f) }, new Vector3(0, 1.26f, -0.12f), Roof);
-        Piece(root, new BoxMesh { Size = new Vector3(0.18f, 0.1f, 0.08f) }, new Vector3(0, 0.72f, 1.29f), Lamp);
-        Piece(root, new BoxMesh { Size = new Vector3(0.06f, 0.55f, 0.36f) }, new Vector3(0, 1.62f, -0.7f), Pennant);
-        var light = new SpotLight3D { Position = new Vector3(0, 0.72f, 1.34f), LightColor = new Color(1f, 0.86f, 0.6f), LightEnergy = 1.6f, SpotRange = 9f, SpotAngle = 32f };
-        light.RotationDegrees = new Vector3(-8, 180, 0);
+        var stem = police ? "town-patrol" : "town-cab";
+        var root = BuildKit.Shared.Make(stem) ?? throw new System.InvalidOperationException($"Missing {stem}");
+        root.Name = $"ride-{id}";
+        HomeCopies.Add(root, stem, null);
+        // The shadow map only needs the rolling silhouette. Do not redraw the
+        // grille, wipers and hub bolts at furniture inspection detail in each cascade.
+        root.GetNode<MeshInstance3D>("Shade").LodBias = .08f;
+        var light = new SpotLight3D { Position = new Vector3(0, .67f, 1.45f), LightColor = new Color(1f, .86f, .6f),
+            LightEnergy = 1.6f, SpotRange = 9f, SpotAngle = 32f, RotationDegrees = new Vector3(-8, 180, 0) };
         root.AddChild(light);
-        var wheels = new List<Node3D>();
-        var wheel = new CylinderMesh { TopRadius = 0.28f, BottomRadius = 0.28f, Height = 0.12f, RadialSegments = 14 };
-        foreach (var (x, z) in new[] { (0.52f, 0.72f), (-0.52f, 0.72f), (0.52f, -0.72f), (-0.52f, -0.72f) })
+        Vector3 At(string marker) => ((Node3D)root.FindChild(marker, true, false)).Position;
+        var cab = new Cab
         {
-            var hub = new Node3D { Position = new Vector3(x, 0.28f, z) };
-            root.AddChild(hub);
-            var tyre = Piece(hub, wheel, Vector3.Zero, Tyre);
-            tyre.Rotation = new Vector3(0, 0, Mathf.Pi / 2);
-            wheels.Add(hub);
+            Root = root, Beam = light, Police = police, Door = (Node3D)root.FindChild("DoorFrontR", true, false),
+            Passenger = At("SeatFront"), Wheel = At("SeatDriver"),
+        };
+        foreach (var name in new[] { "FrontL", "FrontR", "RearL", "RearR" })
+            cab.Wheels.Add((Node3D)root.FindChild(name, true, false));
+        foreach (var mesh in BuildKit.Meshes(root))
+        {
+            if (mesh.Name == "Shade") continue;
+            for (int i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
+            {
+                if (mesh.Mesh.SurfaceGetMaterial(i) is not BaseMaterial3D { EmissionEnabled: true } mat) continue;
+                if (!_lights.TryGetValue(mat, out var pair))
+                {
+                    var off = (BaseMaterial3D)mat.Duplicate();
+                    var on = (BaseMaterial3D)mat.Duplicate();
+                    // Only the lit copy is on the car when it enters the tree. Give
+                    // the unlit copy the same shader before the first daytime ride.
+                    MaterialVariants.Normalize(off);
+                    off.EmissionEnergyMultiplier = 0;
+                    on.EmissionEnergyMultiplier = mat.ResourceName == "Headlamps" ? 1.7f : 1.2f;
+                    _lights[mat] = pair = (off, on);
+                }
+                cab.Lamps.Add((mesh, i, mat.ResourceName == "Beacon", pair.Off, pair.On));
+            }
         }
-        return new Cab { Root = root, Wheels = wheels };
+        return cab;
     }
 
     /// <summary>Put a cab under each rider, eased toward where the sim has them; drop the rest.</summary>
-    public void Sync(IReadOnlyList<Rider> riders, float dt, bool night)
+    public void Sync(List<Rider> riders, float dt, bool night, Vector3 eye)
     {
-        var seen = new HashSet<string>();
+        _clock = (_clock + dt) % .5f;
+        if (_warm.Count > 0 && --_warmFor < 0)
+        {
+            foreach (var root in _warm) root.QueueFree();
+            _warm.Clear();
+        }
+        foreach (var (_, cab) in _cabs) cab.Seen = false;
         foreach (var rider in riders)
         {
-            seen.Add(rider.Id);
-            if (!_cabs.TryGetValue(rider.Id, out var cab))
+            var police = _police.TryGetValue(rider.Id, out var flashing);
+            if (!_cabs.TryGetValue(rider.Id, out var cab) || cab.Police != police)
             {
-                cab = Build(rider.Id);
+                if (cab != null) Drop(cab);
+                cab = Build(rider.Id, police);
                 AddChild(cab.Root);
                 _cabs[rider.Id] = cab;
             }
             var want = new Vector3(rider.X, 0, rider.Z);
             var was = cab.Root.Position;
             // Ease between the sim's substeps; snap a jump (a new ride, a load).
-            var next = !cab.Placed || was.DistanceTo(want) > 3f ? want : was.Lerp(want, Mathf.Min(1f, dt * 10f));
+            var snap = !cab.Placed || was.DistanceTo(want) > 3f;
+            var next = snap ? want : was.Lerp(want, Mathf.Min(1f, dt * 10f));
             var moved = next.DistanceTo(was);
             cab.Root.Position = next;
-            cab.Placed = true;
+            cab.Placed = cab.Seen = true;
+            // (The sim's clock goes in steps. Between them the door's goes on by itself, and never far from it.)
+            cab.Time = cab.Stage != rider.Stage ? rider.Time : Mathf.Clamp(cab.Time + dt, rider.Time - .12f, rider.Time + .06f);
+            cab.Stage = rider.Stage;
+            cab.Door.Rotation = new Vector3(0, CabDoor.Wide * CabDoor.Open(cab.Stage, cab.Time), 0);
+            cab.Near = PictureSettings.ShowCabOccupants && eye.DistanceSquaredTo(next) < SeenInside * SeenInside;
+            if (cab.Near && cab.Driver < 0) FindDriver(rider.Id, cab);
             var yaw = cab.Root.Rotation.Y;
-            cab.Root.Rotation = new Vector3(0, Mathf.LerpAngle(yaw, rider.Yaw, Mathf.Min(1f, dt * 6f)), 0);
-            cab.Spin += moved / 0.28f;
-            foreach (var hub in cab.Wheels) hub.Rotation = new Vector3(cab.Spin, 0, 0);
-            foreach (var child in cab.Root.GetChildren()) if (child is SpotLight3D lamp) lamp.Visible = night;
+            float turn = snap ? 0 : Mathf.AngleDifference(yaw, rider.Yaw);
+            // (As far behind as its place is: turning later than it moved, it swung over the kerb.)
+            cab.Root.Rotation = new Vector3(0, snap ? rider.Yaw : yaw + turn * Mathf.Min(1f, dt * 10f), 0);
+            if (!snap) cab.Spin = (cab.Spin + moved / WheelRadius) % Mathf.Tau;
+            for (int i = 0; i < cab.Wheels.Count; i++)
+                cab.Wheels[i].Rotation = new Vector3(cab.Spin, i < 2 ? Mathf.Clamp(turn, -.28f, .28f) : 0, 0);
+            bool flash = police ? flashing && _clock < .25f : night;
+            if (cab.Night == night && cab.Flash == flash) continue;
+            cab.Night = night;
+            cab.Flash = flash;
+            cab.Beam.Visible = night;
+            foreach (var lamp in cab.Lamps)
+                lamp.Mesh.SetSurfaceOverrideMaterial(lamp.Surface, (lamp.Beacon ? flash : night) ? lamp.On : lamp.Off);
         }
-        foreach (var id in new List<string>(_cabs.Keys))
+        _gone.Clear();
+        foreach (var (id, cab) in _cabs) if (!cab.Seen) _gone.Add(id);
+        foreach (var id in _gone)
         {
-            if (seen.Contains(id)) continue;
-            _cabs[id].Root.QueueFree();
+            Drop(_cabs[id]);
             _cabs.Remove(id);
+            _police.Remove(id);
         }
     }
+
+    readonly List<string> _gone = new();
 
     public int Count => _cabs.Count;
 }

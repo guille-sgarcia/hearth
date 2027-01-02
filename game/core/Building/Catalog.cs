@@ -50,8 +50,6 @@ public static class Catalog
         S("wall", "Wall", "wall", M.wallPerMeter),
         S("slab", "Floor", "slab", M.floorPerSquare),
         S("room", "Room", "room", M.wallPerMeter * 4),
-        S("door", "Door", "door", M.door),
-        S("window", "Window", "window", M.window),
         S("stairs", "Stair", "stairs", M.stair),
         S("roof", "Roof", "roof", M.roofPerMeter),
         S("foundation", "Foundation", "foundation", M.foundation),
@@ -69,7 +67,10 @@ public static class Catalog
         S("interior", "Inside", "interior", 0),
         S("cloth", "Piece", "cloth", 0),
         S("erase", "Erase", "erase", 0),
-    };
+    }.Concat(Joinery.All.Select(d => S(d.Id, d.Label, d.Kind, Cost.OpeningPrice(d.Kind)))).ToList();
+
+    /// <summary>What the yard's shelf holds, in its order (and the garden bench, which is a piece).</summary>
+    public static readonly IReadOnlyList<string> YARD_SHELF = new[] { "path", "rail", "picket", "wood-fence", "hedge", "plant", "terrain", "garden-bench" };
 
     const string ANY = "wood+fabric+paint";
 
@@ -79,6 +80,7 @@ public static class Catalog
         K("pantry", "Pantry", "kit", "pantry", M.food, "food_storage", null, 0.8, 0.6) with { Swatches = "wood+paint" },
         K("seat", "Seat", "kit", "seat", M.seat, "seat", null, 0.6, 0.6) with { Swatches = ANY },
         K("table", "Table", "kit", "table", M.table, "table", null, 1.1, 0.7) with { Decor = 0.5, Swatches = "wood+paint" },
+        K("toilet", "Toilet", "kit", "prop", M.prop, "prop", "toilet", 0.66, 0.78),
         K("fridge", "Fridge", "kit", "prop", M.prop, "prop", "fridge", 0.7, 0.68),
         K("range", "Range", "kit", "prop", M.prop, "prop", "range", 0.76, 0.66),
         K("wall-oven", "Wall oven", "kit", "prop", M.prop, "prop", "wall-oven", 0.62, 0.62),
@@ -136,7 +138,7 @@ public static class Catalog
         F("dresser", "Dresser", 9, "bedroom/dresser", 1.28, 0.55, 1, null, "wood+paint"),
         F("cot", "Cot", 8, "bedroom/cot", 1.26, 0.74, 1, "cot", "wood"),
         F("wardrobe", "Wardrobe", 11, "bedroom/wardrobe", 1.16, 0.67, 0.5, null, "wood+paint"),
-    }.Concat(HomeShelf.GRADED).Concat(HomeShelf.DECOR).ToList();
+    }.Concat(HomeShelf.GRADED).Concat(HomeShelf.DECOR).Concat(RoomShelf.All).ToList();
 
     /// <summary>The shelf entry a placed piece came from (by kind and catalog), or null for a piece off no shelf.</summary>
     public static ShelfEntry? EntryOf(FurniturePiece piece) => EntryOf(piece.Kind, piece.Catalog);
@@ -161,20 +163,55 @@ public static class Catalog
         return kind != "prop" && BY_PIECE.TryGetValue((kind, ""), out var kit) ? kit : null;
     }
 
+    /// <summary>Height of the working plane of the drawn model, excluding books, trim and backsplashes.
+    /// A lane piece can use a different mesh from the shop piece with the same kind.</summary>
+    public static double TopOf(FurniturePiece piece)
+    {
+        if (piece.Builtin != null)
+        {
+            if (piece.Builtin == "ash-desk") return .65; // (home/house-desk)
+            if (piece.Kind == "desk") return EntryOf("prop", "bedroom/desk")!.Top!.Value;
+            if (piece.Kind == "cupboard") return 1.56 - .055;
+            if (piece.Catalog == "bookcase")
+                return Sim.Builtins.ById(piece.Builtin)?.Kit is { } kit ? 1.72 * kit.ScaleY : HomeShelf.TOPS["bookshelf"];
+        }
+        if (EntryOf(piece) is not { } entry) return 0;
+        return entry.Top ?? HomeShelf.TOPS.GetValueOrDefault(entry.Id);
+    }
+
     /// <summary>
     /// How high the top is that a small thing at <paramref name="at"/> stands on, above the story's floor: the table or
     /// desk there, or 0 for the floor itself.
     /// </summary>
-    public static double TopUnder(HouseholdModel model, Vec2 at, double story)
+    public static double TopUnder(HouseholdModel model, Vec2 at, double story) => Support(model, at, story).Height;
+
+    static (FurniturePiece? Piece, double Height) Support(HouseholdModel model, Vec2 at, double story)
     {
+        FurniturePiece? support = null;
         double top = 0;
         foreach (var piece in model.Furniture)
         {
-            if (Stories.StoryOf(piece.Story) != story || EntryOf(piece) is not { } entry) continue;
-            if ((entry.Top ?? (HomeShelf.TOPS.TryGetValue(entry.Id, out var known) ? known : 0)) is not (> 0 and var height) || height <= top) continue;
-            if (Edit.InFootprint(at, piece.Position, piece.Rotation, piece.Footprint.Width, piece.Footprint.Depth)) top = height;
+            if (Stories.StoryOf(piece.Story) != story) continue;
+            var height = TopOf(piece);
+            if (height <= top) continue;
+            if (!Edit.InFootprint(at, piece.Position, piece.Rotation, piece.Footprint.Width, piece.Footprint.Depth)) continue;
+            support = piece;
+            top = height;
         }
-        return top;
+        return (support, top);
+    }
+
+    /// <summary>The piece this one stands on, null when it is on the floor.</summary>
+    public static FurniturePiece? SupportOf(HouseholdModel model, FurniturePiece item) =>
+        Support(model, item.Position, Stories.StoryOf(item.Story)).Piece is { } piece && piece.Id != item.Id ? piece : null;
+
+    /// <summary>Use the same support as the drawing so that a piece on the floor or another story stays put.</summary>
+    public static IEnumerable<FurniturePiece> CarriedBy(HouseholdModel model, FurniturePiece surface)
+    {
+        if (TopOf(surface) <= 0) yield break;
+        foreach (var item in model.Furniture)
+            if (MountOf(item) == "top" && Support(model, item.Position, Stories.StoryOf(item.Story)).Piece?.Id == surface.Id)
+                yield return item;
     }
 
     /// <summary>"flat", "wall", "top" or null (on the floor).</summary>
@@ -188,8 +225,24 @@ public static class Catalog
         .Select((stem) => K($"prop-{stem}", Regex.Replace(stem, "[-_]", " "), "prop", "prop", M.prop, "prop", stem, 0.6, 0.6))
         .ToList();
 
+    /// <summary>Whether a card stays when no picture of it could be made: the yard's tools work without one. A piece
+    /// of furniture without a model cannot be placed, and the other tools without a picture are not cards of their own.</summary>
+    public static bool ShownWithoutPicture(string id) => YARD_SHELF.Contains(id) && STRUCTURE_SHELF.Any(entry => entry.Id == id);
+
     public static List<ShelfEntry> BuildShelf(IEnumerable<string> propStems) =>
         STRUCTURE_SHELF.Concat(KIT_SHELF).Concat(CITY_SHELF).Concat(FURNISH_SHELF).Concat(PropsOnShelf(propStems)).ToList();
+
+    /// <summary>Case-insensitive words, including room and fixture, with inclusive price limits.</summary>
+    public static IEnumerable<ShelfEntry> Search(IEnumerable<ShelfEntry> shelf, string? text, double min = 0, double max = double.PositiveInfinity)
+    {
+        var words = (text ?? "").Split(' ', System.StringSplitOptions.RemoveEmptyEntries);
+        foreach (var entry in shelf)
+        {
+            if (entry.Price < min || entry.Price > max) continue;
+            var term = $"{entry.Label} {entry.Id} {entry.Catalog} {entry.Use} {entry.Tool}";
+            if (words.All(w => term.Contains(w, System.StringComparison.OrdinalIgnoreCase))) yield return entry;
+        }
+    }
 
     public static ShelfEntry? ShelfEntry(string id, IEnumerable<string>? propStems = null) =>
         BuildShelf(propStems ?? new List<string>()).FirstOrDefault((entry) => entry.Id == id);

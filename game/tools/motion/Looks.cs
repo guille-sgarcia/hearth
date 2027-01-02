@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Hearth.Core.Sim.Look;
 using Hearth.People;
 using Hearth.People.LookData;
@@ -20,9 +21,14 @@ public static class Wardrobes
                 var p = kv.Split(':');
                 var prop = typeof(Appearance).GetProperty(char.ToUpperInvariant(p[0][0]) + p[0][1..]);
                 if (prop is null) l.SetExtra(p[0], p[1]);
-                else prop.SetValue(l, prop.PropertyType == typeof(double) ? double.Parse(p[1]) : p[1]);
+                else prop.SetValue(l, prop.PropertyType == typeof(double) ? double.Parse(p[1], CultureInfo.InvariantCulture) : p[1]);
             }
             return (name, l);
+        }
+        (string, Appearance) Young(string name, int who, string set, double years)
+        {
+            var l = Of(name, who, set).Item2; l.SetExtra("years", years);
+            return (name, Growth.AsYoung(l));
         }
         return
         [
@@ -40,6 +46,13 @@ public static class Wardrobes
             Of("shirt", 1, "topStyle:collar top:#dfe8f2 bottomStyle:trousers hair:sidepart"),
             Of("sweater-heavy", 1, "topStyle:sweater top:#8a5a3c bottomStyle:trousers weight:0.95 height:0.9"),
             Of("tee-slim", 1, "topStyle:tee bottomStyle:shorts weight:0.08 height:0.1 hair:buzz"),
+            Of("towel", 0, "topStyle:towel top:#e9d3c2 topAccent:#c98d78 shoeStyle:barefoot hair:waves"),
+            Of("towel-heavy", 2, "topStyle:towel top:#bcd3dd topAccent:#5e8ea3 shoeStyle:barefoot weight:0.95 hair:bob"),
+            Of("towel-man", 1, "topStyle:towel top:#bcd3dd topAccent:#5e8ea3 shoeStyle:barefoot hair:sidepart"),
+            Young("towel-child", 1, "topStyle:towel top:#e8cf8b topAccent:#c08a3a shoeStyle:barefoot hair:sidepart", 8),
+            Of("sport", 0, "topStyle:tee top:#e4572e topAccent:#26323d bottomStyle:leggings bottom:#26323d shoeStyle:sneakers hair:tie"),
+            Of("sport-heavy", 0, "topStyle:tank top:#e4572e topAccent:#26323d bottomStyle:leggings bottom:#26323d shoeStyle:sneakers weight:0.7 hair:tie"),
+            Of("swim", 0, "topStyle:tank top:#1f6d78 bottomStyle:shorts bottom:#1a4a58 shoeStyle:barefoot hair:tie"),
         ];
     }
 }

@@ -24,14 +24,16 @@ namespace Hearth.Play;
 /// the first frame and to the last figure, each figure's build, the longest main-thread stall on the way in,
 /// pipelines compiled, and the sim's milliseconds per substep.</para>
 /// <c>--bench-shots=DIR</c> keeps a still of each stop; <c>--bench-frames=SETTLE,SAMPLE</c> sets how many
-/// frames each stop settles and is measured for (for slow renderers); <c>--bench-stops=a,b</c> only those.
+/// frames each stop settles and is measured for (for slow renderers); <c>--bench-stops=a,b</c> only those;
+/// <c>--bench-tries=NAME:splits=2,ssao=0;...</c> the stops again with that changed in the picture's recipe;
+/// <c>--bench-size=1920x1080</c> a window of that size on a smaller screen too.
 /// </summary>
 public partial class Bench : Node
 {
     public sealed record Stop(string Name, Vector3 At, float Yaw, float Pitch, float Distance, float Hour, WeatherKind Weather, Cast People, string Note);
 
     /// <summary>Who the bench stands where: as the sim has them, three close together, or everyone out on the lane.</summary>
-    public enum Cast { Sim, Three, All }
+    public enum Cast { Sim, Three, All, Wardrobe, Kitchen, Faces, Club, Lamps }
 
     public static readonly Stop[] Stops =
     [
@@ -41,6 +43,17 @@ public partial class Bench : Node
         new("rain", new Vector3(22, 1.1f, -6), 0.35f, 0.32f, 8.5f, 15f, WeatherKind.Rain, Cast.All, "everyone out under umbrellas, rain"),
         new("night", new Vector3(8, 1.2f, -6), -1.15f, 0.34f, 34f, 21.5f, WeatherKind.Clear, Cast.All, "the lane end to end, half past nine at night"),
     ];
+
+    /// <summary>By name only: the Bellows cut open with six in it, and from the street, by day and in the evening.</summary>
+    static readonly Stop[] ClubStops =
+    [
+        new("club", new Vector3(45, 1.4f, 10.2f), -2.75f, 0.85f, 17f, 12f, WeatherKind.Clear, Cast.Club, "the Bellows cut away, noon"),
+        new("club-evening", new Vector3(45, 1.4f, 10.2f), -2.75f, 0.85f, 17f, 20.5f, WeatherKind.Clear, Cast.Club, "the Bellows cut away, half past eight"),
+        new("ash-evening", new Vector3(10, 1.4f, 8), -2.75f, 0.85f, 13f, 20.5f, WeatherKind.Clear, Cast.Sim, "Ash House cut away, half past eight, to hold the Bellows against"),
+        new("club-front", new Vector3(45, 1.6f, 0), -2.75f, 0.2f, 13f, 12f, WeatherKind.Clear, Cast.Club, "the Bellows from the street, noon"),
+        new("club-front-evening", new Vector3(45, 1.6f, 0), -2.75f, 0.2f, 13f, 20.5f, WeatherKind.Clear, Cast.Club, "the Bellows from the street, half past eight"),
+    ];
+    static readonly (double X, double Z, double Yaw)[] InTheClub = [(43.8, 10.8, 1.57), (43.8, 12.1, 1.57), (47.4, 14.7, -1.57), (46.7, 7.2, 1.57), (45.6, 7.0, 1.57), (43, 17, 0)];
 
     /// <summary>What the bench needs of the running game.</summary>
     public sealed class Hooks
@@ -64,6 +77,7 @@ public partial class Bench : Node
     readonly JsonArray _rows = new();
     readonly List<(string Id, double Ms)> _builds = new();
 
+    bool _pictureFailed;
     int _at = -1, _frame;
     double _clock;
     ulong _firstFrameMs;
@@ -79,6 +93,8 @@ public partial class Bench : Node
     readonly List<double> _wall = new(), _script = new(), _physics = new(), _setup = new(), _render = new(), _gpu = new();
     long _allocated;
     long _begin, _beginBytes;
+    readonly bool _trace = OS.GetCmdlineUserArgs().Contains("--bench-trace");
+    readonly List<(double Pause, float Pipelines, float Texture, float Buffer, long Draws, long Triangles, int Builds)> _frames = new();
 
     /// <summary>The stop being looked at, or null while the figures are cut.</summary>
     public Stop? Now => _at >= 0 && _at < _stops.Length ? _stops[_at] : null;
@@ -89,7 +105,8 @@ public partial class Bench : Node
         _out = output;
         _shots = shots;
         var wanted = stops?.Split(',');
-        _stops = Stops.Where((s) => wanted == null || wanted.Contains(s.Name)).ToArray();
+        _stops = wanted == null ? Stops : Stops.Concat(ClubStops).Concat(LooksStops).Concat(FaceStops).Concat(AskedFaces).Concat(LampStops).Where(s => wanted.Contains(s.Name) || s.People == Cast.Lamps && wanted.Contains("lamps") || s.People == Cast.Faces && wanted.Contains("faces") && FaceStops.Contains(s)).ToArray();
+        if (wanted?.Contains("morning") == true) _stops = [.. _stops, .. FirstMorning(game.Session.Snapshot)];
         (_settle, _sample) = frames;
         Name = "Bench";
         // First of all the scripts each frame; the closer is last (see Closer).
@@ -109,12 +126,26 @@ public partial class Bench : Node
         AddChild(new Closer { Of = this, Name = "Closer", ProcessPriority = int.MaxValue, ProcessMode = ProcessModeEnum.Always });
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Engine.MaxFps = 0;
+        if (OS.GetCmdlineUserArgs().FirstOrDefault((a) => a.StartsWith("--bench-size=", StringComparison.Ordinal))?[13..].Split('x') is [var w, var h] &&
+            int.TryParse(w, out var wide) && int.TryParse(h, out var tall))
+        {
+            // (A window with a border is never larger than its screen.)
+            DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.Borderless, true);
+            DisplayServer.WindowSetSize(new Vector2I(wide, tall));
+        }
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         _game.Session.Sim.Pace = 0;
         PeopleView.Landed += OnLanded;
     }
 
-    public override void _ExitTree() => PeopleView.Landed -= OnLanded;
+    public override void _ExitTree()
+    {
+        PeopleView.Landed -= OnLanded;
+        _memory.Dispose();
+    }
+
+    /// <summary>(macOS does not say what the most was: it is looked at twice a second.)</summary>
+    readonly System.Threading.Timer _memory = new((_) => MemoryProbe.ResidentKb(out long _), null, 500, 500);
 
     void OnLanded(string id, double ms) => _builds.Add((id, ms));
 
@@ -122,11 +153,14 @@ public partial class Bench : Node
     public SimSnapshot People(SimSnapshot sim)
     {
         // (While they are cut everyone is out, so a hidden or sleeping figure is not left unbuilt.)
-        var cast = Now?.People ?? Cast.All;
+        var cast = Now?.People ?? (_stops[0].Name == "morning" ? Cast.Sim : _stops[0].People is Cast.Wardrobe or Cast.Kitchen ? Cast.Wardrobe : _stops[0].People is Cast.Faces or Cast.Lamps ? _stops[0].People : Cast.All);
         if (cast == Cast.Sim) return sim;
         _cast.Agents.Clear();
         _cast.Objects.Clear();
         _cast.Objects.AddRange(sim.Objects);
+        if (cast == Cast.Faces) return Sitting(sim);
+        if (cast == Cast.Lamps) return Lamplit(sim);
+        if (cast is Cast.Wardrobe or Cast.Kitchen) return DressRehearsal(sim, cast);
         var rain = Now?.Weather == WeatherKind.Rain;
         for (var i = 0; i < sim.Agents.Count; i++)
         {
@@ -137,6 +171,11 @@ public partial class Bench : Node
             {
                 // The rest go about well behind the three.
                 (x, z) = (4 - i * 3, -6);
+            }
+            else if (cast == Cast.Club)
+            {
+                (x, z, yaw) = i < InTheClub.Length ? InTheClub[i] : (45 + Math.Cos(_clock * 0.4 + i) * 3, -5 + Math.Sin(_clock * 0.4 + i) * 1.5, Math.Atan2(-Math.Sin(_clock * 0.4 + i), Math.Cos(_clock * 0.4 + i) * 0.5));
+                action = i < InTheClub.Length ? null : "go";
             }
             else if (i < 3)
             {
@@ -165,7 +204,7 @@ public partial class Bench : Node
     /// <summary>The stop's hour and sky, over the sim's.</summary>
     public void Direct(LaneState state)
     {
-        if (Now is not { } stop) return;
+        if (Now is not { } stop || stop.Name == "morning" || stop.Name.StartsWith("home-")) return;
         state.Hour = stop.Hour;
         state.Weather = stop.Weather;
     }
@@ -182,6 +221,8 @@ public partial class Bench : Node
             Print($"first frame at {_firstFrameMs} ms");
         }
         if (!_done) Tick(wall);
+        Pose();
+        StandLamps();
         _beginPause = GC.GetTotalPauseDuration();
         _beginBuilds = _builds.Count;
         _beginBytes = GC.GetAllocatedBytesForCurrentThread();
@@ -227,18 +268,50 @@ public partial class Bench : Node
             _setup.Add(RenderingServer.GetFrameSetupTimeCpu());
             _render.Add(RenderingServer.ViewportGetMeasuredRenderTimeCpu(view));
             _gpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(view));
+            if (_trace)
+            {
+                static float P(Performance.Monitor m) => (float)Performance.GetMonitor(m);
+                long Count(RenderingServer.ViewportRenderInfo what) => RenderingServer.ViewportGetRenderInfo(view, RenderingServer.ViewportRenderInfoType.Visible, what);
+                _frames.Add(((GC.GetTotalPauseDuration() - _beginPause).TotalMilliseconds,
+                    P(Performance.Monitor.PipelineCompilationsDraw) + P(Performance.Monitor.PipelineCompilationsSurface) +
+                    P(Performance.Monitor.PipelineCompilationsMesh) + P(Performance.Monitor.PipelineCompilationsSpecialization),
+                    P(Performance.Monitor.RenderTextureMemUsed), P(Performance.Monitor.RenderBufferMemUsed),
+                    Count(RenderingServer.ViewportRenderInfo.DrawCallsInFrame), Count(RenderingServer.ViewportRenderInfo.PrimitivesInFrame), _builds.Count));
+            }
         }
         if (_frame <= _settle + _sample) return;
         // The counts and the still are at the picture's own scale (what is drawn follows the size on screen), after a few frames at it.
         if (_frame == _settle + _sample + 1) GetViewport().Scaling3DScale = _scale;
         if (_frame <= _settle + _sample + 4) return;
+        if (_moved > 0) { Move(); return; }
         Row(view);
-        if (_shots != null)
+        var name = _stops[_at].Name;
+        if (_shots != null || name.EndsWith("-play", StringComparison.Ordinal))
         {
-            Directory.CreateDirectory(_shots);
-            GetViewport().GetTexture()?.GetImage()?.SavePng(Path.Combine(_shots, $"{_stops[_at].Name}.png"));
+            using var image = GetViewport().GetTexture()?.GetImage();
+            if (_shots != null)
+            {
+                var folder = Path.Combine(_shots, _try);
+                Directory.CreateDirectory(folder);
+                image?.SavePng(Path.Combine(folder, $"{name}.png"));
+            }
+            CheckWallShade(name, image);
+            if (_shots != null && Moves > 0) { Move(); return; }
         }
         Next();
+    }
+
+    /// <summary>After each stop's still, so many more a frame apart with the camera turning slowly (<c>--bench-moves=N</c>): what shimmers shows only in motion. With the engine's <c>--fixed-fps 60</c> a frame is a sixtieth of a second however long the stills take to write.</summary>
+    public int Moves { get; init; }
+    int _moved;
+
+    void Move()
+    {
+        if (_moved > 0) GetViewport().GetTexture()?.GetImage()?.SavePng(Path.Combine(_shots!, _try, $"{_stops[_at].Name}-{_moved:000}.png"));
+        if (_moved++ == Moves) { _moved = 0; Next(); return; }
+        // (Six degrees a second: a pixel or two a frame, where edges crawl most.)
+        _game.Camera.Yaw += Mathf.DegToRad(0.1f);
+        _game.Camera.Snap();
     }
 
     void Next()
@@ -246,7 +319,31 @@ public partial class Bench : Node
         if (EffectCosts && _stops[_at].Name == "people" && _effect < 0 && _costs.Count == 0) { _effect = 0; _effectFrame = 0; return; }
         _effect = -1;
         if (_at + 1 < _stops.Length) Go(_at + 1);
+        else if (NextTry()) Go(0);
         else Finish();
+    }
+
+    // ---- The picture with this and that changed (--bench-tries) ---------------------------------
+
+    /// <summary>"NAME:CHANGES;NAME:CHANGES": after the preset, the same stops again with each of these (<see cref="PictureRecipe.With"/>) in turn.</summary>
+    public string Tries { get; init; } = "";
+    int _tried;
+    string _try = "";
+
+    bool NextTry()
+    {
+        var all = Tries.Split(';', StringSplitOptions.RemoveEmptyEntries);
+        if (_tried >= all.Length) return false;
+        var (name, changes) = all[_tried++].Split(':', 2) is [var n, var c] ? (n, c) : (all[_tried - 1], all[_tried - 1]);
+        _try = name;
+        // "hide=NAME": what is of that kind, or under a node of that name, is not drawn, from here on.
+        foreach (var hidden in changes.Split(',').Where((c) => c.StartsWith("hide=")))
+            foreach (var node in GetTree().Root.FindChildren("*", "VisualInstance3D", true, false))
+                if (node.IsClass(hidden[5..]) || node.GetPath().ToString().Contains($"/{hidden[5..]}/")) RenderLayers.Set((VisualInstance3D)node, 0);
+        changes = string.Join(',', changes.Split(',').Where((c) => !c.StartsWith("hide=")));
+        PictureSettings.Put(PictureRecipe.Of(PictureSettings.Applied ?? PictureQuality.High).With(changes), GetViewport(), _game.Air.Env, _game.Air.Sun);
+        _scale = GetViewport().Scaling3DScale;
+        return true;
     }
 
     // ---- What each effect costs (--bench-effects) ----------------------------------------------
@@ -305,6 +402,8 @@ public partial class Bench : Node
         _frame = 0;
         _clock = 0;
         _allocated = 0;
+        _frames.Clear();
+        if (_trace) _frames.EnsureCapacity(_sample);
         foreach (var list in new[] { _wall, _script, _physics, _setup, _render, _gpu }) list.Clear();
         var s = _stops[stop];
         _game.Look(s.At - new Vector3(0, LaneView.LifeHeight, 0));
@@ -312,7 +411,7 @@ public partial class Bench : Node
         _game.Camera.Pitch = s.Pitch;
         _game.Camera.TargetDistance = s.Distance;
         _game.Camera.Snap();
-        if (stop == 0) _scale = GetViewport().Scaling3DScale;
+        if (stop == 0 && _try == "") _scale = GetViewport().Scaling3DScale;
         GetViewport().Scaling3DScale = Software ? 0.5f * _scale : _scale;
         _game.View.Settle();
         _game.Air.Settle();
@@ -336,6 +435,7 @@ public partial class Bench : Node
         var row = new JsonObject
         {
             ["stop"] = _stops[_at].Name,
+            ["try"] = _try,
             ["note"] = _stops[_at].Note,
             ["frames"] = _wall.Count,
             ["frame_ms_p50"] = R(At(_wall, 0.5)),
@@ -360,6 +460,16 @@ public partial class Bench : Node
             ["script_kb_per_frame"] = R(_allocated / 1024.0 / Math.Max(1, _script.Count), 1),
         };
         _rows.Add(row);
+        if (_trace && _out != "")
+        {
+            using var trace = File.CreateText(_out + "." + _stops[_at].Name + ".csv");
+            trace.WriteLine("frame,wall,script,setup,render,gc,compiles,texture,buffer,draws,triangles,builds");
+            for (int i = 0; i < _frames.Count; i++)
+            {
+                var f = _frames[i];
+                trace.WriteLine(FormattableString.Invariant($"{i},{_wall[i]:F3},{_script[i]:F3},{_setup[i]:F3},{_render[i]:F3},{f.Pause:F3},{f.Pipelines},{f.Texture},{f.Buffer},{f.Draws},{f.Triangles},{f.Builds}"));
+            }
+        }
         if (_out != "") File.WriteAllText(_out + ".part", _rows.ToJsonString());
         Print(string.Join("  ", row.Where((p) => p.Key != "note").Select((p) => $"{p.Key} {p.Value}")));
     }
@@ -403,16 +513,15 @@ public partial class Bench : Node
         var text = _report.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         if (_out != "") { File.WriteAllText(_out, text); File.Delete(_out + ".part"); }
         Print(Table());
-        GetTree().Quit();
-        // (Software Vulkan sometimes hangs on the way out: the numbers are written, so end it.)
-        var pid = OS.GetProcessId();
-        _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
+        WayOut.Quit(GetTree(), _pictureFailed ? 1 : 0);
+        // (Software Vulkan sometimes hangs on the way out: the numbers are written, so it is ended, and says that it was.)
+        WayOut.EndIn(45);
     }
 
     /// <summary>The same world's sim by itself on this thread: a minute of play at the default pace, after a warm-up.</summary>
     static double SimCost()
     {
-        var world = Worlds.CreateLane(7);
+        var world = Worlds.CreateFurnishedLane(7);
         for (var i = 0; i < 1200; i++) SimLoop.Simulate(world, SimThread.SUBSTEP);
         var clock = Stopwatch.StartNew();
         for (var i = 0; i < 6000; i++) SimLoop.Simulate(world, SimThread.SUBSTEP);
@@ -427,6 +536,18 @@ public partial class Bench : Node
         t.AppendLine($"first frame {_report["first_frame_ms"]} ms, all figures {_report["all_figures_ms"]} ms, mean build {_report["figure_build_mean_ms"]} ms, sim {_report["sim_ms_per_substep"]} ms/substep, pipelines {_report["pipelines"]} ({_report["pipelines_at_draw"]} while drawing)");
         string[] keys = ["frame_ms_p50", "frame_ms_p99", "gpu_ms", "script_ms_p50", "physics_ms", "render_setup_cpu_ms", "render_cpu_ms", "draws", "triangles", "shadow_draws", "shadow_triangles", "video_mb", "script_kb_per_frame"];
         t.Append("".PadRight(22));
+        if (Tries != "")
+        {
+            // (Many columns do not fit: with tries, a line each and what the card took.)
+            foreach (var stop in _stops) t.Append(stop.Name.PadLeft(9));
+            foreach (var one in _rows.GroupBy((row) => row!["try"]!.ToString()))
+            {
+                t.AppendLine();
+                t.Append((one.Key == "" ? "the preset" : one.Key).PadRight(22));
+                foreach (var row in one) t.Append(double.Parse(row!["gpu_ms"]!.ToJsonString(), CultureInfo.InvariantCulture).ToString("0.0", CultureInfo.InvariantCulture).PadLeft(9));
+            }
+            return t.ToString();
+        }
         foreach (var row in _rows) t.Append(row!["stop"]!.ToString().PadLeft(12));
         foreach (var key in keys)
         {

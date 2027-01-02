@@ -4,7 +4,7 @@ using Godot;
 namespace Hearth.View;
 
 /// <summary>What a painted surface is made of, for the shader that draws it (<see cref="FinishShader"/>). The numbers ride on the vertices.</summary>
-public enum Finish : byte { Plain, Lawn, Pavement, Flagstone, Clapboard, Batten, ClayTile, Slate, Plaster, Masonry, Room }
+public enum Finish : byte { Plain, Lawn, Pavement, Flagstone, Clapboard, Batten, ClayTile, Slate, Plaster, Masonry, Room, Boards }
 
 /// <summary>
 /// The detail on the lane's surfaces, worked out from where each point is in the world: boards with a shadow under
@@ -161,8 +161,11 @@ void finish(int kind, vec3 at, inout vec3 n, float far, inout vec3 col, inout fl
 		float shade = band(v, 0.15, w);
 		if (kind == 6) {
 			float roll = 6.28318 * x;
-			n = normalize(n + along * sin(roll) * -0.42 * keep - down * 0.10 * keep);
-			col *= 1.0 - (0.5 - 0.5 * cos(roll + 3.14159)) * 0.30 * keep;
+			// (The round of a tile is a wave that catches the light: it is even before it is as fine as the pixels, or it draws rings on a roof far off.
+			// Its shade stays, as deep as it is on the whole.)
+			float round = 1.0 - smoothstep(0.14, 0.38, wx);
+			n = normalize(n + along * sin(roll) * -0.42 * round - down * 0.10 * keep);
+			col *= 1.0 - mix(0.5, 0.5 - 0.5 * cos(roll + 3.14159), round) * 0.30;
 			col *= 1.0 - shade * 0.42;
 		} else {
 			col *= 1.0 - band(x, 0.045, wx) * 0.45 * keep;
@@ -197,6 +200,19 @@ void finish(int kind, vec3 at, inout vec3 n, float far, inout vec3 col, inout fl
 		col *= 0.93 + 0.10 * broad.b + 0.06 * (fine.r - 0.5) * near;
 		if (abs(n.y) < 0.5) col *= mix(vec3(0.86, 0.83, 0.80), vec3(1.0), smoothstep(0.2, 1.7, at.y));
 		return;
+	} else if (kind == 11) {
+		// Stagger the ends. A 2 mm joint shades only its share of a pixel.
+		vec2 q = at.xz / vec2(1.72, 0.185);
+		vec2 w = fwidth(q);
+		float row = floor(q.y);
+		q.x += hash1(row + 7.0);
+		float tone = hash2(floor(q)) - 0.5;
+		float gap = max(band(q.y, 0.011, w.y), band(q.x, 0.0012, w.x));
+		vec2 uv = at.xz * vec2(0.32, 3.2) + vec2(tone, row);
+		float wood = textureLod(grain, uv, mip + 1.2).b - 0.5;
+		col *= 1.0 + near * (tone * vec3(0.12, 0.16, 0.19) + wood * 0.12 - gap * 0.32);
+		rough = 0.62 + tone * 0.06;
+		return;
 	} else return;
 	// The weather on a wall: splashed at its foot, streaked a little from above.
 	if (at.y < 6.0 && kind != 9) {
@@ -229,9 +245,9 @@ void finish(int kind, vec3 at, inout vec3 n, float far, inout vec3 col, inout fl
     }
 
     /// <summary>The picture preset's share of the detail: 0 on Low, 1 on Medium, 2 on High.</summary>
-    public static void SetDetail(PictureQuality quality)
+    public static void SetDetail(int detail)
     {
-        _detail = quality switch { PictureQuality.High => 2, PictureQuality.Medium => 1, _ => 0 };
+        _detail = detail;
         foreach (var kept in Kept) if (kept.TryGetTarget(out var mat) && GodotObject.IsInstanceValid(mat)) mat.SetShaderParameter("detail", _detail);
     }
 
@@ -244,6 +260,7 @@ void finish(int kind, vec3 at, inout vec3 n, float far, inout vec3 col, inout fl
             case LaneMaterials.Surface.Lawn: return Finish.Lawn;
             case LaneMaterials.Surface.Path: return Has("Curb") ? (name == "Curb" ? Finish.Pavement : Finish.Plain) : Finish.Flagstone;
             case LaneMaterials.Surface.Plaster: return Finish.Plaster;
+            case LaneMaterials.Surface.Interior when name.StartsWith("Floor_") && name.EndsWith("-house"): return Finish.Boards;
             case LaneMaterials.Surface.Interior when name.StartsWith("Inside") || name.StartsWith("Ceiling"): return Finish.Room;
             case LaneMaterials.Surface.Siding when Has("Base"): return Finish.Room;
             // Red and orange roofs are clay tile, the dark ones slate.

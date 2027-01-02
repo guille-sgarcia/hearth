@@ -36,6 +36,8 @@ public sealed class Duvet
     const float Slope = 1.15f;
     /// <summary>The fastest it falls, and is lifted while it is drawn over someone (m/s).</summary>
     const float Falling = 3, Rising = 4;
+    /// <summary>How far whoever makes the bed has it off the bed.</summary>
+    readonly float[] _lift = new float[Across * Along];
     readonly float[] _last = new float[Across * Along];
     float _x0, _z0, _dx, _dz, _lastX, _lastZ, _lastDx, _lastDz;
     /// <summary>No higher than this over the sheet, whatever is under it (someone still getting in).</summary>
@@ -163,7 +165,8 @@ public sealed class Duvet
 
     /// <summary>A point of the world in the bed's own frame: across from the sleeper's line, the height, along from the headboard.</summary>
     public Vector3 In(Vector3 p) { var q = new Vector2(p.X, p.Z) - Bed.Head; return new Vector3(q.Dot(_side), p.Y, q.Dot(_way)); }
-    Vector3 Out(float x, float y, float z) { var q = Bed.Head + _side * x + _way * z; return new Vector3(q.X, y, q.Y); }
+    /// <summary>And back: a point of the bed's frame in the world.</summary>
+    public Vector3 Out(float x, float y, float z) { var q = Bed.Head + _side * x + _way * z; return new Vector3(q.X, y, q.Y); }
 
     static void Raster(IReadOnlyList<Vector3> faces, Func<Vector3, Vector3> into, float x0, float z0, float dx, float dz, int w, int l, Action<int, float> put)
     {
@@ -199,7 +202,7 @@ public sealed class Duvet
     /// Shape the cover over a body. <paramref name="shoulders"/>: how far from the headboard the shoulders are;
     /// <paramref name="up"/>: 0 turned down to the foot of the bed, 1 drawn up.
     /// </summary>
-    public void Lay(ReadOnlySpan<Capsule> body, float shoulders, float up, float moving = 0, float dt = 0)
+    public void Lay(ReadOnlySpan<Capsule> body, float shoulders, float up, float moving = 0, float dt = 0, Airing? air = null)
     {
         (_lastX, _lastZ, _lastDx, _lastDz) = (_x0, _z0, _dx, _dz);
         float end = Bed.Length - 0.02f;
@@ -263,6 +266,7 @@ public sealed class Duvet
                 // (Its fill is thickest away from the seams, and it sinks a little toward its sides.)
                 float rim = MathF.Min(MathF.Min(x, Across - 1 - x) * dx, MathF.Min(z, Along - 1 - z) * dz + 0.03f);
                 flat -= 0.014f * MathF.Exp(-rim / 0.05f);
+                if (air != null) flat += _lift[i] = air.At(px, pz);
                 if (down > 0) flat += down * (0.05f + 0.022f * MathF.Sin(z * 1.1f + MathF.Sin(x * 0.3f)));
                 _b[i] = MathF.Max(flat, MathF.Min(_b[i], Bed.Top + Most));
             }
@@ -340,7 +344,7 @@ public sealed class Duvet
             int i = z * Across + x;
             float px = x0 + x * dx, pz = z0 + z * dz, h = _t[i];
             bool head = oz < 0;
-            float thick = MathF.Min(Top - Low, 0.075f) + (head ? Fold : 0), low = head ? MathF.Max(h - thick, Low) : Low;
+            float thick = MathF.Min(Top - Low, 0.075f) + (head ? Fold : 0), low = head ? MathF.Max(h - thick, Low) : air != null ? Low + MathF.Max(0, _lift[i] - 0.03f) : Low;
             var o = new Vector3(ox, 0, oz).Normalized();
             float lip = head ? inset * 0.6f : inset;
             Put(at + k, px + ox * lip * 0.72f, h - MathF.Min(0.012f, (h - low) * 0.2f), pz + oz * lip * 0.72f, (o + new Vector3(0, 0.9f, 0)).Normalized());

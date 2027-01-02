@@ -8,7 +8,8 @@ namespace Hearth.Core.Sim;
 // Long-term goals: what a person is living toward. The base sim's Goals (core/Sim/Goals.cs) are the next
 // hour's business; these run for a week or three. A goal is three or four steps, each a plain question
 // asked of the sim (a skill, a room's score, how two people feel, shifts kept, the purse), so any road
-// that gets there counts. Nothing here starts a scene.
+// that gets there counts. Some turn one of two ways, some can be lost, and the lane remembers how they
+// ended (GoalForks.cs, core/Sim/Story/Endings.cs). Nothing here starts a scene.
 
 /// <summary>One goal a person has held: which, about whom, and the steps already behind them. Kept when they turn to another.</summary>
 public sealed class HeldGoal : JsObject
@@ -23,6 +24,14 @@ public sealed class HeldGoal : JsObject
     public double? Finished { get; set; }
     /// <summary>A measure fixed when it was taken up (a day's pay, for saving), so the mark does not move.</summary>
     public double? Size { get; set; }
+    /// <summary>Which way it went where it forks (<see cref="GoalFork"/>): "a" or "b", or null: not come to, or there is no fork. When, and since when the player has been asked.</summary>
+    public string? Path { get; set; }
+    public double? Turned { get; set; }
+    public double? Asked { get; set; }
+    /// <summary>How good everybody was at it when it turned to teaching: whoever could do it already was not taught.</summary>
+    public Dictionary<string, double>? Before { get; set; }
+    /// <summary>The sim minute it was lost for good, or null.</summary>
+    public double? Failed { get; set; }
 }
 
 /// <summary>A person's goals, the perks they earned, and the counts the steps read that nothing else keeps.</summary>
@@ -117,7 +126,7 @@ public sealed record GoalOffer(string Key, string Title, string Why, IReadOnlyLi
 /// <summary>One step as it stands.</summary>
 public sealed record StepStand(string Label, bool Done, double Have, double Need, string Reward);
 
-public static class LifeGoals
+public static partial class LifeGoals
 {
     /// <summary>Residents who have got nowhere in this many days turn to something else.</summary>
     const double GIVE_UP = 24 * 1440;
@@ -155,7 +164,7 @@ public static class LifeGoals
     static Economy.Career? CareerOf(GoalView v)
     {
         var job = Life.EconomyHomeOf(v.World, v.Me.Id)?.Employments.FirstOrDefault((j) => j.CharacterId == v.Me.Id);
-        return job == null ? null : Economy.Catalog.CAREERS.FirstOrDefault((c) => c.Id == job.CareerId);
+        return job == null ? null : Careers.CareerOf(job.CareerId);
     }
 
     static string WorkPlace(GoalView v) => CareerOf(v) is { } career ? Life.WorkName(career.Id) : "work";
@@ -169,7 +178,7 @@ public static class LifeGoals
         double total = 0;
         foreach (var job in world.Economy?.Households.FirstOrDefault((h) => h.Id == agent.HouseholdId)?.Employments ?? new List<Economy.Employment>())
         {
-            var career = Economy.Catalog.CAREERS.FirstOrDefault((c) => c.Id == job.CareerId);
+            var career = Careers.CareerOf(job.CareerId);
             var step = career?.Steps.ElementAtOrDefault((int)Math.Max(0, job.StepIndex));
             if (career == null || step == null || !(step.BlockSimSeconds > 0)) continue;
             total += step.Marks * Math.Floor((career.ShiftEndSeconds - career.ShiftStartSeconds) / step.BlockSimSeconds);
@@ -446,7 +455,7 @@ public static class LifeGoals
     public static List<StepStand> StepsOf(World world, Agent agent, string key)
     {
         if (See(world, agent, key) is not { } view) return new List<StepStand>();
-        var steps = Def(key)!.Steps(view);
+        var steps = StepsFor(Def(key)!, view, known: true);
         var list = new List<StepStand>();
         for (var i = 0; i < steps.Count; i++)
         {
@@ -455,6 +464,9 @@ public static class LifeGoals
             var reward = steps[i].Perk is { } perk ? Perks.Def(perk)?.Label ?? "" : steps[i].Marks > 0 ? $"{JsNumber.Format(steps[i].Marks)} marks" : "";
             list.Add(new StepStand(steps[i].Label, done, done ? need : Math.Max(0, Math.Min(have, need)), need, reward));
         }
+        // (Past a turning nothing is settled: it is said that there is one.)
+        if (view.Held is { Path: null, Finished: null } && ForkOf(Def(key)!, view) is { } fork)
+            list.Add(new StepStand($"Then a choice: {char.ToLowerInvariant(fork.FirstLabel[0])}{fork.FirstLabel[1..]}, or {char.ToLowerInvariant(fork.SecondLabel[0])}{fork.SecondLabel[1..]}", false, 0, 1, ""));
         return list;
     }
 
@@ -488,16 +500,16 @@ public static class LifeGoals
             {
                 if (key == book.Now) continue;
                 var held = HeldOf(book, key);
-                if (held?.Finished != null || See(world, agent, key) is not { } view) continue;
+                if (held?.Finished != null || held != null && !Rested(world, held) || See(world, agent, key) is not { } view) continue;
                 var suits = def.Suits(view);
                 if (suits == null && held == null) continue;
-                var steps = def.Steps(view);
+                var steps = StepsFor(def, view);
                 var open = steps.Where((step, i) => held?.Done.Contains(i) != true).Count((step) => step.Measure(view) is var (have, need) && have < need);
                 // A goal that would finish itself is no goal.
                 if (held == null && open < Math.Min(2, steps.Count)) continue;
-                var begun = held?.Done.Count > 0;
+                var begun = held is { Failed: null, Done.Count: > 0 };
                 var pull = (suits?.Pull ?? 10) + Life.Hash(world, agent.Id, key, finished) * 8 + (begun ? 40 : 0);
-                best.Add((key, pull, begun || suits == null ? $"Taken up before: {held?.Done.Count ?? 0} of {steps.Count} done" : suits.Value.Why, steps.Select((s) => s.Label).ToList(), held?.Done.Count ?? 0, def.Title(view)));
+                best.Add((key, pull, begun || suits == null ? held?.Failed != null ? "It went wrong before. It need not again" : $"Taken up before: {held?.Done.Count ?? 0} of {steps.Count} done" : suits.Value.Why, steps.Select((s) => s.Label).ToList(), held?.Done.Count ?? 0, def.Title(view)));
             }
             JsMath.StableSort(best, (a, b) => b.Pull - a.Pull);
             // One of a kind, and a second only to make up the numbers.
@@ -514,7 +526,7 @@ public static class LifeGoals
     public static bool Choose(World world, Agent agent, string? key)
     {
         if (agent.Life == null) return false;
-        if (key != null && (See(world, agent, key) == null || HeldOf(agent.Life.Goals ?? new(), key)?.Finished != null)) return false;
+        if (key != null && (See(world, agent, key) == null || HeldOf(agent.Life.Goals ?? new(), key) is { } was && (was.Finished != null || !Rested(world, was)))) return false;
         var book = agent.Life.Goals ??= new GoalBook();
         if (book.Now == key) return key != null;
         // The last goal's own want goes with it, unless it is pinned.
@@ -522,6 +534,8 @@ public static class LifeGoals
         book.Now = key;
         (book.NextKind, book.NextTarget, book.NextLabel) = (null, null, null);
         if (key == null) return true;
+        // (One that was lost is begun again from nothing.)
+        if (HeldOf(book, key) is { Failed: not null } lost) book.Held.Remove(lost);
         if (HeldOf(book, key) == null)
         {
             book.Held.Add(new HeldGoal { Key = key, Since = Life.Now(world), Size = Def(key)!.Id == "save" ? DaysPay(world, agent) : null });
@@ -537,7 +551,7 @@ public static class LifeGoals
         var book = agent.Life!.Goals!;
         (book.NextKind, book.NextTarget, book.NextLabel) = (null, null, null);
         if (book.Now == null || See(world, agent, book.Now) is not { } view) return;
-        var steps = Def(book.Now)!.Steps(view);
+        var steps = StepsFor(Def(book.Now)!, view, known: true);
         for (var i = 0; i < steps.Count; i++)
         {
             if (view.Held?.Done.Contains(i) == true || steps[i].Next?.Invoke(view) is not { } next) continue;
@@ -594,6 +608,8 @@ public static class LifeGoals
             var held = HeldOf(book, book.Now);
             if (!gone && (held == null || now - held.Since < GIVE_UP)) return;
             if (!gone && held != null) held.Since = now;
+            // (Set on buying the house while the player had them, or in an older save: nobody buys it for them now.)
+            if (held is { Key: "save", Path: "b" }) held.Path = "a";
             Choose(world, agent, null);
         }
         book = life.Goals ??= new GoalBook { ChooseAt = now + Life.Hash(world, agent.Id, "goal") * 360 };
@@ -612,14 +628,22 @@ public static class LifeGoals
         var book = agent.Life?.Goals;
         if (book?.Now == null || See(world, agent, book.Now) is not { Held: { } held } view || held.Finished != null) return false;
         var def = Def(book.Now)!;
-        var steps = def.Steps(view);
+        if (Lost(def, view) is { } why)
+        {
+            Lose(world, agent, view, def, why);
+            return false;
+        }
+        // (Nowhere to turn for this one: it goes on as it always did.)
+        if (held.Path == null && FORKS.ContainsKey(def.Id) && ForkOf(def, view) == null) held.Path = "a";
+        if (Waits(world, agent, def, view, played ?? Played(world, agent))) return false;
+        var steps = StepsFor(def, view, known: true);
         for (var i = 0; i < steps.Count; i++)
         {
             if (held.Done.Contains(i)) continue;
             var (have, need) = steps[i].Measure(view);
             if (have < need) continue;
             held.Done.Add(i);
-            FinishStep(world, agent, view, steps[i], held.Done.Count >= steps.Count, def, played ?? Played(world, agent));
+            FinishStep(world, agent, view, steps[i], !(held.Path == null && ForkOf(def, view) != null) && held.Done.Count >= steps.Count, def, played ?? Played(world, agent));
             return true;
         }
         return false;
@@ -656,7 +680,8 @@ public static class LifeGoals
         view.Held!.Finished = Life.Now(world);
         var title = def.Title(view);
         var name = Life.First(agent);
-        var line = string.Format(def.DoneLine, view.Name);
+        var second = view.Held.Path == "b";
+        var line = string.Format(second ? FORKS[def.Id].SecondLine : def.DoneLine, view.Name);
         book.Now = null;
         (book.NextKind, book.NextTarget, book.NextLabel) = (null, null, null);
         book.ChooseAt = Life.Now(world) + REST_AFTER;
@@ -664,6 +689,8 @@ public static class LifeGoals
         Life.Remember(world, agent, "goal_done", title, view.Other?.Id, 0.9, 95);
         Life.Tell(world, $"{name} {line}", view.Other != null ? new List<string> { agent.Id, view.Other.Id } : new List<string> { agent.Id }, kind: "goal", weight: 74);
         Feedback.Goal(world, agent.Id, title, gain, true);
+        Endings.Add(world, agent, view.Held.Key, Told(view, second ? def.Id + ":b" : def.Id), true);
+        if (FORKS.TryGetValue(def.Id, out var fork)) (second ? fork.SecondEnds : fork.FirstEnds)?.Invoke(view);
         if (played && gain.Length > 0) Actions.Notify(world, $"{name} gains {gain}");
         // Those close to them are glad of it.
         foreach (var other in world.Agents)
@@ -763,8 +790,9 @@ public static class LifeGoals
         if (world.LifeOff || agent.Life == null) return (false, "");
         if (Hosting(world, agent) is { } held) return (false, $"{held.Title} is already {(held.State == "on" ? "on" : "planned")}");
         if (Home(See(world, agent, "listen")!) is not { } home) return (false, "There is no home to host at");
-        var guests = world.Agents.Where((a) => a.Id != agent.Id && a.HouseholdId != agent.HouseholdId && Life.FeudOf(world, agent.Id, a.Id) == ""
-            && (SocialModel.Feelings(world, a.Id, agent.Id).Familiarity >= 10 || Relationships.AffinityBetween(world, agent.Id, a.Id) >= 5)).Select((a) => a.Id).ToList();
+        // (Everybody they would ask, for all they know. Who cannot come does not come.)
+        var guests = Believed.In(world, () => world.Agents.Where((a) => a.Id != agent.Id && a.HouseholdId != agent.HouseholdId && Life.FeudOf(world, agent.Id, a.Id) == ""
+            && (SocialModel.Feelings(world, a.Id, agent.Id).Familiarity >= 10 || Relationships.AffinityBetween(world, agent.Id, a.Id) >= 5)).Select((a) => a.Id).ToList());
         if (guests.Count == 0) return (false, "They know nobody to ask yet");
         if (!Link.SpendPurse(world, agent, HostCost(world), agent.HomeChunkId, "host")) return (false, $"Food and drink come to {JsNumber.Format(HostCost(world))} marks, and the purse is short");
         var minute = world.Clock.Minute % 1440;
@@ -775,6 +803,7 @@ public static class LifeGoals
             Link.DepositWage(world, agent, HostCost(world));
             return (false, "It cannot be held here");
         }
+        Believed.Asked(world, item, guests);
         return (true, $"{guests.Count} asked to {Happenings.Named(world, item)}, {(today ? "this evening" : "tomorrow")} at {Time.FormatClock(item.Start)}");
     }
 
@@ -793,8 +822,15 @@ public static class LifeGoals
             held.Done = (held.Done ?? new()).Where((i) => i is >= 0 and < 4 && i == Math.Floor(i)).Distinct().ToList();
             if (held.Finished is double at && !double.IsFinite(at)) held.Finished = null;
             if (held.Size is double size && !(double.IsFinite(size) && size > 0)) held.Size = null;
+            if (held.Path is not (null or "a" or "b") || !FORKS.TryGetValue(Def(held.Key)!.Id, out var fork)) held.Path = null;
+            // (A goal from before it forked is gone on with as it was begun.)
+            else if (held.Path == null && held.Done.Any((i) => i >= fork.After)) held.Path = "a";
+            if (held.Before != null) held.Before = held.Path == "b" ? held.Before.Where((row) => double.IsFinite(row.Value)).ToDictionary((row) => row.Key, (row) => row.Value) : null;
+            if (held.Turned is double turned && !double.IsFinite(turned)) held.Turned = null;
+            if (held.Asked is double asked && !double.IsFinite(asked)) held.Asked = null;
+            if (held.Failed is double failed && !double.IsFinite(failed)) held.Failed = null;
         }
-        if (book.Now != null && !book.Held.Any((held) => held.Key == book.Now && held.Finished == null)) book.Now = null;
+        if (book.Now != null && !book.Held.Any((held) => held.Key == book.Now && held.Finished == null && held.Failed == null)) book.Now = null;
         if (book.Now == null) (book.NextKind, book.NextTarget, book.NextLabel) = (null, null, null);
         book.Perks = (book.Perks ?? new()).Where((id) => id != null && Perks.Def(id) != null).Distinct().ToList();
         book.Cooked = Count(book.Cooked);

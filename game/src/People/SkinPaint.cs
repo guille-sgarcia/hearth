@@ -137,14 +137,14 @@ public static class SkinPaint
             w *= 1 - Ease(0.85f, 1.08f, side);
             colors[v] = colors[v].Lerp(lip, w);
             // The line between them, a touch darker.
-            if (r <= seamRing) colors[v] = colors[v].Lerp(lip * 0.55f, 0.6f * (1 - (float)r / (seamRing + 1)));
+            if (r <= seamRing) colors[v] = colors[v].Lerp(lip * 0.55f, 0.6f * (1 - (float)r / (seamRing + 1)) * (1 - 0.7f * Ease(0.75f, 1, side)));
         }
 
         // (The brows, the lids and liner, blush and the face's light and shade are painted into an
         // image laid over this: FacePaint.)
 
         // ---- the inside of the mouth and the sockets behind the eyes are in shadow.
-        var mouthDark = new Rgb(0.12f, 0.03f, 0.035f);
+        var mouthDark = new Rgb(0.075f, 0.016f, 0.017f);
         var socket = PaintInk.Slot(LookPalette.SOCKET);
         int rMouth = asset.RegionId("mouth"), rSL = asset.RegionId("socketL"), rSR = asset.RegionId("socketR");
         for (int r = 0; r < asset.Remap.Length; r++)
@@ -155,6 +155,9 @@ public static class SkinPaint
             {
                 float d = (At(v) - mouthC).Length();
                 colors[v] = PaintInk.Const(mouthDark.Lerp(mouthDark * 0.4f, Ease(0.004f, 0.02f, d)));
+                // (Far from the middle is not deep in: where the lips end the lining is their own red. Dark as the throat, an open mouth had a black pit at either corner.)
+                float end = Ease(0.50f, 0.80f, MathF.Abs(P[v * 3] - mouthC.X) / MathF.Max(half, 1e-4f)) * Ease(mouthC.Z - 0.044f, mouthC.Z - 0.022f, P[v * 3 + 2]);
+                colors[v] = colors[v].Lerp(lip * 0.78f, 0.95f * end);
             }
             else if (reg == rSL || reg == rSR) colors[v] = socket;
         }

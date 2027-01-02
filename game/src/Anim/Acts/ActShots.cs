@@ -176,21 +176,30 @@ public static partial class ActClips
         var all = new List<Clip>
         {
             Stir(), Chop("chop", 1.7f, 0.055f, 0.3f), Chop("chop hard", 1.15f, 0.11f, 0.34f), TurnOver(), Nibble(), PickAtPlate(), ForkAndPlate(),
-            RubHands(), BrushTeeth(), WashHair(), ScrubArms("scrub arms"), ScrubArms("scrub arms seated"),
+            RubHands(), BrushTeeth(), WashHair(), ScrubArms("scrub arms"), ScrubArms("scrub arms seated").InTub(-0.06f, 0.01f), WashFront(), WashBack(), Rinse(), SingToTheBottle(),
             Load(), Fold(), SmoothSheet(), ShakeCloth(), Sweep(), Pour(), HoldSwitch(), HandOnChin(), Rock(),
-            WaitSeated(), RestSeated(), LeanBack(), Soak(), LeanClose(), ChinOnHand(), Weep(),
+            WaitSeated(), RestSeated(), HoldWheel(), LeanBack(), Soak(), LeanClose(), ChinOnHand(), Weep(),
             Type(), Mouse(), Write("write", 0.2f), Write("write standing", 0.3f), PoreOver(), Read(), Browse(),
-            WatchScreen(), PhoneToEar(), Groove(), DanceStep(), DanceSwing(), Strum(), Squat(), ArmRaises(),
+            WatchScreen(), PhoneToEar(), Groove(), DanceSwing(), Strum(), Squat(), ArmRaises(),
             Sort(), WarmHands(), LookOver(), Clap(), SipAndStand(), Dig(),
-            SquareUp(), ArmsFolded(), HangHead(), SwayClose(), LeanToThem(), StandEasy(), Droop(), Bounce(), Fidget(), Slouch(), Shiver(), Wilt(), HugArm(), NodOff(), TapKnees(),
+            SquareUp(), ArmsFolded(), HangHead(), SwayClose(), LeanToThem(), StandEasy(), Droop(), Bounce(), Hopscotch(), Plane(), Fidget(), Slouch(), Shiver(), Wilt(), HugArm(), NodOff(), TapKnees(),
             ReachOut(), ReachUp(), OpenDoor(), Taste(), ForkBite("fork bite"), WipeBrow(), Season(), Huff(), WaveSmoke(), SplashFace(), ShakeHandsDry(), LeanAndSpit(), FaceUp(),
             PressButton(), ShakeOut(), LeanIn(), LookRound(), RubEyes("rub eyes"), RubEyes("wipe eyes"), ScratchHead(), FistUp(), ThrowHands(), TurnPage(), Chuckle(), BellyLaugh(), LaughSeated(),
             Gasp(), Yawn(), PointAtScreen(), PhoneHand(), SnapFingers(), RubPalms(), ChinOnce(), Sip(),
             LookAtSky(), CountOff(), ShowSize(), PointAside(), Whisper(), LookBack(), HairFlick(), Joke(), Nudge(), Bashful(), SlowNod(), FidgetHands(), Recoil(), BigWave(), Sink(), JabFinger(), HeadShake(),
             PatBelly(), SniffSelf(), FanSelf(), StraightenClothes(), HugSelf(), ComfortThem(),
+            PullDoor(), DrawDoorTo(), TurnTap(), TuckTowel(), RubHairDry(), Whirl(), LowerTrousers(), DrawUpTrousers(), PressFlush(), SitBack(),
         };
         var named = new Dictionary<string, Clip>();
         foreach (var c in all) named.Add(c.Name, c);
+        foreach (var c in Chores()) named.Add(c.Name, c);
+        foreach (var c in Home()) named.Add(c.Name, c);
+        foreach (var c in Crowd()) named.Add(c.Name, c);
+        foreach (var c in Leisure()) named.Add(c.Name, c);
+        foreach (var c in Washroom()) named.Add(c.Name, c);
+        foreach (var c in Gym()) named.Add(c.Name, c);
+        foreach (var c in Trades()) named.Add(c.Name, c);
+        foreach (var c in Police()) named.Add(c.Name, c);
         // (The library's own, where the table names them.)
         foreach (var c in Clips.All()) named.TryAdd(c.Name, c);
         return named;

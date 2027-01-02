@@ -1,198 +1,246 @@
 using System;
-using System.Linq;
+using System.Collections.Generic;
 using Godot;
 using Hearth.Core.Sim;
+using Hearth.Hud.Glass;
 using Control = Godot.Control;
-using static Hearth.Hud.HudParts;
 
 namespace Hearth.Hud;
 
-/// <summary>
-/// The household's long-term goals (core/Sim/Life/LifeGoals): whose, the goal they hold with its steps as they
-/// stand, the perks they have, the ones on offer with why each suits them, and having people round. Opened
-/// from the life panel. Changing a goal keeps what was done toward the old one, and says so.
-/// </summary>
-public sealed class GoalsPanel
+/// <summary>The selected person's goals, and the household's invitation (always sent by the played person).</summary>
+public sealed class GoalsPanel : InfoPanel
 {
-    const float Width = 372;
-    readonly GameHud hud;
-    public PanelContainer Root { get; }
-    readonly Label title;
-    readonly HFlowContainer people;
-    readonly VBoxContainer body;
-    readonly ScrollContainer scroll;
-    readonly Label hosting;
-    readonly Button host;
-    string? shown;
-    string stamp = "";
+    readonly Picture portrait = new(52);
+    readonly Label person = Kit.Words("", 22, 740, wrap: true);
+    readonly MiniButton prev, next;
+    readonly Pill wants;
+    readonly VBoxContainer progress = Kit.Column(9);
+    readonly Label title = Kit.Words("", 24, 740, wrap: true);
+    readonly List<StepRow> steps = new();
+    readonly VBoxContainer perks = Kit.Column(6);
+    readonly List<(Label Text, PerkDef Perk)> benefits = new();
+    readonly Label choose = Kit.Words("", 21, 720);
+    readonly List<OfferRow> offers = new();
+    readonly Pill host = new("Have people round", Kit.Green) { Name = "Host", Icon = "users" };
+    readonly Label cost = Kit.Words("", 18, 600, wrap: true);
+    string agent = "", hosting = "";
+    double price = double.NaN;
+    HudAim? painted;
+    bool fromMood;
 
-    public GoalsPanel(GameHud hud)
+    public GoalsPanel(GameHud hud) : base(hud, "Goals", "Goals")
     {
-        this.hud = hud;
-        Root = Make<PanelContainer>("Sheet", "Goals");
-        Root.Visible = false;
-        var column = Column(8);
-        Root.AddChild(column);
-        title = Text("PanelTitle", "Goals");
-        column.AddChild(Header("target", title, () => Toggle(false)));
-        people = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        people.AddThemeConstantOverride("h_separation", 6);
-        column.AddChild(people);
-        scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        body = Column(8);
-        body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        // (Clear of the scrollbar.)
-        var margin = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        margin.AddThemeConstantOverride("margin_right", 12);
-        margin.AddChild(body);
-        scroll.AddChild(margin);
-        column.AddChild(scroll);
-        column.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
-        var foot = Row(8);
-        hosting = Text("NoteLabel", "", wrap: true);
-        hosting.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        hosting.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        foot.AddChild(hosting);
-        host = Button("PrimaryButton", "Have people round", () => { if (hud.State is { } s) hud.Post(new HudCommand.Host(s.AgentId)); },
-            $"Supper at home for the neighbours they know: the food comes out of the purse. This evening, or tomorrow when it is late");
-        foot.AddChild(host);
-        column.AddChild(foot);
+        var who = Kit.Row(6);
+        Root.Top.AddChild(who);
+        prev = new MiniButton("caret-left", Kit.IconInk) { Tip = "Previous person" };
+        next = new MiniButton("caret-right", Kit.IconInk) { Tip = "Next person" };
+        prev.Pressed += () => Move(-1);
+        next.Pressed += () => Move(1);
+        who.AddChild(prev);
+        who.AddChild(portrait.Head);
+        person.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        who.AddChild(person);
+        who.AddChild(next);
+        wants = LifePanel.Button("Wants", "star", () => hud.life.OpenWants());
+        who.AddChild(wants);
+
+        Root.Body.AddChild(progress);
+        progress.AddChild(title);
+        var drop = LifePanel.Button("Put it down for now", "minus", () => hud.Post(new HudCommand.Goal(agent, null)));
+        drop.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+        progress.AddChild(drop);
+        progress.AddChild(Kit.Words("Changing a goal keeps the progress you’ve made.", 18, 560, wrap: true));
+        Root.Body.AddChild(perks);
+        Root.Body.AddChild(choose);
+        for (int i = 0; i < 5; i++) AddOffer();
+
+        var invite = Kit.Column(5);
+        host.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        host.Pressed += () =>
+        {
+            if (hud.State is { } s) hud.Post(new HudCommand.Host(s.AgentId));
+        };
+        cost.HorizontalAlignment = HorizontalAlignment.Center;
+        invite.AddChild(host);
+        invite.AddChild(cost);
+        Root.Foot.AddChild(invite);
     }
 
-    /// <summary>Open it on someone (null: the played person).</summary>
-    public void Toggle(bool open, string? agentId = null)
+    protected override Control ButtonOnTray => hud.GoalsButton;
+
+    internal void ReturnToWants()
     {
-        if (open)
-        {
-            hud.ClosePopups(Root);
-            shown = agentId ?? hud.State?.AgentId;
-            stamp = "";
-            if (hud.State != null) Fill(hud.State);
-        }
-        Show(Root, open, new Vector2(0, 0));
-        if (open && KeyboardNav) Callable.From(() => FirstFocus(Root)?.GrabFocus()).CallDeferred();
+        Toggle(true);
+        Nav.Into(wants, Root.Body);
     }
 
-    string barStamp = "";
-    VBoxContainer? steps;
-
-    public void Paint(HudState s)
+    public void FromMood()
     {
-        if (Root.Visible) Fill(s);
+        fromMood = true;
+        Toggle(true);
     }
 
-    void Fill(HudState s)
+    public override bool Back()
     {
-        var aim = s.Aims.FirstOrDefault((a) => a.AgentId == shown) ?? s.Aims.FirstOrDefault();
-        if (aim == null) return;
-        shown = aim.AgentId;
-        // Bars and buttons apart: a step that moves on must not take the button from under the pointer.
-        var bars = string.Join("|", aim.AgentId, aim.Key, string.Join(",", aim.Steps.Select((t) => $"{t.Label}{t.Done}{Whole(t.Have)}/{t.Need}")));
-        var next = string.Join("|", aim.AgentId, aim.Key, aim.Finished,
-            string.Join(",", aim.Perks.Select((p) => p.Id)), string.Join(",", aim.Offers.Select((o) => $"{o.Key}{o.Done}{o.Why}")), s.Hosting, string.Join(",", s.Aims.Select((a) => a.AgentId)));
-        if (next == stamp && bars == barStamp) return;
-        var same = next == stamp;
-        (stamp, barStamp) = (next, bars);
-        if (same && steps != null)
-        {
-            Clear(steps);
-            foreach (var step in aim.Steps) steps.AddChild(StepRow(step));
-            Callable.From(() => Layout(Root.GetParent<Control>().Size, 92)).CallDeferred();
-            return;
-        }
-
-        people.Visible = s.Aims.Count > 1;
-        Clear(people);
-        foreach (var other in s.Aims)
-        {
-            var id = other.AgentId;
-            var button = Button("SheetButton", other.Name, () => { shown = id; stamp = ""; if (hud.State != null) Fill(hud.State); }, toggle: true);
-            button.SetPressedNoSignal(id == shown);
-            people.AddChild(button);
-        }
-
-        Clear(body);
-        if (aim.Key.Length > 0)
-        {
-            var now = Column(5);
-            now.AddChild(Text("CardTitle", aim.Title, wrap: true));
-            steps = Column(5);
-            foreach (var step in aim.Steps) steps.AddChild(StepRow(step));
-            now.AddChild(steps);
-            var drop = Button("PillButton", "Put it down for now", () => hud.Post(new HudCommand.Goal(aim.AgentId, null)), "What is done stays done; take it up again whenever");
-            drop.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
-            now.AddChild(drop);
-            body.AddChild(now);
-        }
-        else body.AddChild(Text("BodyLabel", aim.Finished > 0 ? $"{aim.Name} got there. What now?" : $"What does {aim.Name} want from life here?", wrap: true));
-        if (aim.Perks.Count > 0)
-        {
-            body.AddChild(Text("SectionLabel", "Gained"));
-            foreach (var perk in aim.Perks) body.AddChild(Text("NoteLabel", $"{perk.Label}: {char.ToLowerInvariant(perk.Effect[0])}{perk.Effect[1..]}", wrap: true));
-        }
-        body.AddChild(Text("SectionLabel", aim.Key.Length > 0 ? "Or turn to" : "To choose from"));
-        foreach (var offer in aim.Offers) body.AddChild(OfferCard(aim, offer));
-        if (aim.Key.Length > 0) body.AddChild(Text("FaintLabel", "Nothing done toward a goal is lost by changing.", wrap: true));
-
-        hosting.Text = s.Hosting.Length > 0 ? s.Hosting : $"Supper at home, {s.HostCost} marks for the food.";
-        host.Disabled = s.Hosting.Length > 0;
-        Callable.From(() => Layout(Root.GetParent<Control>().Size, 92)).CallDeferred();
+        if (!Root.Deep) return false;
+        hud.life.Toggle(true);
+        return true;
     }
 
-    static string Whole(double value) => Math.Round(value, 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-    static Control StepRow(StepStand step)
+    protected override void Reset()
     {
-        var row = Column(2);
-        var label = Text("BodyLabel", step.Label, wrap: true);
-        var line = JournalPanel.Marked(step.Done, label);
-        if (step.Done) label.AddThemeColorOverride("font_color", HudTheme.InkA(0.5f));
-        var tail = Text("MetaLabel", step.Done ? step.Reward : step.Need > 1 ? $"{Whole(step.Have)} of {Whole(step.Need)}" : "");
-        tail.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
-        line.AddChild(tail);
-        row.AddChild(line);
-        if (!step.Done)
+        agent = hud.State?.AgentId ?? "";
+        Root.Deep = fromMood;
+        fromMood = false;
+    }
+
+    void Move(int by)
+    {
+        if (hud.State is not { Aims.Count: > 1 } s) return;
+        int i = s.Aims.FindIndex(a => a.AgentId == agent);
+        agent = s.Aims[(i + by + s.Aims.Count) % s.Aims.Count].AgentId;
+        Root.Rewind();
+        Fill(s);
+        Fit();
+    }
+
+    void AddOffer()
+    {
+        var row = new OfferRow();
+        row.Card.Pressed += () =>
         {
-            var bar = Make<ProgressBar>("NeedBar");
-            bar.ShowPercentage = false;
-            bar.MaxValue = 1;
-            bar.Step = 0.001;
-            bar.Value = step.Need > 0 ? step.Have / step.Need : 0;
-            bar.CustomMinimumSize = new Vector2(0, 4);
-            bar.MouseFilter = Control.MouseFilterEnum.Ignore;
-            row.AddChild(bar);
-            if (step.Reward.Length > 0)
+            if (row.Offer is { } choice) hud.Post(new HudCommand.Goal(agent, choice.Key));
+        };
+        offers.Add(row);
+        Root.Body.AddChild(row.Card);
+    }
+
+    protected override void Fill(HudState s)
+    {
+        if (s.Aims.Count == 0) { Toggle(false); return; }
+        var aim = s.Aims[0];
+        foreach (var a in s.Aims) if (a.AgentId == agent) { aim = a; break; }
+        agent = aim.AgentId;
+        portrait.Set(s, agent);
+        if (painted?.Name != aim.Name) Say(person, aim.Name);
+        prev.Visible = next.Visible = s.Aims.Count > 1;
+        wants.Visible = agent == s.AgentId && s.Life is { Wants.Count: > 0 } or { Fears.Count: > 0 };
+        progress.Visible = aim.Key.Length > 0;
+        if (painted?.Title != aim.Title) Say(title, aim.Title);
+        for (int i = 0; i < aim.Steps.Count; i++)
+        {
+            if (steps.Count == i)
             {
-                var perk = Perks.ALL.FirstOrDefault((p) => p.Label == step.Reward);
-                row.AddChild(Text("FaintLabel", perk != null ? $"Brings {char.ToLowerInvariant(perk.Label[0])}{perk.Label[1..]}: {char.ToLowerInvariant(perk.Effect[0])}{perk.Effect[1..]}" : $"Brings {step.Reward}", wrap: true));
+                var step = new StepRow();
+                steps.Add(step);
+                progress.AddChild(step.Row);
+                progress.MoveChild(step.Row, i + 1);
             }
+            steps[i].Set(aim.Steps[i]);
         }
-        return row;
+        for (int i = aim.Steps.Count; i < steps.Count; i++) steps[i].Row.Visible = false;
+        perks.Visible = aim.Perks.Count > 0;
+        for (int i = 0; i < aim.Perks.Count; i++)
+        {
+            var perk = aim.Perks[i];
+            if (benefits.Count == i)
+            {
+                var line = Kit.Words($"{perk.Label} · {perk.Effect}", wrap: true);
+                benefits.Add((line, perk));
+                perks.AddChild(line);
+            }
+            var (text, previous) = benefits[i];
+            if (previous != perk)
+            {
+                text.Text = $"{perk.Label} · {perk.Effect}";
+                benefits[i] = (text, perk);
+            }
+            text.Visible = true;
+        }
+        for (int i = aim.Perks.Count; i < benefits.Count; i++) benefits[i].Text.Visible = false;
+        if (painted?.Key != aim.Key || painted.Offers.Count != aim.Offers.Count)
+            Say(choose, aim.Offers.Count == 0 ? "" : progress.Visible ? "Or turn to" : "Pick a goal");
+        while (aim.Offers.Count > offers.Count) AddOffer();
+        for (int i = 0; i < offers.Count; i++) offers[i].Set(i < aim.Offers.Count ? aim.Offers[i] : null);
+        painted = aim;
+        if (hosting != s.Hosting || price != s.HostCost)
+        {
+            (hosting, price) = (s.Hosting, s.HostCost);
+            cost.Text = hosting.Length > 0 ? hosting : $"Supper at home · {price} marks";
+            host.Refuse(hosting.Length > 0 ? hosting : null);
+        }
     }
 
-    Button OfferCard(HudAim aim, GoalOffer offer)
+    protected override float Limit(float available)
     {
-        var face = Column(1);
-        face.AddChild(Text("GoalTitle", offer.Title, wrap: true));
-        face.AddChild(Text("NoteLabel", offer.Why, wrap: true));
-        face.AddChild(Text("FaintLabel", $"First: {char.ToLowerInvariant(offer.Steps[Math.Min(offer.Done, offer.Steps.Count - 1)][0])}{offer.Steps[Math.Min(offer.Done, offer.Steps.Count - 1)][1..]}", wrap: true));
-        foreach (var label in face.GetChildren().OfType<Label>()) label.CustomMinimumSize = new Vector2(Width - 90, 0);
-        var card = Composed("GoalCard", face, () => hud.Post(new HudCommand.Goal(aim.AgentId, offer.Key)), string.Join("\n", offer.Steps.Select((step, i) => $"{i + 1}. {step}")));
-        card.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        return card;
+        if (!choose.Visible) return available;
+        float height = Chrome + choose.GetCombinedMinimumSize().Y;
+        if (progress.Visible) height += progress.GetCombinedMinimumSize().Y + 10;
+        if (perks.Visible) height += perks.GetCombinedMinimumSize().Y + 10;
+        foreach (var row in offers)
+        {
+            if (!row.Card.Visible) break;
+            float end = height + 10 + row.Card.GetCombinedMinimumSize().Y;
+            if (end > available) return row == offers[0] ? available : height;
+            height = end;
+        }
+        return Mathf.Min(height, available);
     }
 
-    public void Layout(Vector2 size, float shelf)
+    sealed class OfferRow
     {
-        // Beside the life panel, down to the shelf at most; the middle scrolls.
-        var x = hud.life.Root.Visible ? 16 + hud.life.Root.Size.X + 12 : 16;
-        var width = Mathf.Min(Width, size.X - x - 16);
-        var most = size.Y - shelf - 16 - 16;
-        scroll.CustomMinimumSize = Vector2.Zero;
-        var around = Root.GetCombinedMinimumSize().Y;
-        scroll.CustomMinimumSize = new Vector2(0, Mathf.Clamp(body.GetCombinedMinimumSize().Y, 0, Mathf.Max(0, most - around)));
-        Root.Size = new Vector2(width, 0);
-        Root.Size = new Vector2(width, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(x, 16);
+        public readonly GlassCard Card;
+        public GoalOffer? Offer { get; private set; }
+        readonly Heading heading = new(Kit.Icon("target", 28, Kit.IconInk));
+
+        public OfferRow()
+        {
+            heading.Row.AddChild(Kit.Icon("caret-right", 20, Kit.IconInk));
+            Card = new GlassCard(heading.Row) { Visible = false };
+        }
+
+        public void Set(GoalOffer? offer)
+        {
+            if (Offer == offer) return;
+            // Captures recreate the step list even when every line is unchanged.
+            if (Offer != null && offer != null && Offer.Key == offer.Key && Offer.Title == offer.Title &&
+                Offer.Why == offer.Why && Offer.Done == offer.Done && SameSteps(Offer.Steps, offer.Steps)) return;
+            Offer = offer;
+            Card.Visible = offer != null;
+            if (offer == null) return;
+            var first = offer.Steps.Count == 0 ? "" : $"First: {offer.Steps[Math.Min(offer.Done, offer.Steps.Count - 1)]}";
+            heading.Set(offer.Title, first);
+            Card.Tip = $"{offer.Why}\n{string.Join("\n", offer.Steps)}";
+        }
+
+        static bool SameSteps(IReadOnlyList<string> a, IReadOnlyList<string> b)
+        {
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
+    }
+
+    sealed class StepRow
+    {
+        public readonly VBoxContainer Row = Kit.Column(4);
+        readonly Label text = Kit.Words("", wrap: true);
+        readonly Bar bar = new Bar(12).Plain();
+        StepStand? last;
+
+        public StepRow()
+        {
+            Row.AddChild(text);
+            Row.AddChild(bar);
+        }
+
+        public void Set(StepStand step)
+        {
+            Row.Visible = true;
+            if (step == last) return;
+            last = step;
+            text.Text = $"{(step.Done ? "✓" : $"{step.Have:0.#}/{step.Need:0.#}")}  {step.Label}  {step.Reward}";
+            bar.Share = (float)(step.Have / Math.Max(1, step.Need));
+        }
     }
 }

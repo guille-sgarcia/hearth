@@ -1,0 +1,54 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_ncv7c"]
+code = "
+shader_type spatial;
+uniform int pattern;
+uniform vec3 a : source_color;
+uniform vec3 b : source_color;
+float noise_at(vec2 p) { return fract(sin(dot(p, vec2(37.1,91.3))) * 42758.0); }
+float joint(vec2 p, float width) {
+    vec2 edge = abs(fract(p) - .5);
+    return smoothstep(.5 - width, .5, max(edge.x, edge.y));
+}
+void fragment() {
+    vec2 p = UV;
+    vec3 col = a;
+    if (pattern == 0) {
+        vec2 board = vec2(p.x / 1.55 + floor(p.y * 5.0) * .42, p.y * 5.0);
+        col = mix(a, b, .23 * noise_at(floor(board)) + .55 * joint(board, .021));
+        col *= .97 + .03 * sin(p.y * 190.0 + sin(p.x * 5.0));
+    } else if (pattern == 1) {
+        vec2 block = p * 1.8;
+        float flip = mod(dot(floor(block), vec2(1.0)), 2.0);
+        vec2 slat = mix(block, block.yx, flip) * vec2(4.0, 1.0);
+        col = mix(a, b, .6 * noise_at(floor(slat)) + .26 * flip);
+        col *= 1.0 - .24 * joint(slat, .032);
+    } else if (pattern == 2) {
+        vec2 tile = p * 2.5;
+        col = mix(a * (.88 + .21 * noise_at(floor(tile))), b, joint(tile, .03));
+    } else if (pattern == 3 || pattern == 5) {
+        vec2 tile = pattern == 3 ? p * 2.5 : vec2(p.x + p.y, p.x - p.y) * 1.9;
+        col = mix(a, b, mod(dot(floor(tile), vec2(1.0)), 2.0));
+        col *= 1.0 - .16 * joint(tile, .022);
+    } else if (pattern == 4) {
+        vec2 tile = p * 6.0;
+        col = mix(mix(a, b, noise_at(floor(tile))), vec3(.86), joint(tile, .045));
+    } else if (pattern == 6) {
+        col = mix(a, b, step(.45, fract(p.x * 4.0)));
+    } else if (pattern == 7) {
+        col = mix(a, b, .38 + .37 * cos(p.x * 65.0));
+    } else {
+        vec2 edge = abs(fract(p * vec2(1.3, .85)) - .5);
+        col = mix(a, b, step(.428, max(edge.x,edge.y)) * step(max(edge.x,edge.y), .45));
+    }
+    ALBEDO = col;
+    ROUGHNESS = pattern == 4 ? .34 : .78;
+}"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_ncv7c")
+shader_parameter/pattern = null
+shader_parameter/a = null
+shader_parameter/b = null

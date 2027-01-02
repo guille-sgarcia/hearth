@@ -80,9 +80,10 @@ public static class Crafts
     }
 
     /// <summary>Practice at home: the better they are, the less another go at it teaches.</summary>
-    static void Learn(World world, Agent agent, string skill, double amount)
+    internal static void Learn(World world, Agent agent, string skill, double amount)
     {
-        if (Skills.Practice(agent, skill, amount / (1 + 0.3 * Skills.Level(agent, skill)))) LiveOffers.LevelUp(world, agent, skill);
+        var practice = amount * Fresh(world, agent, skill) / (1 + 0.3 * Skills.Level(agent, skill));
+        if (Skills.HomePractice(world, agent, skill, practice)) LiveOffers.LevelUp(world, agent, skill);
     }
 
     /// <summary>The first time in a day teaches the most.</summary>
@@ -121,6 +122,13 @@ public static class Crafts
     internal static void Finished(World world, Agent agent, string clip, SimObject? obj, string? label)
     {
         if (obj == null || !Works.On(world) || agent.Life == null) return;
+        if (Workouts.Of(label) is { } workout) Workouts.Done(world, agent, obj, workout);
+        if (Club.Is(obj))
+        {
+            if (label == EXERCISE) Exercised(world, agent);
+            Club.Finished(world, agent, obj, clip, label);
+            return;
+        }
         if (label == LiveOffers.WRITE && Skills.Level(agent, "writing") >= 1) Wrote(world, agent);
         switch (label)
         {
@@ -134,7 +142,7 @@ public static class Crafts
                 return;
             case PAINT:
                 var went = Sat(world, agent, Quality(world, agent, "painting"));
-                Learn(world, agent, "painting", 4 * Fresh(world, agent, "painting") * HomePurse.Practice(world, obj));
+                Learn(world, agent, "painting", 4 * HomePurse.Practice(world, obj));
                 if (went is not { } quality)
                 {
                     Say(world, agent, "The picture is coming along");
@@ -146,11 +154,11 @@ public static class Crafts
                 Say(world, agent, $"Finished: a {Selling.Word(quality)} {char.ToLowerInvariant(picture.Label[0])}{picture.Label[1..]}");
                 return;
             case SING:
-                Learn(world, agent, "music", 3 * Fresh(world, agent, "music"));
+                Learn(world, agent, "music", 3);
                 Life.AddMoodlet(world, agent, "sang", "Sang at the top of their voice", 2 + Skills.Level(agent, "music"), "happy", 240);
                 return;
             case ObjectActions.GUITAR:
-                Learn(world, agent, "music", 3 * Fresh(world, agent, "music"));
+                Learn(world, agent, "music", 3);
                 return;
             case BUSK:
                 Busked(world, agent);
@@ -178,9 +186,7 @@ public static class Crafts
                 Say(world, agent, $"{Selling.Word(jar)[..1].ToUpperInvariant()}{Selling.Word(jar)[1..]} preserves, put up in jars");
                 return;
             case EXERCISE:
-                Learn(world, agent, "fitness", 3 * Fresh(world, agent, "fitness"));
-                agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy - 6);
-                Life.AddMoodlet(world, agent, "exercised", "Good and stretched", 2 + Skills.Level(agent, "fitness"), "happy", 360);
+                Exercised(world, agent);
                 return;
             case ACCOUNTS:
                 Works.Note(world, "accounts:" + agent.HouseholdId);
@@ -190,6 +196,13 @@ public static class Crafts
         }
         if (clip == "water") Learn(world, agent, "gardening", 1.5);
         Upkeep.Used(world, agent, obj);
+    }
+
+    static void Exercised(World world, Agent agent)
+    {
+        Learn(world, agent, "fitness", 3);
+        agent.Needs.Energy = Needs.ClampNeed(agent.Needs.Energy - 6);
+        Life.AddMoodlet(world, agent, "exercised", "Good and stretched", 2 + Skills.Level(agent, "fitness"), "happy", 360);
     }
 
     static void Wrote(World world, Agent agent)
@@ -210,7 +223,7 @@ public static class Crafts
         var level = Skills.Level(agent, "music");
         var near = world.Agents.Where((other) => other.Id != agent.Id && JsMath.Hypot(other.X - agent.X, other.Z - agent.Z) < 9).ToList();
         var fresh = Fresh(world, agent, "busk");
-        Learn(world, agent, "music", 4 * fresh);
+        Learn(world, agent, "music", 4);
         agent.Needs.Social = Needs.ClampNeed(agent.Needs.Social + 6 + near.Count * 2);
         foreach (var other in near) SocialModel.Nudge(world, other.Id, agent.Id, ("familiarity", 2), ("friendship", level >= 2 ? 1 : 0));
         var tips = Math.Floor((1 + level + Math.Min(near.Count, 8) * (0.4 + 0.35 * level)) * fresh);
@@ -245,7 +258,8 @@ public static class Crafts
         if (LessonWhy(world, agent, skill) is { Length: > 0 } why) return (false, why);
         if (!Link.SpendPurse(world, agent, LessonMarks(agent, skill), agent.HomeChunkId, "lesson")) return (false, "The purse is short");
         Works.Note(world, "lesson:" + agent.Id);
-        Learn(world, agent, skill, 8);
+        // A paid lesson already has a two-day cooldown, separate from home practice.
+        if (Skills.Practice(agent, skill, 8 / (1 + 0.3 * Skills.Level(agent, skill)))) LiveOffers.LevelUp(world, agent, skill);
         return (true, $"A lesson in {Skills.Label(skill).ToLowerInvariant()}");
     }
 
@@ -280,14 +294,15 @@ public static class Crafts
             if (obj.ChunkId != agent.HomeChunkId || obj.Unreachable == true) continue;
             var broken = Upkeep.Broken(world, obj.Id);
             var fixture = ObjectActions.FixtureOf(obj);
-            var id = broken ? "mend" : fixture switch { "desk" or "easel" => "paint", "stereo" or "radio" => "sing", "plant" => "herbs", "bed" or "mat" => "exercise", "counter" => "carve", _ => "" };
-            if (id.Length == 0 || !broken && id != likes || ObjectActions.ReservedBy(world, obj.Id, agent.Id) || !Shows(world, agent, obj, id)) continue;
+            var id = broken ? "mend" : fixture switch { "desk" or "easel" => "paint", "stereo" or "radio" => "sing", "plant" => "herbs", "bed" or "mat" => "exercise", "treadmill" or "press" => Workouts.Own(agent, fixture)?.OfferId ?? "", "counter" => "carve", _ => "" };
+            var machine = !broken && fixture is "treadmill" or "press";
+            if (id.Length == 0 || !broken && (machine ? "exercise" : id) != likes || ObjectActions.ReservedBy(world, obj.Id, agent.Id) || !Shows(world, agent, obj, id)) continue;
             var far = JsMath.Hypot(agent.X - obj.UseX, agent.Z - obj.UseZ) * 0.35;
             if (broken)
             {
                 if (Life.Hash(world, agent.Id, "tries", Works.Today(world)) < 0.35 + 0.15 * Skills.Level(agent, "handiness")) consider(24 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 12 - far, Intent.Use("work", obj.Id, "mend"));
             }
-            else consider(6 + fun * 0.3 + (Works.Did(world, $"{(id == "sing" ? "music" : "fitness")}:{agent.Id}") ? -12 : 0) - far, Intent.Use("work", obj.Id, id));
+            else consider(6 + fun * 0.3 + (Works.Did(world, $"{(id == "sing" ? "music" : "fitness")}:{agent.Id}") ? -12 : 0) + (machine ? 4 : 0) - far, Intent.Use("work", obj.Id, id));
         }
     }
 }

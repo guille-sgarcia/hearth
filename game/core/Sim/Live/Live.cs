@@ -13,9 +13,15 @@ public static class Live
     public static void Tick(World world)
     {
         Chatter.Tick(world);
+        SocialStories.Meetings(world);
+        SocialStories.RelationshipsTick(world);
+        SocialStories.Questions(world);
         Reactions.Tick(world);
+        Moments.Tick(world);
         Stamina(world);
         Autonomy.Interrupts(world);
+        Hunger.Tick(world);
+        Consent.Tick(world);
         Headway.Tick(world);
         LiveOffers.Tidy(world);
         Plants.Tick(world);
@@ -98,7 +104,7 @@ public static class Live
     /// talk but never moved or given an action.
     /// </summary>
     public static bool MayApproachPlayer(World world, Agent player) =>
-        !world.LifeOff && player.Life != null && player.Action == null && (player.Queue?.Count ?? 0) == 0 && player.SocialCooldown <= 0
+        !world.LifeOff && player.Life != null && Autonomy.Acts(player) && player.Action == null && (player.Queue?.Count ?? 0) == 0 && player.SocialCooldown <= 0
         && !(world.Control != null && Math.Abs(world.Control.WishX) + Math.Abs(world.Control.WishZ) > 0.2)
         && SocialModel.GroupOf(world, player.Id) == null;
 
@@ -146,6 +152,9 @@ public static class Live
     /// </summary>
     public static string? Held(World world, Agent agent)
     {
+        if ((TouchPause.Active(agent) || WeddingReception.WithPartner(world, agent)) && !Care.InArms(world, agent))
+            return null;
+        if (agent.Channels?.Hands is { Verb: "eat", From.Kind: "food" }) return "plate";
         var action = agent.Action;
         // (Lying on the floor asleep, the plate they had carried is put aside.)
         if (action is { Type: "linger", Verb: "sleep" }) return null;
@@ -154,7 +163,9 @@ public static class Live
             if (action.Clip == "read") return "book";
             if (action.Clip is "eat" or "dish") return "plate";
         }
-        if (agent.Carried?.Kind is "food" or "dish") return "plate";
+        if (agent.Carried?.Kind == "food" && action?.Type != "shift" && !Commute.WorkTrip(action)) return "plate";
+        // (An empty one they have put down where they ate: it is in their hands again on the way to where it is washed.)
+        if (agent.Carried?.Kind == "dish" && (action is { Type: "use", Clip: "rinse" } || action is { Type: "go", Next.Clip: "rinse" })) return "plate";
         if (agent.Life?.Carry is { } carry && (agent.Life.CarryUntil ?? 0) > Life.Now(world) && (carry != "baby" || Care.InArms(world, agent))) return carry;
         // (Up while standing or talking in the rain too, so it doesn't vanish at every stop; never in a seat.)
         var onFoot = agent.Channels?.Posture?.Type is null or "go" or "idle" or "talk" && action?.Type is null or "go" or "idle" or "linger" or "talk";

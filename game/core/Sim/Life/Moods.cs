@@ -32,6 +32,9 @@ public static class LifeStages
     /// <summary>Children and teens: no jobs, no romance, no moving out.</summary>
     public static bool Young(string stage) => stage is "child" or "teen";
 
+    /// <summary>The stage somebody is drawn at, with a grown-up's years to the nearest four ("adult:52"): fifty does not look like thirty.</summary>
+    public static string Drawn(Agent agent) => StageOf(agent) is var stage && stage is "adult" or "elder" ? FormattableString.Invariant($"{stage}:{Math.Floor(Aging.YearsOf(agent) / 4) * 4:0}") : StageOf(agent);
+
     public static string StageOf(Agent agent) => agent.Life?.Stage is { Length: > 0 } stage ? stage : Of(Aging.YearsOf(agent));
 
     /// <summary>How fast a need runs down at this stage (1 for adults). Only with a life.</summary>
@@ -81,7 +84,7 @@ public static class Moods
             "saw_row" or "saw_breakup" => "tense",
             "saw_couple" when slant < 0 => "tense",
             "first_kiss" or "flirt" or "together" => "flirty",
-            "turned_away" or "breakup" or "left" or "lost_job" or "grief" or "heard_death" => "sad",
+            "turned_away" or "breakup" or "left" or "lost_job" or "grief" or "heard_death" or "dark_news" => "sad",
             "heard" when slant < 0 => "tense",
             _ => slant >= 0 ? "happy" : "sad",
         };
@@ -112,7 +115,8 @@ public static class Moods
         var night = Time.PhaseOf(minute) == "night";
         var chunk = Layout.ChunkContaining(agent.X, agent.Z);
         var indoors = chunk?.Kind == "house" || Weathers.IsSheltered(agent.X, agent.Z);
-        var sky = Weathers.WeatherAt(world.Seed, world.Clock.Day, minute);
+        // Keep the original season length for mood replays, including custom-season saves.
+        var sky = Weathers.WeatherAt(world.Seed, world.Clock.Day, minute, Seasons.DEFAULT_SEASON_DAYS, world.Town?.FairStart == true);
         if (sky.Wet && !indoors) list.Add(new Moodlet { Id = "rain", Label = sky.Kind == "storm" ? "Out in the storm" : "Caught in the rain", Value = sky.Kind == "storm" ? -8 : -5, Emotion = "sad", Source = "place" });
         else if (sky.Kind == "clear" && !indoors && !night) list.Add(new Moodlet { Id = "sun", Label = "Sunshine", Value = 3, Emotion = "happy", Source = "place" });
         var afraidOfDark = life?.Fears.Contains("dark") == true;
@@ -154,27 +158,63 @@ public static class Moods
             list.Add(new Moodlet { Id = "fear-alone", Label = "Afraid of being alone", Value = -6, Emotion = "tense", Source = "fear" });
         }
 
-        // The strongest notable memories.
-        var remembered = new List<Moodlet>();
-        foreach (var memory in agent.Memory)
-        {
-            if (memory.Kind == null) continue;
-            var value = (memory.Slant ?? 0) * (memory.Weight ?? 0) * 0.2 * (memory.Heard != null ? 0.5 : 1);
-            if (Math.Abs(value) < 2) continue;
-            remembered.Add(new Moodlet { Id = memory.Id ?? memory.Text, Label = memory.Text, Value = Math.Round(Math.Max(-14, Math.Min(14, value)), 1), Emotion = MemoryEmotion(memory), Source = "memory" });
-        }
-        JsMathSort(remembered);
-        // The same thing remembered twice ("Laughed with Jonah" on two evenings) counts once, at its strongest.
-        var labels = new HashSet<string>();
-        list.AddRange(remembered.Where((m) => labels.Add(m.Label)).Take(4));
+        AddRemembered(list, agent);
 
         if (life != null)
         {
+            foreach (var d in Disposition.Of(agent))
+                if (d.When(agent)) list.Add(new Moodlet { Id = "nature:" + d.Id, Label = $"{d.Name}: {d.Mood}",
+                    Value = d.Feeling is "happy" or "content" ? 3 : -4, Emotion = d.Feeling, Source = "trait" });
             foreach (var moodlet in life.Moodlets) list.Add(moodlet);
             if (Perks.Has(agent, "light_heart")) list.Add(new Moodlet { Id = "light-heart", Label = "Light heart", Value = Perks.HEART, Emotion = "happy", Source = "event" });
         }
         JsMathSort(list);
         return list;
+    }
+
+    [ThreadStatic] static double[]? felt;
+
+    /// <summary>
+    /// The four strongest notable memories. The same thing remembered twice ("Laughed with Jonah" on two evenings) counts once,
+    /// at its strongest. (Looked through for the strongest four times over: a moodlet made for each memory of everybody, every
+    /// minute, and all of them sorted, was the dearest thing the lane did.)
+    /// </summary>
+    internal static void AddRemembered(List<Moodlet> list, Agent agent)
+    {
+        var memories = agent.Memory;
+        if (felt == null || felt.Length < memories.Count) felt = new double[Math.Max(128, memories.Count * 2)];
+        var values = felt;
+        var any = false;
+        for (var i = 0; i < memories.Count; i++)
+        {
+            var memory = memories[i];
+            values[i] = 0;
+            if (memory.Kind == null) continue;
+            var value = (memory.Slant ?? 0) * (memory.Weight ?? 0) * 0.2 * (memory.Heard != null ? 0.5 : 1);
+            if (!(Math.Abs(value) >= 2)) continue;
+            if (memory.Repaired == true || memory.Kind == "feud") continue;
+            // Remorse can affect the speaker’s mood without being a grievance against the listener.
+            if (SocialStories.Unattributed(memory) || SocialStories.OwnAct(memory) && !SocialStories.Stories[memory.Kind].Remorse) continue;
+            // (Math.Round to one place, spelled out.)
+            values[i] = Math.Round(Math.Max(-14, Math.Min(14, value)) * 10) / 10;
+            any = true;
+        }
+        var first = list.Count;
+        while (any && list.Count < first + 4)
+        {
+            var best = -1;
+            for (var i = 0; i < memories.Count; i++)
+            {
+                if (values[i] == 0 || best >= 0 && !(Math.Abs(values[i]) > Math.Abs(values[best]))) continue;
+                best = i;
+            }
+            if (best < 0) return;
+            var memory = memories[best];
+            var known = false;
+            for (var i = first; i < list.Count; i++) known |= list[i].Label == memory.Text;
+            if (!known) list.Add(new Moodlet { Id = memory.Id ?? memory.Text, Label = memory.Text, Value = values[best], Emotion = MemoryEmotion(memory), Source = "memory" });
+            values[best] = 0;
+        }
     }
 
     /// <summary>Strongest first; ties keep their order.</summary>
@@ -236,5 +276,5 @@ public static class Moods
     }
 
     /// <summary>A short line for the causes: "+6 Good company".</summary>
-    public static string Line(Moodlet moodlet) => $"{(moodlet.Value >= 0 ? "+" : "−")}{Math.Abs(Math.Round(moodlet.Value))} {moodlet.Label}";
+    public static string Line(Moodlet moodlet) => FormattableString.Invariant($"{(moodlet.Value >= 0 ? "+" : "−")}{Math.Abs(Math.Round(moodlet.Value))} {moodlet.Label}");
 }

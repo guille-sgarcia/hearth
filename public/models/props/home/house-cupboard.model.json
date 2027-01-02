@@ -1,0 +1,22 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/house.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "top": [
+      0,
+      1.505,
+      0
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "home/house-cupboard",
+  "front": "+Z",
+  "moving_parts": [
+    "DoorLow"
+  ]
+}

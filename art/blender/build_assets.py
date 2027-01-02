@@ -2851,7 +2851,7 @@ def wood_gable(spec: dict, parent, mat) -> None:
         for poly in obj.data.polygons:
             poly.use_smooth = False
         assign(obj, mat)
-        mark(obj, "wall", hearth_structure=spec["id"], hearth_facing=label, hearth_exterior=1)
+        mark(obj, "roof", hearth_structure=spec["id"], hearth_facing=label, hearth_exterior=1)
         obj.parent = parent
         link(obj)
 
@@ -3519,7 +3519,9 @@ def _ash_gable_walls(spec: dict, parent, mat, base: float, rise: float, overhang
             row = []
             for i in range(steps + 1):
                 z = z_start + (z_end - z_start) * i / steps
-                top = height(z)
+                # The roof already closes both ends. Keep the wall cap below
+                # the tiles so the two surfaces never compete for depth.
+                top = height(z) - 0.008
                 row.append((v(x - band, z, 2.68), v(x + band, z, 2.68), v(x - band, z, top), v(x + band, z, top)))
             for i in range(steps):
                 a0, b0, c0, d0 = row[i]
@@ -3535,7 +3537,7 @@ def _ash_gable_walls(spec: dict, parent, mat, base: float, rise: float, overhang
 
         skinned = new_mesh(name, build)
         assign(skinned, mat)
-        mark(skinned, "wall", hearth_structure=spec["id"], hearth_exterior=1)
+        mark(skinned, "roof", hearth_structure=spec["id"], hearth_exterior=1)
         skinned.parent = parent
         link(skinned)
 
@@ -3944,7 +3946,10 @@ def build_roof(spec: dict, parent, mat, gable_mat=None):
     ):
         if ash:
             continue
-        _link_roof(f"{spec['id']}_gable_{tag}", lambda bm, x_outer=x_outer, inward=inward, west=west: _add_cap(bm, g, x_outer, inward, west), cap_mat, parent, spec["id"])
+        cap = _link_roof(f"{spec['id']}_gable_{tag}", lambda bm, x_outer=x_outer, inward=inward, west=west: _add_cap(bm, g, x_outer, inward, west), cap_mat, parent, spec["id"])
+        if g["house"]:
+            # Seat the cap in the coping so its top cannot show through the tiles.
+            cap.location.z -= 0.008
     if g["house"] and not ash:
         for tag, along, sign in (("s", "z", -1.0), ("n", "z", 1.0), ("w", "x", -1.0), ("e", "x", 1.0)):
             _link_roof(

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -14,19 +15,20 @@ namespace Hearth.People;
 
 /// <summary>
 /// Cut figures kept on disk (<c>user://figures</c>), so the lane's people are cut once and read ever after. A file is
-/// good for one look, one build of the game and one base body: any of them changed, it is cut again. The oldest go
+/// good for one look, one step of the style (<see cref="Style"/>), one state of the code that cuts figures (<see cref="FigureCode"/>) and one base body:
+/// any of them changed, it is cut again. The lane's first residents come ready-cut with the game (<see cref="Shipped"/>). The oldest go
 /// when the folder outgrows <see cref="Most"/>. A file that cannot be read is dropped and the figure cut.
 /// <para>
 /// A figure is two files: <c>.figure</c> has everything it needs to be seen from a few metres off, and <c>.near</c> the
 /// full meshes, most of its size, read only for those the camera comes close to (<see cref="Figure.KeepNear"/>).
 /// </para>
 /// </summary>
-public static class FigureCache
+public static partial class FigureCache
 {
     /// <summary>The most the folder holds, in bytes.</summary>
     const long Most = 700L << 20;
     /// <summary>Raise when the files' own layout changes (the cut's code is in the key already).</summary>
-    const string Layout = "4";
+    const string Layout = "5";
 
     /// <summary>Off: always cut (<c>--figure-cache=off</c>, for timing).</summary>
     public static bool Off;
@@ -41,19 +43,43 @@ public static class FigureCache
         public void Dispose() => _on.Value = _was;
     }
 
+    /// <summary>Where the game carries its first residents, cut when it was built (<c>scenes/BakeFigures.tscn</c>).</summary>
+    public const string Shipped = "res://figures/";
+    /// <summary>Keep them here instead of <c>user://figures</c> (the bake; set before anything is cut).</summary>
+    public static string? Elsewhere;
+    /// <summary>How hard the files are packed: quick for what is kept as it is played, harder for what is shipped.</summary>
+    public static int Quality = 1;
+
     static readonly Lazy<string> Folder = new(() =>
     {
-        var folder = ProjectSettings.GlobalizePath("user://figures");
+        var folder = Elsewhere ?? ProjectSettings.GlobalizePath("user://figures");
         Directory.CreateDirectory(folder);
         return folder;
     });
-    static readonly Lazy<string> Version = new(() =>
-        $"{Layout} {typeof(FigureCache).Assembly.ManifestModule.ModuleVersionId} {typeof(Hearth.Core.Sim.Appearance).Assembly.ManifestModule.ModuleVersionId} {Godot.FileAccess.GetMd5("res://models/human.bin")} {FigureMesh.NoLods}");
+    // (Asked anew for every figure: the step of the style is changed while the game runs, and is another on a thread that cuts for another.)
+    static string Version => VersionOf(FigureCode.Hash, FigureCode.Body, FigureMesh.NoLods, Style.Step, true, PlayLook.On, PlayLook.Head);
+
+    /// <summary>What a file's name is made from beside the look: the same on every machine, whatever its language writes 1.06 as.</summary>
+    public static string VersionOf(string code, string body, bool noLods, int step, bool sculpted, bool playLook, float head) =>
+        string.Create(CultureInfo.InvariantCulture, $"{Layout} {code} {body} {noLods} {step} {sculpted} {playLook} {head}");
+
+    /// <summary>
+    /// A look without the last digits of its fractions: a face is reckoned with powers and roots, whose very last digit differs between Windows, Linux
+    /// and a Mac. Three of the nine who came with the game had another name on Windows, and three others on a Mac, and were cut again.
+    /// </summary>
+    public static string Alike(string look) => LongFraction().Replace(look, (one) => (Math.Round(double.Parse(one.Value, CultureInfo.InvariantCulture), 9) + 0.0).ToString("0.#########", CultureInfo.InvariantCulture));
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![\w.#])-?\d+\.\d+(?:[eE][+-]?\d+)?(?![\w.])")]
+    private static partial System.Text.RegularExpressions.Regex LongFraction();
+
+    /// <summary><c>--say-figures</c>: what each name was made from is written to the log, to compare between machines.</summary>
+    public static bool Say;
 
     static string PathOf(Appearance look, bool packed)
     {
-        var key = SHA256.HashData(Encoding.UTF8.GetBytes($"{Version.Value} {packed} {look.ToJson()}"));
-        return Path.Combine(Folder.Value, Convert.ToHexString(key, 0, 12).ToLowerInvariant() + ".figure");
+        var text = $"{Version} {packed} {Alike(look.ToJson())}";
+        var name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)), 0, 12).ToLowerInvariant();
+        if (Say) GD.Print($"Figures: {name} is {text}");
+        return Path.Combine(Folder.Value, name + ".figure");
     }
 
     /// <summary>The look's cut from disk, or null.</summary>
@@ -62,7 +88,8 @@ public static class FigureCache
         if (Off || !_on.Value) return null;
         var path = PathOf(look, MeshSource.IsPacking);
         var near = Path.ChangeExtension(path, ".near");
-        if (!File.Exists(path) || !File.Exists(near)) return null;
+        var here = File.Exists(path) && File.Exists(near);
+        if (!here && !Unship(path, near)) return null;
         try
         {
             using var lap = Prof.Lap("cache: read");
@@ -71,7 +98,7 @@ public static class FigureCache
             var bytes = Unpack(path, out int length);
             try { using (MeshSource.Plain()) cut = (FigureCut)Freezer.Thaw(bytes, length)!; }
             finally { System.Buffers.ArrayPool<byte>.Shared.Return(bytes); }
-            cut.FromDisk = true;
+            cut.Origin = here ? Origin.Kept : Origin.Shipped;
             cut.NearPath = near;
             try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (IOException) { }
             return cut;
@@ -81,6 +108,35 @@ public static class FigureCache
             GD.Print($"Figures: {Path.GetFileName(path)} could not be read ({error.Message}); cut again");
             try { File.Delete(path); } catch (IOException) { }
             return null;
+        }
+    }
+
+    /// <summary>One that came with the game is put with the rest, where it is read a piece at a time: true once it is there.</summary>
+    static readonly object Shelf = new();
+    static bool Unship(string path, string near)
+    {
+        // (What is baked to be shipped is cut, not copied from what was shipped before.)
+        if (Elsewhere != null) return false;
+        // (One at a time, and not while the folder is being tidied: a .near still without its .figure was taken for a leftover and thrown away.)
+        lock (Shelf) try
+        {
+            if (File.Exists(path) && File.Exists(near)) return true;
+            // (The .figure last: with it there, both are.)
+            foreach (var to in new[] { near, path })
+            {
+                var from = Shipped + Path.GetFileName(to);
+                if (!Godot.FileAccess.FileExists(from)) return false;
+                var bytes = Godot.FileAccess.GetFileAsBytes(from);
+                if (bytes.Length == 0) return false;
+                File.WriteAllBytes(to + ".part", bytes);
+                File.Move(to + ".part", to, true);
+            }
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            GD.Print($"Figures: {Path.GetFileName(path)} came with the game but could not be put on disk ({error.Message}); cut instead");
+            return false;
         }
     }
 
@@ -132,7 +188,7 @@ public static class FigureCache
             }
             cut.NearPath = near;
             lock (Folder)
-                _writing = _writing.ContinueWith(_ =>
+                _writing = Beside.Run(_writing.ContinueWith(_ =>
                 {
                     foreach (var (to, what) in new[] { (near, full), (path, bytes) })
                     {
@@ -140,8 +196,8 @@ public static class FigureCache
                         Pack(temp, what);
                         File.Move(temp, to, true);
                     }
-                    Trim();
-                }).ContinueWith(t => { if (t.Exception != null) GD.Print($"Figures: not kept ({t.Exception.InnerException?.Message})"); });
+                    lock (Shelf) Trim();
+                }).ContinueWith(t => { if (t.Exception != null) GD.Print($"Figures: not kept ({t.Exception.InnerException?.Message})"); }));
         }
         catch (Exception error)
         {
@@ -168,7 +224,7 @@ public static class FigureCache
             {
                 var from = bytes.AsSpan(i * Block, Math.Min(Block, length - i * Block));
                 var to = pool.Rent(BrotliEncoder.GetMaxCompressedLength(from.Length));
-                if (!BrotliEncoder.TryCompress(from, to, out int n, quality: 1, window: 20)) throw new IOException("a block would not pack");
+                if (!BrotliEncoder.TryCompress(from, to, out int n, quality: Quality, window: 20)) throw new IOException("a block would not pack");
                 packed[i] = (to, n);
             }
             output.Write(BitConverter.GetBytes(length));

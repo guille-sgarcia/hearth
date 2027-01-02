@@ -135,7 +135,7 @@ public static class Wants
         (Agent Who, double Pull)? stranger = null;
         foreach (var other in world.Agents)
         {
-            if (other.Id == agent.Id) continue;
+            if (other.Id == agent.Id || Law.Kept(world, other.Id)) continue;
             var mine = SocialModel.Feelings(world, agent.Id, other.Id);
             var theirs = SocialModel.Feelings(world, other.Id, agent.Id);
             var romance = Life.RomanceOf(world, agent.Id, other.Id);
@@ -170,7 +170,10 @@ public static class Wants
         if (Commute.LaneJob(world, agent) != null) rows.Add(("promotion", null, "Get promoted", 8 + diligent * 20));
         else if (!young && agent.Role != "player" && full) rows.Add(("work", null, "Get some work done", 6 + diligent * 14));
         if (full && friend != null && friend.Value.Who.HouseholdId != agent.HouseholdId) rows.Add(("visit", friend.Value.Who.HouseholdId, $"Visit {Households.HouseholdById(world, friend.Value.Who.HouseholdId)?.Name ?? "friends"}", 8 + sociable * 12));
-        if (agent.Traits.NightOwl || agent.Needs.Energy < 40) rows.Add(("rest", null, "Get a proper sleep", 6 + Math.Max(0, 50 - agent.Needs.Energy) * 0.3));
+        if (Disposition.Has(agent, "lazy") && agent.Needs.Energy < 70)
+            rows.Add(("rest", null, "Have a long lie-in", 34));
+        else if (agent.Traits.NightOwl || agent.Needs.Energy < 40)
+            rows.Add(("rest", null, "Get a proper sleep", 6 + Math.Max(0, 50 - agent.Needs.Energy) * 0.3));
         return rows;
     }
 
@@ -198,7 +201,7 @@ public static class Wants
                 found = true;
             }
         }
-        if (found) Offer(world, agent, best.Kind, best.Target, best.Label);
+        if (found) Offer(world, agent, best.Kind!, best.Target, best.Label!);
         life.WantAt = now + 60 + Life.Hash(world, agent.Id, "next", now) * 120;
     }
 

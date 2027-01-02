@@ -1,0 +1,150 @@
+# What the resting screen has at hand: the housemates, a need pressed, floor and walls, the person under the pointer, time held.
+# godot --path game -- --script=game/scripts/hud-more.txt --new --hour=11 --max-people=8 --faces=mira,jonah,adele
+expect picture mira
+expect warm
+hover empty
+wait 40
+shot more-1-rest.png
+# The name under the pointer.
+given still jonah
+given autonomy jonah off
+expect doing jonah nothing
+wait 60
+given at jonah 9.5,9
+# Keep the target under the fixed pointer for the label's dwell, at any frame rate.
+key Space
+expect held
+wait 40
+see person jonah
+wait 60
+hover person jonah
+expect named jonah
+wait 20
+shot more-2-named.png
+hover empty
+expect not named jonah
+given autonomy jonah full
+key Space
+expect not held
+see follow
+wait 60
+# A need, pressed before it is a crisis.
+given need mira hunger 55
+wait 40
+click hud NeedsButton
+expect open NeedsPanel
+wait 20
+hover hud NeedsPanel/hunger
+wait 60
+shot more-3-need.png
+click hud NeedsPanel/hunger
+expect not doing mira nothing
+wait 20
+shot more-4-ordered.png
+# At work a press waits its turn, and says so; critical, there is a second choice.
+given shift mira harbor
+given need mira hunger 55
+given need mira hygiene 34
+given need mira energy 15
+hover empty
+wait 60
+hover hud NeedsPanel/hunger
+wait 60
+shot more-4b-work.png
+click hud NeedsPanel/hunger
+wait 30
+expect bound work
+hover empty
+click hud NeedsPanel/energy
+wait 60
+hover empty
+wait 20
+shot more-4c-leave.png
+expect bound work
+click hud LeaveNowLabel
+wait 40
+shot more-4d-left.png
+given at mira 9.5,8
+given still mira
+# Floor and walls while a house is in view.
+see 10,8,-1.752,0.75,14
+wait 60
+click hud WallsButton
+wait 40
+click hud FloorButton
+wait 60
+shot more-5-upper.png
+click hud FloorButton
+click hud WallsButton
+click hud WallsButton
+hover hud WallsButton
+wait 60
+shot more-6-walls.png
+# The camera comes back to them on a double click, from far off. (Nobody to talk them out of bed.)
+given still jonah
+given autonomy jonah off
+expect doing jonah nothing
+given at jonah 30,3
+expect open NeedsPanel
+click hud NeedsPanel/energy
+hover empty
+expect doing mira sleep
+see 24,3,0.6,0.6,30
+wait 40
+shot more-7-street.png
+twice hud Portrait
+expect camera 3.7
+expect not open Life
+wait 120
+shot more-8a-bed.png
+given still mira
+wait 120
+given at mira 9.5,8
+given need mira energy 60
+see 24,3,0.6,0.6,30
+wait 40
+twice hud Portrait
+expect camera 3.7
+wait 120
+shot more-8-near.png
+wheel down 5
+wait 90
+shot more-8b-back.png
+# A housemate, one press away.
+click hud Mate_jonah
+expect playing jonah
+wait 60
+shot more-9-jonah.png
+# Tab still plays the next, with the focus left on a button or not.
+key Tab
+expect not playing jonah
+# Time held.
+key Space
+expect held
+wait 40
+shot more-10-held.png
+cost 60
+key Space
+expect not held
+# The keyboard goes in with F6 and out with Escape.
+key F6
+wait 10
+shot more-11-keys.png
+key Escape
+wait 10
+shot more-12-out.png
+# Four, then seven, at home.
+given household 5
+wait 90
+shot more-13-four.png
+given household 8
+wait 90
+hover hud Mate_jonah
+wait 60
+shot more-14-seven.png
+# The rest of the household, not the whole lane.
+click hud MoreHousemates
+wait 20
+expect open PeopleMenu
+shot more-home.png
+key Escape

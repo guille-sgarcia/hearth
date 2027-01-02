@@ -75,7 +75,7 @@ public static class ObjectActions
         ["grill"] = new[] { new ObjectOffer("cook-out", "Cook out", "work", "cook", 8) },
         ["toilet"] = new[] { new ObjectOffer("use", "Use", "sit", "toilet", 6) },
         ["sink"] = new[] { new ObjectOffer("wash", "Wash", "work", "rinse", 5) },
-        ["shower"] = new[] { new ObjectOffer("wash-up", "Wash up", "work", "bathe", 8) },
+        ["shower"] = new[] { new ObjectOffer("wash-up", "Wash up", "work", "bathe", 16) },
         ["tub"] = new[] { new ObjectOffer("wash-up", "Wash up", "work", "soak", 8) },
         ["television"] = new[] { new ObjectOffer("watch", "Watch", "sit", "watch", 12) },
         ["phone"] = new[] { new ObjectOffer("chat", "Chat", "sit", "call", 5) },
@@ -95,8 +95,25 @@ public static class ObjectActions
         ["chess"] = new[] { new ObjectOffer("chess", CHESS, "work", "admire", 12) },
         ["guitar"] = new[] { new ObjectOffer("play", GUITAR, "work", "strum", 12) },
         ["telescope"] = new[] { new ObjectOffer("look", STARS, "work", "admire", 8) },
+        ["treadmill"] = Workouts.For("treadmill"),
+        ["bike"] = Workouts.For("bike"),
+        ["press"] = Workouts.For("press"),
+        ["dumbbells"] = Workouts.For("dumbbells"),
+        ["pullup"] = Workouts.For("pullup"),
+        ["punchbag"] = Workouts.For("punchbag"),
+        // The Bellows (Club).
+        ["clubdesk"] = new[] { Still("club-day", Club.PAY, 1.5), Still("club-join", Club.JOIN, 2) },
+        ["clubbar"] = new[] { Still("club-water", Club.WATER, 2), Still("club-drink", Club.DRINK, 5), Still("club-snack", Club.SNACK, 6) },
+        ["clublocker"] = new[] { Still("club-change", Club.CHANGE, 2), Still("club-back", Club.BACK, 2) },
+        ["clubchair"] = new[] { new ObjectOffer("club-chess", Club.CHESS, "sit", "sit", 16) },
+        ["clubstool"] = new[] { new ObjectOffer("club-perch", Club.PERCH, "sit", "sit", 9) },
+        ["clubboard"] = new[] { Still("club-notices", Club.NOTICES, 2.5) },
+        ["clubcooler"] = new[] { Still("club-water", Club.WATER, 2) },
+        ["clubfloor"] = new[] { new ObjectOffer("club-dance", Club.DANCE, "work", "dance", 8) },
         ["mat"] = new[] { new ObjectOffer("exercise", Crafts.EXERCISE, "work", "exercise", 14) },
     };
+
+    static ObjectOffer Still(string id, string label, double hold) => new(id, label, "work", "admire", hold);
 
     public const string GUITAR = "Play guitar", CHESS = "Think over a chess game", STARS = "Look through the telescope";
 
@@ -130,12 +147,23 @@ public static class ObjectActions
         return offers.Where((offer) => offer.Light != on).ToList();
     }
 
+    /// <summary>A bath in a lived world: time to get in, wash and lie back. (The worlds replayed against the first sim keep the offer's eight.)</summary>
+    public const double BATH = 20;
+    public static double HoldIn(World world, string? clip, double hold) => clip == "soak" && Rhythm.On(world) ? Math.Max(BATH, hold) : hold;
+
     public static bool ApplyOffer(SimObject obj, ObjectOffer offer)
     {
         if (offer.Light == null) return false;
         obj.Lit = offer.Light;
         return true;
     }
+
+    /// <summary>A light that hangs from the ceiling: its switch is on the wall, and it has no place to stand at (BuildLife gives it its own).</summary>
+    public static bool Overhead(SimObject obj) => FixtureOf(obj) == "lamp" && obj.UseX == obj.X && obj.UseZ == obj.Z;
+
+    /// <summary>Somebody's hand is at this lamp to do what the offer of that name says; false: it is no lamp.</summary>
+    public static bool Switched(SimObject? obj, string? label) =>
+        obj != null && FixtureOf(obj) == "lamp" && OFFERS["lamp"].FirstOrDefault((offer) => offer.Label == label) is { } offer && ApplyOffer(obj, offer);
 
     static readonly string[] SEAT_FIXTURES = { "seat", "bench", "lounge" };
 
@@ -195,7 +223,7 @@ public static class ObjectActions
             var seat = fixture == "table" ? SeatBeside(world, obj, agentId, TABLE_SEAT_REACH) : SeatBeside(world, obj, agentId);
             if (seat != null) return new Spot(seat.UseX, seat.UseZ);
         }
-        if (clip is "tidy" or "exercise")
+        if (clip == "tidy" || clip == "exercise" && !(Club.Is(obj) || fixture is "treadmill" or "press"))
         {
             var side = BedSide(obj);
             if (side != null) return side.Value;
@@ -281,7 +309,12 @@ public static class ObjectActions
     static List<string> IdsAround(World world, string objectId, SimObject? obj) =>
         obj != null ? SpotMates(world, obj).Select((item) => item.Id).ToList() : new List<string> { objectId };
 
-    public static bool ReservedBy(World world, string objectId, string exceptId)
+    /// <summary>Somebody else has it, or is alone in the bathroom it stands in (<see cref="Washroom"/>).</summary>
+    public static bool ReservedBy(World world, string objectId, string exceptId) =>
+        PieceTaken(world, objectId, exceptId) || Rhythm.On(world) && Find(world, objectId) is { } obj && Washroom.Holder(world, obj, exceptId) != null;
+
+    /// <summary>Somebody else is at the piece itself, on the way to it, or has it on their list.</summary>
+    public static bool PieceTaken(World world, string objectId, string exceptId)
     {
         var obj = Find(world, objectId);
         var ids = IdsAround(world, objectId, obj);
@@ -324,7 +357,7 @@ public static class ObjectActions
             var holder = !string.IsNullOrEmpty(piece?.OccupantId) && piece!.OccupantId != exceptId ? world.Agents.FirstOrDefault((agent) => agent.Id == piece.OccupantId) : null;
             if (holder != null) return holder;
         }
-        return null;
+        return obj != null ? Washroom.Holder(world, obj, exceptId) : null;
     }
 
     public static void ClaimWatchSeat(World world, SimObject screen, string agentId)

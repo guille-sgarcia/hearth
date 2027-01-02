@@ -70,7 +70,7 @@ public static class Render
     public static readonly string[] WRIST_ITEMS = { "none", "bangle", "cuff", "beads", "watch-round", "watch-square" };
     public static readonly string[] RING_ITEMS = { "none", "band", "gem" };
     public static readonly string[] GLASSES = { "none", "round", "rect", "cat", "aviator" };
-    public static readonly string[] HATS = { "none", "knit", "cap", "brim" };
+    public static readonly string[] HATS = { "none", "knit", "cap", "brim", "police" };
     public static readonly string[] SOCKS = { "none", "trainer", "crew", "knee", "over" };
     public static readonly string[] TIGHTS = { "none", "sheer", "opaque" };
     public static readonly string[] TOP_SLEEVE = { "std", "none", "cap", "short", "elbow", "three-quarter", "long" };

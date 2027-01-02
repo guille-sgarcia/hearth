@@ -122,8 +122,8 @@ public static class Grid
         var center = CellCenter(ix, iz);
         if (Occupy.LiveBlocked(center, story)) return true;
         if (story != 0) return false;
-        var omit = Occupy.OmittedStructure();
-        if (!string.IsNullOrEmpty(omit)) return Layout.PointBlockedExcept(center.X, center.Z, omit, Occupy.OmittedPieces());
+        var omit = Occupy.OmittedStructures();
+        if (omit.Count > 0 || ClubPlan.Stands && Layout.ByMovedTree(center.X, center.Z)) return Layout.PointBlockedExcept(center.X, center.Z, null, Occupy.OmittedPieces(), omit);
         return GRID[Index(ix, iz)] == 1;
     }
 
@@ -140,6 +140,8 @@ public static class Grid
         public readonly byte[] Between = new byte[COLS * ROWS * 2];
         /// <summary>Whether these cells are asked by their centres alone (<see cref="CellBlockedUncached"/>), so a thin wall can fall between two of them.</summary>
         public bool ByCentres;
+        /// <summary>For cells whose centre does not fit a body: 1 when some spot in the cell does, squeezing past, 2 when none does.</summary>
+        public readonly byte[] Squeeze = new byte[COLS * ROWS];
         /// <summary>For cells short of room: two bits for each way in and way out, 1 when a body gets through, 2 when none does.</summary>
         public readonly ulong[] Through = new ulong[COLS * ROWS];
 
@@ -161,6 +163,68 @@ public static class Grid
     [ThreadStatic] static WalkField? cachedField;
     [ThreadStatic] static Dictionary<double, FieldCache>? fieldCaches;
 
+    [ThreadStatic] static Dictionary<double, FieldCache>? scratch;
+
+    internal static T InPreview<T>(Func<T> inspect)
+    {
+        var (live, caches) = (cachedField, fieldCaches);
+        cachedField = Occupy.WalkField();
+        fieldCaches = scratch ?? new();
+        scratch = null;
+        foreach (var cache in fieldCaches.Values)
+        {
+            Array.Fill(cache.Blocked, (byte)255);
+            Array.Fill(cache.Room, (byte)255);
+            Array.Fill(cache.Height, double.NaN);
+            Array.Clear(cache.Between);
+            Array.Clear(cache.Squeeze);
+            cache.ByCentres = true;
+        }
+        try { return inspect(); }
+        finally
+        {
+            scratch = fieldCaches;
+            (cachedField, fieldCaches) = (live, caches);
+        }
+    }
+
+    // The same four neighbours and collision tests as a lived route, without
+    // searching the whole town once per piece of furniture.
+    internal static void Flood(Spot from, double story, Func<int, int, bool> visited, Action<int, int> mark)
+    {
+        if (NearestFreeFrom(from.X, from.Z, story) is not { } start || visited(start.Ix, start.Iz)) return;
+        var cache = CacheFor(story);
+        var stack = new Stack<(int, int)>();
+        mark(start.Ix, start.Iz);
+        stack.Push(start);
+        while (stack.TryPop(out var cell))
+        {
+            var current = Index(cell.Item1, cell.Item2);
+            foreach (var (dx, dz) in DIRS)
+            {
+                var nx = cell.Item1 + dx;
+                var nz = cell.Item2 + dz;
+                if (visited(nx, nz) || CellBlocked(nx, nz, story)) continue;
+                var next = Index(nx, nz);
+                if (WallBetween(cache, current, next, story) || story == 0 && CellStepBlocked(cache.Height, current, next)) continue;
+                if (CellRoom(nx, nz, story) == 2 && !Squeezes(cache, nx, nz, story)) continue;
+                mark(nx, nz);
+                stack.Push((nx, nz));
+            }
+        }
+    }
+
+    /// <summary>A pocket this large is a room of its own, not a gap in the grid.</summary>
+    const int POCKET = 40;
+
+    /// <summary>The few cells someone here can get to, when the half-metre grid knows no way out of them; null in the open.</summary>
+    internal static HashSet<(int Ix, int Iz)>? PocketAt(double x, double z, double story)
+    {
+        var cells = new HashSet<(int, int)>();
+        Flood(new Spot(x, z), story, (ix, iz) => cells.Count > POCKET || cells.Contains((ix, iz)), (ix, iz) => cells.Add((ix, iz)));
+        return cells.Count is > 0 and <= POCKET ? cells : null;
+    }
+
     static FieldCache CacheFor(double story)
     {
         var current = Occupy.WalkField();
@@ -171,7 +235,7 @@ public static class Grid
         }
         if (!fieldCaches.TryGetValue(story, out var cache))
         {
-            cache = new FieldCache { ByCentres = story != 0 || !string.IsNullOrEmpty(Occupy.OmittedStructure()) || current.Solids.Any((span) => span.Story == story) };
+            cache = new FieldCache { ByCentres = story != 0 || Occupy.OmittedStructures().Count > 0 || current.Solids.Any((span) => span.Story == story) || current.StandingSolids.Count > 0 };
             fieldCaches[story] = cache;
         }
         return cache;
@@ -203,6 +267,25 @@ public static class Grid
             cache.Between[at] = (byte)(StepOpen(a.X, a.Z, b.X, b.Z, Layout.CELL, story) ? 1 : 2);
         }
         return cache.Between[at] == 2;
+    }
+
+    /// <summary>
+    /// Whether a body can squeeze through a cell anywhere, not at its centre alone: a doorway off the grid can be walked,
+    /// a hand's breadth between a sink and a table cannot, and routes went through both.
+    /// </summary>
+    static bool Squeezes(FieldCache cache, int ix, int iz, double story)
+    {
+        var at = Index(ix, iz);
+        if (cache.Squeeze[at] == 0)
+        {
+            var c = CellCenter(ix, iz);
+            var fits = false;
+            for (var i = -2; i <= 2 && !fits; i++)
+                for (var j = -2; j <= 2 && !fits; j++)
+                    fits = !BodyBlocked(c.X + i * Layout.CELL / 4, c.Z + j * Layout.CELL / 4, PINCH_RADIUS, story);
+            cache.Squeeze[at] = (byte)(fits ? 1 : 2);
+        }
+        return cache.Squeeze[at] == 1;
     }
 
     /// <summary>
@@ -355,10 +438,10 @@ public static class Grid
         var room = 0;
         if (story == 0)
         {
-            var omit = Occupy.OmittedStructure();
+            var omit = Occupy.OmittedStructures();
             var skip = Occupy.OmittedPieces();
-            room = !Layout.CircleBlocked(center.X, center.Z, BODY_RADIUS + 0.02, omit, skip) ? 0
-                : !Layout.CircleBlocked(center.X, center.Z, PINCH_RADIUS, omit, skip) ? 1 : 2;
+            room = !Layout.CircleBlocked(center.X, center.Z, BODY_RADIUS + 0.02, null, skip, omit) ? 0
+                : !Layout.CircleBlocked(center.X, center.Z, PINCH_RADIUS, null, skip, omit) ? 1 : 2;
         }
         if (room < 2 && Occupy.LiveBlocked(center, story, room == 0 ? BODY_RADIUS + 0.02 : PINCH_RADIUS))
         {
@@ -369,8 +452,36 @@ public static class Grid
 
     static readonly (int Dx, int Dz)[] DIRS = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
+    /// <summary>
+    /// What a step on foot into each row of cells costs more in the lane: the carriageway a lot, right at its edge a little.
+    /// So people keep to the pavements and go over by the shortest way, and a shut pavement still leaves the road.
+    /// </summary>
+    const double ROAD_COST = 2, KERB_COST = 0.5;
+
+    /// <summary>The costs of all rows before each, summed up.</summary>
+    static readonly double[] STREET = Street();
+
+    static double[] Street()
+    {
+        var sum = new double[ROWS + 1];
+        for (var iz = 0; iz < ROWS; iz++)
+        {
+            var z = Layout.BOUNDS.MinZ + (iz + 0.5) * Layout.CELL;
+            sum[iz + 1] = sum[iz] + (z > Layout.ASPHALT.MinZ && z < Layout.ASPHALT.MaxZ ? ROAD_COST :
+                z > Layout.ASPHALT.MinZ - Layout.CELL && z < Layout.ASPHALT.MaxZ + Layout.CELL ? KERB_COST : 0);
+        }
+        return sum;
+    }
+
+    /// <summary>
+    /// What going from one row to another costs more, the least there is. The search counts it into what is still ahead: whoever
+    /// must cross does not look all over town first for a way round the road.
+    /// </summary>
+    static double StreetBetween(int from, int to) =>
+        from < to ? STREET[to + 1] - STREET[from + 1] : STREET[from] - STREET[to];
+
     static bool EndBlocked(double x, double z, double story) =>
-        story == 0 ? Layout.PointBlockedExcept(x, z, Occupy.OmittedStructure(), Occupy.OmittedPieces()) || Occupy.LiveBlocked(new Vec2(x, z), 0, 0) : Occupy.LiveBlocked(new Vec2(x, z), story, 0);
+        story == 0 ? Layout.PointBlockedExcept(x, z, null, Occupy.OmittedPieces(), Occupy.OmittedStructures()) || Occupy.LiveBlocked(new Vec2(x, z), 0, 0) : Occupy.LiveBlocked(new Vec2(x, z), story, 0);
 
     [ThreadStatic] static int[]? cameBuffer;
     [ThreadStatic] static float[]? gBuffer;
@@ -383,6 +494,21 @@ public static class Grid
     /// <summary>A grid path from one point to another on a story, keeping clear of the bodies in `avoid`.</summary>
     /// <param name="lived">The lane: thin walls and gaps too narrow for a body stop a route (the parity world keeps its recorded traces).</param>
     public static List<PathPoint>? FindPath(double x0, double z0, double x1, double z1, double story = 0, IReadOnlyList<Avoid>? avoid = null, bool lived = false)
+    {
+        var began = System.Diagnostics.Stopwatch.GetTimestamp();
+        try { return Search(x0, z0, x1, z1, story, avoid, lived); }
+        finally
+        {
+            System.Threading.Interlocked.Increment(ref searches);
+            System.Threading.Interlocked.Add(ref searchTicks, System.Diagnostics.Stopwatch.GetTimestamp() - began);
+        }
+    }
+
+    static long searches, searchTicks;
+    /// <summary>How many ways have been looked for since the start, by anybody, and how long that took in all.</summary>
+    public static (long Count, double Ms) Searched => (System.Threading.Interlocked.Read(ref searches), System.Threading.Interlocked.Read(ref searchTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+
+    static List<PathPoint>? Search(double x0, double z0, double x1, double z1, double story, IReadOnlyList<Avoid>? avoid, bool lived)
     {
         avoid ??= Array.Empty<Avoid>();
         var startCell = CellOf(x0, z0);
@@ -402,6 +528,48 @@ public static class Grid
             return new List<PathPoint> { new(x1, z1) };
         }
 
+        // Search out of a home, through the expensive narrow doorway first. Starting
+        // in the street instead floods the harbour before paying the cost of that doorway.
+        // Edges are symmetric. The two endpoint room costs differ by a constant on every path.
+        var backwards = false;
+        // Local routes in an unchanged lane have no expensive built doors.
+        // Keep their original turn order, including who meets on the way.
+        var longWalk = Math.Abs(x1 - x0) + Math.Abs(z1 - z0) > 25;
+        if (story == 0 && (lived && longWalk || Occupy.OmittedStructures().Count > 0))
+        {
+            var house = Layout.InsideClosedHouse(x1, z1);
+            if (house == null && Occupy.OmittedStructures().Count > 0)
+            {
+                // Also cover paths to objects on the edge of a custom plot.
+                foreach (var id in Occupy.OmittedStructures())
+                {
+                    if (Layout.StructureById(id) is not { Kind: "house" } lot ||
+                        x1 < lot.MinX - .5 || x1 > lot.MaxX + .5 || z1 < lot.MinZ - .5 || z1 > lot.MaxZ + .5) continue;
+                    house = lot;
+                    break;
+                }
+            }
+            // When leaving one home for another, plan the way out first.
+            // That keeps the walker's own doorway and the people by it in
+            // the short, crowd-aware part of the trip.
+            if (lived && house != null && Layout.InsideClosedHouse(x0, z0) is { } from && from.Id != house.Id &&
+                Households.DoorStep(from.Id) is { } step && Layout.InsideClosedHouse(step.X, step.Z) == null &&
+                !BodyBlocked(step.X, step.Z, PINCH_RADIUS) &&
+                Search(x0, z0, step.X, step.Z, story, avoid, lived) is { } first &&
+                Search(step.X, step.Z, x1, z1, story, avoid, lived) is { } second)
+            {
+                first.AddRange(second);
+                return first;
+            }
+            if (house != null && (lived || Occupy.OmittedStructures().Contains(house.Id)) &&
+                (x0 < house.MinX || x0 > house.MaxX || z0 < house.MinZ || z0 > house.MaxZ ||
+                 Occupy.WalkField().Entries.TryGetValue(house.Id, out var entry) && x0 == entry.Outside.X && z0 == entry.Outside.Z))
+            {
+                if (lived && CellRoom(goal.Ix, goal.Iz, story) == 2 && !Squeezes(CacheFor(story), goal.Ix, goal.Iz, story)) return null;
+                (start, goal) = (goal, start);
+                backwards = true;
+            }
+        }
         var startI = Index(start.Ix, start.Iz);
         var goalI = Index(goal.Ix, goal.Iz);
         var size = GRID.Length;
@@ -435,7 +603,12 @@ public static class Grid
         var open = heap ??= new PriorityQueue<int, (double F, long Seq)>();
         open.Clear();
         long seq = 0;
-        double FOf(int id) => (double)gScore[id] + Math.Abs(id % COLS - goal.Ix) + Math.Abs(id / COLS - goal.Iz);
+        // On a long return trip, prefer making progress over exploring every equally
+        // short zigzag across open ground. Keep the original tie order for local walks.
+        var weight = backwards && longWalk ? 1.25 : 1;
+        var street = lived && story == 0;
+        double FOf(int id) => gScore[id] + weight * (Math.Abs(id % COLS - goal.Ix) + Math.Abs(id / COLS - goal.Iz)) +
+            (street ? StreetBetween(id / COLS, goal.Iz) : 0);
         gScore[startI] = 0;
         touched.Add(startI);
         seqOf[startI] = seq;
@@ -445,7 +618,11 @@ public static class Grid
         var cache = CacheFor(story);
         var bodies = avoid as Avoid[] ?? System.Linq.Enumerable.ToArray(avoid);
         var expansions = 0;
-        while (open.Count > 0 && expansions < 20000)
+        // A neighbour standing in a doorway can make the optional detour
+        // flood the whole town. FloorPath retries without bodies, so bound
+        // just that first attempt by work, independent of machine speed.
+        var limit = lived && bodies.Length > 0 ? 1400 : 20000;
+        while (open.Count > 0 && expansions < limit)
         {
             open.TryDequeue(out var current, out var key);
             if (!inOpen[current] || seqOf[current] != key.Seq || FOf(current) != key.F) continue;
@@ -479,9 +656,11 @@ public static class Grid
                 }
                 int room = cache.Room[nid];
                 if (room == 255) room = CellRoom(nx, nz, story);
-                if (lived && (room == 2 || here == 2 || (room == 1 && here == 1))
-                    && !GoesThrough(cache, came[current], current, nid, story)) continue;
-                var tentative = (double)gScore[current] + 1 + (room == 1 ? TIGHT_COST : room == 2 ? PINCH_COST : 0);
+                if (lived && room == 2 && !(backwards && nid == goalI) && !Squeezes(cache, nx, nz, story)) continue;
+                // (A spot in each cell is not yet a way from one to the other.)
+                if (lived && (room == 2 || here == 2 || (room == 1 && here == 1)) && !GoesThrough(cache, came[current], current, nid, story)) continue;
+                var tentative = (double)gScore[current] + 1 + (room == 1 ? TIGHT_COST : room == 2 ? PINCH_COST : 0) +
+                    (street ? STREET[nz + 1] - STREET[nz] : 0);
                 if (tentative < gScore[nid])
                 {
                     if (float.IsPositiveInfinity(gScore[nid])) touched.Add(nid);
@@ -504,22 +683,50 @@ public static class Grid
         while (cursor != startI && !guard.Contains(cursor))
         {
             guard.Add(cursor);
-            var ix = cursor % COLS;
-            var iz = cursor / COLS;
+            // Always include the destination cell and omit the walker's own cell.
+            var cell = backwards ? came[cursor] : cursor;
+            var ix = cell % COLS;
+            var iz = cell / COLS;
             var c = CellCenter(ix, iz);
             points.Add(new PathPoint(c.X, c.Z));
             cursor = came[cursor];
             if (cursor < 0) return null;
         }
-        points.Reverse();
+        if (!backwards) points.Reverse();
         if (!EndBlocked(x1, z1, story)) points.Add(new PathPoint(x1, z1));
         return points;
+    }
+
+    /// <summary>Whether a walker here (on the lane) is shut in: fewer than this many cells they could walk to, all told.</summary>
+    public static bool ShutIn(double x, double z, double story, int least = 48)
+    {
+        if (NearestFreeFrom(x, z, story) is not { } start) return true;
+        var cache = CacheFor(story);
+        var seen = new HashSet<int> { Index(start.Ix, start.Iz) };
+        var todo = new Queue<int>(seen);
+        while (todo.Count > 0 && seen.Count < least)
+        {
+            var current = todo.Dequeue();
+            foreach (var (dx, dz) in DIRS)
+            {
+                var (nx, nz) = (current % COLS + dx, current / COLS + dz);
+                if (!Inside(nx, nz)) continue;
+                var nid = Index(nx, nz);
+                if (seen.Contains(nid) || CellBlocked(nx, nz, story) || WallBetween(cache, current, nid, story) || story == 0 && CellStepBlocked(cache.Height, current, nid)) continue;
+                int room = cache.Room[nid];
+                if (room == 255) room = CellRoom(nx, nz, story);
+                if (room == 2 && !Squeezes(cache, nx, nz, story)) continue;
+                seen.Add(nid);
+                todo.Enqueue(nid);
+            }
+        }
+        return seen.Count < least;
     }
 
     public static bool BodyBlocked(double x, double z, double radius = BODY_RADIUS, double story = 0)
     {
         if (Occupy.LiveBlocked(new Vec2(x, z), story, radius)) return true;
         if (story != 0) return false;
-        return Layout.CircleBlocked(x, z, radius, Occupy.OmittedStructure(), Occupy.OmittedPieces());
+        return Layout.CircleBlocked(x, z, radius, null, Occupy.OmittedPieces(), Occupy.OmittedStructures());
     }
 }

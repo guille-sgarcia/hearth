@@ -1,0 +1,13 @@
+units("m")
+n = 14
+rise = 2.54
+run = 3.2
+width = 0.88
+tread = run / n
+riser = rise / n
+_step = box(tread, width, riser, z0=0) | mat("oak", color=(0.62, 0.45, 0.28), roughness=0.72)
+treads = inst(_step, at=[(-run / 2 + tread / 2 + i * tread, 0, i * riser) for i in range(n)])
+_post = box(0.05, 0.05, rise, z0=0) | mat("oak", color=(0.42, 0.3, 0.18), roughness=0.7)
+posts = inst(_post, at=[(-run / 2 + 0.04, width / 2 - 0.04, 0), (run / 2 - 0.04, width / 2 - 0.04, 0), (-run / 2 + 0.04, -(width / 2 - 0.04), 0), (run / 2 - 0.04, -(width / 2 - 0.04), 0)])
+rail = tube([(-run / 2, width / 2 - 0.04, 0.86), (run / 2, width / 2 - 0.04, rise)], r=0.016) | mat("iron", color=(0.28, 0.28, 0.3), roughness=0.42, metallic=0.75)
+rail_far = tube([(-run / 2, -(width / 2 - 0.04), 0.86), (run / 2, -(width / 2 - 0.04), rise)], r=0.016) | mat("iron", color=(0.28, 0.28, 0.3), roughness=0.42, metallic=0.75)

@@ -1,0 +1,11 @@
+# A card that cannot draw lit mist is never asked to: --new --picture=high --no-mist --script=scripts/mist.txt
+# At the start, when the preset changes, and with the changes --bench-tries makes. (scripts/mist-can.txt: the same on a card that can.)
+expect not mist
+picture medium
+expect not mist
+picture high
+expect not mist
+recipe fog=1
+expect not mist
+recipe preset=high
+expect not mist

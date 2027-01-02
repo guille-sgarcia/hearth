@@ -40,17 +40,29 @@ public sealed class FakeMenuHost : IMenuHost
         System.IO.File.SetLastWriteTimeUtc(System.IO.Path.Combine(folder, SaveSlots.FOLDER, "save-3.json"), DateTime.UtcNow.AddHours(-90));
     }
 
-    static Task<string?> Said(string what)
+    /// <summary>What the menu asked for last.</summary>
+    public string Last { get; private set; } = "";
+
+    Task<string?> Said(string what)
     {
+        Last = what;
         GD.Print($"[menu] {what}");
         return Task.FromResult<string?>(null);
     }
 
-    public Task<string?> Load(string id) => Said($"load {id}");
-    public Task<string?> Save(string id, string title) => Said($"save {id} {title}");
-    public Task<List<StartHome>> Homes() => Task.Run(() => NewGames.Homes(Worlds.CreateLane(7)));
-    public Task<string?> Begin(string householdId, string agentId, bool makeOver) => Said($"begin {householdId} {agentId} {makeOver}");
+    public Task<string?> Load(SaveSlot slot) => Said($"load {slot.Id}");
+    public Task<string?> Save(string id, string title, SaveSlot? over = null) => Said($"save {id} {title}");
+    public Task<List<StartHome>> Homes(string lane, double seed) => Task.Run(() => NewGames.Homes(NewGames.Lane(lane, seed)));
+    public Task<List<StartHouse>> Houses(string lane, double seed) => Task.Run(() => NewGames.Houses(NewGames.Lane(lane, seed)));
+    public Task<string?> Begin(NewGame game, bool makeOver) => Said($"begin {game} {makeOver}");
     public void Resume() => GD.Print("[menu] resume");
-    public Task<string?> Leave(bool quit, bool save) => Said($"leave quit={quit} save={save}");
+    public async Task<bool> Farewell(bool save, System.Action saving, Func<string?, Task<Parting>> ask)
+    {
+        await Said($"farewell save={save}");
+        return true;
+    }
+    public void Leave(bool quit) => GD.Print($"[menu] leave quit={quit}");
+    public string? News => null;
+    public void TestPicture(System.Action<string> said) => said("Medium suits this machine: 12.0 ms a frame.");
     public void PictureChanged(PictureSettings settings) => GD.Print($"[menu] picture {settings.Quality}");
 }

@@ -1,136 +1,145 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Godot;
+using Hearth.Hud.Glass;
 using Hearth.View;
-using static Hearth.Hud.HudParts;
+using Control = Godot.Control;
 
 namespace Hearth.Hud;
 
 /// <summary>
-/// The Picture panel (src/hud/picture.ts), bound to <see cref="PictureSettings"/>: the quality preset,
-/// the 3D render scale, and the interface size. Every change is saved and handed to
-/// <see cref="GameHud.PictureChanged"/> for the game to apply.
+/// Quick picture and sound sheet (opened from More -> Picture), a <see cref="GlassPanel"/> like the others.
+/// Every change saves immediately and updates <see cref="GameHud.PictureChanged"/> or <see cref="Hearth.Audio.Soundscape"/>.
 /// </summary>
 public sealed class PicturePanel
 {
+    public const string CabNote = "Show drivers and passengers up close and people getting in and out. All qualities may slow the game on older machines.";
+    const string PeopleLookPath = "user://people-style.txt";
+
     readonly GameHud hud;
-    public PanelContainer Root { get; }
+    public GlassPanel Root { get; }
     PictureSettings settings = PictureSettings.Load();
-    readonly List<(Button Button, Func<bool> On)> marks = new();
+    readonly List<(Pill Button, Func<bool> On)> marks = new();
+    readonly List<(HSlider Slider, Func<float> Get, Label Value)> sliders = new();
     readonly Label qualityNote;
-    readonly ScrollContainer scroll;
     readonly VBoxContainer body;
 
     static readonly (PictureQuality Quality, string Label, string Note)[] Qualities =
     {
-        (PictureQuality.Low, "Low", "No global light or fog; FXAA and a 75% render. For slower machines."),
-        (PictureQuality.Medium, "Medium", "Global light, soft corners and fog; 2× MSAA."),
-        (PictureQuality.High, "High", "Everything on: reflections, indirect light, 4× MSAA and sharper shadows."),
+        (PictureQuality.Low, "Low", "No bounced light, soft corners or fog. For slower machines."),
+        (PictureQuality.Medium, "Medium", "Bounced light, soft corners and fog."),
+        (PictureQuality.High, "High", "Everything on: reflections, grass blades, shadows that soften with distance, finer edges. About twice Medium's work."),
     };
 
-    static readonly (float? Scale, bool Auto, string Label)[] Resolutions = { (null, true, "Auto"), (null, false, "Preset"), (0.75f, false, "75%"), (1f, false, "Full") };
-    static readonly (float Scale, string Label)[] Sizes = { (0, "Auto"), (1f, "100%"), (1.25f, "125%"), (1.5f, "150%"), (2f, "200%") };
+    static readonly (float? Scale, bool Auto, string Label)[] Resolutions = { (null, true, "Auto"), (null, false, "By quality"), (0.75f, false, "75%"), (1f, false, "Full") };
+    // (The names and the choices are those of Settings: MenuLayer.Settings.)
+    static readonly (float Scale, string Label)[] Sizes = Core.Menu.GameSettings.SCALES.Select((scale) => ((float)scale, scale == 0 ? "Auto" : $"{scale * 100:0}%")).ToArray();
+    static readonly (int Step, string Label)[] PeopleLooks = { (0, "Life-like"), (1, "Mild"), (2, "Stylised") };
 
     public PicturePanel(GameHud hud)
     {
         this.hud = hud;
-        Root = Make<PanelContainer>("Sheet", "Picture");
-        Root.Visible = false;
-        var column = Column(0);
-        Root.AddChild(column);
+        Root = new GlassPanel("Picture and sound") { Name = "Picture" };
+        Kit.Show(Root, false);
+        Root.Closed += () => Toggle(false);
+        body = Root.Body;
+        body.MinimumSizeChanged += Fit;
 
-        var title = Text("PanelTitle", "Picture and sound");
-        column.AddChild(Header("gear-six", title, () => Toggle(false)));
-        // Under its title it scrolls when the window is short.
-        scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
-        column.AddChild(scroll);
-        body = Column(0);
-        body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        var inset = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        inset.AddThemeConstantOverride("margin_right", 10);
-        inset.AddChild(body);
-        scroll.AddChild(inset);
-        column = body;
-
-        qualityNote = Text("NoteLabel", "", wrap: true);
-        Section(column, "Quality", Qualities.Select((q) => (q.Label, (Action)(() => Commit(() => settings.Quality = q.Quality)), (Func<bool>)(() => settings.Quality == q.Quality))), qualityNote);
-        Section(column, "Resolution", Resolutions.Select((r) => (r.Label, (Action)(() => Commit(() => { settings.Scale = r.Scale; settings.Auto = r.Auto; })), (Func<bool>)(() => settings.Scale == r.Scale && (r.Scale != null || settings.Auto == r.Auto)))),
-            Text("NoteLabel", "How sharp the street is drawn. Auto starts from the quality and eases off only while the card cannot keep up.", wrap: true));
-        Section(column, "Interface size", Sizes.Select((z) => (z.Label, (Action)(() => { hud.UiScale = z.Scale; Paint(); }), (Func<bool>)(() => Math.Abs(hud.UiScale - z.Scale) < 0.01f))),
-            Text("NoteLabel", "Auto grows the HUD with the window, so it reads the same at 1080p and 4K.", wrap: true));
-        Section(column, "Lines over people", new (string, Action, Func<bool>)[]
+        var innerW = Root.Inner;
+        qualityNote = Kit.Words("", 18, 540, Kit.Soft, wrap: true, most: innerW);
+        Section("Quality", Qualities.Select((q) => (q.Label, (Action)(() => Commit(() => settings.Quality = q.Quality)), (Func<bool>)(() => settings.Quality == q.Quality))), qualityNote);
+        Section("Sharpness", Resolutions.Select((r) => (r.Label, (Action)(() => Commit(() => { settings.Scale = r.Scale; settings.Auto = r.Auto; })), (Func<bool>)(() => settings.Scale == r.Scale && (r.Scale != null || settings.Auto == r.Auto)))),
+            Kit.Words("How sharp the street is drawn. Auto eases off only while the card cannot keep up.", 18, 540, Kit.Soft, wrap: true, most: innerW));
+        Section("People's look", PeopleLooks.Select((l) => (l.Label, (Action)(() => { WritePeopleLook(l.Step); Paint(); }), (Func<bool>)(() => ReadPeopleLook() == l.Step))),
+            Kit.Words("How true to life faces and bodies are. It shows when the game is next started.", 18, 540, Kit.Soft, wrap: true, most: innerW));
+        Section("Cab occupants", new (string, Action, Func<bool>)[]
         {
-            ("Show", () => { Menu.Prefs.Now.PopAmount = Core.Menu.GameSettings.ALL; Menu.Prefs.Save(); Paint(); }, () => Menu.Prefs.Now.PopAmount != Core.Menu.GameSettings.NONE),
-            ("Hide", () => { Menu.Prefs.Now.PopAmount = Core.Menu.GameSettings.NONE; Menu.Prefs.Save(); hud.pops.Wipe(); Paint(); }, () => Menu.Prefs.Now.PopAmount == Core.Menu.GameSettings.NONE),
-        }, Text("NoteLabel", "Friendships, skills, goals, marks and moods, as they change.", wrap: true));
-        SoundSection(column);
+            ("High only", () => Commit(() => settings.AlwaysShowCabOccupants = false), () => !settings.AlwaysShowCabOccupants),
+            ("All qualities", () => Commit(() => settings.AlwaysShowCabOccupants = true), () => settings.AlwaysShowCabOccupants),
+        }, Kit.Words(CabNote, 18, 540, Kit.Soft, wrap: true, most: innerW));
+        Section("Interface size", Sizes.Select((z) => (z.Label, (Action)(() => { hud.UiScale = z.Scale; Paint(); }), (Func<bool>)(() => Math.Abs(hud.UiScale - z.Scale) < 0.01f))),
+            Kit.Words("Auto grows the HUD with the window, so it reads the same at 1080p and 4K.", 18, 540, Kit.Soft, wrap: true, most: innerW));
+        Section("Lines over people", new (string, Action, Func<bool>)[]
+        {
+            ("All", () => { Menu.Prefs.Now.PopAmount = Core.Menu.GameSettings.ALL; Menu.Prefs.Save(); Paint(); }, () => Menu.Prefs.Now.PopAmount == Core.Menu.GameSettings.ALL),
+            ("Few", () => { Menu.Prefs.Now.PopAmount = Core.Menu.GameSettings.FEW; Menu.Prefs.Save(); Paint(); }, () => Menu.Prefs.Now.PopAmount == Core.Menu.GameSettings.FEW),
+            ("None", () => { Menu.Prefs.Now.PopAmount = Core.Menu.GameSettings.NONE; Menu.Prefs.Save(); hud.pops.Wipe(); Paint(); }, () => Menu.Prefs.Now.PopAmount == Core.Menu.GameSettings.NONE),
+        }, Kit.Words("Friendships, skills, goals, marks and moods, as they change.", 18, 540, Kit.Soft, wrap: true, most: innerW));
+
+        SoundSection(innerW);
         Paint();
     }
 
-    readonly List<(HSlider Slider, Func<float> Get)> sliders = new();
+    public static event Action<int>? PeopleLookChanged;
 
-    /// <summary>The sound's volumes (<see cref="Hearth.Audio.SoundSettings"/>): a slider each, saved as it moves.</summary>
-    void SoundSection(VBoxContainer column)
+    public static int ReadPeopleLook() => Hearth.People.Style.Step;
+
+    public static void WritePeopleLook(int step)
     {
-        column.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
-        var section = Column(6);
-        section.AddChild(Text("SectionLabel", "Sound"));
+        step = Math.Clamp(step, 0, 2);
+        Hearth.People.Style.Step = step;
+        using var file = FileAccess.Open(PeopleLookPath, FileAccess.ModeFlags.Write);
+        file?.StoreString(step.ToString(CultureInfo.InvariantCulture));
+        PeopleLookChanged?.Invoke(step);
+    }
+
+    void SoundSection(float innerW)
+    {
+        body.AddChild(GlassSheet.Divider());
+        body.AddChild(Kit.Words("Sound", 21, 720, Kit.Ink));
         var s = Hearth.Audio.Soundscape.Settings;
         (string Label, Func<float> Get, Action<float> Set)[] rows =
         {
-            ("All", () => s.Master, (v) => s.Master = v),
+            ("Everything", () => s.Master, (v) => s.Master = v),
+            ("Voices", () => s.Voice, (v) => s.Voice = v),
+            ("Activities", () => s.Activity, (v) => s.Activity = v),
             ("Music", () => s.Music, (v) => s.Music = v),
-            ("Ambience", () => s.Ambience, (v) => s.Ambience = v),
-            ("Steps, doors", () => s.Effects, (v) => s.Effects = v),
+            ("Street and weather", () => s.Ambience, (v) => s.Ambience = v),
+            ("Steps and doors", () => s.Effects, (v) => s.Effects = v),
             ("Interface", () => s.Interface, (v) => s.Interface = v),
         };
         foreach (var (label, get, set) in rows)
         {
-            var row = Row(8);
-            var name = Text("NoteLabel", label);
-            name.CustomMinimumSize = new Vector2(92, 0);
+            var row = Kit.Row(10);
+            var name = Kit.Words(label, 18, 600, Kit.Ink);
+            name.CustomMinimumSize = new Vector2(164 * Mathf.Max(1, (float)Menu.Prefs.Now.TextSize), 0);
             row.AddChild(name);
             var slider = new HSlider
             {
-                Name = label, MinValue = 0, MaxValue = 1, Step = 0.05, Value = get(),
+                Name = label, MinValue = 0, MaxValue = 1, Step = 0.05, Value = get(), Scrollable = false,
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-                CustomMinimumSize = new Vector2(120, 18), TooltipText = $"{label} volume",
+                CustomMinimumSize = new Vector2(120, 28), TooltipText = $"{label} volume",
             };
-            slider.ValueChanged += (v) => { set((float)v); Hearth.Audio.Soundscape.Save(); };
+            var pct = Kit.Words($"{get() * 100:0}%", 18, 640, Kit.Soft, figures: true);
+            pct.CustomMinimumSize = new Vector2(50, 0);
+            pct.HorizontalAlignment = HorizontalAlignment.Right;
+            slider.ValueChanged += (v) => { set((float)v); pct.Text = $"{v * 100:0}%"; Hearth.Audio.Soundscape.Save(); };
             row.AddChild(slider);
-            section.AddChild(row);
-            sliders.Add((slider, get));
+            row.AddChild(pct);
+            body.AddChild(row);
+            sliders.Add((slider, get, pct));
         }
-        section.AddChild(Text("NoteLabel", "Quiet by default. The street sounds follow the hour and the weather.", wrap: true));
-        var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        pad.AddThemeConstantOverride("margin_bottom", 6);
-        pad.AddChild(section);
-        column.AddChild(pad);
+        body.AddChild(Kit.Words("Quiet by default. The street sounds follow the hour and the weather.", 18, 540, Kit.Soft, wrap: true, most: innerW));
     }
 
-    void Section(VBoxContainer column, string heading, IEnumerable<(string Label, Action Press, Func<bool> On)> options, Label? note)
+    void Section(string heading, IEnumerable<(string Label, Action Press, Func<bool> On)> options, Label? note)
     {
-        var rule = new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore };
-        column.AddChild(rule);
-        var section = Column(8);
-        section.AddChild(Text("SectionLabel", heading));
+        if (body.GetChildCount() > 0) body.AddChild(GlassSheet.Divider());
+        body.AddChild(Kit.Words(heading, 21, 720, Kit.Ink));
         var group = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        group.AddThemeConstantOverride("h_separation", 6);
-        group.AddThemeConstantOverride("v_separation", 6);
+        group.AddThemeConstantOverride("h_separation", 8);
+        group.AddThemeConstantOverride("v_separation", 8);
         foreach (var (label, press, on) in options)
         {
-            var button = Button("SheetButton", label, null, null, toggle: true);
-            button.Pressed += () => { press(); };
-            group.AddChild(button);
-            marks.Add((button, on));
+            var btn = new Pill(label, Kit.Clear, 19, 640) { High = 44, Pad = 14 };
+            btn.Pressed += press;
+            group.AddChild(btn);
+            marks.Add((btn, on));
         }
-        section.AddChild(group);
-        if (note != null) section.AddChild(note);
-        var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        pad.AddThemeConstantOverride("margin_bottom", 6);
-        pad.AddChild(section);
-        column.AddChild(pad);
+        body.AddChild(group);
+        if (note != null) body.AddChild(note);
     }
 
     void Commit(Action change)
@@ -143,10 +152,12 @@ public sealed class PicturePanel
 
     void Paint()
     {
-        foreach (var (button, on) in marks) button.SetPressedNoSignal(on());
-        foreach (var (slider, get) in sliders) slider.SetValueNoSignal(get());
+        foreach (var (button, on) in marks) button.On = on();
+        foreach (var (slider, get, pct) in sliders) { slider.SetValueNoSignal(get()); pct.Text = $"{get() * 100:0}%"; }
         qualityNote.Text = Qualities.First((q) => q.Quality == settings.Quality).Note;
     }
+
+    public bool Open => Kit.Shown(Root);
 
     public void Toggle(bool open)
     {
@@ -155,24 +166,13 @@ public sealed class PicturePanel
             hud.ClosePopups(Root);
             settings = PictureSettings.Load();
             Paint();
+            hud.LayoutFixed();
         }
-        Show(Root, open, new Vector2(Root.Size.X, 0));
-        if (open && KeyboardNav) Callable.From(() => FirstFocus(Root)?.GrabFocus()).CallDeferred();
-        if (!open)
-        {
-            var owner = Root.GetViewport()?.GuiGetFocusOwner();
-            if (owner != null && Root.IsAncestorOf(owner)) hud.PictureButton.GrabFocus();
-        }
+        Kit.Show(Root, open);
+        if (open) Nav.Into(Root);
     }
 
-    public void Layout(Vector2 size, float shelf)
-    {
-        var w = Mathf.Min(310, size.X - 36);
-        scroll.CustomMinimumSize = Vector2.Zero;
-        var around = Root.GetCombinedMinimumSize().Y;
-        scroll.CustomMinimumSize = new Vector2(0, Mathf.Clamp(body.GetCombinedMinimumSize().Y, 0, Mathf.Max(0, size.Y - shelf - 18 - 14 - around)));
-        Root.Size = new Vector2(w, 0);
-        Root.Size = new Vector2(w, Root.GetCombinedMinimumSize().Y);
-        Root.Position = new Vector2(size.X - 18 - w, 18);
-    }
+    void Fit() { if (Root.IsInsideTree()) Root.Fit(hud.PanelCorner, hud.PanelRoom); }
+
+    public void Place(Vector2 frame, float bottom) => Fit();
 }

@@ -15,7 +15,7 @@ namespace Hearth.Core.Sim;
 public static class Link
 {
     const string HOUSEHOLD_ID = "ash";
-    const string STREET_PLACE = "cinder-street";
+    internal const string STREET_PLACE = "cinder-street";
     static CityAnchor LotAnchor() => new(34, 9, 0);
 
     public static void AttachModules(World world)
@@ -205,7 +205,7 @@ public static class Link
     /// <summary>Call the building tools without leaving the street (the scripted path the link tests drive).</summary>
     public static string CallStreetTool(World world)
     {
-        var session = new BuildingSession("cinder-lane", world.Building);
+        var session = new BuildingSession("cinder-lane", world.Buildings.GetValueOrDefault("cinder-green") ?? EmptyLot());
         string message;
         if (session.Model.Walls.Count == 0)
         {
@@ -397,6 +397,8 @@ public static class Link
         }
         void Meet(string actorId, string targetId, string kind, double simSeconds)
         {
+            // (The lane's first nine have met; a lane cast from others has not.)
+            if (city.People.All((p) => p.Id != actorId) || city.People.All((p) => p.Id != targetId)) return;
             city = Bonds.ApplyInteraction(city, new Interaction("ash-house", actorId, targetId, kind, simSeconds)).City;
         }
         Meet("jonah", "mira", "pleasant_talk", 1);
@@ -409,7 +411,7 @@ public static class Link
         return city;
     }
 
-    static HouseholdModel EmptyLot()
+    internal static HouseholdModel EmptyLot()
     {
         var model = Sample.CreateHousehold("lane-tools", "cinder-green");
         model.CityAnchor = LotAnchor();

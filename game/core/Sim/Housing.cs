@@ -15,15 +15,15 @@ public sealed record TenureResult(bool Ok, string? Detail, string? Reason)
 }
 
 /// <summary>housing.ts: rent or own the house a household already lives in.</summary>
-public static class HomeHousing
+public static partial class HomeHousing
 {
     /// <summary>How often the neighbourhood clock bills a rented home.</summary>
     public const double HOME_RENT_PERIOD = Hearth.Core.Economy.Time.DAY_SIM_SECONDS;
 
     public static double HouseSpan(string homeChunkId)
     {
-        var structure = Layout.STRUCTURES.FirstOrDefault((item) => item.Id == homeChunkId && item.Kind == "house");
-        if (structure == null) return 0;
+        var structure = Layout.StructureById(homeChunkId);
+        if (structure?.Kind != "house") return 0;
         var width = structure.MaxX - structure.MinX;
         var depth = structure.MaxZ - structure.MinZ;
         return JsMath.Round(width * depth);
@@ -38,11 +38,29 @@ public static class HomeHousing
 
     public static double PurchaseMarks(string homeChunkId) => RentMarks(homeChunkId) * 4;
 
-    /// <summary>What this home costs to buy in this world: twenty-five days' rent in a new game, four in a save from before that.</summary>
-    public static double PriceOf(World world, string homeChunkId) => HomePurse.Costs(world) ? RentMarks(homeChunkId) * HomePurse.PRICE_DAYS : PurchaseMarks(homeChunkId);
+    static double Market(World world, string lot)
+    {
+        var land = HomePlots.Find(lot) != null ? HomePlots.Price :
+            HomePurse.Costs(world) ? RentMarks(lot) * HomePurse.PRICE_DAYS : PurchaseMarks(lot);
+        return land + (world.Buildings.TryGetValue(lot, out var shell) ? Building.Cost.Improvements(shell) : 0);
+    }
 
-    /// <summary>What comes back when it is given up for renting: three quarters in a new game, nothing in an older save.</summary>
-    public static double SaleOf(World world, string homeChunkId) => HomePurse.Costs(world) ? Math.Floor(PriceOf(world, homeChunkId) * 0.75) : 0;
+    /// <summary>The incumbent tenant has already paid for their own additions.</summary>
+    public static double PriceOf(World world, string homeChunkId)
+    {
+        var credit = world.Buildings.TryGetValue(homeChunkId, out var shell) &&
+            world.Households.Any(h => h.HomeChunkId == homeChunkId && h.Tenure == "rent" && (h.MemberIds.Count > 0 || Crime.Unfound(world, homeChunkId)))
+                ? Building.Cost.Investment(shell) : 0;
+        return Market(world, homeChunkId) - credit;
+    }
+
+    public static double SaleOf(World world, string homeChunkId)
+    {
+        // Old saves did not charge for the original lane home. New work and land still have value.
+        var worth = HomePurse.Costs(world) || HomePlots.Find(homeChunkId) != null ? Market(world, homeChunkId) :
+            world.Buildings.TryGetValue(homeChunkId, out var shell) ? Building.Cost.Improvements(shell) : 0;
+        return Math.Floor(worth * .75);
+    }
 
     public static string RentPeriodLabel(double periodSeconds)
     {
@@ -92,6 +110,8 @@ public static class HomeHousing
         else
         {
             var back = home.Tenure == "own" ? SaleOf(world, home.HomeChunkId) : 0;
+            if (home.Tenure == "own" && world.Buildings.TryGetValue(home.HomeChunkId, out var sold))
+                Building.Cost.Transfer(sold);
             next = next with { WeeklyRentMarks = rent };
             if (back > 0) next = next with { Marks = next.Marks + back, Envelopes = Money.AddEnvelopes(next.Envelopes, Money.Allocate(back, next.BudgetShares)) };
         }
@@ -114,13 +134,13 @@ public static class HomeHousing
         if (next == null) return TenureResult.Refused($"{home.Name} is empty");
         if (next.Role != "player")
         {
-            foreach (var agent in world.Agents)
+            var told = Consent.Told(next);
+            Consent.Control(world, next);
+            if (!told)
             {
-                if (agent.Role == "player") agent.Role = "resident";
+                Actions.CancelAction(world, next);
+                next.Queue = null;
             }
-            next.Role = "player";
-            Actions.CancelAction(world, next);
-            next.Queue = null;
         }
         Streams.ApplyStream(world);
         return TenureResult.Done($"Playing {home.Name}");
@@ -161,6 +181,8 @@ public static class Households
 
     public static bool MayEnter(World world, Agent agent, SimObject obj)
     {
+        // (What is in the club is for its visitors: Club.Offer proposes it, and nothing else does.)
+        if (Club.Is(obj)) return false;
         if (!obj.ChunkId.EndsWith("-house", StringComparison.Ordinal)) return true;
         if (obj.ChunkId == agent.HomeChunkId) return true;
         var host = world.Households.FirstOrDefault((home) => home.HomeChunkId == obj.ChunkId);
@@ -169,7 +191,8 @@ public static class Households
 
     public static Spot? DoorStep(string chunkId)
     {
-        var house = Layout.STRUCTURES.FirstOrDefault((item) => item.Id == chunkId && item.Kind == "house");
+        if (Hearth.Core.Building.Occupy.WalkField().Entries.TryGetValue(chunkId, out var entry)) return entry.Outside;
+        var house = Layout.StructureById(chunkId);
         if (house == null || house.DoorX == null) return null;
         var northOfLane = house.MinZ > 0;
         return new Spot(house.DoorX.Value, northOfLane ? house.MinZ - 1.15 : house.MaxZ + 1.15);
@@ -244,21 +267,6 @@ public static class Households
         return best;
     }
 
-    /// <summary>
-    /// Someone the player leaves for another goes back to their own life, and a walk they were only sent on ends. (Taken out
-    /// of <see cref="Agent.Action"/> alone it still held their legs: with their own choices off they stood there, for ever setting out.)
-    /// </summary>
-    public static void HandBack(World world, Agent agent)
-    {
-        agent.Role = "resident";
-        if (Rhythm.On(world) && agent.Channels is { Posture: { Type: "go", Next.Type: "idle" } } channels)
-        {
-            channels.Posture = null;
-            Channels.Mirror(agent);
-        }
-        else if (agent.Action?.Type == "go" && agent.Action.Next!.Type == "idle") agent.Action = null;
-    }
-
     /// <summary>households.ts switchHousehold. Returns the person now controlled.</summary>
     public static Agent? SwitchHousehold(World world, string householdId)
     {
@@ -266,13 +274,7 @@ public static class Households
         if (home == null) return null;
         var next = home.MemberIds.Select((id) => world.Agents.FirstOrDefault((agent) => agent.Id == id)).Where((agent) => agent != null).OrderBy((agent) => Grown.Is(agent!) ? 0 : 1).FirstOrDefault();
         if (next == null) return null;
-        var current = world.Agents.FirstOrDefault((agent) => agent.Role == "player");
-        if (current != null && current.Id != next.Id) HandBack(world, current);
-        if (next.Action?.Type == "go") Actions.CancelAction(world, next);
-        next.Role = "player";
-        world.Control ??= new Control();
-        world.Control.WishX = 0;
-        world.Control.WishZ = 0;
+        Consent.Control(world, next);
         return next;
     }
 }

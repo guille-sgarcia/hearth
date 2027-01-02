@@ -35,7 +35,8 @@ public static class HomeRooms
     }
 
     static readonly ConditionalWeakTable<World, Cache> CACHES = new();
-    static readonly Dictionary<(string House, bool Bath), HouseholdModel?> BAKED = new();
+    // (Read for everybody each minute, and written seven times in all: a new table takes the old one's place, and reading waits for nobody.)
+    static volatile Dictionary<(string House, bool Bath), HouseholdModel?> BAKED = new();
     static readonly object BAKED_LOCK = new();
 
     /// <summary>What a piece the house came with adds to a room (the shelf's decor for the same kind of piece).</summary>
@@ -52,13 +53,14 @@ public static class HomeRooms
     static HouseholdModel? Baked(World world, string structureId)
     {
         var bath = structureId == AshBath.HOUSE && BuildLife.AshBathOn(world);
+        if (BAKED.TryGetValue((structureId, bath), out var made)) return made;
         lock (BAKED_LOCK)
         {
             if (BAKED.TryGetValue((structureId, bath), out var known)) return known;
             HouseholdModel? model = null;
             if (Layout.StructureById(structureId) is { Kind: "house" })
                 model = BuildLife.AdoptStructure(Sample.CreateHousehold($"rooms-{structureId}", structureId), structureId, bath);
-            BAKED[(structureId, bath)] = model;
+            BAKED = new(BAKED) { [(structureId, bath)] = model };
             return model;
         }
     }
@@ -81,14 +83,14 @@ public static class HomeRooms
     internal static void Forget(World world) => CACHES.Remove(world);
 
     static bool Edited(World world, string structureId) =>
-        world.Building is { } model && model.AdoptedStructureId == structureId && model.Walls.Count > 0;
+        world.Buildings.ContainsKey(structureId);
 
     /// <summary>The scored rooms of a house (by its structure id, e.g. "ash-house"); empty for a place that is not a house.</summary>
     public static List<RoomScore> Of(World world, string structureId)
     {
         var cache = Fresh(world);
         if (cache.Houses.TryGetValue(structureId, out var known)) return known;
-        var scored = Edited(world, structureId) ? ScoreShell(world, world.Building, structureId) : Baked(world, structureId) is { } baked ? ScoreShell(world, baked, structureId) : new List<RoomScore>();
+        var scored = Edited(world, structureId) ? ScoreShell(world, world.Buildings[structureId], structureId) : Baked(world, structureId) is { } baked ? ScoreShell(world, baked, structureId) : new List<RoomScore>();
         cache.Houses[structureId] = scored;
         return scored;
     }
@@ -98,7 +100,7 @@ public static class HomeRooms
     {
         var cache = Fresh(world);
         if (cache.Lot != null) return cache.Lot;
-        var model = world.Building;
+        var model = world.Buildings.GetValueOrDefault("cinder-green");
         cache.Lot = model == null || model.AdoptedStructureId != null || model.Walls.Count == 0 ? new List<RoomScore>() : ScoreShell(world, model, null);
         return cache.Lot;
     }
@@ -115,7 +117,7 @@ public static class HomeRooms
     {
         var anchor = model.CityAnchor;
         var things = new List<RoomThing>();
-        var placed = !bakedOnly && ReferenceEquals(model, world.Building);
+        var placed = !bakedOnly && ReferenceEquals(model, world.Buildings.GetValueOrDefault(model.ResidencePlaceId));
         if (structureId != null)
         {
             foreach (var obj in world.Objects)
@@ -125,7 +127,10 @@ public static class HomeRooms
                 if (placed && Builtins.Governed(model, obj.Id)) continue;
                 var fixture = ObjectActions.FixtureOf(obj);
                 var area = obj.Block != null ? obj.Block.Sx * obj.Block.Sz : 0;
-                things.Add(new RoomThing(Geom.CityToLocal(anchor, new Vec2(obj.X, obj.Z)), obj.Story ?? 0, fixture, FixtureDecor(fixture), fixture == "lamp" ? 1 : 0, area));
+                // A spare bed still takes floor space but doesn't turn the family lounge
+                // into a bedroom (its room vote alone outweighs the sofa and television).
+                var purpose = fixture == "bed" && Furnish.IsSpare(obj.Id) ? "" : fixture;
+                things.Add(new RoomThing(Geom.CityToLocal(anchor, new Vec2(obj.X, obj.Z)), obj.Story ?? 0, purpose, FixtureDecor(fixture), fixture == "lamp" ? 1 : 0, area));
             }
         }
         if (placed) things.AddRange(RoomScores.ThingsOf(model, BuildLife.FixtureOfPiece, FixtureDecor));
@@ -145,8 +150,10 @@ public static class HomeRooms
     /// </summary>
     static IEnumerable<RoomWindow> BakedWindows(HouseholdModel model, string structureId)
     {
+        // Once adopted, use the real windows so removing or replacing one changes the score.
         foreach (var wall in Layout.WALLS)
         {
+            if (model.AdoptedWindows == true) break;
             if (wall.StructureId != structureId || !wall.Window || !wall.Exterior) continue;
             var alongX = wall.Sx >= wall.Sz;
             var length = alongX ? wall.Sx : wall.Sz;
@@ -168,20 +175,23 @@ public static class HomeRooms
         }
     }
 
+    /// <summary>The walls and doors of the house at a place, as they stand (null: none, or the household's own lot).</summary>
+    internal static HouseholdModel? ModelAt(World world, double x, double z) =>
+        Layout.InsideClosedHouse(x, z) is { } house ? Edited(world, house.Id) ? world.Buildings[house.Id] : Baked(world, house.Id) : world.Buildings.GetValueOrDefault("cinder-green");
+
     /// <summary>The scored room a body stands in (city metres, story), or null outside every closed room.</summary>
     public static RoomScore? RoomAt(World world, double x, double z, double story)
     {
         var house = Layout.InsideClosedHouse(x, z);
         if (house != null)
         {
-            var model = Edited(world, house.Id) ? world.Building : Baked(world, house.Id);
-            if (model == null) return null;
+            if (ModelAt(world, x, z) is not { } model) return null;
             var local = Geom.CityToLocal(model.CityAnchor, new Vec2(x, z));
             return Of(world, house.Id).FirstOrDefault((room) => room.Story == story && Geom.PointInPolygon(local, room.Polygon));
         }
         var lot = LotRooms(world);
         if (lot.Count == 0) return null;
-        var at = Geom.CityToLocal(world.Building.CityAnchor, new Vec2(x, z));
+        var at = Geom.CityToLocal(world.Buildings["cinder-green"].CityAnchor, new Vec2(x, z));
         return lot.FirstOrDefault((room) => room.Story == story && Geom.PointInPolygon(at, room.Polygon));
     }
 
@@ -206,10 +216,10 @@ public static class HomeRooms
     /// </summary>
     public static void Notice(World world)
     {
-        var model = world.Building;
         var state = world.Life;
         if (state == null) return;
-        if (model?.AdoptedStructureId is { } edited && model.Walls.Count > 0) Track(world, state, edited);
+        foreach (var shell in world.Buildings.Values)
+            if (shell.AdoptedStructureId is { } edited && shell.Walls.Count > 0) Track(world, state, edited);
         if (state.Renovations == null || state.Renovations.Count == 0) return;
         var now = Life.Now(world);
         foreach (var news in state.Renovations)

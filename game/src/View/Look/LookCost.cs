@@ -15,7 +15,7 @@ namespace Hearth.View;
 public sealed class LookCost
 {
     /// <summary>What can be left out. <c>plain</c> is one flat colour for every surface, with a plain sky: the baseline.</summary>
-    public static readonly string[] All = { "full", "plain", "land", "road", "pools", "finish", "grain", "sky", "clouds", "radiance", "tufts", "glass", "post", "fog" };
+    public static readonly string[] All = { "full", "plain", "land", "road", "pools", "finish", "grain", "sky", "clouds", "tufts", "glass", "post", "fog" };
 
     readonly string[] _variants;
     readonly int _rounds;
@@ -33,7 +33,7 @@ public sealed class LookCost
 
     /// <summary>Frames drawn before a variant is timed.</summary>
     const int Settle = 2;
-    /// <summary>Frames timed at a go. (The sky's light is redrawn over some eight: time that many when that is the question.)</summary>
+    /// <summary>Frames timed at a go. (What filtering the sky's light costs is not seen here: that is done only when the sky has changed, see SkyRefresh.)</summary>
     readonly int _timed;
 
     public LookCost(string variants, int rounds, int timed, Godot.Environment env, LaneMaterials look, Rid view)
@@ -66,9 +66,8 @@ public sealed class LookCost
         var tufts = code.Contains("uniform sampler2D bare");
         if (sky) return piece switch
         {
-            "plain" or "sky" => Body(code, "void sky()", "COLOR = mix(horizon, zenith, clamp(EYEDIR.y * 2.0, 0.0, 1.0));"),
-            "clouds" => Swap(code, "if (cloud > 0.001) {", "if (false) {"),
-            "radiance" => code.Replace("TIME", "1.0"),
+            "plain" or "sky" => Body(code, "void sky()", "COLOR = mix(sky_horizon, sky_zenith, clamp(EYEDIR.y * 2.0, 0.0, 1.0));"),
+            "clouds" => Swap(code, "if (sky_cloud > 0.001) {", "if (false) {"),
             _ => code,
         };
         if (tufts) return code;
@@ -93,7 +92,7 @@ public sealed class LookCost
             }
             if (mat.Shader != shader) mat.Shader = shader;
         }
-        if (_look.Tufts is { } tufts) tufts.Layers = piece is "tufts" or "plain" ? 0u : 1u;
+        if (_look.Tufts is { } tufts) RenderLayers.Set(tufts, piece is "tufts" or "plain" ? 0u : 1u);
         _env.AdjustmentEnabled = _was.Adjust && piece != "post";
         _env.GlowEnabled = _was.Glow && piece != "post";
         _env.FogEnabled = _was.Fog && piece != "fog";

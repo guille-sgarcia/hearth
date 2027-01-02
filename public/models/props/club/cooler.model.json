@@ -1,0 +1,23 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/gym.py",
+  "stem": "club/cooler",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "tap": [
+      -0.045,
+      0.742,
+      0.197
+    ],
+    "cups": [
+      0.205,
+      0.84,
+      0.02
+    ]
+  },
+  "far": "HomeCopies"
+}

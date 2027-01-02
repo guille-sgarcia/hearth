@@ -17,7 +17,7 @@ namespace Hearth.Core.Creator;
 public static class TilePictures
 {
     /// <summary>Bumped when pictures are drawn differently, so old cached ones are not used.</summary>
-    public const int VERSION = 10;
+    public const int VERSION = 13;
 
     /// <summary>
     /// Slots whose choices the figure draws, by framing: "hair" (the head and shoulders, turned), "face" (front on),
@@ -109,7 +109,7 @@ public static class TilePictures
     /// <summary>What a picture below the chin does not show: the paint, eyes, brows, earrings and glasses, and the face's shape.</summary>
     static readonly HashSet<string> ABOVE_THE_CHIN = new(ShapeKeys.FACE_KEYS)
     {
-        "eye", "eyeR", "lipColor", "lipTint", "lipFinish", "liner", "linerStyle", "linerColor", "shadowStyle", "shadowColor", "shadowAmount",
+        Heads.KEY, "eye", "eyeR", "lipColor", "lipTint", "lipFinish", "liner", "linerStyle", "linerColor", "shadowStyle", "shadowColor", "shadowAmount",
         "blush", "blushColor", "contour", "freckles", "browShape", "browColor", "browWeight", "browArch", "facialHair", "beardColor",
         "faceArt", "faceArtColor", "faceArtAmount", "glasses", "glassesColor", "lensTint", "lensShade", "hat", "hatColor", "hatAccent",
         "earrings", "earL", "earR", "earLColor", "earRColor", "earUpL", "earUpR", "earUpColor", "noseL", "noseR", "septum",

@@ -52,6 +52,7 @@ public static class Expect
     {
         if (!Family.On(world)) return "Not here";
         if (!Grown.Is(a) || !Grown.Is(b)) return "Adults only";
+        if (Law.Kept(world, a.Id) || Law.Kept(world, b.Id)) return "Not from a cell";
         if (Life.RomanceOf(world, a.Id, b.Id) is not ("partners" or "living")) return "Not a couple";
         if (Of(world, a.Id) != null || Of(world, b.Id) != null) return "Already expecting";
         var state = Family.StateOf(world);
@@ -92,7 +93,7 @@ public static class Expect
     public static SocialReply Answer(World world, Agent actor, Agent target, string offer, string emotion)
     {
         var name = Life.First(target);
-        if (Hindrance(world, actor, target) != null) return SocialReply.Refuse($"{name} shakes their head: \"Not now.\"");
+        if (Hindrance(world, actor, target) is { } reason) return SocialReply.Refuse($"{name} shakes their head: \"Not now.\"") with { Note = reason };
         if (Family.Played(world, target.HouseholdId) && actor.Role != "player")
         {
             // The player answers for the household they play.
@@ -100,10 +101,10 @@ public static class Expect
             Actions.Notify(world, $"{Life.First(actor)} would like {(offer == "adopt" ? "to adopt a child" : "a baby")} with {name}. What do you say?");
             return SocialReply.Accept($"{name} wants to think about it.");
         }
-        if (emotion is "angry" or "sad" or "tense") return SocialReply.Refuse($"{name} can't think about that today.");
+        if (emotion is "angry" or "sad" or "tense") return SocialReply.Refuse($"{name} can't think about that today.") with { FromMood = true };
         return Leaning(world, target, actor) >= WILLING
             ? SocialReply.Accept(offer == "adopt" ? $"{name} takes your hand: \"Let's give someone a home.\"" : $"{name} takes your hand: \"Let's.\"")
-            : SocialReply.Refuse($"{name} isn't ready: \"Not yet.\"");
+            : SocialReply.Refuse($"{name} isn't ready: \"Not yet.\"") with { ReasonKind = "nothing" };
     }
 
     public static void Accepted(World world, Agent actor, Agent target, string offer)
@@ -117,10 +118,11 @@ public static class Expect
         if (!Family.On(world)) return;
         Family.StateOf(world).Wait[Key(actor.Id, target.Id)] = Life.Now(world) + AFTER_NO;
         Wants.Drop(actor, "child");
-        Life.Remember(world, actor, "not_ready", $"{Life.First(target)} isn't ready for a child", target.Id, -0.25, 44);
+        var memory = Life.Remember(world, actor, "not_ready", $"{Life.First(target)} isn't ready for a child", target.Id, -0.25, 44);
+        ReactionHistory.Result(world, target, actor, "refuse", memory);
         Life.AddMoodlet(world, actor, "not-ready", $"{Life.First(target)} said not yet", -6, "sad", 960);
         if (target.Life is { } life && !life.Fears.Contains("child") && life.Fears.Count < 2 && Leaning(world, target, actor) < 0.3) life.Fears.Add("child");
-        Journal.Note(world, "child_no", 58, $"{Life.First(actor)} talked to {Life.First(target)} about a child, and {Life.First(target)} wasn't ready", actor.Id, target.Id);
+        Journal.Note(world, "child_no", 58, $"{Life.First(actor)} talked to {Life.First(target)} about a child, and {Life.First(target)} wasn't ready", new[] { actor.Id, target.Id }, memory.Id);
     }
 
     /// <summary>The player's answer for the household: "pregnancy" or "adoption" (yes, this way), "later" or "no".</summary>
@@ -239,6 +241,8 @@ public static class Expect
                 Life.Tell(world, row.Kind == "adoption" ? $"{Family.NameOf(world, row.A)} and {Family.NameOf(world, row.B)} are adopting a child" : $"{Family.NameOf(world, row.A)} and {Family.NameOf(world, row.B)} are having a baby any day now", new List<string> { row.A, row.B }, true, "baby_news", 66);
             }
             if (now < row.Due) continue;
+            // (A little one comes when there is somebody at home, for a day at the most.)
+            if (now - row.Due < 1440 && (a ?? b)?.HouseholdId is { } to && Family.GrownAt(world, to).All((agent) => !Commute.AtHome(agent))) continue;
             state.Expecting.Remove(row);
             Arrive(world, row, (a ?? b)!, a != null ? b : null);
         }
@@ -276,12 +280,12 @@ public static class Expect
         var state = Family.StateOf(world);
         var now = Life.Now(world);
         var adopted = row.Kind == "adoption";
-        var salt = $"{row.A}{row.B}{row.Since}";
+        var salt = FormattableString.Invariant($"{row.A}{row.B}{row.Since}"); // (A child's looks and name come from it: the same in every language.)
         var next = new RngStream((uint)(Life.Hash(world, salt, "look") * uint.MaxValue)).Next;
         var frame = framed ?? (Life.Hash(world, salt, "frame") < 0.5 ? "feminine" : "masculine");
         LookV2 look;
         if (!adopted && a.Look != null && (b ?? a).Look != null) look = Genetics.ChildOf(a.Look.Person, (b ?? a).Look!.Person, LookData.CATALOGUE, next, frame);
-        else look = LookRandom.RandomLook(LookData.CATALOGUE, next, frame);
+        else look = Natural.Settle(LookRandom.RandomLook(LookData.CATALOGUE, next, frame), salt);
         var first = called ?? Family.FreshName(world, frame, salt);
         var id = Family.FreshId(world, first);
         var last = Surname(world, a, b);
@@ -300,6 +304,7 @@ public static class Expect
         var parents = new List<string> { a.Id };
         if (b != null) parents.Add(b.Id);
         state.People.Add(new TreePerson { Id = id, Name = infant.Name, Frame = frame, Born = world.Clock.Day, Parents = parents, Adopted = adopted ? true : null });
+        Heads.Fill(world, id, look, true);
         Family.Count(world, adopted ? "adopted" : "born");
         Furnish.Cot(world, home);
         var word = frame == "feminine" ? "daughter" : "son";
@@ -312,6 +317,7 @@ public static class Expect
             parent.Life.OffDay = world.Clock.Day + 1;
             infant.Dear[parent.Id] = 10;
         }
+        Care.Came(world, home);
         if (a.Life != null) a.Life.Expecting = null;
         foreach (var other in world.Agents)
         {
@@ -321,7 +327,7 @@ public static class Expect
             Life.Remember(world, other, "child", $"I have a {(frame == "feminine" ? relation is "aunt" or "uncle" ? "niece" : relation is "sister" or "brother" ? "sister" : relation is "cousin" ? "cousin" : "granddaughter" : relation is "aunt" or "uncle" ? "nephew" : relation is "sister" or "brother" ? "brother" : relation is "cousin" ? "cousin" : "grandson")}, {first}", null, 0.8, 72);
             Life.AddMoodlet(world, other, "new-child", $"{first} is in the family", 8, "happy", 1440);
         }
-        Life.Tell(world, adopted ? $"{first} has come home to {names}" : $"{names} have a {word}, {first}", parents, true, "born", 98,
+        Life.Tell(world, adopted ? $"{first} has come home to {names}" : $"{names} {(b == null ? "has" : "have")} a {word}, {first}", parents, true, "born", 98,
             adopted ? $"{names} brought home {first}, {Age(infant.Years)}, their {word}" : $"{first} was born to {names}: a {word}");
         LifeGoals.Touch(a);
         if (b != null) LifeGoals.Touch(b);

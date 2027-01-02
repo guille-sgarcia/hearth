@@ -91,9 +91,9 @@ public static partial class ActClips
     // ---- Washing ---------------------------------------------------------------------------------
 
     static readonly Hold Rub = new(V(-0.4f, -0.25f, 0.88f), V(-0.88f, -0.3f, -0.36f), V(0.7f, -0.6f, -0.3f), Fist.Flat);
-    static Clip RubHands() => Loop("rub hands", 1.3f).Bent(0.26f)
-        .Hand(L, Space.Top, S(0, 0.055f, 0.14f, 0.24f, Rub), S(0.5f, 0.05f, 0.155f, 0.275f, Rub))
-        .Hand(R, Space.Top, S(0, 0.05f, 0.155f, 0.275f, Rub), S(0.5f, 0.055f, 0.14f, 0.24f, Rub))
+    static Clip RubHands() => Loop("rub hands", 1.3f).Bent(0.34f).Set(Rig.Hips, Ch.PZ, -0.03f)
+        .Hand(L, Space.Top, S(0, 0.055f, 0.14f, 0.335f, Rub), S(0.5f, 0.05f, 0.155f, 0.37f, Rub))
+        .Hand(R, Space.Top, S(0, 0.05f, 0.155f, 0.37f, Rub), S(0.5f, 0.055f, 0.14f, 0.335f, Rub))
         .Set(Rig.Head, Ch.RX, 0.08f);
 
     static readonly Hold ToMouth = Stick(V(0.35f, 0.75f, 0.5f), V(-0.8f, 0.42f, -0.42f), V(0.8f, -0.6f, 0.1f));
@@ -104,16 +104,7 @@ public static partial class ActClips
         .Keys(Rig.Head, Ch.RZ, (0, 0.03f), (0.5f, 0.045f));
 
     static readonly Hold OnHair = new(V(-0.5f, 0.75f, -0.4f), V(-0.8f, -0.5f, -0.1f), V(1, -0.1f, 0.35f));
-    static Clip WashHair() => Loop("wash hair", 1.6f)
-        .Set(Rig.Head, Ch.RX, 0.08f).Set(Rig.Neck, Ch.RX, 0.06f)
-        .Hand(L, Space.Lips, S(0, 0.155f, 0.1f, -0.03f, OnHair), S(0.25f, 0.15f, 0.125f, -0.055f, OnHair), S(0.5f, 0.15f, 0.12f, -0.08f, OnHair), S(0.75f, 0.155f, 0.095f, -0.055f, OnHair))
-        .Hand(R, Space.Lips, S(0, 0.15f, 0.12f, -0.08f, OnHair), S(0.25f, 0.155f, 0.095f, -0.055f, OnHair), S(0.5f, 0.155f, 0.1f, -0.03f, OnHair), S(0.75f, 0.15f, 0.125f, -0.055f, OnHair));
-
     static readonly Hold Along = Hold.Across with { Palm = V(-0.1f, -0.8f, -0.5f), Shape = Fist.Grip };
-    static Clip ScrubArms(string name) => Loop(name, 2)
-        .Hand(L, Space.Chest, S(0, -0.12f, -0.17f, 0.27f, Hold.Across), S(0.5f, -0.12f, -0.16f, 0.27f, Hold.Across))
-        .Hand(R, Space.Other, S(0, 0.01f, 0.05f, 0.03f, Along), S(0.5f, -0.11f, 0.045f, 0.01f, Along))
-        .Set(Rig.Head, Ch.RX, 0.14f).Keys(Rig.Head, Ch.RY, (0, 0), (0.5f, 0.12f));
 
     // ---- About the house -------------------------------------------------------------------------
 
@@ -178,15 +169,16 @@ public static partial class ActClips
 
     static Clip RestSeated() => Loop("rest seated", 8).Keys(Rig.Spine, Ch.RX, (0, 0), (0.5f, 0.02f)).Keys(Rig.Chest, Ch.RY, (0, 0.02f), (0.5f, -0.02f));
 
+    /// <summary>At a car's wheel, whose middle is the top they work at: a hand at either side of it, and a little to and fro.</summary>
+    static Clip HoldWheel() => Loop("hold wheel", 5)
+        .Hand(L, Space.Top, S(0, 0.115f, 0.025f, 0.165f, Hold.Upright), S(0.3f, 0.113f, 0.045f, 0.16f, Hold.Upright), S(0.65f, 0.115f, 0.01f, 0.168f, Hold.Upright))
+        .Hand(R, Space.Top, S(0, 0.115f, 0.025f, 0.165f, Hold.Upright), S(0.3f, 0.115f, 0.005f, 0.168f, Hold.Upright), S(0.65f, 0.113f, 0.04f, 0.16f, Hold.Upright))
+        .Keys(Rig.Head, Ch.RY, (0, 0), (0.3f, 0.06f), (0.65f, -0.05f));
+
     static Clip LeanBack() => Loop("lean back", 9)
         .Keys(Rig.Spine, Ch.RX, (0, -0.2f), (0.5f, -0.18f)).Set(Rig.Chest, Ch.RX, -0.06f).Set(Rig.Neck, Ch.RX, 0.1f)
         .Hand(L, Space.Chest, S(0, 0.17f, -0.32f, 0.12f, Hold.Flat), S(0.5f, 0.17f, -0.315f, 0.13f, Hold.Flat))
         .Hand(R, Space.Chest, S(0, -0.1f, -0.33f, 0.17f, Hold.Across), S(0.5f, -0.1f, -0.325f, 0.17f, Hold.Across));
-
-    static Clip Soak() => Loop("soak", 9)
-        .Keys(Rig.Spine, Ch.RX, (0, -0.24f), (0.5f, -0.21f)).Set(Rig.Neck, Ch.RX, -0.05f).Keys(Rig.Head, Ch.RX, (0, -0.1f), (0.5f, -0.05f))
-        .Hand(L, Space.Chest, S(0, 0.2f, -0.24f, 0.17f, Hold.Flat), S(0.5f, 0.2f, -0.235f, 0.175f, Hold.Flat))
-        .Hand(R, Space.Chest, S(0, 0.2f, -0.24f, 0.17f, Hold.Flat), S(0.5f, 0.2f, -0.235f, 0.175f, Hold.Flat));
 
     static Clip LeanClose() => Loop("lean close", 7)
         .Keys(Rig.Spine, Ch.RZ, (0, -0.1f), (0.5f, -0.08f)).Set(Rig.Head, Ch.RZ, -0.16f).Set(Rig.Spine, Ch.RX, -0.08f)
@@ -213,8 +205,8 @@ public static partial class ActClips
         .Keys(Rig.Head, Ch.RX, (0, 0.06f), (0.5f, 0.1f));
 
     static Clip Mouse() => Loop("mouse", 3.4f).Bent(0.12f)
-        .Hand(R, Space.Top, S(0, 0.2f, 0.06f, 0.27f, Keys), S(0.2f, 0.17f, 0.06f, 0.295f, Keys), S(0.45f, 0.21f, 0.06f, 0.29f, Keys), S(0.7f, 0.23f, 0.06f, 0.265f, Keys))
-        .Hand(L, Space.Top, S(0, 0.09f, 0.075f, 0.27f, Keys))
+        .Hand(R, Space.Top, S(0, 0.035f, 0.062f, 0.185f, Keys), S(0.2f, 0.01f, 0.060f, 0.20f, Keys), S(0.45f, 0.04f, 0.060f, 0.205f, Keys), S(0.58f, 0.04f, 0.072f, 0.2f, Keys), S(0.64f, 0.04f, 0.060f, 0.205f, Keys), S(0.8f, 0.05f, 0.062f, 0.18f, Keys))
+        .Hand(L, Space.Top, S(0, 0.19f, 0.045f, 0.22f, Hold.Flat))
         .Keys(Rig.Head, Ch.RY, (0, 0), (0.4f, -0.06f), (0.7f, 0.05f));
 
     static readonly Hold Pen = Stick(V(0.25f, 0.9f, 0.15f), V(-0.6f, -0.1f, 0.75f));
@@ -255,41 +247,10 @@ public static partial class ActClips
         .Keys(Rig.Head, Ch.RZ, (0, 0.06f), (0.5f, 0.1f)).Keys(Rig.Hips, Ch.PX, (0, 0), (0.5f, 0.02f)).Keys(Rig.Chest, Ch.RY, (0, 0.04f), (0.5f, -0.06f));
 
     static readonly Hold Loose = new(V(-0.35f, 0.45f, 0.82f), V(-0.85f, -0.4f, -0.1f), V(0.6f, -0.8f, -0.4f));
-    static Clip Groove() => Loop("groove", 2)
-        .Keys(Rig.Hips, Ch.PX, (0, 0.035f), (0.5f, -0.035f)).Keys(Rig.Hips, Ch.PY, (0, -0.015f), (0.25f, -0.035f), (0.5f, -0.015f), (0.75f, -0.035f))
-        .Keys(Rig.Hips, Ch.RZ, (0, 0.05f), (0.5f, -0.05f)).Keys(Rig.Spine, Ch.RZ, (0, -0.08f), (0.5f, 0.08f))
-        .Keys(Rig.Head, Ch.RX, (0, 0), (0.25f, 0.1f), (0.5f, 0), (0.75f, 0.1f)).Keys(Rig.Head, Ch.RZ, (0, 0.07f), (0.5f, -0.07f))
-        .Hand(L, Space.Chest, S(0, 0.03f, -0.17f, 0.24f, Loose), S(0.5f, 0.02f, -0.24f, 0.2f, Loose))
-        .Hand(R, Space.Chest, S(0, 0.02f, -0.24f, 0.2f, Loose), S(0.5f, 0.03f, -0.17f, 0.24f, Loose));
-
-    /// <summary>Side to side, a foot picked up and set down on each beat, the arms swinging across.</summary>
-    static Clip DanceStep() => Loop("dance step", 2)
-        .Keys(Rig.Hips, Ch.PX, (0, 0.07f), (0.5f, -0.07f)).Keys(Rig.Hips, Ch.PY, (0, -0.03f), (0.25f, -0.07f), (0.5f, -0.03f), (0.75f, -0.07f))
-        .Keys(Rig.Hips, Ch.RY, (0, 0.16f), (0.5f, -0.16f)).Keys(Rig.Chest, Ch.RY, (0, -0.22f), (0.5f, 0.22f)).Keys(Rig.Spine, Ch.RZ, (0, -0.09f), (0.5f, 0.09f))
-        .Keys(Rig.FootR, Ch.PY, (0, 0.09f), (0.17f, 0), (0.83f, 0)).Keys(Rig.FootL, Ch.PY, (0.33f, 0), (0.5f, 0.09f), (0.67f, 0))
-        .Keys(Rig.FootR, Ch.PX, (0, 0.03f), (0.17f, 0), (0.83f, 0)).Keys(Rig.FootL, Ch.PX, (0.33f, 0), (0.5f, -0.03f), (0.67f, 0))
-        .Keys(Rig.FootR, Ch.RX, (0, 0.35f), (0.17f, 0), (0.83f, 0)).Keys(Rig.FootL, Ch.RX, (0.33f, 0), (0.5f, 0.35f), (0.67f, 0))
-        .Hand(L, Space.Chest, S(0, 0.17f, -0.08f, 0.22f, Loose), S(0.5f, -0.06f, -0.2f, 0.27f, Loose))
-        .Hand(R, Space.Chest, S(0, -0.06f, -0.2f, 0.27f, Loose), S(0.5f, 0.17f, -0.08f, 0.22f, Loose))
-        .Keys(Rig.Head, Ch.RZ, (0, 0.08f), (0.5f, -0.08f));
-
     static readonly Hold High = new(V(0.05f, 0.95f, 0.2f), V(-0.4f, -0.1f, 0.9f), V(1, -0.2f, 0.1f), Fist.Open);
-    static Clip DanceSwing() => Loop("dance swing", 2)
-        .Keys(Rig.Hips, Ch.PX, (0, 0.05f), (0.5f, -0.05f)).Keys(Rig.Hips, Ch.PY, (0, -0.02f), (0.25f, -0.06f), (0.5f, -0.02f), (0.75f, -0.06f))
-        .Keys(Rig.Hips, Ch.RZ, (0, 0.07f), (0.5f, -0.07f)).Keys(Rig.Spine, Ch.RZ, (0, -0.12f), (0.5f, 0.12f))
-        .Keys(Rig.FootR, Ch.RX, (0, 0.3f), (0.2f, 0), (0.8f, 0)).Keys(Rig.FootL, Ch.RX, (0.3f, 0), (0.5f, 0.3f), (0.7f, 0))
-        .Keys(Rig.FootR, Ch.PY, (0, 0.035f), (0.2f, 0), (0.8f, 0)).Keys(Rig.FootL, Ch.PY, (0.3f, 0), (0.5f, 0.035f), (0.7f, 0))
-        .Hand(L, Space.Chest, S(0, 0.16f, 0.24f, 0.12f, High), S(0.5f, 0.02f, 0.27f, 0.17f, High))
-        .Hand(R, Space.Chest, S(0, 0.02f, 0.27f, 0.17f, High), S(0.5f, 0.16f, 0.24f, 0.12f, High))
-        .Keys(Rig.Head, Ch.RZ, (0, 0.06f), (0.5f, -0.06f)).Set(Rig.Head, Ch.RX, -0.06f);
 
     static readonly Hold Fret = new(V(-0.5f, 0.35f, 0.8f), V(-0.75f, 0.3f, -0.55f), V(0.8f, -0.8f, -0.2f), Fist.Grip);
     static readonly Hold Strings = new(V(-0.95f, -0.25f, 0.1f), V(0.05f, -0.2f, -0.97f), V(1, -0.5f, 0.1f));
-    static Clip Strum() => Loop("strum", 1.2f)
-        .Hand(L, Space.Chest, S(0, 0.19f, -0.13f, 0.2f, Fret), S(0.5f, 0.17f, -0.135f, 0.205f, Fret))
-        .Hand(R, Space.Chest, S(0, -0.02f, -0.21f, 0.24f, Strings), S(0.3f, 0, -0.31f, 0.235f, Strings), S(0.65f, -0.02f, -0.22f, 0.245f, Strings))
-        .Set(Rig.Neck, Ch.RX, 0.08f).Keys(Rig.Head, Ch.RX, (0, 0.08f), (0.5f, 0.14f)).Set(Rig.Head, Ch.RY, 0.2f);
-
     static readonly Hold Ahead = Hold.Down with { Fingers = V(-0.1f, 0, 1), Shape = Fist.Flat };
     static Clip Squat() => Loop("squat", 2.6f)
         .Keys(Rig.Hips, Ch.PY, (0, 0), (0.42f, -0.24f), (0.52f, -0.24f), (0.9f, 0)).Keys(Rig.Hips, Ch.PZ, (0, 0), (0.45f, -0.12f), (0.9f, 0))
@@ -309,20 +270,6 @@ public static partial class ActClips
         .Hand(L, Space.Top, S(0, 0.18f, 0.11f, 0.28f, Steady), S(0.3f, 0.06f, 0.1f, 0.3f, Steady), S(0.55f, 0.1f, 0.17f, 0.25f, Steady), S(0.8f, 0.2f, 0.1f, 0.26f, Steady))
         .Hand(R, Space.Top, S(0, 0.07f, 0.1f, 0.29f, Steady), S(0.25f, 0.12f, 0.17f, 0.25f, Steady), S(0.5f, 0.21f, 0.1f, 0.27f, Steady), S(0.8f, 0.1f, 0.11f, 0.3f, Steady))
         .Keys(Rig.Chest, Ch.RY, (0, 0.05f), (0.5f, -0.07f)).Keys(Rig.Head, Ch.RY, (0, 0.06f), (0.5f, -0.08f));
-
-    static Clip WarmHands() => Loop("warm hands", 3)
-        .Hand(L, Space.Chest, S(0, -0.03f, -0.16f, 0.33f, Hold.Out), S(0.5f, -0.02f, -0.15f, 0.34f, Hold.Out))
-        .Hand(R, Space.Chest, S(0, -0.02f, -0.15f, 0.34f, Hold.Out), S(0.5f, -0.03f, -0.16f, 0.33f, Hold.Out))
-        .Set(Rig.Spine, Ch.RX, 0.08f);
-
-    static Clip LookOver() => Loop("look over", 6)
-        .Set(Rig.Spine, Ch.RX, 0.14f).Keys(Rig.Head, Ch.RY, (0, 0.2f), (0.45f, -0.22f), (0.6f, -0.2f)).Keys(Rig.Head, Ch.RX, (0, 0.14f), (0.5f, 0.2f)).Keys(Rig.Chest, Ch.RY, (0, 0.08f), (0.5f, -0.08f))
-        .Hand(L, Space.Chest, S(0, -0.12f, -0.27f, 0.19f, Under)).Hand(R, Space.Other, S(0, 0.01f, 0.03f, 0.03f, Along));
-
-    static Clip Clap() => Loop("clap", 0.8f)
-        .Hand(L, Space.Chest, S(0, -0.13f, -0.1f, 0.28f, Hold.Together), S(0.5f, -0.03f, -0.1f, 0.27f, Hold.Together))
-        .Hand(R, Space.Chest, S(0, -0.13f, -0.09f, 0.28f, Hold.Together), S(0.5f, -0.03f, -0.09f, 0.27f, Hold.Together))
-        .Keys(Rig.Head, Ch.RX, (0, 0.03f), (0.5f, -0.02f));
 
     static readonly Hold Cup = Stick(V(0, 1, 0), V(-0.55f, 0, 0.84f));
     static Clip SipAndStand() => Loop("sip and stand", 6)
@@ -351,7 +298,7 @@ public static partial class ActClips
 
     static readonly Hold Clasp = new(V(-0.7f, -0.7f, 0.15f), V(-0.2f, 0.05f, -0.97f), V(0.9f, -0.2f, -0.3f));
     static Clip HangHead() => Loop("hang head", 6)
-        .Keys(Rig.Neck, Ch.RX, (0, 0.2f), (0.5f, 0.23f)).Set(Rig.Head, Ch.RX, 0.2f).Set(Rig.Spine, Ch.RX, 0.1f).Set(Rig.Chest, Ch.RX, 0.08f)
+        .Keys(Rig.Neck, Ch.RX, (0, 0.09f), (0.5f, 0.12f)).Set(Rig.Head, Ch.RX, 0.07f).Set(Rig.Spine, Ch.RX, 0.09f).Set(Rig.Chest, Ch.RX, 0.09f)
         .Hand(L, Space.Chest, S(0, -0.09f, -0.37f, 0.15f, Clasp)).Hand(R, Space.Chest, S(0, -0.07f, -0.35f, 0.18f, Clasp));
 
     static Clip SwayClose() => Loop("sway close", 4.4f)
@@ -362,14 +309,33 @@ public static partial class ActClips
     static Clip LeanToThem() => Loop("lean to them", 5).Keys(Rig.Spine, Ch.RX, (0, 0.13f), (0.5f, 0.16f)).Set(Rig.Neck, Ch.RX, 0.06f).Keys(Rig.Head, Ch.RZ, (0, 0.1f), (0.5f, 0.13f));
     static Clip StandEasy() => Loop("stand easy", 8).Keys(Rig.Chest, Ch.RY, (0, 0.03f), (0.5f, -0.03f)).Keys(Rig.Head, Ch.RY, (0, -0.05f), (0.5f, 0.07f));
 
-    static Clip Droop() => Loop("droop", 6)
-        .Keys(Rig.Spine, Ch.RX, (0, 0.16f), (0.5f, 0.2f)).Set(Rig.Chest, Ch.RX, 0.12f).Keys(Rig.Neck, Ch.RX, (0, 0.14f), (0.5f, 0.2f), (0.62f, 0.12f)).Set(Rig.Head, Ch.RX, 0.1f)
-        .Set(Rig.Hips, Ch.PY, -0.02f).Set(Rig.ArmL, Ch.RX, -0.22f).Set(Rig.ArmR, Ch.RX, -0.22f).Set(Rig.ForeL, Ch.RX, 0.12f).Set(Rig.ForeR, Ch.RX, 0.12f);
+    /// <summary>Asleep on their feet: the weight on one leg, the arms dead from the shoulders, the head sinking and caught again. (Sorrow is the one bent over its hands.)</summary>
+    static Clip Droop() => Loop("droop", 5.5f)
+        .Set(Rig.Spine, Ch.RX, -0.03f).Set(Rig.Chest, Ch.RX, 0.13f).Keys(Rig.Neck, Ch.RX, (0, 0.02f), (0.75f, 0.13f), (0.84f, 0)).Keys(Rig.Head, Ch.RX, (0, -0.02f), (0.75f, 0.13f), (0.83f, -0.08f), (0.92f, -0.02f))
+        .Keys(Rig.Head, Ch.RZ, (0, 0.06f), (0.75f, 0.17f), (0.84f, 0.03f)).Keys(Rig.Hips, Ch.PX, (0, 0.025f), (0.5f, 0.04f)).Set(Rig.Hips, Ch.PY, -0.02f).Keys(Rig.Hips, Ch.RZ, (0, 0.04f), (0.5f, 0.06f)).Set(Rig.Spine, Ch.RZ, -0.05f)
+        .Set(Rig.ArmL, Ch.RX, -0.06f).Set(Rig.ArmR, Ch.RX, -0.16f).Set(Rig.ForeL, Ch.RX, 0.12f).Set(Rig.ForeR, Ch.RX, 0.12f);
 
     static Clip Bounce() => Loop("bounce", 1.1f)
         .Keys(Rig.Hips, Ch.PY, (0, 0.012f), (0.5f, -0.024f)).Keys(Rig.FootL, Ch.RX, (0, 0.16f), (0.5f, 0)).Keys(Rig.FootR, Ch.RX, (0, 0.16f), (0.5f, 0))
         .Keys(Rig.FootL, Ch.PY, (0, 0.018f), (0.5f, 0)).Keys(Rig.FootR, Ch.PY, (0, 0.018f), (0.5f, 0))
         .Set(Rig.Spine, Ch.RX, -0.04f).Keys(Rig.ArmL, Ch.RX, (0.1f, -0.06f), (0.6f, 0.05f)).Keys(Rig.ArmR, Ch.RX, (0.1f, 0.05f), (0.6f, -0.06f)).Keys(Rig.Head, Ch.RZ, (0, 0.04f), (0.5f, -0.02f));
+
+    // A child with nothing on is never still: from foot to foot along a line only they can see, and off the runway.
+    static Clip Hopscotch() => Loop("hopscotch", 1.5f)
+        .Keys(Rig.Hips, Ch.PX, (0, 0.05f), (0.5f, -0.05f)).Keys(Rig.Hips, Ch.PY, (0, 0.02f), (0.25f, -0.045f), (0.5f, 0.02f), (0.75f, -0.045f))
+        .Keys(Rig.FootR, Ch.PY, (0, 0.20f), (0.2f, 0), (0.3f, 0), (0.8f, 0)).Keys(Rig.FootL, Ch.PY, (0.3f, 0), (0.5f, 0.20f), (0.7f, 0), (0.8f, 0))
+        .Keys(Rig.FootR, Ch.PZ, (0, -0.06f), (0.2f, 0), (0.8f, 0)).Keys(Rig.FootL, Ch.PZ, (0.3f, 0), (0.5f, -0.06f), (0.7f, 0))
+        .Keys(Rig.FootR, Ch.RX, (0, 0.5f), (0.2f, 0), (0.8f, 0)).Keys(Rig.FootL, Ch.RX, (0.3f, 0), (0.5f, 0.5f), (0.7f, 0))
+        .Keys(Rig.Spine, Ch.RZ, (0, -0.10f), (0.5f, 0.10f)).Keys(Rig.Head, Ch.RZ, (0, 0.10f), (0.5f, -0.10f)).Keys(Rig.Head, Ch.RX, (0, -0.04f), (0.25f, 0.08f), (0.5f, -0.04f), (0.75f, 0.08f))
+        .Hand(L, Space.Chest, S(0, 0.30f, -0.08f, 0.10f, Loose), S(0.5f, 0.24f, -0.20f, 0.16f, Loose))
+        .Hand(R, Space.Chest, S(0, 0.24f, -0.20f, 0.16f, Loose), S(0.5f, 0.30f, -0.08f, 0.10f, Loose));
+
+    static readonly Hold Wing = new(V(0.97f, 0.05f, -0.2f), V(0, -1, 0), V(0.1f, -0.7f, -0.7f), Fist.Flat);
+    static Clip Plane() => Loop("aeroplane", 3.6f)
+        .Keys(Rig.Hips, Ch.PX, (0, 0.05f), (0.5f, -0.05f)).Keys(Rig.Hips, Ch.PY, (0, -0.05f), (0.25f, -0.01f), (0.5f, -0.05f), (0.75f, -0.01f)).Keys(Rig.Hips, Ch.RY, (0.1f, 0.3f), (0.6f, -0.3f))
+        .Keys(Rig.Spine, Ch.RZ, (0, 0.24f), (0.5f, -0.24f)).Set(Rig.Spine, Ch.RX, 0.18f).Set(Rig.Head, Ch.RX, -0.16f).Keys(Rig.Head, Ch.RZ, (0, -0.1f), (0.5f, 0.1f)).Keys(Rig.Head, Ch.RY, (0.1f, 0.2f), (0.6f, -0.2f))
+        .Hand(L, Space.Chest, S(0, 0.43f, -0.02f, -0.02f, Wing), S(0.5f, 0.43f, 0.05f, 0.0f, Wing))
+        .Hand(R, Space.Chest, S(0, 0.43f, 0.05f, 0.0f, Wing), S(0.5f, 0.43f, -0.02f, -0.02f, Wing));
 
     static Clip Fidget() => Loop("fidget", 2.6f)
         .Hand(L, Space.Chest, S(0, -0.12f, -0.26f, 0.21f, Hold.Across), S(0.5f, -0.12f, -0.255f, 0.215f, Hold.Across))

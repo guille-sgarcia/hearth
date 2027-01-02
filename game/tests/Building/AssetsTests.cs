@@ -12,9 +12,13 @@ namespace Hearth.Core.Tests.Building;
 /// <summary>test/building/assets.ts: the JSON chunk of a Blender .glb under src/building/assets.</summary>
 internal static class Gltf
 {
+    static string SourceDirectory([System.Runtime.CompilerServices.CallerFilePath] string file = "") =>
+        Path.GetDirectoryName(file)!;
+
     public static string RepoRoot()
     {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+        foreach (var root in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory(), SourceDirectory() })
+        for (var dir = new DirectoryInfo(root); dir != null; dir = dir.Parent)
         {
             if (Directory.Exists(Path.Combine(dir.FullName, "src", "building", "assets"))) return dir.FullName;
         }
@@ -50,7 +54,9 @@ public class AssetsTests
     {
         foreach (var (_, file) in Assets.BUILDING_ASSET_FILES)
         {
-            Assert.True(Gltf.Generator(Gltf.Document(file)).Contains("Blender"), file);
+            var gen = Gltf.Generator(Gltf.Document(file));
+            if (file is "table.glb" or "bed.glb" or "pantry.glb" or "seat.glb") Assert.Equal("Hearth fittings", gen);
+            else Assert.True(gen.Contains("Blender"), file);
         }
         var house = Gltf.Document(Assets.AssetFile("house"));
         var names = Gltf.NodeNames(house);
@@ -68,12 +74,19 @@ public class AssetsTests
     }
 
     [Fact]
-    public void ExportsTheBathroomFixturesFromBlender()
+    public void ExportsTheBathroomFixturesWithTheirKitNames()
     {
         foreach (var (file, node) in new[] { ("toilet.glb", "Toilet.kit"), ("bathroom-sink.glb", "Sink.kit"), ("shower.glb", "Shower.kit"), ("tub.glb", "Tub.kit") })
         {
             var document = Gltf.Document(file);
-            Assert.True(Gltf.Generator(document).Contains("Blender"), file);
+            if (file == "shower.glb")
+            {
+                Assert.Equal("Hearth fittings", Gltf.Generator(document));
+                var hinge = Gltf.Array(document, "nodes").Single(n => n.GetProperty("name").GetString() == "ShowerDoor");
+                Assert.Equal(new[] { -0.431, 0.14, 0.428 }, Gltf.Array(hinge, "translation").Select(v => v.GetDouble()).ToArray());
+            }
+            else if (file is "tub.glb" or "toilet.glb") Assert.Equal("Hearth fittings", Gltf.Generator(document));
+            else Assert.True(Gltf.Generator(document).Contains("Blender"), file);
             Assert.True(Gltf.NodeNames(document).Contains(node), node);
         }
     }

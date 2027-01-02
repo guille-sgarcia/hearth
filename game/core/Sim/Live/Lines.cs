@@ -105,16 +105,16 @@ public static class Lines
 
     static readonly Template[] EVENT_ON =
     {
-        T("Some crowd at {event}!"), T("Isn't {event} fun?"), T("Glad you came to {event}, {them}."), T("Best {event} in years."),
-        T("Did you try anything at {event}?"), T("Half the lane's here for {event}."), T("{event} in the rain. Only on Cinder Lane.", c => c.Wet),
+        T("How do you like {event}?"), T("Isn't {event} fun?"), T("Shall we look round together?"), T("What's your favorite part of {event}?"),
+        T("Did you try anything at {event}?"), T("I wonder who else will come."), T("Even in this rain!", c => c.Wet),
         T("Shall we stay for the rest of {event}?"),
     };
 
     static readonly Template[] EVENT_LATER =
     {
-        T("Going to {event}?"), T("Can't wait for {event}."), T("Are you coming to {event}, {them}?"), T("{event} later. Save me a spot."),
+        T("Going to {event}?"), T("Can't wait for {event}."), T("Are you coming to {event}, {them}?"), T("Save me a spot at {event}."),
         T("What do you wear to {event}?"), T("Hope it stays dry for {event}.", c => c.Sky is "cloudy" or "rain"), T("I hear {event} is the thing this {weekday}."),
-        T("Walk over to {event} together?"), T("I'm bringing something to {event}."), T("Last time's {event} was a laugh."), T("Is {household} going to {event}?", c => c.Fill.ContainsKey("household")),
+        T("Walk over to {event} together?"), T("I wonder who'll be at {event}."), T("We could meet at {event}."), T("Is {household} going to {event}?", c => c.Fill.ContainsKey("household")),
     };
 
     static readonly Template[] GOSSIP_BAD =
@@ -147,9 +147,9 @@ public static class Lines
 
     static readonly Template[] MEMORY_EXTRA =
     {
-        T("I was just thinking about that, {them}."), T("Good times, weren't they?"), T("We should do that again."), T("That's still one of my favourite days."),
+        T("I was just thinking about that, {them}."), T("Good times, weren't they?"), T("We should do that again."), T("That's still one of my favorite days."),
         T("Remember that, {them}? I do."), T("Funny what sticks with you."), T("I told everyone at home about it."),
-        T("Feels like yesterday."), T("Can you believe it was only the other {weekday}?"), T("I smile every time I think of it."),
+        T("Feels like yesterday."), T("Do you remember that day?"), T("I smile every time I think of it."),
         T("We'll laugh about that for years, {them}."), T("That was a good {season} day."), T("You were there, so you know."),
         T("I'd do it all again."), T("Makes me glad I live on this lane."),
     };
@@ -188,7 +188,7 @@ public static class Lines
     static readonly Template[] JOKE =
     {
         T("So a ferry walks into a bar..."), T("Heard the one about the kiln?"), T("Knock knock."), T("Why did the goose cross Cinder Lane?"),
-        T("What's a baker's favourite song? Rye-ders on the storm."), T("I told the kiln a joke. It cracked up."),
+        T("What's a baker's favorite song? Rye-ders on the storm."), T("I told the kiln a joke. It cracked up."),
         T("Why don't apples gossip? Too many cores to keep."), T("The ferryman's always cross. Literally."), T("I tried to read about glue. Couldn't put it down."),
         T("What's brown and sticky? A stick."), T("The clinic's out of patience. Get it?"), T("Want to hear a joke about paper? Never mind, it's tearable."),
         T("I'd tell you a fog joke, but you wouldn't see it coming.", c => c.Sky == "fog"), T("Lovely weather for ducks. And I'm no duck.", c => c.Wet),
@@ -247,8 +247,8 @@ public static class Lines
             else if (date.DayOfSeason >= date.SeasonDays - 2) c.Fill["dayOfSeason"] = "late";
             c.Fill["next"] = Seasons.NAMES[(date.Index + 1) % 4].ToLowerInvariant();
         }
-        c.Place = Workplace(me);
-        c.TheirPlace = Workplace(them);
+        c.Place = Workplace(world, me);
+        c.TheirPlace = Workplace(world, them);
         c.SameWork = c.Place != null && c.Place == c.TheirPlace;
         var hobbies = Topics.HobbiesOf(world, me);
         var shared = Topics.SharedHobby(world, me, them);
@@ -276,8 +276,8 @@ public static class Lines
             "dark" => "I still don't like the dark. Silly, isn't it?",
             _ => null,
         };
-        var cause = me.Life?.Shown.Where((m) => m.Value < 0).OrderBy((m) => m.Value).FirstOrDefault()
-            ?? me.Life?.Moodlets.Where((m) => m.Value < 0).OrderBy((m) => m.Value).FirstOrDefault();
+        var cause = me.Life?.Shown.Where((m) => m.Value < 0 && !Secrets.Is(me, m)).OrderBy((m) => m.Value).FirstOrDefault()
+            ?? me.Life?.Moodlets.Where((m) => m.Value < 0 && !Secrets.Is(me, m)).OrderBy((m) => m.Value).FirstOrDefault();
         if (cause != null && cause.Label.Length > 1)
         {
             c.Cause = cause.Label;
@@ -302,9 +302,9 @@ public static class Lines
         return c;
     }
 
-    static string? Workplace(Agent agent)
+    static string? Workplace(World world, Agent agent)
     {
-        var job = Jobs.JobFor(agent.Id);
+        var job = Careers.JobNow(world, agent.Id);
         return job != null ? Workplaces.WorkSiteById(job.WorkplaceId)?.Name : null;
     }
 
@@ -320,7 +320,7 @@ public static class Lines
         "deep" => DEEP,
         "complain" => COMPLAIN,
         "joke" => JOKE,
-        "tease" => c.Feud.Length > 0 ? TEASE_FEUD : TEASE_FRIEND,
+        "tease" => c.Feud?.Length > 0 ? TEASE_FEUD : TEASE_FRIEND,
         _ => SMALL_TALK,
     };
 
@@ -388,15 +388,28 @@ public static class Lines
     /// </summary>
     public static (string Line, string Key) Say(World world, Agent speaker, Agent listener, TopicOption topic, double salt)
     {
+        if (topic.Id == "event" && SocialStories.EventWords(world, speaker, listener, topic, salt) is { } eventLine) return eventLine;
         var c = Context(world, speaker, listener, topic);
         var heard = HeardLately(world, speaker.Id, listener.Id);
         var candidates = new List<(string Key, string Text)>();
+        if (topic.Id == "small_talk")
+            foreach (var d in Disposition.Of(speaker))
+            {
+                candidates.Add(($"trait.{d.Id}.0", d.Line));
+                candidates.Add(($"trait.{d.Id}.1", d.Aside));
+            }
         if (topic.Id == "memory" && c.Memory != null)
         {
+            if (SocialStories.Known(c.Memory.Kind))
+            {
+                var phrases = SocialStories.Recall(c.Memory, speaker);
+                var index = (int)(Life.Hash(world, speaker.Id, c.Memory.Id ?? "", salt) * phrases.Length) % phrases.Length;
+                return (phrases[index], $"memory.{c.Memory.Kind}.{index}");
+            }
             foreach (var (text, i) in Remembering(c.Memory).Select((t, i) => (t, i))) candidates.Add(($"memory.{c.Memory.Kind}.{i}", text));
         }
         var bank = Bank(c);
-        var prefix = topic.Id == "event" ? (c.EventState == "on" ? "event_on" : "event") : topic.Id == "gossip" ? ((c.Memory?.Slant ?? 0) < 0 ? "gossip_bad" : "gossip_good") : topic.Id == "tease" && c.Feud.Length > 0 ? "tease_feud" : topic.Id;
+        var prefix = topic.Id == "event" ? (c.EventState == "on" ? "event_on" : "event") : topic.Id == "gossip" ? ((c.Memory?.Slant ?? 0) < 0 ? "gossip_bad" : "gossip_good") : topic.Id == "tease" && c.Feud?.Length > 0 ? "tease_feud" : topic.Id;
         for (var i = 0; i < bank.Length; i++)
         {
             if (bank[i].When != null && !bank[i].When!(c)) continue;

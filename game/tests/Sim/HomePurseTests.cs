@@ -149,6 +149,7 @@ public class HomePurseTests
         }
         var page = Page();
         w.Life.Purse.Better[desk.Id] = 1;
+        w.Clock.Day++; // Compare two fresh sessions with different desks.
         Assert.Equal(page * 1.25, Page(), 3);
     }
 
@@ -265,5 +266,32 @@ public class HomePurseTests
             if (w.Households.Any((h) => h.Id == home.Id && h.MemberIds.Count > 0)) Assert.True(home.Marks > 0, $"{home.Id} has {home.Marks}");
         }
         Assert.NotEmpty(w.Life!.Purse!.Better);
+    }
+
+    [Fact]
+    public void TwoOfAKindAreToldApart()
+    {
+        var w = Lane();
+        Furnish.Ensure(w);
+        Give(w, "ash", 500);
+        var me = P(w, "mira");
+        // A second sink, called no more than "Sink" like the first, put in where the kitchen counter stands.
+        var (sink, kitchen) = (w.Objects.First((o) => o.Id == "ash-sink"), w.Objects.First((o) => o.Id == "ash-counter"));
+        w.Objects.Add(new SimObject { Id = "raised-sink", Kind = sink.Kind, Fixture = sink.Fixture, ChunkId = sink.ChunkId, Label = sink.Label, X = kitchen.X, Z = kitchen.Z, UseX = kitchen.UseX, UseZ = kitchen.UseZ });
+        var labels = HomePurse.Offers(w, me).Select((buy) => buy.Label).ToList();
+        Assert.True(labels.Contains("A good sink (bathroom)") && labels.Contains("A good sink (kitchen)"), string.Join(" | ", labels));
+        Assert.True(labels.Distinct().Count() == labels.Count, string.Join(" | ", labels));
+    }
+
+    [Fact]
+    public void TwoAlikeInOneRoomAreCounted()
+    {
+        var w = Lane();
+        Furnish.Ensure(w);
+        Give(w, "ash", 500);
+        var sink = w.Objects.First((o) => o.Id == "ash-sink");
+        w.Objects.Add(new SimObject { Id = "raised-sink", Kind = sink.Kind, Fixture = sink.Fixture, ChunkId = sink.ChunkId, Label = sink.Label, X = sink.X, Z = sink.Z, UseX = sink.UseX, UseZ = sink.UseZ });
+        var labels = HomePurse.Offers(w, P(w, "mira")).Select((buy) => buy.Label).ToList();
+        Assert.True(labels.Contains("A good sink (bathroom, 1)") && labels.Contains("A good sink (bathroom, 2)"), string.Join(" | ", labels));
     }
 }

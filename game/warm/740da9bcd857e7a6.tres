@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+vertex_color_use_as_albedo = true
+roughness = 0.19
+emission_enabled = true
+emission = Color(1, 0.8962439, 0.7083697, 1)

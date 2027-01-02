@@ -24,6 +24,7 @@ public sealed partial class FloraView : Node3D
         public required Image Leaves, Ground;
         public required Dictionary<(int Kind, int Variant), PlantShape> Trees;
         public required List<Garden> Gardens;
+        public required FoliageMesh StationHedge;
         /// <summary>Every plant's lighter copies and the trees out in the fields, in one mesh and one draw.</summary>
         public required FoliageMesh Afar;
         public required List<(Climber Spec, FoliageMesh Mesh)> Climbers;
@@ -44,8 +45,8 @@ public sealed partial class FloraView : Node3D
         }
     }
 
-    /// <summary>A climber on one wall of the lane: the wall, where along it the root is (0 to 1), how far it reaches, and what it is.</summary>
-    sealed record Climber(MeshInstance3D Wall, bool AlongX, float Start, float Length, float Top, float Face, float Out, List<Patch> Openings, float Root, float Reach, int Kind, long Seed);
+    /// <summary>A climber on one wall of the lane: the wall, its resting transform before cutaway, where along it the root is (0 to 1), how far it reaches, and what it is.</summary>
+    sealed record Climber(MeshInstance3D Wall, Transform3D Rest, bool AlongX, float Start, float Length, float Top, float Face, float Out, List<Patch> Openings, float Root, float Reach, int Kind, long Seed);
 
     static readonly (string House, string Face, int Segment, float Root, float Reach, bool Rose)[] Walls =
     {
@@ -64,6 +65,16 @@ public sealed partial class FloraView : Node3D
     readonly List<(GeometryInstance3D Node, bool Shadow, bool Tree)> _plants = new();
     readonly List<(MultiMeshInstance3D Node, List<Sprig> Flowers, Aabb Box)> _beds = new();
     FloraPalette? _palette;
+    LawnHeights? _lawn;
+
+    public void Shape(LawnHeights? lawn)
+    {
+        _lawn = lawn;
+        if (_palette == null) return;
+        foreach (var material in new[] { _palette.Leaf, _palette.Bark, _palette.Flower, _palette.Fallen })
+            LawnHeights.Bind(material, lawn);
+    }
+
     MultiMeshInstance3D? _falling;
     Critters? _critters;
     PictureQuality? _quality;
@@ -72,17 +83,21 @@ public sealed partial class FloraView : Node3D
     (float Year, float Snow) _shown = (-1, -1);
 
     /// <summary>All of it stands.</summary>
+    public Node3D? StationFrontage { get; set; }
     public bool Done => Off || (_palette != null && _planting.Count == 0);
 
-    public FloraView(LaneIndex lane)
+    readonly Tufts? _grass;
+
+    public FloraView(LaneIndex lane, Tufts? grass = null)
     {
         Name = "Flora";
         _lane = lane;
+        _grass = grass;
         if (Off) return;
         foreach (var (mesh, kind) in lane.Meshes)
         {
             if (kind is not ("tree" or "hedge") && !mesh.Name.ToString().Contains("_shrub_")) continue;
-            mesh.Layers = 0;
+            RenderLayers.Set(mesh, 0);
             mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             mesh.GIMode = GeometryInstance3D.GIModeEnum.Disabled;
         }
@@ -90,7 +105,7 @@ public sealed partial class FloraView : Node3D
         // (The land's noise is asked for its height here: it is the engine's, and not for other threads.)
         var plan = new FloraPlan();
         var heights = plan.Trees.Where((t) => t.Backdrop).ToDictionary((t) => t.Index, (t) => Land.HeightAt((float)t.X, (float)t.Z));
-        _growing = Task.Run(() => Grow(plan, heights, climbers));
+        _growing = Beside.Run(Task.Run(() => Grow(plan, heights, climbers)));
     }
 
     // ---- Off the main thread ---------------------------------------------------------------------------------------
@@ -109,7 +124,7 @@ public sealed partial class FloraView : Node3D
         {
             if (t.Backdrop)
             {
-                if (heights[t.Index] > -0.3f) afar.Add(trees[((int)t.Kind, 0)].Far, Stood(t, heights[t.Index] - 0.1f), (float)(t.Yaw / Math.Tau), Vector4.Zero);
+                if (heights[t.Index] > -0.3f) afar.Add(trees[((int)t.Kind, 0)].Far, Stood(t, heights[t.Index] - 0.1f), (float)(t.Yaw / Math.Tau), new Vector4((float)t.X, 0, (float)t.Z, .25f));
                 continue;
             }
             var shape = trees[Shape(t)];
@@ -119,6 +134,19 @@ public sealed partial class FloraView : Node3D
         }
         var bushes = Enum.GetValues<ShrubKind>().Select((k) => TreeMaker.Shrub(k, 3)).ToArray();
         var hedge = TreeMaker.Hedge(3);
+        var station = new Garden { At = new Vector3(76, 0, -19) };
+        foreach (var part in Hearth.Core.Sim.Station.Pieces.Where(p => p.Name == "Hedge"))
+        {
+            var box = part.Bounds;
+            int count = Mathf.CeilToInt((float)box.Sx / TreeMaker.HedgePiece);
+            float width = (float)box.Sx / count;
+            for (int i = 0; i < count; i++)
+            {
+                var scale = new Vector3(width / TreeMaker.HedgePiece, .75f, 1);
+                var at = new Vector3((float)(box.X - box.Sx / 2) + width * (i + .5f), .19f, (float)box.Z);
+                station.Add(hedge, new Transform3D(new Basis(Vector3.Up, i * Mathf.Pi) * Basis.FromScale(scale), at), .5f);
+            }
+        }
         var gardens = new Dictionary<int, Garden>();
         Garden By(double x, double z)
         {
@@ -160,7 +188,7 @@ public sealed partial class FloraView : Node3D
         {
             Plan = plan,
             Trees = trees,
-            Gardens = gardens.Values.ToList(),
+            Gardens = gardens.Values.ToList(), StationHedge = station.Shape.Leaves,
             Afar = afar,
             Climbers = climbers.Select((c) => (c, Climb(c))).ToList(),
             Leaves = leaves.Result,
@@ -217,7 +245,7 @@ public sealed partial class FloraView : Node3D
                 if (Mathf.Abs((alongX ? g.GetCenter().Z : g.GetCenter().X) - line) > 0.4f) continue;
                 openings.AddRange(Panes(glass, alongX, start));
             }
-            yield return new Climber(wall, alongX, start, length, box.End.Y - 0.08f, line, out_, openings, root, reach, rose ? TreeMaker.RoseKind : TreeMaker.IvyKind, seed);
+            yield return new Climber(wall, wall.GlobalTransform, alongX, start, length, box.End.Y - 0.08f, line, out_, openings, root, reach, rose ? TreeMaker.RoseKind : TreeMaker.IvyKind, seed);
         }
     }
 
@@ -245,9 +273,21 @@ public sealed partial class FloraView : Node3D
 
     // ---- Standing it all ------------------------------------------------------------------------------------------------
 
+    /// <summary>On the wall itself, so it comes down with it and goes when the wall does. The leaves were grown against the wall as it stood when it was measured
+    /// (<see cref="Climber.Rest"/>). By now it may be down to its stub, a fiftieth of its height: hung by that, they stood fifty times too tall once it was up again.</summary>
+    static MeshInstance3D Hang(Climber spec, FoliageMesh mesh, FloraPalette palette)
+    {
+        var node = new MeshInstance3D { Name = "Climber", Mesh = FoliageMesh.Join((mesh, palette.Leaf)), GIMode = GeometryInstance3D.GIModeEnum.Dynamic, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 45 };
+        spec.Wall.AddChild(node);
+        node.Transform = spec.Rest.AffineInverse();
+        return node;
+    }
+
     void Lay(Grown grown)
     {
         var palette = _palette = new FloraPalette(ImageTexture.CreateFromImage(grown.Leaves), ImageTexture.CreateFromImage(grown.Ground));
+        Shape(_lawn);
+        _grass?.Lend(palette.Flower);
         palette.Season(_year, _snow);
         palette.Wet(_wet);
         var plan = grown.Plan;
@@ -267,6 +307,12 @@ public sealed partial class FloraView : Node3D
             });
         }
         _planting.Enqueue(() => AddChild(new MeshInstance3D { Name = "Afar", Mesh = FoliageMesh.Join((grown.Afar, palette.Leaf)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Dynamic }));
+        if (StationFrontage is { } frontage)
+            _planting.Enqueue(() => frontage.AddChild(new MeshInstance3D
+            {
+                Name = "Hedge", Mesh = FoliageMesh.Join((grown.StationHedge, palette.Leaf)),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 52
+            }));
         foreach (var garden in grown.Gardens)
             _planting.Enqueue(() => Stand("Garden", new Transform3D(Basis.Identity, garden.At), (FoliageMesh.Join((garden.Shape.Leaves, palette.Leaf)), FoliageMesh.Join((garden.Shape.Far, palette.Leaf))), false));
         foreach (var (spec, mesh) in grown.Climbers)
@@ -275,11 +321,10 @@ public sealed partial class FloraView : Node3D
             _planting.Enqueue(() =>
             {
                 if (!IsInstanceValid(spec.Wall)) return;
-                // On the wall itself, so it comes down with it and goes when the wall does.
-                var node = new MeshInstance3D { Name = "Climber", Mesh = FoliageMesh.Join((mesh, palette.Leaf)), GIMode = GeometryInstance3D.GIModeEnum.Dynamic, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 45 };
-                var rest = spec.Wall.GlobalTransform;
-                spec.Wall.AddChild(node);
-                node.Transform = rest.AffineInverse();
+#if DEBUG || HOUSEHOLD_TESTS
+                if (Checking) { Check(spec, mesh, palette); return; }
+#endif
+                Hang(spec, mesh, palette);
             });
         }
         _planting.Enqueue(() => LayBeds(plan, palette));
@@ -430,7 +475,9 @@ public sealed partial class FloraView : Node3D
         {
             if (_growing is not { IsCompleted: true }) return;
             if (_growing.IsFaulted) { GD.PushError($"The plants did not grow: {_growing.Exception}"); Off = true; return; }
+            Play.Preparing.Between();
             Lay(_growing.Result);
+            Play.Preparing.Between();
         }
         // A few milliseconds of planting a frame.
         var clock = System.Diagnostics.Stopwatch.StartNew();

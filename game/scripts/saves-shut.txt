@@ -1,0 +1,12 @@
+# The folder with the saves cannot be listed: the title comes all the same, says so, and a new game begins (game/tools/saves.sh).
+expect open Newgame
+expect text cannot be read just now
+expect grey Continue
+click hud Newgame
+click hud Page/Begin
+expect not open Choices
+expect open Who
+key Escape
+expect text Paused
+click hud Loadgame
+expect text cannot be read just now

@@ -12,7 +12,7 @@ public sealed record HudRepair(string Id, string Label, string Note, bool Taken)
 
 /// <summary>The played person's work, skills and trade as the panel shows them (core/Sim/Work).</summary>
 public sealed record HudWork(string Title, string Place, string Hours, int Rung, int Rungs, string Standing, string Boss, string Crew, string Today, string Way, bool Working, string Raise,
-    List<WorkNeed> Needs, List<WorkOpening> Openings, List<HudSkill> Skills, List<HudGood> Goods, bool Stall, List<HudRepair> Repairs, string Table, int Heads, List<string> Worn, WorkAsk? Ask);
+    List<WorkNeed> Needs, List<WorkOpening> Openings, List<HudSkill> Skills, List<HudGood> Goods, bool Stall, List<HudRepair> Repairs, string Table, int Heads, List<string> Worn);
 
 public static class WorkCapture
 {
@@ -31,7 +31,7 @@ public static class WorkCapture
         if (!Careers.On(world) || agent.Life == null || LifeStages.Young(LifeStages.StageOf(agent))) return null;
         var book = agent.Life.Work;
         var job = Careers.JobOf(world, agent.Id);
-        var career = job == null ? null : Hearth.Core.Economy.Catalog.CAREERS.FirstOrDefault((item) => item.Id == job.CareerId);
+        var career = job == null ? null : Careers.CareerOf(job.CareerId);
         var crew = job == null ? null : Careers.CrewOf(job.CareerId);
         var rung = (int)Math.Max(0, Life.JobStep(world, agent.Id));
         var skills = Hearth.Core.Sim.Skills.IDS.Select((id) =>
@@ -59,8 +59,7 @@ public static class WorkCapture
             Selling.Asked(world, agent).Select((ask) => new HudRepair(ask.Id, $"{char.ToUpperInvariant(ask.Label[0])}{ask.Label[1..]} at {world.Households.FirstOrDefault((home) => home.Id == ask.HomeId)?.Name ?? "a neighbour's"}",
                 ask.TakenBy != null ? $"Promised. {JsNumber.Format(ask.Marks)} marks when it works" : $"{JsNumber.Format(ask.Marks)} marks, and a friend made", ask.TakenBy != null)).ToList(),
             Upkeep.TableOf(world, agent.HouseholdId), world.Agents.Count((other) => other.HouseholdId == agent.HouseholdId),
-            world.Objects.Where((obj) => obj.ChunkId == agent.HomeChunkId && Upkeep.Breaks(obj) && !Upkeep.Broken(world, obj.Id) && Upkeep.Worn(world, obj.Id) >= 45).Select((obj) => obj.Label).Distinct().Take(3).ToList(),
-            WorkMoments.Of(world, agent));
+            world.Objects.Where((obj) => obj.ChunkId == agent.HomeChunkId && Upkeep.Breaks(obj) && !Upkeep.Broken(world, obj.Id) && Upkeep.Worn(world, obj.Id) >= 45).Select((obj) => obj.Label).Distinct().Take(3).ToList());
     }
 
     /// <summary>What a press in the panel or on the card does. Returns the line to show.</summary>
@@ -68,7 +67,7 @@ public static class WorkCapture
     {
         switch (what)
         {
-            case "answer": return WorkMoments.Take(world, agent, target == "first").Line;
+            case "answer" when target.Split('|') is [var pick, var asked]: return WorkMoments.Take(world, agent, pick == "first", asked).Line;
             case "way": Careers.SetWay(world, agent, target); return "";
             case "raise": return Careers.AskRaise(world, agent).Line;
             case "dayoff": return Careers.AskDayOff(world, agent).Line;

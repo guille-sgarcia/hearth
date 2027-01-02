@@ -32,7 +32,7 @@ public static class Sight
         var next = new Walls { Field = field };
         foreach (var wall in Layout.WALLS)
         {
-            if (wall.Surface == "hedge" || wall.H < 1.5 || wall.StructureId == field.OmitStructureId) continue;
+            if (wall.Surface == "hedge" || wall.H < 1.5 || field.OmitStructures.Contains(wall.StructureId)) continue;
             var along = wall.Sx >= wall.Sz;
             var hx = along ? wall.Sx / 2 : 0;
             var hz = along ? 0 : wall.Sz / 2;

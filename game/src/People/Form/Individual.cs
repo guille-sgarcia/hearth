@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Hearth.Core.Sim.Look;
 using Hearth.People.LookData;
 using CoreKeys = Hearth.Core.Sim.Look.ShapeKeys;
 
@@ -19,7 +20,7 @@ public static class Individual
     /// face's sliders are, and easing toward the ends, so ordinary people differ as people do and the
     /// ends of a slider stay believable. Body sliders are as they were.
     /// </summary>
-    public static double Pull(string key, double v) => !Face.Contains(key) || CoreKeys.UNIPOLAR.Contains(key) || key is "headSize" or "eyeSize" ? v : v * 2.5 / (1 + 1.2 * Math.Abs(v));
+    public static double Pull(string key, double v) => !Face.Contains(key) || CoreKeys.UNIPOLAR.Contains(key) || key is "headSize" or "eyeSize" ? v : v * 1.35 / (1 + 0.35 * Math.Abs(v));
 
     /// <summary>The most a face target is taken, however many sliders lean on it.</summary>
     public static double Hold(double weight) => weight <= 0.9 ? weight : 0.9 + (weight - 0.9) * 0.45;
@@ -51,7 +52,7 @@ public static class Individual
         {
             double own = Own(look, i);
             var tg = asset.Targets[asset.TargetByName[Sides[i].Target]];
-            float k = (float)(Math.Abs(own) * Sides[i].Much * tg.Scale), side = own < 0 ? -1 : 1;
+            float k = (float)(Math.Abs(own) * Sides[i].Much * 0.45 * (1 - 0.8 * Growth.Youth(look)) * tg.Scale), side = own < 0 ? -1 : 1;
             for (int e = tg.Offset; e < tg.Offset + tg.Count; e++)
             {
                 int v = asset.TargetIndex[e] * 3, d = e * 3;
@@ -75,47 +76,48 @@ public static class Individual
 
     // ------------------------------------------------------------ the first residents
 
-    static readonly string[] Fine =
-    [
-        "temples", "faceFat", "cheekHeight", "cheekHollow", "browHeight", "browDepth", "lidHeight", "lidFold", "eyeInner", "underEye",
-        "noseProjection", "bridgeWidth", "bridgeProfile", "tipLift", "tipWidth", "nostrilFlare", "mouthHeight", "mouthDepth", "upperLip", "lowerLip", "bowShape", "philtrum",
-        "chinWidth", "chinLength", "jawAngle", "jawLine", "foreheadHeight", "foreheadSlope", "skullBack", "eyeHeight", "eyeDepth", "noseHeight", "nostrilTilt", "earHeight", "earAngle", "earTilt", "earLobe",
-        "headSize", "eyeSpacing", "eyeTilt", "noseSize", "noseWidth", "mouthWidth", "chin", "cheeks", "ears",
-    ];
-
-    static uint Hash(string s) { uint h = 2166136261; foreach (char c in s) h = (h ^ c) * 16777619; h ^= h >> 15; h *= 0x2c1b3c6d; h ^= h >> 12; h *= 0x297a2d39; return h ^ (h >> 15); }
-
     /// <summary>
-    /// The town's first residents, by id: every face feature their look leaves exactly at the average is
-    /// given a value of their own. What a look does name is kept, and so is the look itself: nothing is
-    /// written to the world. Anyone else is returned as they are.
+    /// A look with what goes by who they are: a first resident's own head where the look names none (<see cref="Heads"/>), and their years.
+    /// What a look does name is kept, and so is the look itself: nothing is written to the world.
     /// </summary>
     public static Appearance Known(Appearance look, string? id, string? stage = null)
     {
-        double aged = stage switch { "adult" => 0.22, "elder" => 0.8, _ => 0 };
-        bool first = id is not null && First.Contains(id);
-        if (!first && aged == 0) return look;
+        // ("adult:52": the stage, and the years where they are known.)
+        var part = stage?.Split(':') ?? [];
+        double aged = part.Length == 2 && double.TryParse(part[1], System.Globalization.CultureInfo.InvariantCulture, out var years) ? Aged(years) : stage switch { "adult" => 0.22, "elder" => 0.8, _ => 0 };
+        bool headless = Heads.Read(look.Text(Heads.KEY)) is null && id is not null;
+        if (!headless && aged == 0) return look;
         var own = look.Clone();
         if (aged > 0) own.SetExtra("aged", aged);
-        if (!first) return own;
-        foreach (var key in Fine)
-        {
-            if (Math.Abs((look.Slider(key) ?? 0.5) - 0.5) > 1e-9) continue;
-            double u = (Hash(id + key) & 0xffff) / 65536.0 + 1e-5, w = (Hash(key + id + "2") & 0xffff) / 65536.0;
-            double v = Math.Clamp(0.5 + Math.Sqrt(-2 * Math.Log(u)) * Math.Cos(2 * Math.PI * w) * 0.13, 0.18, 0.82);
-            if (typeof(Appearance).GetProperty(char.ToUpperInvariant(key[0]) + key[1..]) is { } p && p.PropertyType == typeof(double)) p.SetValue(own, v);
-            else own.SetExtra(key, v);
-        }
+        if (headless) own.SetExtra(Heads.KEY, Heads.FIRST.Contains(id!) ? id! : Heads.Of(id!, look.Feminine ? "feminine" : "masculine"));
         return own;
     }
 
-    /// <summary>What years do to a face and a body, as targets at full age: flesh lower and thinner, bone nearer the skin.</summary>
+    /// <summary>How far the years show, 0 to 1: hardly at thirty, plainly at fifty, wholly at eighty-five.</summary>
+    public static double Aged(double years)
+    {
+        (double At, double Much)[] by = [(26, 0), (36, 0.16), (44, 0.34), (52, 0.56), (64, 0.74), (76, 0.9), (86, 1)];
+        for (int i = 1; i < by.Length; i++) if (years < by[i].At) return Math.Max(0, by[i - 1].Much + (by[i].Much - by[i - 1].Much) * (years - by[i - 1].At) / (by[i].At - by[i - 1].At));
+        return 1;
+    }
+
+    /// <summary>
+    /// The colour brows and a beard grow in under hair of this colour (linear): the hair's own, a little darker. Hair no one is born with
+    /// is a dye, and the brows and beard under it are brown.
+    /// </summary>
+    public static Rgb Undyed(Rgb hair)
+    {
+        float most = MathF.Max(hair.R, MathF.Max(hair.G, hair.B)), least = MathF.Min(hair.R, MathF.Min(hair.G, hair.B));
+        if (most <= 0.02f || (most - least) / most < 0.2f || (hair.R >= hair.G && hair.G >= hair.B * 1.02f)) return hair;
+        float light = Math.Clamp(0.3f * hair.R + 0.6f * hair.G + 0.1f * hair.B, 0.018f, 0.10f);
+        return new Rgb(light * 1.35f, light * 0.86f, light * 0.58f);
+    }
+
+    /// <summary>What years do to a face and a body, as targets at full age: flesh lower, and a little thinner: the lines are the skin's (<see cref="SkinRelief"/>), and the cheeks stay cheeks.</summary>
     public static readonly (string Target, double Much)[] Years =
     [
-        ("eye-bag-incr", 0.6), ("eye-eyefold-down", 0.45), ("eye-height2-decr", 0.2), ("cheek-trans-down", 0.6), ("cheek-inner-decr", 0.45), ("cheek-volume-decr", 0.35), ("chin-jaw-drop-incr", 0.5),
-        ("neck-double-incr", 0.25), ("ear-lobe-incr", 0.6), ("ear-scale-incr", 0.25), ("nose-point-down", 0.25), ("nose-volume-incr", 0.2), ("upperlip-volume-decr", 0.6), ("lowerlip-volume-decr", 0.4),
-        ("mouth-angles-down", 0.3), ("forehead-temple-decr", 0.3), ("eyebrows-height-down", 0.25), ("stomach-tone-decr", 0.4), ("upperarm-muscle-decr", 0.35), ("lowerleg-muscle-decr", 0.3), ("upperleg-muscle-decr", 0.3), ("buttocks-volume-decr", 0.3),
+        ("eye-bag-incr", 0.45), ("eye-eyefold-down", 0.45), ("eye-height2-decr", 0.05), ("cheek-trans-down", 0.45), ("cheek-inner-decr", 0.12), ("cheek-volume-decr", 0.05), ("chin-jaw-drop-incr", 0.35),
+        ("neck-double-incr", 0.25), ("ear-lobe-incr", 0.6), ("ear-scale-incr", 0.25), ("nose-point-down", 0.25), ("nose-volume-incr", 0.2), ("upperlip-volume-decr", 0.35), ("lowerlip-volume-decr", 0.2),
+        ("mouth-angles-down", 0.12), ("forehead-temple-decr", 0.3), ("eyebrows-height-down", 0.25), ("stomach-tone-decr", 0.4), ("upperarm-muscle-decr", 0.35), ("lowerleg-muscle-decr", 0.3), ("upperleg-muscle-decr", 0.3), ("buttocks-volume-decr", 0.3),
     ];
-
-    static readonly HashSet<string> First = ["mira", "jonah", "adele", "ren", "nia", "soren", "maren", "tess", "hugo"];
 }

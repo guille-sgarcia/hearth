@@ -17,8 +17,30 @@ plays the original and the copy on for six hours with the same choices: the two 
 
 ## Saves
 
-- A save goes to `save.json`, and the one it replaces is kept as `save.previous.json`. One that cannot be read is put aside
-  as `save.damaged.json` and the one before it opened, with a word to the player (`AppSave.OpenSave`).
+- Every save is a slot in `saves/` (`SaveSlots`): the player's named ones, and for each game its own quick save (`quick-GAME`) and three
+  autosaves (`auto-GAME-1` to `3`). The old `save.json` all games shared still opens and is never written again.
+- A save is written whole and flushed under a name of its own before anything else is touched. The bytes of the save it
+  replaces are put beside it, the new one takes its place, and only then do they become `ID.previous.json` if they were sound, or
+  `ID.damaged.json` if not. So the slot always holds a whole save, and a save that fails leaves the older backup as it was. Sound means that its own check fits (below); for a save from before there was one, that its SHA-256 is the one on its card, or that it loads (`AppSave.WriteSave`). All of it
+  happens on a worker.
+- A save carries its own check (`SaveCheck`): it begins with `"check"`, the SHA-256 of all that follows, and ends with `"checked": true`. One changed
+  digit is found, with or without the card. A save with neither is from before and opens as it did. So a save edited by hand counts as damaged,
+  unless both are taken out of it.
+- A question about a save is about the very one the player saw (`SaveSlot.Mark`: length, time and checksum). Delete, rename, load and save-over take
+  that, not a slot's name, and do nothing if another stands there by then (`SaveChangedException`); the list is then made again.
+- The list does not read a file that has the length and time its card has; damage that keeps both is found when it is opened. It is made off the
+  drawing thread. A folder that cannot be listed is said on the title screen, and the game goes on.
+- Not to be read is not damaged. A file another program holds (a virus scanner, a cloud folder) is tried again for some two seconds;
+  then the save fails, says so and has moved nothing. The list shows such a slot from its card.
+- A damaged save opens as the one before it, with a word to the player. Opening moves nothing.
+- The card and the picture only dress the list. If they cannot be written the save has still succeeded, and a card that is not of its
+  save (another checksum) is not believed.
+- Several copies of the game may be open: a change to the saves holds `saves.lock`, for ten seconds at the most.
+- A save from before games had names gets one from its own text, the same each time. A named save opened while a later named one of the
+  same game exists goes on under a new name, so the two ways the game went keep autosaves of their own.
+- Nobody leaves past an unfinished save (`SaveDesk`). Quit, the title screen and the window's own button take one road: "Saving the
+  day…", after six seconds a choice to wait on or go without it, and a choice when it failed. The end of the process waits for the
+  saves without a limit, unless the player gave them up; only then does `WayOut`'s watchdog start.
 - `SaveFormat.LoadWorld` either gives a world that plays or throws `InvalidDataException`. `SaveDamageTests` spoils one
   thing at a time; `HEARTH_DAMAGE=all` spoils every place in every way (about nine minutes).
 - What the sim keeps beside a person rather than in them is noted in the save (`RunNote`). Anything new kept in a
@@ -88,7 +110,6 @@ A load puts the house's own pieces where the shell has them without anyone letti
 ## Known faults
 
 - Two people standing idle in a passage someone needs still stop them until the net does (seed 17, in Ash House's kitchen).
-- Working at Ash House's desk, by the numbers, sits as close to the chair's back as sitting in it did; not looked at on screen.
 - In a soak a played person once began the orchard's shift in the street, how is not known. An arrival now has to be at the workplace.
 - `first-hour.txt` has no shift in it.
 - `--pick=raised` (it runs `--headless` with `--build="adopt;done"`): a click at the middle of the plant goes past it to the floor.

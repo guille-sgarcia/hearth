@@ -88,6 +88,23 @@ public static class Furnish
         new("orchard-spare-bed-1", "bed", "orchard-house", "Orchard spare bed", 26.9, -21.85, 26.9, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
         new("orchard-spare-bed-2", "bed", "orchard-house", "Orchard guest bed", 25.2, -21.85, 25.2, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
         new("orchard-spare-bed-3", "bed", "orchard-house", "Orchard box-room bed", 21.15, -16.0, 23.0, -16.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        // The four big houses across the lane sleep eight at a pinch: a full household moves in with beds for all (core/Sim/Story/Casting).
+        new("maple-spare-bed-4", "bed", "maple-house", "Maple window bed", 11.91, -22.85, 11.91, -21.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("maple-spare-bed-5", "bed", "maple-house", "Maple corner bed", 5.14, -23.28, 7.0, -23.28, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("maple-spare-bed-6", "bed", "maple-house", "Maple back bed", 14.64, -23.28, 12.79, -23.28, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("maple-spare-bed-7", "bed", "maple-house", "Maple side bed", 5.14, -20.0, 7.0, -20.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-4", "bed", "willow-house", "Willow window bed", -15.19, -22.85, -15.19, -21.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-5", "bed", "willow-house", "Willow back bed", -7.89, -22.85, -7.89, -21.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-6", "bed", "willow-house", "Willow corner bed", -16.85, -20.0, -15.0, -20.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("willow-spare-bed-7", "bed", "willow-house", "Willow side bed", -16.85, -18.5, -15.0, -18.5, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-4", "bed", "moss-house", "Moss window bed", -31.19, -21.85, -31.19, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-5", "bed", "moss-house", "Moss corner bed", -32.85, -19.0, -31.0, -19.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-6", "bed", "moss-house", "Moss side bed", -32.85, -17.6, -31.0, -17.6, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("moss-spare-bed-7", "bed", "moss-house", "Moss back bed", -25.16, -17.3, -27.0, -17.3, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-4", "bed", "orchard-house", "Orchard window bed", 22.71, -21.85, 22.71, -20.0, 1.12, 1.98, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-5", "bed", "orchard-house", "Orchard corner bed", 21.15, -19.0, 23.0, -19.0, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-6", "bed", "orchard-house", "Orchard side bed", 21.15, -17.6, 23.0, -17.6, 1.98, 1.12, "bedroom/single-bed.glb"),
+        new("orchard-spare-bed-7", "bed", "orchard-house", "Orchard front bed", 21.15, -14.7, 23.0, -14.7, 1.98, 1.12, "bedroom/single-bed.glb"),
     };
 
     /// <summary>Where a cot stands while a house has a baby or a toddler (core/Sim/Family): each clear of the walls, the doors, every other piece and where those are used from.</summary>
@@ -127,6 +144,18 @@ public static class Furnish
             if (world.Objects.All((obj) => obj.Id != piece.Id) && world.Households.Any((home) => home.HomeChunkId == piece.ChunkId && home.MemberIds.Count > 0)) world.Objects.Add(ObjectOf(piece));
     }
 
+    /// <summary>
+    /// The house as the lane has it, with its people's comforts and without the beds and the cot set down for whoever moved in: they are to stand elsewhere, in a house
+    /// about to be fitted out for them (<see cref="LaneInteriors"/>). Ash House's second bed is part of its plan.
+    /// </summary>
+    internal static void Bare(World world, string house)
+    {
+        var objects = world.Objects.Where((obj) => obj.ChunkId != house || !IsSpare(obj.Id) && obj.Kind != "cot").ToList();
+        foreach (var piece in PIECES.Concat(COMFORTS).Concat(SPARES.Where((spare) => spare.Id == "ash-spare-bed-1")))
+            if (piece.ChunkId == house && objects.All((obj) => obj.Id != piece.Id)) objects.Add(ObjectOf(piece));
+        world.Objects = objects;
+    }
+
     /// <summary>Put in any piece a lived-in house lacks (a house with nobody in it stays as it is).</summary>
     public static void Ensure(World world)
     {
@@ -140,7 +169,7 @@ public static class Furnish
             if (house != null && piece.ChunkId != house) continue;
             if (world.Objects.Any((obj) => obj.Id == piece.Id)) continue;
             // Cleared in build mode: it stays gone.
-            if (world.Building is { } shell && shell.AdoptedStructureId == piece.ChunkId && Builtins.Cleared(shell, piece.Id)) continue;
+            if (world.Buildings.TryGetValue(piece.ChunkId, out var shell) && Builtins.Cleared(shell, piece.Id)) continue;
             if (!world.Households.Any((home) => home.HomeChunkId == piece.ChunkId && home.MemberIds.Count > 0)) continue;
             world.Objects.Add(ObjectOf(piece));
         }
@@ -168,7 +197,7 @@ public static class Furnish
 
     /// <summary>
     /// Somebody has just come to live in this household: see that the house has a bed for them, food kept in it and
-    /// somewhere to wash. One bed an arrival, and only when there are fewer beds than people. A house as the lane has it
+    /// somewhere to wash. Add beds until everyone has one or the home fills up. A house as the lane has it
     /// gets a piece in one of its set places; one the player edits gets an ordinary piece of its own where there is room,
     /// clear of everything built (what the player cleared stays cleared: this is a new one). Not in the parity world.
     /// </summary>
@@ -180,7 +209,9 @@ public static class Furnish
         foreach (var id in world.Town?.BedShort?.ToList() ?? new()) Settle(world, id, tell: false);
     }
 
-    static void Settle(World world, string householdId, bool tell)
+    internal static void SettleAfterMove(World world, string householdId) => Settle(world, householdId, tell: true, moving: true);
+
+    static void Settle(World world, string householdId, bool tell, bool moving = false)
     {
         if (!Rhythm.On(world)) return;
         var home = world.Households.FirstOrDefault((item) => item.Id == householdId);
@@ -195,7 +226,14 @@ public static class Furnish
         if (EditsHouse(world, house)) BuildLife.PublishHousehold(world);
         int Have(params string[] fixtures) =>
             world.Objects.Count((obj) => obj.ChunkId == house && obj.Unreachable != true && fixtures.Contains(ObjectActions.FixtureOf(obj)));
-        var room = Have("bed") >= home.MemberIds.Count || Bring(world, house, "bed");
+        var beds = Have("bed");
+        while (beds < home.MemberIds.Count && Bring(world, house, "bed", moving ? home.Id : null))
+        {
+            var after = Have("bed");
+            if (after <= beds) break;
+            beds = after;
+        }
+        var room = beds >= home.MemberIds.Count;
         NoteShort(world.Town!, home.Id, !room);
         if (!room && tell)
             Life.Tell(world, $"There is no room for another bed at {home.Name}. Clear a space in Build", home.MemberIds.ToList(), kind: "bed", weight: 40, story: $"{home.Name} is a bed short");
@@ -221,12 +259,32 @@ public static class Furnish
         {
             foreach (var agent in world.Agents)
                 if (Channels.RunningActivities(agent).Any((action) => action.ObjectId == cot.Id || action.Next?.ObjectId == cot.Id)) Actions.CancelAction(world, agent);
+            foreach (var agent in world.Agents)
+            {
+                agent.Queue?.RemoveAll((use) => use.ObjectId == cot.Id);
+                agent.Channels?.Paused.RemoveAll((paused) => paused.Action.ObjectId == cot.Id);
+            }
             // (One stood there by build mode is a piece of the house, and stays.)
-            if (!cot.Id.StartsWith("raised-", StringComparison.Ordinal)) world.Objects = world.Objects.Where((obj) => obj.Id != cot.Id).ToList();
+            if (cot.Id.StartsWith("raised-", StringComparison.Ordinal))
+            {
+                // (Unless it came with the family, which nobody paid for.)
+                if (world.Buildings.TryGetValue(house, out var fitted) && fitted.Furniture.FirstOrDefault((item) => item.Id.StartsWith("newcomer-cot", StringComparison.Ordinal) && item.Paid == 0 && cot.Id.EndsWith(item.Id, StringComparison.Ordinal)) is { } brought)
+                {
+                    world.Buildings[house] = fitted with { Furniture = fitted.Furniture.Where((item) => item != brought).ToList() };
+                    world.BuildRevision += 1;
+                    BuildLife.PublishHousehold(world);
+                }
+                continue;
+            }
+            world.Objects = world.Objects.Where((obj) => obj.Id != cot.Id).ToList();
+            // (And out of the plan of an edited house, or it stood there again as soon as the house was next put up: but not in a loaded game.)
+            if (!world.Buildings.TryGetValue(house, out var model) || Builtins.Of(model.AdoptedStructureId).FirstOrDefault((def) => def.ObjectId == cot.Id) is not { } own || !model.Furniture.Any((item) => item.Builtin == own.Id)) continue;
+            world.Buildings[house] = model with { Furniture = model.Furniture.Where((item) => item.Builtin != own.Id).ToList() };
+            world.BuildRevision += 1;
         }
     }
 
-    static bool EditsHouse(World world, string house) => world.Building is { } model && model.AdoptedStructureId == house && model.Walls.Count > 0;
+    static bool EditsHouse(World world, string house) => world.Buildings.TryGetValue(house, out var model) && model.Walls.Count > 0;
 
     static void NoteShort(TownState town, string home, bool isShort)
     {
@@ -236,46 +294,168 @@ public static class Furnish
     }
 
     /// <summary>Put the piece in; false when there is nowhere for it.</summary>
-    static bool Bring(World world, string house, string kind)
+    static bool Bring(World world, string house, string kind, string? movingHousehold = null)
     {
+        HouseholdModel model;
         if (!EditsHouse(world, house))
         {
             var spot = (kind == "cot" ? COTS : SPARES).FirstOrDefault((piece) => piece.ChunkId == house && piece.Kind == kind && !world.Objects.Any((obj) => obj.Id == piece.Id));
             // (A new list, as a publish makes one: what is cached by it sees the change.)
             if (spot != null) world.Objects = world.Objects.Append(ObjectOf(spot)).ToList();
-            return spot != null;
+            if (spot != null) return true;
+            // A whole household may need more beds than the lane's preset spare places.
+            if (movingHousehold == null) return false;
+            model = BuildLife.ShellFor(world, movingHousehold, house);
         }
-        var model = world.Building!;
+        else model = world.Buildings[house];
         if (FreePlace(model, house, kind) is not { } placed) return false;
-        world.Building = placed;
+        world.Buildings[house] = placed;
         world.BuildRevision += 1;
         BuildLife.PublishHousehold(world);
         return true;
     }
 
-    /// <summary>What a newcomer brings to a shell: (piece kind, catalogue, footprint).</summary>
-    static (string Kind, string? Catalog, double Width, double Depth) Brought(string kind) => kind switch
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> ROOM = new();
+
+    /// <summary>
+    /// How many beds this house will have for a household of so many, once they have moved in: those it has, and those <see cref="Bring"/>
+    /// would find a place for, found the same way. (Trying them out in a fitted house takes a moment, so what came of it is kept, by how the house stands.)
+    /// </summary>
+    internal static int BedsFor(World world, string house, int most)
     {
-        "bed" => ("bed", "bed", 1.15, 1.85),
-        "cupboard" => ("cupboard", "cupboard", 0.7, 0.55),
-        "cot" => ("prop", "bedroom/cot", 1.26, 0.74),
-        _ => ("prop", "sink", 1.3, 0.58),
-    };
+        var beds = world.Objects.Count((obj) => obj.ChunkId == house && obj.Unreachable != true && ObjectActions.FixtureOf(obj) == "bed");
+        if (!EditsHouse(world, house))
+            return Math.Max(beds, Math.Min(most, beds + PIECES.Concat(SPARES).Count((piece) => piece.ChunkId == house && piece.Kind == "bed" && !world.Objects.Any((obj) => obj.Id == piece.Id))));
+        if (beds >= most) return beds;
+        var model = world.Buildings[house];
+        var key = string.Join(";", model.Furniture.Select((piece) => $"{piece.Kind}{piece.Catalog}{piece.Position.X.Written("R")},{piece.Position.Z.Written("R")},{piece.Rotation.Written("R")},{(piece.Story ?? 0).Written()}").Concat(model.Walls.Select((wall) => $"{wall.A.X.Written("R")},{wall.A.Z.Written("R")},{wall.B.X.Written("R")},{wall.B.Z.Written("R")},{(wall.Story ?? 0).Written()}")).Concat(model.Openings.Select((gap) => $"{gap.WallId}{gap.Along.Written("R")}{gap.Kind}")).Prepend($"{house}{beds}/{most}"));
+        return ROOM.GetOrAdd(key, (_) =>
+        {
+            var found = beds;
+            for (var next = model; found < most && FreePlace(next, house, "bed") is { } placed; next = placed) found++;
+            return found;
+        });
+    }
+
+    /// <summary>What a newcomer brings to a shell: (piece kind, catalogue, footprint).</summary>
+    public static readonly IReadOnlyDictionary<string, (string Kind, string Catalog, double Width, double Depth)> Brought =
+        new Dictionary<string, (string, string, double, double)>
+        {
+            ["bed"] = ("bed", "bed", 1.15, 1.85),
+            ["cupboard"] = ("cupboard", "cupboard", 0.7, 0.55),
+            ["cot"] = ("prop", "bedroom/cot", 1.26, 0.74),
+            ["sink"] = ("prop", "sink", 1.3, 0.58),
+        };
 
     /// <summary>
     /// The shell with the piece set down: against a wall if it can be, else out in the room, the ground floor before the ones above, wherever build mode's own rules let it stand
     /// (inside a room, off every wall, piece and doorway, shutting nobody out), or null when the house is full.
     /// </summary>
-    static HouseholdModel? FreePlace(HouseholdModel model, string house, string kind)
+    internal static HouseholdModel? FreePlace(HouseholdModel model, string house, string kind)
     {
-        var (piece, catalog, width, depth) = Brought(kind);
+        var (piece, catalog, width, depth) = Brought.GetValueOrDefault(kind, Brought["sink"]);
         var serial = 1;
         string Id() => $"newcomer-{kind}-{serial}";
         while (model.Furniture.Any((item) => item.Id == Id())) serial++;
-        FurniturePiece At(double x, double z, double rotation, double story) => new()
+        return FindSpace(model, new FurniturePiece
         {
-            Id = Id(), Kind = piece, Catalog = catalog, Rotation = rotation, Footprint = new Footprint(width, depth), Story = story, Paid = 0, Position = new Vec2(x, z),
-        };
+            Id = Id(), Kind = piece, Catalog = catalog, Footprint = new Footprint(width, depth), Paid = 0,
+        });
+    }
+
+    // Keep the original walks to the beds, kitchen and bathroom free. In a
+    // crowded move the return walk matters too: a second person must be
+    // able to pass the first without squeezing into the new furniture.
+    internal sealed class Unloading
+    {
+        internal readonly Vec2[] Aisles;
+        readonly Dictionary<(string Kind, string? Catalog, double Width, double Depth),
+            HashSet<(double X, double Z, double Rotation, double Story)>> scanned = new();
+
+        internal Unloading(HouseholdModel target)
+        {
+            var clear = HomePlots.Approach(target).ToHashSet();
+            HomePlots.Inspect(target, clear);
+            foreach (var stair in target.Stairs)
+            {
+                var (foot, land) = Stories.StairEnds(stair);
+                if ((stair.Story ?? 0) == 0) clear.Add(foot);
+                if (Stories.DestinationStory(stair) == 0) clear.Add(land);
+            }
+            Aisles = clear.ToArray();
+        }
+
+        // Adding boxes only takes space away. Don't scan the same positions
+        // all over again for the next identical piece.
+        internal HashSet<(double X, double Z, double Rotation, double Story)> Tried(FurniturePiece piece)
+        {
+            var shape = (piece.Kind, piece.Catalog, piece.Footprint.Width, piece.Footprint.Depth);
+            if (!scanned.TryGetValue(shape, out var tried)) scanned[shape] = tried = new();
+            return tried;
+        }
+    }
+
+    internal static HouseholdModel? FindSpace(HouseholdModel model, FurniturePiece item, Unloading? plan = null)
+    {
+        var (width, depth) = (item.Footprint.Width, item.Footprint.Depth);
+        var fixture = BuildLife.FixtureOfPiece(item);
+        var sink = fixture == "sink";
+        HashSet<string>? existing = null;
+        var plot = HomePlots.Find(model.ResidencePlaceId) != null;
+        bool? ready = null;
+        var approach = plan?.Aisles ?? HomePlots.Approach(model).ToArray();
+        var triedSpots = plan?.Tried(item);
+        bool InEntry(FurniturePiece p)
+        {
+            if ((p.Story ?? 0) != 0 || !Occupy.Blocks(p)) return false;
+            var span = Occupy.PieceSpan(p);
+            return approach.Any(at => Geom.DistToSegment(span.A, span.B, at) < span.Thickness / 2 + Grid.BODY_RADIUS + .1);
+        }
+        bool Fits(HouseholdModel next)
+        {
+            // Furniture cannot change the walls or close a room. Check the
+            // entrance and the actual use spots in one walk of this layout.
+            if (!Occupy.Blocks(item)) return true;
+            var access = HomePlots.Inspect(next);
+            if (plot && !HomePlots.Check(next, access).Ready && (ready ??= HomePlots.Check(model).Ready)) return false;
+            var usable = access.Usable;
+            existing ??= HomePlots.Inspect(model).Usable;
+            if (!existing.IsSubsetOf(usable)) return false;
+            if (fixture is "bed" or "larder" or "cupboard" or "toilet" or "sink" or "cot" && !usable.Contains(item.Id)) return false;
+            if (!sink) return true;
+            // A newcomer brings this piece. Keep looking along the wall
+            // until there is space in front, without moving anything else.
+            var added = next.Furniture.First(p => p.Id == item.Id);
+            var spot = BuildLife.UseOffset(added);
+            var story = added.Story ?? 0;
+            return !next.Walls.Any(w => (w.Story ?? 0) == story &&
+                Geom.DistToSegment(w.A, w.B, spot) < Grid.BODY_RADIUS + w.Thickness / 2) &&
+                !next.Furniture.Any(p =>
+                {
+                    if (p.Id == item.Id || (p.Story ?? 0) != story || !Occupy.Blocks(p)) return false;
+                    var span = Occupy.PieceSpan(p);
+                    return Geom.DistToSegment(span.A, span.B, spot) < Grid.BODY_RADIUS + span.Thickness / 2;
+                }) && Reach.Of(next, story)?.ReachedAt(spot.X, spot.Z) == true;
+        }
+        // The model and its rooms stay fixed throughout this search. Skip
+        // obvious clashes before deriving rooms, cloning or flooding a house.
+        var obstacles = model.Furniture.Where(p => !Validate.Layered(item, p)).ToArray();
+        HouseholdModel? Try(FurniturePiece tried)
+        {
+            if (triedSpots?.Add((tried.Position.X, tried.Position.Z, tried.Rotation, tried.Story ?? 0)) == false) return null;
+            if (InEntry(tried)) return null;
+            foreach (var p in obstacles)
+            {
+                if ((p.Story ?? 0) != tried.Story) continue;
+                var dx = tried.Position.X - p.Position.X;
+                var dz = tried.Position.Z - p.Position.Z;
+                var min = (Math.Min(width, depth) + Math.Min(p.Footprint.Width, p.Footprint.Depth)) / 2;
+                if (dx * dx + dz * dz < min * min) return null;
+            }
+            return Validate.TryAddFurniture(model, tried) is { Ok: true, Value: { } next } && Fits(next) ? next : null;
+        }
+        FurniturePiece At(double x, double z, double rotation, double story) =>
+            item with { Rotation = rotation, Story = story, Position = new Vec2(x, z) };
         for (var story = 0; story <= Stories.MAX_STORY; story++)
         foreach (var room in Rooms.DeriveRooms(model, story).OrderByDescending((room) => Math.Abs(Geom.PolygonArea(room.Polygon))))
         {
@@ -295,7 +475,7 @@ public static class Furnish
                     for (var along = width / 2 + 0.2; along <= length - width / 2 - 0.2; along += 0.25)
                     {
                         var tried = At(a.X + ux * along + nx * out_, a.Z + uz * along + nz * out_, Math.Atan2(nx, nz), story);
-                        if (Validate.TryAddFurniture(model, tried) is { Ok: true, Value: { } next }) return next;
+                        if (Try(tried) is { } next) return next;
                     }
                 }
             }
@@ -305,7 +485,7 @@ public static class Furnish
                 {
                     if (!Geom.PointInPolygon(new Vec2(x, z), room.Polygon)) continue;
                     foreach (var turned in new[] { 0, Math.PI / 2 })
-                        if (Validate.TryAddFurniture(model, At(x, z, turned, story)) is { Ok: true, Value: { } next }) return next;
+                        if (Try(At(x, z, turned, story)) is { } next) return next;
                 }
         }
         return null;

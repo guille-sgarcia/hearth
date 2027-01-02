@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Hearth.Core.Building;
 using Godot;
 
 namespace Hearth.View;
@@ -7,7 +9,7 @@ namespace Hearth.View;
 /// The ground the lane stands on and the country round it, in one mesh and one material: flat under the houses, with the
 /// road, the green's paving and the front paths drawn where the lane file paints them, then meadows that climb into wooded
 /// hills behind the houses, and past the street's far end a beach and the sea. The road goes on at both ends. The file's own
-/// two sheets (<c>ground</c>, <c>field</c>) stay for collision and footsteps, but are not drawn.
+/// sheets (<c>ground</c>, <c>field</c> and the lawns of three houses) stay for collision and footsteps, but are not drawn.
 /// </summary>
 public sealed partial class Land : MeshInstance3D
 {
@@ -16,11 +18,12 @@ public sealed partial class Land : MeshInstance3D
     /// <summary>The flat part: the lane's houses and yards and a margin round them.</summary>
     const float MinX = -54, MaxX = 146, MinZ = -42, MaxZ = 48;
 
-    /// <summary>What the lane file paints as paving: each front path, and the green's flags last (min x, min z, max x, max z).</summary>
+    /// <summary>What the lane file paints as paving: each front path (the last of them the Bellows', to its step), and the green's flags last (min x, min z, max x, max z).</summary>
     public static readonly Vector4[] Paved =
     {
         new(-29.75f, -0.95f, -28.25f, 4.15f), new(-13.2f, -0.95f, -11.8f, 3.05f), new(9.3f, -0.95f, 10.7f, 3.05f), new(24.9f, -0.95f, 26.3f, 6.1f),
         new(-29.75f, -12.15f, -28.25f, -10.5f), new(-13.2f, -12.15f, -11.8f, -10.5f), new(9.3f, -12.15f, 10.7f, -10.5f), new(25.3f, -12.15f, 26.7f, -10.5f),
+        new(44.3f, -0.95f, 45.7f, 2.75f),
         new(18f, 2.95f, 36f, 18.05f),
     };
 
@@ -37,7 +40,7 @@ varying vec3 slope;
 const float SEA = -1.6;
 const float ROAD_Z = -6.34;
 const float ROAD_HALF = 3.12;
-uniform vec4 paths[9];
+uniform vec4 paths[10];
 
 float box(vec2 p, vec4 r) {
 	vec2 d = abs(p - (r.xy + r.zw) * 0.5) - (r.zw - r.xy) * 0.5;
@@ -83,9 +86,9 @@ void fragment() {
 	float off = abs(r.x) - ROAD_HALF;
 	float paved = 1e3;
 	float green = 1e3;
-	if (p.x > -32.0 && p.x < 38.0 && p.y > -14.5 && p.y < 20.0) {
-		for (int i = 0; i < 8; i++) paved = min(paved, box(p, paths[i]));
-		green = box(p, paths[8]);
+	if (p.x > -32.0 && p.x < 48.0 && p.y > -14.5 && p.y < 20.0) {
+		for (int i = 0; i < 9; i++) paved = min(paved, box(p, paths[i]));
+		green = box(p, paths[9]);
 		paved = min(paved, green);
 	}
 	float rag = (mid.r - 0.5) * 0.5 + (fine.g - 0.5) * 0.18;
@@ -278,14 +281,21 @@ void fragment() {
     {
         Name = "Land";
         CastShadow = ShadowCastingSetting.Off;
-        _material = FinishShader.Keep(new ShaderMaterial { Shader = new Shader { Code = Code }, ResourceName = "Land" });
+        _material = FinishShader.Keep(new ShaderMaterial { Shader = Hearth.View.OneShader.Of(Code), ResourceName = "Land" });
         _material.SetShaderParameter("paths", Paved);
         _material.SetShaderParameter("grain_slope", Grain.Slope);
-        Mesh = Build(_material);
+        Mesh = _level = Build(true);
+        _country = Build(false);
+        _squares = Squares();
+        // (The lane stands still while a house is built, and that is when the ground is shaped.)
+        ProcessMode = ProcessModeEnum.Always;
+        SetProcess(false);
         foreach (var (mesh, _) in lane.Meshes)
         {
-            if (mesh.Name.ToString() is not ("ground" or "field")) continue;
-            mesh.Layers = 0;
+            // (And the lawns it lays round three houses: pale slabs with straight edges, now that there is grass everywhere.)
+            var name = mesh.Name.ToString();
+            if (name is not ("ground" or "field") && !name.Contains("_lawn")) continue;
+            RenderLayers.Set(mesh, 0);
             mesh.CastShadow = ShadowCastingSetting.Off;
             mesh.GIMode = GIModeEnum.Disabled;
         }
@@ -339,41 +349,48 @@ void fragment() {
         return lines.ToArray();
     }
 
-    static ArrayMesh Build(Material material)
+    /// <summary>All of it in one mesh, drawn while nothing is shaped; and the country without the lawn, drawn with the lawn's own parts once something is.</summary>
+    readonly ArrayMesh _level, _country;
+
+    public void Shape(IReadOnlyList<FieldTerrain> patches, Tufts? tufts, Flora.FloraView? flora = null)
+    {
+        (_tufts, _flora) = (tufts, flora);
+        if (ReferenceEquals(patches, _wanted) || Same(patches, _wanted)) return;
+        _wanted = patches;
+        if (patches.Count == 0) Flatten();
+        else SetProcess(true);
+    }
+
+    ArrayMesh Build(bool lawn)
     {
         var xs = Lines(-520, MinX, MaxX, 700);
         var zs = Lines(-520, MinZ, MaxZ, 520);
-        var (w, h) = (xs.Length, zs.Length);
-        var at = new Vector3[w * h];
-        var normal = new Vector3[w * h];
-        var uv = new Vector2[w * h];
-        for (var j = 0; j < h; j++)
-            for (var i = 0; i < w; i++)
-            {
-                var (x, z) = (xs[i], zs[j]);
-                var height = HeightAt(x, z);
-                const float e = 1.5f;
-                at[j * w + i] = new Vector3(x, Mathf.Max(height, Sea), z);
-                uv[j * w + i] = new Vector2(height, 0);
-                normal[j * w + i] = new Vector3(HeightAt(x - e, z) - HeightAt(x + e, z), 2 * e, HeightAt(x, z - e) - HeightAt(x, z + e)).Normalized();
-            }
-        var index = new int[(w - 1) * (h - 1) * 6];
-        var n = 0;
-        for (var j = 0; j + 1 < h; j++)
-            for (var i = 0; i + 1 < w; i++)
-            {
-                var a = j * w + i;
-                foreach (var k in new[] { a, a + 1, a + w + 1, a, a + w + 1, a + w }) index[n++] = k;
-            }
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = at;
-        arrays[(int)Mesh.ArrayType.Normal] = normal;
-        arrays[(int)Mesh.ArrayType.TexUV] = uv;
-        arrays[(int)Mesh.ArrayType.Index] = index;
-        var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        mesh.SurfaceSetMaterial(0, material);
-        return mesh;
+        var made = new LawnMesh();
+        var vertices = new Dictionary<(float, float), int>();
+        int Vertex(float x, float z)
+        {
+            if (vertices.TryGetValue((x, z), out int id)) return id;
+            const float e = 1.5f;
+            var height = HeightAt(x, z);
+            return vertices[(x, z)] = made.Add(new Vector3(x, Mathf.Max(height, Sea), z),
+                new Vector3(HeightAt(x - e, z) - HeightAt(x + e, z), 2 * e, HeightAt(x, z - e) - HeightAt(x, z + e)).Normalized(), height);
+        }
+        for (int j = 1; j < zs.Length; j++)
+            for (int i = 1; i < xs.Length; i++)
+                if (lawn || !(xs[i - 1] >= MinX && xs[i] <= MaxX && zs[j - 1] >= MinZ && zs[j] <= MaxZ))
+                    made.Quad(Vertex(xs[i - 1], zs[j - 1]), Vertex(xs[i], zs[j - 1]), Vertex(xs[i], zs[j]), Vertex(xs[i - 1], zs[j]));
+        return made.Commit(_material);
+    }
+
+    /// <summary>The lawn's squares as <see cref="Lines"/> cuts it.</summary>
+    static List<(float X, float Z, float Right, float Bottom)> Squares()
+    {
+        var xs = Lines(-520, MinX, MaxX, 700);
+        var zs = Lines(-520, MinZ, MaxZ, 520);
+        var all = new List<(float, float, float, float)>();
+        for (int j = 1; j < zs.Length; j++)
+            for (int i = 1; i < xs.Length; i++)
+                if (xs[i - 1] >= MinX && xs[i] <= MaxX && zs[j - 1] >= MinZ && zs[j] <= MaxZ) all.Add((xs[i - 1], zs[j - 1], xs[i], zs[j]));
+        return all;
     }
 }

@@ -1,0 +1,505 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_tcp5j"]
+code = "shader_type spatial;
+render_mode skip_vertex_transform;
+uniform float roughness_base = 0.52;
+uniform float specular_amount = 0.35;
+uniform float freckles = 0.0;
+// How much of the face's and body's roughness differences show (less on deep skin).
+uniform float regions = 1.0;
+// How much of the lights' highlight shows (a little less on deep skin).
+uniform float sheen = 1.0;
+// How far from life it is drawn (Style): 0 as skin is, 1 strongly.
+uniform float drawn = 0.0;
+// 0 a young adult's skin, 1 an old person's.
+uniform float age = 0.0;
+// How grey the brows have gone, with the hair.
+uniform float grey = 0.0;
+// The skin's palette (LookPalette): the paint is COLOR.rgb + CUSTOM1 · (skin, socket, lip); CUSTOM1.w is how thin it is (ears).
+uniform vec3 pal_skin = vec3(0.6, 0.4, 0.3);
+uniform vec3 pal_socket = vec3(0.2, 0.1, 0.06);
+uniform vec3 pal_lip = vec3(0.5, 0.15, 0.15);
+uniform float deep_skin = 0.0;
+// The face's painting: its tone (a multiplier, halved; A how oily), hair and lines about the eyes, and makeup laid over.
+uniform bool face_on = false;
+uniform bool face_has_over = false;
+uniform vec3 face_rect = vec3(-0.1, 1.7, 0.2);
+uniform vec4 fine_rect = vec4(-0.06, 1.6, 0.12, 0.045);
+uniform vec3 brow_color = vec3(0.05, 0.03, 0.02);
+uniform vec3 line_color = vec3(0.03, 0.015, 0.01);
+uniform sampler2D face_base : filter_linear_mipmap, repeat_disable;
+uniform sampler2D face_fine : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D face_over : filter_linear_mipmap, repeat_disable;
+uniform sampler2D skin_map : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
+uniform sampler2D strand_map : filter_linear_mipmap, repeat_enable, hint_default_black;
+varying vec3 rest;
+varying float face_w;
+varying vec4 ink;
+varying vec3 broad_n;
+varying float thin;
+varying float furry;
+varying float play_distance;
+
+float hearth_hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float hearth_noise(vec3 x) {
+	vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hearth_hash(i + vec3(0, 0, 0)), hearth_hash(i + vec3(1, 0, 0)), f.x),
+	               mix(hearth_hash(i + vec3(0, 1, 0)), hearth_hash(i + vec3(1, 1, 0)), f.x), f.y),
+	           mix(mix(hearth_hash(i + vec3(0, 0, 1)), hearth_hash(i + vec3(1, 0, 1)), f.x),
+	               mix(hearth_hash(i + vec3(0, 1, 1)), hearth_hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+// The same noise, and which way it climbs: value in w, slope in xyz.
+vec4 hearth_rise(vec3 x) {
+	vec3 i = floor(x); vec3 f = fract(x);
+	vec3 u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+	float a = hearth_hash(i), b = hearth_hash(i + vec3(1, 0, 0)), c = hearth_hash(i + vec3(0, 1, 0)), d = hearth_hash(i + vec3(1, 1, 0));
+	float e = hearth_hash(i + vec3(0, 0, 1)), g = hearth_hash(i + vec3(1, 0, 1)), h = hearth_hash(i + vec3(0, 1, 1)), k = hearth_hash(i + vec3(1, 1, 1));
+	float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d, k5 = a - c - e + h, k6 = a - b - e + g, k7 = -a + b + c - d + e - g - h + k;
+	return vec4(du * vec3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y),
+		a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z);
+}
+
+vec3 hearth_bend(vec3 n, vec3 slope, vec3 px, vec3 py, vec3 rx, vec3 ry) {
+	vec3 a = cross(py, n), b = cross(n, px);
+	float det = dot(px, a);
+	return normalize(abs(det) * n - sign(det) * (dot(slope, rx) * a + dot(slope, ry) * b) + n * 1e-12);
+}
+vec3 hearth_sides(vec3 rx, vec3 ry) {
+	vec3 g = abs(cross(rx, ry)); g /= max(g.x + g.y + g.z, 1e-20);
+	g *= g; g *= g; g *= g;
+	return g / max(g.x + g.y + g.z, 1e-20);
+}
+
+float hearth_gloss(float ndh, float ndv, float ndl, float r) {
+	float a = max(r * r, 0.002), q = ndh * ndh * (a * a - 1.0) + 1.0;
+	return a * a / (PI * q * q) * 0.5 / max(mix(2.0 * ndl * ndv, ndl + ndv, a), 0.02);
+}
+float hearth_glance(float f0, float vdh) { return f0 + (1.0 - f0) * pow(1.0 - clamp(vdh, 0.0, 1.0), 5.0); }
+
+uniform bool relief_on = false;
+uniform sampler2D relief_fine : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D relief_broad : filter_linear_mipmap, repeat_disable;
+// Metres at full value, of (fine lines, age, smile, raised brow) and (bone, muscle, frown, vein).
+uniform vec4 relief_a = vec4(0.0);
+uniform vec4 relief_b = vec4(0.0);
+uniform float relief_far = 7.0;
+vec2 relief_at(vec2 uv) {
+	vec4 a = (texture(relief_fine, uv) * 255.0 - 128.0) / 127.0;
+	return vec2(dot(a, relief_a), dot(texture(relief_broad, uv), relief_b));
+}
+
+uniform vec4 line_a = vec4(1.5, 0.0, 0.156, 0.004);
+uniform vec4 line_b = vec4(0.09, 0.12, 0.02, 0.0);
+// Between which angles the line comes down from the forehead to the temple.
+uniform vec2 line_turn = vec2(0.82, 1.12);
+float hairline_height(float a) {
+	float bump = (a - 0.62) / 0.2;
+	float h = line_a.z - 0.004 * a * a + line_a.w * exp(-bump * bump);
+	vec2 turn = line_turn;
+
+	float peak = exp(-a * a / 0.045);
+	h -= (0.003 + line_a.w) * peak + 0.0015 * sin(12.0 * a) * (1.0 - smoothstep(0.35, 0.7, a));
+	if (line_b.w > 0.85) turn = vec2(0.27, 1.35);
+
+	h = mix(h, line_b.x, smoothstep(turn.x, turn.y, a));
+	h = mix(h, line_b.y, smoothstep(1.36, 1.5, a));
+	return mix(h, line_b.z, smoothstep(1.68, 2.06, a));
+}
+float hairline(vec3 p) {
+	float a = abs(atan(p.x, p.z - line_a.y));
+	float slope = (hairline_height(a + 0.02) - hairline_height(a - 0.02)) / 0.04 / 0.085;
+	float d = p.y - line_a.x - hairline_height(a);
+	return d / sqrt(1.0 + slope * slope * exp(-d * d / 0.0009));
+}
+
+uniform vec4 beard_a = vec4(0.0);
+uniform vec4 beard_b = vec4(0.0);
+uniform vec4 beard_c = vec4(0.0);
+uniform vec3 beard_color = vec3(0.1, 0.06, 0.04);
+float beard(vec3 p) {
+	float x = abs(p.x), a = atan(x, p.z - line_a.y), y = p.y, hw = beard_a.y, before = beard_c.z - 0.03;
+	float corner = atan(hw * 1.25, beard_c.z - 0.012 - line_a.y), ear = beard_b.w, fwd = clamp((ear - a) / (ear - corner), 0.0, 1.0);
+	float u = min(1.0, x / hw), arch = 1.0 - u * u, top = mix(beard_a.x, beard_a.z, arch), low = mix(beard_a.x, beard_a.w, arch);
+	float ahead = smoothstep(before, before + 0.01, p.z);
+	float bare = 1.0 - (1.0 - smoothstep(hw, hw + 0.003, x)) * smoothstep(low - 0.0025, low - 0.0008, y) * (1.0 - smoothstep(top + 0.0004, top + 0.0018, y)) * ahead;
+	float lip = (1.0 - smoothstep(hw * 0.86, hw * 1.14, x)) * smoothstep(top - 0.001, top + 0.0012, y + 0.007 * smoothstep(hw * 0.7, hw * 1.2, x))
+		* (1.0 - smoothstep(beard_b.x - 0.0025, beard_b.x + 0.001, y + 0.006 * smoothstep(0.006, 0.024, x))) * (1.0 - smoothstep(beard_b.y - 0.013, beard_b.y - 0.008, p.z)) * ahead;
+	float cheek_top = mix(beard_c.x - 0.012, beard_a.x + 0.010, smoothstep(0.08, 0.85, fwd));
+	float cheek = 1.0 - smoothstep(cheek_top - 0.004, cheek_top + 0.003, y), front = 1.0 - smoothstep(ear - 0.01, ear + 0.05, a);
+	float neck_low = mix(beard_c.y - 0.012, beard_b.z - 0.010, smoothstep(0.0, 0.6, fwd)), neck = smoothstep(neck_low - 0.004, neck_low + 0.004, y);
+	float jaw = mix(beard_c.y - 0.008, beard_b.z + 0.004, smoothstep(0.0, 0.9, fwd));
+	int style = int(beard_c.w + 0.5);
+	float grown = max(lip, cheek * neck * front);
+	if (style == 2) grown = lip;
+	else if (style == 3) {
+		float wide = hw * (0.95 - 0.3 * smoothstep(beard_a.w - 0.012, beard_b.z, y));
+		grown = max(lip, (1.0 - smoothstep(wide - 0.009, wide + 0.003, x + 0.35 * max(0.0, beard_b.z + 0.012 - y))) * (1.0 - smoothstep(beard_a.w - 0.011, beard_a.w - 0.002, y + 0.25 * x)) * smoothstep(beard_b.z - 0.008, beard_b.z - 0.003, y) * smoothstep(before - 0.01, before, p.z));
+	}
+	else if (style == 4) {
+		float band = (1.0 - smoothstep(jaw + 0.010, jaw + 0.015, y)) * smoothstep(jaw - 0.014, jaw - 0.009, y);
+		grown = cheek * front * max(band * neck, (1.0 - smoothstep(0.12, 0.24, fwd)) * smoothstep(jaw - 0.006, jaw, y));
+	}
+	else if (style == 5) grown = front * (1.0 - smoothstep(0.2, 0.34, fwd)) * smoothstep(beard_c.y + 0.004, beard_c.y + 0.012, y) * (1.0 - smoothstep(beard_c.x - 0.004, beard_c.x + 0.004, y));
+	return grown * bare * smoothstep(beard_c.z - 0.119, beard_c.z - 0.101, p.z);
+}
+
+// The hair's colour, for the roots that show through the scalp.
+uniform vec3 scalp_color = vec3(0.1, 0.06, 0.04);
+// Paint on the face for show, over a rectangle of its own.
+uniform bool face_has_art = false;
+uniform vec4 art_rect = vec4(-0.078, 1.6, 0.156, 0.068);
+uniform vec3 art_color = vec3(0.9);
+uniform sampler2D face_art : filter_linear_mipmap_anisotropic, repeat_disable;
+
+void vertex() {
+	rest = CUSTOM0.xyz;
+	face_w = CUSTOM0.w;
+	ink = CUSTOM1;
+	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 along_x = dFdx(VERTEX), along_y = dFdy(VERTEX), rx = dFdx(rest), ry = dFdy(rest);
+	vec3 side = hearth_sides(rx, ry);
+	vec4 ink_ = ink;
+
+	float px_face = length(fwidth(rest.xy));
+	float far_face = smoothstep(0.0011, 0.0024, px_face) * smoothstep(0.0, 0.3, face_w) * step(0.001, beard_a.y);
+	if (far_face > 0.0) {
+		float mu = clamp(abs(rest.x) / beard_a.y, 0.0, 1.0), arch_ = 1.0 - mu * mu, soft_ = max(0.0010, px_face * 0.75);
+		float top_ = mix(beard_a.x, beard_a.z, arch_), low_ = mix(beard_a.x, beard_a.w, arch_);
+		float mouth_ = smoothstep(low_ - soft_, low_ + soft_ * 0.5, rest.y) * (1.0 - smoothstep(top_ - soft_ * 0.5, top_ + soft_, rest.y))
+			* (1.0 - smoothstep(beard_a.y - soft_, beard_a.y + soft_, abs(rest.x))) * smoothstep(beard_c.z - 0.034, beard_c.z - 0.020, rest.z);
+		ink_.xz = mix(ink_.xz, mix(vec2(ink_.x + ink_.z, 0.0), vec2(0.0, ink_.x + ink_.z), mouth_), far_face);
+	}
+	vec3 c = COLOR.rgb + ink_.x * pal_skin + ink_.y * pal_socket + ink_.z * pal_lip;
+	float lip = ink_.z, w = smoothstep(0.0, 0.3, face_w), depth = 1.0 - smoothstep(0.03, 0.3, dot(pal_skin, vec3(0.33)));
+
+	// ---- pores and creases, wrapped on from three sides
+	const float tile = 25.0;
+	vec4 sx = texture(skin_map, rest.zy * tile), sy = texture(skin_map, rest.xz * tile), sz = texture(skin_map, rest.xy * tile);
+	vec4 pores = sx * side.x + sy * side.y + sz * side.z;
+	vec3 tilt = vec3(0.0, sx.g - 0.5, sx.r - 0.5) * side.x + vec3(sy.r - 0.5, 0.0, sy.g - 0.5) * side.y + vec3(sz.rg - 0.5, 0.0) * side.z;
+	tilt *= 2.0;
+	// Blood and pigment, in patches from the size of a hand down to a freckle: what holds more blood is redder, not only darker.
+	float broad = hearth_noise(rest * 23.0) * 0.6 + hearth_noise(rest * 61.0) * 0.4;
+	float patch_ = (broad - 0.5) * 0.7 + (pores.a - 0.5) * 0.9;
+	c *= vec3(1.0) + patch_ * mix(vec3(0.07, 0.21, 0.22), vec3(0.20, 0.24, 0.26), depth) * (1.0 - lip) * (1.0 - 0.7 * drawn) * 0.1;
+
+	float region = 0.05 * (1.0 - w), oil = 0.0, hair = 0.0, pore_deep = mix(0.8, 1.5, w);
+
+	// Perspective and resolution both matter: how many mm of the face
+	// have to fit into one raster sample? Leave portraits alone.
+	play_distance = smoothstep(3.5, 5.8, length(VERTEX));
+	float small_face = smoothstep(0.0016, 0.007, length(fwidth(rest.xy))) * w;
+	if (small_face > 0.0) {
+		vec2 cheek = vec2(abs(rest.x) - 0.041, rest.y - line_a.x - 0.073);
+		float blush = 1.0 - smoothstep(0.004, 0.033, length(cheek * vec2(1.0, 1.55)));
+		// (A breath of it: with the painted flush under it, it made two red patches at night. On darker skin less of it shows still.)
+		c *= 1.0 + vec3(0.02, -0.055, -0.045) * blush * small_face * smoothstep(0.04, 0.40, dot(pal_skin, vec3(0.333)));
+		c *= 1.0 - vec3(0.12, 0.34, 0.27) * small_face * smoothstep(0.04, 0.68, lip) * (1.0 - 0.9 * (1.0 - smoothstep(0.07, 0.34, dot(pal_skin, vec3(0.333)))));
+	}
+
+	// (Brown skin as well as black: deep_skin is nothing until a skin is nearly black.)
+	float brown = 1.0 - smoothstep(0.07, 0.34, dot(pal_skin, vec3(0.333)));
+	if (brown > 0.02 && w > 0.0 && beard_a.y > 0.001) {
+		float much = brown * w * (0.40 + 0.75 * small_face);
+		// (In shares of this face: from the mouth up to the eyes is one.)
+		float unit = max(beard_c.x - beard_a.x, 0.02), up = (rest.y - beard_a.x) / unit, across = abs(rest.x) / unit, nose_ = (beard_b.x - beard_a.x) / unit;
+		float bridge = (1.0 - smoothstep(0.07, 0.20, across)) * smoothstep(nose_ + 0.02, nose_ + 0.22, up) * (1.0 - smoothstep(1.02, 1.30, up));
+		float brow_ = smoothstep(1.32, 1.55, up) * (1.0 - smoothstep(1.85, 2.2, up)) * (1.0 - smoothstep(0.45, 0.90, across));
+		float cheek_ = 1.0 - smoothstep(0.08, 0.38, length(vec2(across - 0.62, (up - 0.56) * 1.35)));
+		float chin_ = 1.0 - smoothstep(0.05, 0.27, length(vec2(across, (rest.y - beard_b.z) / unit - 0.10)));
+		float socket_ = 1.0 - smoothstep(0.14, 0.40, length(vec2((across - 0.50) * 0.72, (up - 1.04) * 1.3)));
+		float beside = (1.0 - smoothstep(0.03, 0.14, abs(across - 0.33 - 0.25 * (nose_ + 0.1 - up)))) * smoothstep(0.06, 0.22, up) * (1.0 - smoothstep(nose_ + 0.05, nose_ + 0.25, up));
+		float under = (1.0 - smoothstep(0.0, 0.32, across)) * (1.0 - smoothstep(0.02, 0.11, abs((rest.y - beard_a.w) / unit + 0.07)));
+		float high = clamp(max(max(bridge, brow_ * 0.7), max(cheek_ * 0.8, chin_ * 0.5)), 0.0, 1.0) * (1.0 - lip);
+		float low = clamp(max(socket_ * 0.9, max(beside * 0.6, under * 0.7)), 0.0, 1.0) * (1.0 - lip) * (1.0 - high);
+		c *= 1.0 + much * (vec3(0.50, 0.46, 0.44) * high - vec3(0.32, 0.36, 0.36) * low);
+		// The lips fuller in colour, not darker: darker they were gone.
+		c = mix(c, c * vec3(1.34, 0.94, 0.98) + vec3(0.012, 0.003, 0.004), much * smoothstep(0.1, 0.7, lip));
+	}
+
+	if (face_on && face_w > 0.001) {
+		vec2 uv = vec2((rest.x - face_rect.x) / face_rect.z, (face_rect.y - rest.y) / face_rect.z);
+		vec4 tone = texture(face_base, uv);
+		// (The painted warmth of cheeks, nose and ears: by day it is a flush, by a blue night two red patches, so most of its colour is left out and its shade kept.)
+		vec3 laid_ = tone.rgb * 2.0; laid_ = mix(vec3(dot(laid_, vec3(0.3, 0.6, 0.1))), laid_, 0.62);
+		c *= mix(vec3(1.0), vec3(1.0) + (laid_ - vec3(1.0)) * 1.2, w);
+		oil = (tone.a * 2.0 - 1.0) * w;
+		region = oil * -0.13;
+		pore_deep += oil * 0.5;
+		vec2 fuv = vec2((rest.x - fine_rect.x) / fine_rect.z, (fine_rect.y - rest.y) / fine_rect.w);
+		vec2 in_ = step(vec2(0.0), fuv) * step(fuv, vec2(1.0));
+		vec2 fine = texture(face_fine, fuv).rg * in_.x * in_.y * w;
+
+		// Recover the coverage lost when fine hairs share a texel with skin.
+		float distant = small_face * smoothstep(3.5, 6.0, length(VERTEX));
+		fine = min(vec2(1.0), fine * (1.0 + distant * vec2(0.58, 0.78)));
+
+		if (face_has_over) {
+			vec4 o = texture(face_over, fuv);
+			c = mix(c, o.rgb, clamp(o.a * 1.15, 0.0, 1.0) * w * in_.x * in_.y);
+		}
+		c = mix(c, line_color, fine.g);
+		// (Grey brows: pale hairs over the same shade on the skin, not a pale patch.)
+		float hairs = mix(1.0, smoothstep(0.45, 0.95, fine.r), smoothstep(0.0, 0.3, grey));
+		c = mix(c, mix(c * 0.62, mix(brow_color, vec3(0.24, 0.235, 0.23), grey) * (0.75 + 0.5 * pores.a), hairs), fine.r);
+		hair = max(fine.r, fine.g);
+	}
+	// Hair on the face: roots and short hairs, lying down the skin; under a grown beard they are the dark between its tufts.
+	if (beard_c.w > 0.5 && w > 0.0 && rest.y < beard_c.x + 0.01 && lip < 0.6) {
+		float grown = beard(rest) * w * (1.0 - smoothstep(0.1, 0.5, lip));
+		if (grown > 0.0) {
+			float prick = hearth_noise(rest * vec3(1300.0, 700.0, 1300.0)), tuft = hearth_noise(rest * vec3(420.0, 260.0, 420.0));
+			bool long_ = beard_c.w > 1.5;
+			// (A few days' growth has no edge: it thins out, patchily.)
+			float here = long_ ? smoothstep(0.15, 0.75, grown + (tuft - 0.5) * 0.5 + (prick - 0.5) * 0.35)
+				: smoothstep(0.25, 1.25, grown + (hearth_noise(rest * vec3(130.0, 90.0, 130.0)) - 0.5) * 0.9 + (tuft - 0.5) * 0.6);
+			// (Each root a dot from near by; further off the shade they add up to.)
+			float px_ = length(fwidth(rest)) * 1100.0, dot_ = mix(smoothstep(0.45, 0.75, prick), 0.25 + 0.5 * tuft, smoothstep(0.35, 1.2, px_));
+			float cover = here * (long_ ? 0.72 + 0.2 * prick : 0.22 + 0.36 * dot_);
+			vec3 bristle = mix(beard_color, vec3(0.32, 0.315, 0.305), grey);
+			if (!long_) bristle = mix(bristle, c * vec3(0.42, 0.44, 0.48), 0.45);
+			// (Under the skin a root shows cooler than it is.)
+			c = mix(c, bristle * (long_ ? mix(0.6, 0.95, grey) : 0.7) + c * vec3(0.10, 0.12, 0.15), cover);
+			hair = max(hair, here * (long_ ? 0.8 : 0.4));
+		}
+	}
+	if (face_has_art && w > 0.0) {
+		vec2 auv = vec2((rest.x - art_rect.x) / art_rect.z, (art_rect.y - rest.y) / art_rect.w);
+		vec2 on = step(vec2(0.0), auv) * step(auv, vec2(1.0));
+		// (Greasepaint: thin over the skin's high points, thick in its pores.)
+		float laid = texture(face_art, auv).r * on.x * on.y * w * (1.0 - lip);
+		c = mix(c, art_color * (0.94 + 0.08 * pores.b), clamp(laid * (1.08 - 0.25 * pores.b + 0.12 * broad), 0.0, 1.0));
+		pore_deep *= 1.0 - 0.5 * laid;
+		region += 0.1 * laid;
+	}
+	// Roots under the scalp, denser away from the hairline; at the line itself they are a hair here and there.
+	if (line_b.w > 0.0 && rest.y > line_a.x + line_b.z - 0.012) {
+		float in_hair = hairline(rest);
+		if (in_hair > -0.016) {
+			vec3 unshaved = c;
+			float stubble = hearth_noise(rest * vec3(1500.0, 900.0, 1500.0)), dense = smoothstep(-0.005, 0.011, in_hair + (stubble - 0.5) * 0.008);
+			hair = max(hair, dense * 0.8 * line_b.w);
+			c = mix(c, mix(scalp_color, vec3(0.36, 0.355, 0.345), grey) * (0.55 + 0.6 * stubble) + c * 0.12, dense * line_b.w * (0.55 + 0.45 * smoothstep(0.35, 0.7, stubble)));
+			// (Well under a close crop the skin is the hair's colour: from far off, where both are cut coarse, a corner of it may come through.)
+			c = mix(c, scalp_color, smoothstep(0.018, 0.03, in_hair) * step(0.85, line_b.w));
+
+			if (line_b.w < 0.3) {
+				// Shaved: the hair under the skin shows as a cooler shade, thinner on the crown of the old, with a fine grain near to.
+				float shade = smoothstep(-0.004, 0.022, in_hair + (hearth_noise(rest * 90.0) - 0.5) * 0.012);
+				vec3 under = mix(scalp_color, vec3(0.30, 0.30, 0.31), max(grey, 0.15));
+				c = mix(unshaved, mix(unshaved * vec3(0.80, 0.83, 0.88), under, 0.16), shade * (0.62 + 0.34 * stubble));
+				hair = shade * 0.25;
+			} else if (line_b.w < 0.85) {
+				// (No edge there is a line: it wanders by some millimetres, and the last hairs stand one by one, fine and pale, along the way they are combed.)
+				float wander = hearth_noise(rest * vec3(150.0, 80.0, 150.0)) - 0.5, hairs = hearth_noise(rest * vec3(1100.0, 190.0, 420.0));
+				float reach_ = in_hair + wander * 0.009 + (hairs - 0.5) * 0.013;
+				float roots = smoothstep(-0.007, 0.009, reach_);
+				c = mix(unshaved, mix(scalp_color, vec3(0.36), grey) * (0.62 + 0.32 * stubble), roots * mix(0.72, 0.95, smoothstep(0.0, 0.012, in_hair)));
+				hair = max(hair, roots);
+			} else {
+				// Close fade: blend the scalp to the short textured top, not
+				// a high-frequency stipple against the skin at the temple.
+				float fade = smoothstep(-0.006, 0.030, in_hair + (hearth_noise(rest * vec3(1100.0, 190.0, 420.0)) - 0.5) * 0.012);
+				float density = smoothstep(0.035, 0.135, rest.y - line_a.x);
+				c = mix(unshaved, mix(scalp_color, vec3(0.35), grey) * (0.86 + stubble * 0.21),
+					fade * (0.22 + 0.78 * density));
+			}
+
+		}
+	}
+	if (freckles > 0.0) {
+		// Where the sun has been: the nose and the cheeks most, the shoulders and the outsides of the forearms a little, nowhere else.
+		float up = rest.y - line_a.x, side = abs(rest.x);
+		float sun = smoothstep(-0.005, 0.02, up) * (0.35 + 0.65 * smoothstep(0.075, 0.02, abs(up - 0.075)) * smoothstep(0.075, 0.03, side));
+		sun = max(sun, 0.40 * smoothstep(0.075, 0.12, side) * smoothstep(-0.20, -0.13, up) * smoothstep(-0.03, -0.07, up));
+		sun = max(sun, 0.36 * smoothstep(0.34, 0.40, side) * smoothstep(0.66, 0.60, side));
+		// (Some two millimetres apart, uneven in size and strength, in drifts; soft at the edge, and gone into the skin's tone where a pixel is wider than one.)
+		float fade = 1.0 - smoothstep(0.25, 0.9, max(length(dFdx(rest)), length(dFdy(rest))) * 430.0);
+		vec3 cell = rest * 430.0, id = floor(cell), at = fract(cell) - 0.5;
+		float pick = hearth_hash(id);
+		vec3 jitter = vec3(hearth_hash(id + 7.0), hearth_hash(id + 13.0), hearth_hash(id + 29.0)) - 0.5;
+		float size = 0.12 + 0.20 * pick * pick, spot = 1.0 - smoothstep(size * 0.25, size + 0.10, length(at - jitter * 0.45));
+		float drift = 0.45 + 1.1 * hearth_noise(rest * 75.0);
+		float on = step(1.0 - freckles * 0.78 * sun * drift, hearth_hash(id + 3.0));
+		float fair = smoothstep(0.08, 0.35, dot(c, vec3(0.33)));
+		vec3 fleck = mix(vec3(0.80, 0.72, 0.68), vec3(0.78, 0.60, 0.47), fair);
+		float much = mix(0.10 * freckles * sun * drift, spot * on * (0.45 + 0.45 * hearth_hash(id + 19.0)), fade);
+		c = mix(c, c * fleck, much * COLOR.a * (1.0 - lip));
+	}
+
+	// ---- the lips: soft upright folds, moister than the skin about them (from afar finer than a pixel: only noise)
+	float folded = lip * (1.0 - far_face);
+	if (folded > 0.02) {
+		vec2 at = vec2(rest.x * 9.0 + 0.02 * sin(rest.y * 700.0), rest.y * 7.0);
+		float fold = texture(strand_map, at).r, next = texture(strand_map, at + vec2(0.003, 0.0)).r;
+		tilt = mix(tilt * 0.5, vec3((next - fold) * 0.55, 0.0, 0.0), folded);
+		c *= mix(1.0, 0.86 + 0.2 * fold, folded);
+		c *= 1.0 + (broad - 0.5) * 0.18 * folded;
+	}
+
+	// ---- age: less even skin, brown spots (its lines are SkinRelief's)
+	if (age > 0.0) {
+		// Here and there a spot, a few millimetres across, soft at its edge.
+		vec3 cell = rest * 115.0, id = floor(cell), at = fract(cell) - 0.5;
+		vec3 off = (vec3(hearth_hash(id + 5.0), hearth_hash(id + 17.0), hearth_hash(id + 31.0)) - 0.5) * 0.5;
+		float big = 0.10 + 0.14 * hearth_hash(id + 3.0), spot = 1.0 - smoothstep(big * 0.4, big, length(at - off) + (pores.a - 0.5) * 0.12);
+		c *= mix(vec3(1.0), vec3(0.76, 0.64, 0.54), spot * step(0.72, hearth_hash(id)) * age * 0.55 * (1.0 - lip));
+		float dull = dot(c, vec3(0.3, 0.6, 0.1));
+		c = mix(c, vec3(dull) * vec3(1.05, 0.98, 0.93), 0.16 * age);
+		pore_deep *= 1.0 + 0.8 * age;
+	}
+
+	// ---- drawn skin: warmer and fuller in colour than skin is, and smoother
+	if (drawn > 0.0) {
+		float grey_ = dot(c, vec3(0.3, 0.6, 0.1));
+		c = max(mix(vec3(grey_), c, 1.0 + 0.36 * drawn) * mix(vec3(1.0), vec3(1.05, 0.99, 0.93), drawn), vec3(0.0));
+		pore_deep *= (1.0 - 0.75 * drawn) * 0.2;
+	}
+
+	// ---- folds, lines and the shape of what is under the skin (SkinRelief)
+
+	if (relief_on && -VERTEX.z < relief_far) {
+		float near = 1.0 - smoothstep(relief_far * 0.55, relief_far, -VERTEX.z);
+		vec2 tx = dFdx(UV), ty = dFdy(UV);
+		const float fs = 0.8 / 2048.0;
+		vec2 h0 = relief_at(UV), hx = relief_at(UV + vec2(fs, 0.0)), hy = relief_at(UV + vec2(0.0, fs));
+		vec2 slope = vec2(hx.x + hx.y - h0.x - h0.y, hy.x + hy.y - h0.x - h0.y) / fs;
+		vec3 px = dFdx(VERTEX), py = dFdy(VERTEX);
+		vec3 r1 = cross(py, NORMAL), r2 = cross(NORMAL, px);
+		float det = dot(px, r1);
+		vec3 lean = sign(det) * (dot(slope, tx) * r1 + dot(slope, ty) * r2);
+		// (A slope past about fifty degrees is a seam or an edge of the map, not skin.)
+		float most = abs(det) * 1.2;
+		lean *= min(1.0, most / max(length(lean), 1e-20));
+		NORMAL = normalize(abs(det) * NORMAL - lean * near);
+		// Less light reaches the bottom of a fold; what there is has come through skin.
+		float deep = clamp(-h0.x * 700.0, 0.0, 0.5) * near;
+		c *= mix(vec3(1.0), vec3(0.66, 0.5, 0.46), deep);
+	}
+	ALBEDO = c;
+	broad_n = NORMAL;
+	NORMAL = hearth_bend(NORMAL, tilt * pore_deep * (1.0 - hair * 0.7), along_x, along_y, rx, ry);
+	thin = ink.w;
+	furry = hair;
+	ROUGHNESS = clamp(mix(roughness_base - 0.06 + region * regions + (1.0 - pores.b) * 0.1 + 0.06 * age + 0.13, 0.50, lip * 0.8) + hair * 0.12, 0.2, 1.0);
+	SPECULAR = specular_amount * mix(1.0, 0.75, hair) * 0.42;
+	// (What faces the ground sees little of the sky: without this a face in the shade has no form at all.)
+	AO = mix(1.0, pores.b, 0.3) * mix(0.42, 1.0, smoothstep(-1.0, 0.45, dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
+	AO_LIGHT_AFFECT = 0.2;
+}
+void light() {
+	float calm = ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) {
+		vec2 odd = mod(floor(FRAGCOORD.xy), 2.0) * 2.0 - vec2(1.0);
+		calm -= 0.5 * dFdxFine(calm) * odd.x;
+		calm -= 0.5 * dFdyFine(calm) * odd.y;
+		calm = clamp(calm, 0.0, max(ATTENUATION, 1.0));
+	}
+
+	float ndl = dot(NORMAL, LIGHT), bdl = dot(broad_n, LIGHT), ndv = max(dot(NORMAL, VIEW), 0.001);
+	float bright = smoothstep(0.02, 0.35, dot(ALBEDO, vec3(0.33)));
+	// How far round the form each colour reaches; and how much of the pores' relief it blurs away.
+	vec3 reach = mix(vec3(0.24, 0.12, 0.08), vec3(0.40, 0.17, 0.11), bright);
+	reach += vec3(0.30, 0.20, 0.16) * drawn;
+	vec3 facing = mix(vec3(ndl), vec3(bdl), vec3(0.8, 0.45, 0.3));
+	vec3 lit = pow(clamp((facing + reach) / (1.0 + reach), 0.0, 1.0), vec3(1.0) + reach);
+
+	// Round off hard overhead light. Let a cool return reach the shade
+	// side of each plane, strongest where skin faces the observer.
+	float facing_eye = clamp(ndv, 0.0, 1.0);
+	float sky = LIGHT_IS_DIRECTIONAL ? 1.0 : 0.48;
+	lit *= vec3(1.02, 0.96, 0.88) * (1.0 - sky * 0.38 * smoothstep(0.1, 1.0, bdl));
+	lit += vec3(0.105, 0.128, 0.17) * facing_eye * (1.0 - max(0.0, bdl)) * sky;
+	float deep = deep_skin;
+	// Broad reflection from the cheek plane, not another diffuse term
+	// multiplied by skin albedo. Let the actual light shape and limit it.
+	float cheek = deep * play_distance * (1.0 - furry) * facing_eye * smoothstep(-0.72, 0.6, bdl);
+	if (LIGHT_IS_DIRECTIONAL) {
+		// The moon and an overcast sun are weak even outside a cast shadow.
+		float energy = dot(LIGHT_COLOR, vec3(0.333));
+		float dim = 1.0 - smoothstep(1.45, 2.55, energy);
+		float bounce = smoothstep(0.0, 0.10, energy) * (1.0 - calm * (0.94 - dim * (0.34 + 0.60 * deep)));
+		DIFFUSE_LIGHT += vec3(0.26, 0.29, 0.38) * bounce * (0.42 + 0.58 * facing_eye)
+			* (mix(1.2, 0.44, bright) + (5.8 + 3.2 * dim * play_distance) * deep * mix(0.06, 1.0, smoothstep(0.7, 2.4, energy))) * (1.0 - furry); // (By the moon it was given as much as by the sun, and the darkest face in the street was the lightest.)
+		SPECULAR_LIGHT += vec3(0.071, 0.053, 0.042) * cheek * dim * smoothstep(0.14, 0.85, energy);
+	} else {
+		// Against a warm floor the cheeks disappear first. Wrap some of
+		// the lamp round the near side, still falling off with the light.
+		lit += vec3(0.36, 0.47, 0.61) * deep * play_distance * facing_eye * (1.0 - furry);
+		// Only the painted face gets the stronger reflection, not arms or hands.
+		cheek *= 1.0 + 5.0 * face_w;
+		SPECULAR_LIGHT += vec3(0.060, 0.053, 0.046) * cheek * min(vec3(1.5), calm * LIGHT_COLOR / PI);
+	}
+
+	// Reciprocal clip w gives the perspective depth here in light().
+	float distant_edge = smoothstep(3.5, 5.6, 1.0 / max(FRAGCOORD.w, 0.0001));
+	vec3 edge_tint = distant_edge * sqrt(clamp(ALBEDO * 4.0, vec3(0.0), vec3(1.0)));
+	float edge_light = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	edge_light *= edge_light;
+	// At twilight borrow a little of the sky even on the shadow side.
+	// Saturate the return in daylight; zero incident light gives zero fill.
+	float return_ = LIGHT_IS_DIRECTIONAL ? smoothstep(0.0, 0.16, dot(LIGHT_COLOR, vec3(0.333))) : 0.0;
+	DIFFUSE_LIGHT += edge_tint * 0.048 * return_ * (1.0 - edge_light);
+	float cool = smoothstep(0.0, 0.18, LIGHT_COLOR.b - LIGHT_COLOR.r);
+	SPECULAR_LIGHT += edge_tint * 0.039 * return_ * (1.0 - calm * (1.0 - cool)) * edge_light;
+	SPECULAR_LIGHT += edge_tint * 0.064 * edge_light * edge_light * 0.45 * smoothstep(0.02, 0.05, dot(ALBEDO, vec3(0.333)))
+		* (0.13 * return_ + (0.4 + 0.6 * max(dot(NORMAL, LIGHT), 0.0)) * calm * LIGHT_COLOR / PI);
+
+	// A shadow's edge is soft the same way: red reaches a little into it.
+	vec3 through = LIGHT_IS_DIRECTIONAL ? pow(vec3(calm), vec3(0.72, 1.0, 1.12)) : vec3(calm);
+	DIFFUSE_LIGHT += lit * through * LIGHT_COLOR / PI;
+	// Light from behind glows through an ear.
+	float behind = pow(clamp(dot(VIEW, -normalize(LIGHT + broad_n * 0.35)), 0.0, 1.0), 2.5) + 0.35 * clamp(-bdl, 0.0, 1.0);
+	DIFFUSE_LIGHT += thin * behind * vec3(0.85, 0.20, 0.09) * mix(0.35, 1.0, bright) * LIGHT_COLOR * (LIGHT_IS_DIRECTIONAL ? 1.0 : calm) / PI;
+	// The down on the skin catches light at a glancing look.
+	float down = (1.0 - furry) * pow(1.0 - ndv, 4.0) * clamp((bdl + 0.3) / 1.3, 0.0, 1.0) * 0.18;
+	DIFFUSE_LIGHT += down * calm * LIGHT_COLOR / PI;
+	if (ndl > 0.0) {
+		vec3 h = normalize(LIGHT + VIEW);
+		float ndh = max(dot(NORMAL, h), 0.0), vdh = max(dot(VIEW, h), 0.0);
+		float gloss = hearth_gloss(ndh, ndv, ndl, ROUGHNESS) * 0.66 + hearth_gloss(ndh, ndv, ndl, ROUGHNESS * 0.6) * 0.16;
+		SPECULAR_LIGHT += hearth_glance(0.028, vdh) * (1.0 - 0.75 * furry) * gloss * ndl * calm * LIGHT_COLOR * SPECULAR_AMOUNT * mix(0.65, 1.0, sheen);
+	}
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_tcp5j")
+shader_parameter/roughness_base = null
+shader_parameter/specular_amount = null
+shader_parameter/freckles = null
+shader_parameter/regions = null
+shader_parameter/sheen = null
+shader_parameter/drawn = null
+shader_parameter/age = null
+shader_parameter/grey = null
+shader_parameter/pal_skin = null
+shader_parameter/pal_socket = null
+shader_parameter/pal_lip = null
+shader_parameter/deep_skin = null
+shader_parameter/face_on = null
+shader_parameter/face_has_over = null
+shader_parameter/face_rect = null
+shader_parameter/fine_rect = null
+shader_parameter/brow_color = null
+shader_parameter/line_color = null
+shader_parameter/relief_on = null
+shader_parameter/relief_a = null
+shader_parameter/relief_b = null
+shader_parameter/relief_far = null
+shader_parameter/line_a = null
+shader_parameter/line_b = null
+shader_parameter/line_turn = null
+shader_parameter/beard_a = null
+shader_parameter/beard_b = null
+shader_parameter/beard_c = null
+shader_parameter/beard_color = null
+shader_parameter/scalp_color = null
+shader_parameter/face_has_art = null
+shader_parameter/art_rect = null
+shader_parameter/art_color = null

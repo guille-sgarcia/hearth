@@ -6,7 +6,13 @@ config_version=5
 [application]
 
 config/name="Hearth"
+config/version="0.1.0"
+config/icon="res://ui/icon/hearth.png"
+boot_splash/bg_color=Color(0.83, 0.91, 0.97, 1)
+boot_splash/image="res://ui/boot/hearth.png"
+boot_splash/stretch_mode=4
 run/main_scene="res://scenes/Main.tscn"
+run/flush_stdout_on_print=true
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
 [display]
@@ -27,9 +33,11 @@ timers/tooltip_delay_sec=100000.0
 
 3d/physics_engine="Jolt Physics"
 common/physics_ticks_per_second=60
-common/physics_interpolation=true
+common/physics_interpolation=false
 
 [rendering]
+
+textures/vram_compression/import_etc2_astc=true
 
 renderer/rendering_method="forward_plus"
 anti_aliasing/quality/msaa_3d=2
@@ -39,6 +47,6 @@ lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3
 global_illumination/sdfgi/probe_ray_count=2
-reflections/reflection_atlas/reflection_count=16
+reflections/reflection_atlas/reflection_count=20
 environment/defaults/default_clear_color=Color(0.47, 0.71, 0.9, 1)
 textures/default_filters/anisotropic_filtering_level=4

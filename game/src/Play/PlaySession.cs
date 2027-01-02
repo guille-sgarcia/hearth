@@ -43,13 +43,16 @@ public sealed class PlaySession : IHudSession, IDisposable
     public AgentSnapshot? Controlled { get; private set; }
     /// <summary>Where the one save slot lives (Godot's user data directory).</summary>
     public string SaveDirectory { get; }
-    /// <summary>The saved games (the one in <c>save.json</c> among them).</summary>
+    /// <summary>The saved games (the old shared <c>save.json</c> among them).</summary>
     public SaveSlots Slots { get; }
     /// <summary>Clock speed restored when unpausing.</summary>
     public double PaceMemory { get; private set; } = Time.DEFAULT_TIMESCALE;
 
     /// <summary>A line for the player: the sim's notices, refused commands, saves and loads.</summary>
     public event Action<string>? Notice;
+    volatile MoveProgress? _moving;
+    public MoveProgress? Moving => _moving;
+    public event Action? MoveStarted;
     public event Action<Pop>? Popped;
     readonly System.Collections.Concurrent.ConcurrentQueue<Pop> _pops = new();
     /// <summary>A left click in the world. Set <see cref="PlayClick.Handled"/> to stop the default (use the first offer, walk there).</summary>
@@ -80,35 +83,38 @@ public sealed class PlaySession : IHudSession, IDisposable
     {
         SaveDirectory = saveDirectory;
         Slots = new SaveSlots(saveDirectory);
+        Saves = new SaveDesk(Slots);
         Sim = new SimThread(world);
         Snapshot = Sim.Latest();
         if (world.Clock.TimeScale > 0) PaceMemory = world.Clock.TimeScale;
         ReadControlled();
     }
 
-    /// <summary>A fresh world for this seed, or the save slot when there is one and <paramref name="fresh"/> is false.</summary>
+    /// <summary>A fresh world for this seed, or the newest quick save when there is one and <paramref name="fresh"/> is false.</summary>
     public static World OpenWorld(string saveDirectory, double seed, bool fresh, Action<string>? say = null)
     {
         if (!fresh)
         {
-            try
+            var slots = new SaveSlots(saveDirectory);
+            var all = slots.List(out var trouble);
+            if (trouble != null) say?.Invoke($"{trouble}. This is a new game.");
+            foreach (var slot in all)
             {
-                if (AppSave.OpenSave(saveDirectory, say) is { } saved) return saved;
-            }
-            catch (System.IO.InvalidDataException error)
-            {
-                say?.Invoke($"Your save could not be read, so this is a new game. The old file is kept as {AppSave.DAMAGED_NAME}. ({error.Message})");
-            }
-            catch (Exception error)
-            {
-                say?.Invoke($"Your save could not be opened, so this is a new game. ({error.Message})");
+                if (slot.Kind != SaveKind.Quick) continue;
+                try { if (slots.Open(slot, say) is { } saved) { SayOpened(slot, saved); return saved; } }
+                catch (Exception error) { say?.Invoke($"Your quick save could not be opened, so this is a new game. It is left where it is. ({error.Message})"); }
             }
         }
+        Godot.GD.Print("Opened: a new game");
         // A new game, and only that, begins with the guide.
-        var world = Worlds.CreateLane(seed);
+        var world = Worlds.CreateFurnishedLane(seed);
         Guide.Begin(world);
         return world;
     }
+
+    /// <summary>For the logs: which saved game this is, and where its clock stands.</summary>
+    public static void SayOpened(SaveSlot slot, World world) =>
+        Godot.GD.Print(FormattableString.Invariant($"Opened: {slot.Id}{(slot.Earlier ? " (the save before the last)" : "")}, day {world.Clock.Day:0}, minute {world.Clock.Minute:0.000}"));
 
     public void Start() => Sim.Start();
 
@@ -138,6 +144,7 @@ public sealed class PlaySession : IHudSession, IDisposable
         if (Snapshot.WorldVersion != _worldVersion)
         {
             _worldVersion = Snapshot.WorldVersion;
+            SayPace();
             WorldReplaced?.Invoke();
         }
         ReadControlled();
@@ -148,6 +155,8 @@ public sealed class PlaySession : IHudSession, IDisposable
             Sim.Post((world) =>
             {
                 foreach (var line in Actions.TakeNotices(world)) _notices.Enqueue(line);
+                // (Something to answer that will not wait long: the clock goes at its ordinary pace until it is answered.)
+                if (Director.Pace(Director.Pressing(world), world.Clock.TimeScale, ref _hurry, ref _pressing) is { } pace) world.Clock.TimeScale = pace;
                 foreach (var pop in Feedback.Take(world, Godot.Time.GetTicksMsec() / 1000.0)) _pops.Enqueue(pop);
                 world.Watch = new Watch { X = cameraX, Z = cameraZ };
                 return world;
@@ -164,7 +173,23 @@ public sealed class PlaySession : IHudSession, IDisposable
     }
     bool _failed;
 
+    ulong _paceAt, _paceFrames;
+    bool _paced;
+    (double Minutes, long Steps, double Ms) _worked;
+    (long Count, double Ms) _searched;
+
+    /// <summary>For the logs, as a world is left: how fast it went since the last time (tools/loads.sh adds these up).</summary>
+    void SayPace()
+    {
+        var (at, frames, worked, searched) = (Godot.Time.GetTicksMsec(), Godot.Engine.GetProcessFrames(), Sim.Worked, Grid.Searched);
+        Godot.GD.Print(FormattableString.Invariant($"Pace: {(at - _paceAt) / 1000.0:0.0} s, {frames - _paceFrames} frames, {worked.Minutes - _worked.Minutes:0.00} game minutes, {worked.Steps - _worked.Steps} steps in {worked.Ms - _worked.Ms:0.0} ms, {searched.Count - _searched.Count} path searches in {searched.Ms - _searched.Ms:0.0} ms"));
+        (_paceAt, _paceFrames, _worked, _searched) = (at, frames, worked, searched);
+    }
+
     /// <summary>Build the HUD's state on the sim thread (now, before the next substep).</summary>
+    double? _hurry;
+    bool _pressing;
+
     public void CaptureHud()
     {
         _capturing = true;
@@ -185,9 +210,44 @@ public sealed class PlaySession : IHudSession, IDisposable
         });
     }
 
+    /// <summary>
+    /// The HUD's state of the world that is in now, for whoever is played in it, made new. Every state after it is of this world
+    /// too. (While the clock stands the same one is given again and again, so the next one to come says nothing.)
+    /// </summary>
+    public async Task CaptureDay()
+    {
+        try
+        {
+            await Sim.Ask((world) =>
+            {
+                HudCapture.Invalidate(world);
+                System.Threading.Volatile.Write(ref _hudState, HudCapture.Capture(world, null, null));
+                return true;
+            });
+        }
+        catch (Exception error)
+        {
+            Godot.GD.PushError($"HUD capture: {error.Message}");
+        }
+    }
+
     /// <summary>A HUD command: sim ones run on the sim thread (<see cref="HudSimCommands.Apply"/>), the rest here.</summary>
     public void Post(HudCommand command)
     {
+        if (command is HudCommand.MoveHome)
+        {
+            if (_moving != null) return;
+            _moving = new("Packing", 0, 0);
+            MoveStarted?.Invoke();
+            Sim.PostPaused(world =>
+            {
+                try { HudSimCommands.Apply(world, command, Say, progress => _moving = progress); }
+                finally { _moving = null; }
+                return world;
+            });
+            _captureClock = 0;
+            return;
+        }
         if (command.IsSim)
         {
             if (command is HudCommand.Pace pace && pace.Scale > 0) PaceMemory = pace.Scale;
@@ -218,8 +278,10 @@ public sealed class PlaySession : IHudSession, IDisposable
                 break;
             }
         }
-        Controlled = found;
         var id = found?.Id;
+        // (The lane has not heard yet of the one just chosen by Tab: until it has, it is still them, or the next Tab set out from the one before.)
+        if (_wanted != null && id != _wanted && Agent(_wanted) is { } coming && Godot.Time.GetTicksMsec() - _wantedAt < 2000) (Controlled, id) = (coming, _wanted);
+        else (Controlled, _wanted) = (found, null);
         if (id != ControlledId)
         {
             ControlledId = id;
@@ -282,7 +344,7 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     public void Walk(double x, double z, double story) => OnPlayer((world, agent) => Report(Actions.QueueWalk(world, agent, x, z, story)));
 
-    public void Stop(string? agentId = null) => OnPlayer((world, agent) => Actions.StopAction(world, agent), agentId);
+    public void Stop(string? agentId = null) => OnPlayer((world, agent) => Consent.Stop(world, agent), agentId);
 
     public void Drop(int index) => OnPlayer((_, agent) => Actions.DropQueued(agent, index));
 
@@ -297,32 +359,30 @@ public sealed class PlaySession : IHudSession, IDisposable
     public void Duty(DutyOrder order) => OnPlayer((world, agent) => Actions.PerformDuty(world, agent, order));
 
     /// <summary>Control this person instead (their household's member, or anyone's): roles move as switchHousehold moves them.</summary>
-    public void Control(string agentId) => Sim.Post((world) =>
+    public void Control(string agentId)
     {
-        var next = world.Agents.FirstOrDefault((item) => item.Id == agentId);
-        if (next == null || next.Role == "player") return world;
-        foreach (var agent in world.Agents)
+        _wanted = null;
+        Sim.Post((world) =>
         {
-            if (agent.Role == "player") Households.HandBack(world, agent);
-        }
-        if (next.Action?.Type == "go") Actions.CancelAction(world, next);
-        next.Role = "player";
-        world.Control ??= new Hearth.Core.Sim.Control();
-        world.Control.WishX = 0;
-        world.Control.WishZ = 0;
-        return world;
-    });
+            var next = world.Agents.FirstOrDefault((item) => item.Id == agentId);
+            if (next != null) Consent.Control(world, next);
+            return world;
+        });
+    }
 
     /// <summary>The next person in a household (Tab): the controlled household's members first, then the other households'.</summary>
+    string? _round, _tabbed, _wanted;
+    ulong _wantedAt;
+
     public void ControlNext(int step = 1)
     {
-        var people = Snapshot.Agents.Where((agent) => agent.HouseholdId != "").OrderBy((agent) => agent.HouseholdId == Controlled?.HouseholdId ? 0 : 1).ThenBy((agent) => agent.HouseholdId, StringComparer.Ordinal).ToList();
-        if (people.Count == 0) return;
-        var at = people.FindIndex((agent) => agent.Id == ControlledId);
-        var next = people[((at < 0 ? 0 : at + step) % people.Count + people.Count) % people.Count];
-        Control(next.Id);
-        ControlledId = next.Id;
-        ControlledChanged?.Invoke(next.Id);
+        // (Come to by Tab, they are still on the round that began at the last household chosen some other way.)
+        if (_tabbed == null || _tabbed != ControlledId) _round = Controlled?.HouseholdId;
+        if (Consent.Next(Snapshot.Agents.Select((agent) => (agent.Id, agent.HouseholdId)), ControlledId, _round, step) is not { } next) return;
+        Control(next);
+        _tabbed = ControlledId = _wanted = next;
+        _wantedAt = Godot.Time.GetTicksMsec();
+        ControlledChanged?.Invoke(next);
     }
 
     /// <summary>The click's default: the first offer of a piece, or a walk to the floor point.</summary>
@@ -349,51 +409,54 @@ public sealed class PlaySession : IHudSession, IDisposable
 
     public void TogglePause() => SetPace(Snapshot.TimeScale <= 0 ? PaceMemory : 0);
 
-    // The one save slot (app-save.ts).
+    // Saving. One save after another (SaveDesk), each game in slots of its own.
 
-    public async void QuickSave() => Say(await SaveTo(SaveSlots.QUICK, "", Picture?.Invoke()) is { } wrong ? $"Could not save: {wrong}" : "Saved");
+    public async void QuickSave() => Say(await (_quick = QuickSaved()) is { } wrong ? $"Could not save: {wrong}" : "Saved");
+
+    /// <summary>The quick save asked for last: it is not with the desk until its picture is there.</summary>
+    Task<string?>? _quick;
+    // A previous run may already have a save on disk while F5 is still taking its picture.
+    internal bool QuickSaveFinished => _quick is { IsCompletedSuccessfully: true, Result: null };
+    async Task<string?> QuickSaved() => await SaveTo(SaveSlots.QUICK, "", Picture is { } take ? await take() : null);
 
     /// <summary>The picture a quick save is shown with, taken now (a small PNG).</summary>
-    public Func<byte[]?>? Picture { get; set; }
+    public Func<Task<byte[]?>>? Picture { get; set; }
 
-    Task _saving = Task.CompletedTask;
+    /// <summary>The saves on their way to the disk.</summary>
+    public SaveDesk Saves { get; }
 
-    /// <summary>Write the day into a slot, with its name and picture. Null once it is on the disk, else what went wrong.</summary>
-    public Task<string?> SaveTo(string id, string title, byte[]? picture)
+    /// <summary>Write the day into a slot, with its name and picture: <see cref="SaveDesk.NEW"/> is a new one, <see cref="SaveSlots.QUICK"/> this game's quick save. Null once it is on the disk, else what went wrong.</summary>
+    /// <param name="over">The save the player was shown in that slot and chose to write over.</param>
+    public Task<string?> SaveTo(string id, string title, byte[]? picture, SaveSlot? over = null) => Keep(id, title, picture, over);
+
+    /// <summary>Write the day into this game's own next autosave.</summary>
+    public Task<string?> Autosave(byte[]? picture) => Keep(null, "", picture);
+
+    Task<string?> Keep(string? id, string title, byte[]? picture, SaveSlot? over = null)
     {
         // (A day that broke half way through a step must not take the good save's place.)
         if (Sim.Failure != null) return Task.FromResult<string?>("the day has stopped. Load your last save to go on");
-        // One after another: two at once would write the same file.
-        var work = SaveAfter(_saving, id, title, picture);
-        _saving = work;
-        return work;
+        var day = Sim.Ask((world) => new SaveDesk.Day(SaveSlots.GameOf(world), SaveFormat.SaveWorld(world, DateTime.UtcNow.ToString("o")), SaveSlots.Describe(world)));
+        return Saves.Keep(day, id, title, picture, over);
     }
 
-    async Task<string?> SaveAfter(Task before, string id, string title, byte[]? picture)
+    /// <summary>What is being written is on the disk; false when that takes too long to stand and wait for.</summary>
+    async Task<bool> Written()
+    {
+        async Task All() { if (_quick != null) await _quick; await Saves.Idle; }
+        var writing = All();
+        return await Task.WhenAny(writing, Task.Delay(15000)) == writing;
+    }
+
+    /// <summary>Open the saved game the player was shown and put it in. Null when it is in, else what went wrong.</summary>
+    public async Task<string?> OpenSlot(SaveSlot slot, Action<string>? say = null)
     {
         try
         {
-            // (Nothing here waits for Godot's thread, so closing the game can wait for it: Dispose.)
-            var asked = Sim.Ask((world) => (Text: SaveFormat.SaveWorld(world, DateTime.UtcNow.ToString("o")), Card: SaveSlots.Describe(world)));
-            await before.ConfigureAwait(false);
-            var (text, card) = await asked.ConfigureAwait(false);
-            await Task.Run(() => Slots.Write(id, text, card with { Title = title }, picture)).ConfigureAwait(false);
-            return null;
-        }
-        catch (Exception error)
-        {
-            return error.Message;
-        }
-    }
-
-    /// <summary>Open a saved game and put it in. Null when it is in, else what went wrong.</summary>
-    public async Task<string?> OpenSlot(string id, Action<string>? say = null)
-    {
-        try
-        {
-            await _saving;
-            var world = await Task.Run(() => Slots.Open(id, say ?? Say));
+            if (!await Written()) return "a save is still being written. Try again in a moment";
+            var world = await Task.Run(() => Slots.Open(slot, say ?? Say));
             if (world == null) return "That saved day is not there any more.";
+            SayOpened(slot, world);
             await Replace(world);
             return null;
         }
@@ -411,20 +474,22 @@ public sealed class PlaySession : IHudSession, IDisposable
         await Sim.Ask((_) => true);
     }
 
+    /// <summary>Asks whether to open a quick save that is another game's (from when all games shared one). Nobody to ask: it stays shut.</summary>
+    public Func<SaveSlot, Task<bool>>? OtherGame { get; set; }
+
+    /// <summary>Opens the quick save as the menus open a day, behind a cover until there is something to see. Nobody to do it: it is put in as it is.</summary>
+    public Func<SaveSlot, Task<string?>>? OpenCovered { get; set; }
+
     public async void QuickLoad()
     {
         try
         {
-            await _saving;
-            var world = await Task.Run(() => AppSave.OpenSave(SaveDirectory, Say));
-            if (world == null)
-            {
-                Say("No saved day yet");
-                return;
-            }
-            if (world.Clock.TimeScale > 0) PaceMemory = world.Clock.TimeScale;
-            Sim.ReplaceWorld(world);
-            Say("Loaded");
+            if (!await Written()) { Say("Could not load: a save is still being written. Try again in a moment"); return; }
+            var game = await Sim.Ask(SaveSlots.GameOf);
+            var (slot, other) = await Task.Run(() => (Slots.QuickFor(game, out var strange), strange));
+            if (slot == null) { Say("This game has no quick save yet"); return; }
+            if (other && !(OtherGame != null && await OtherGame(slot))) { Say("This game has no quick save yet. Other games are in the menu, under Load game"); return; }
+            Say(await (OpenCovered?.Invoke(slot) ?? OpenSlot(slot)) is { } wrong ? $"Could not load: {wrong}" : "Loaded");
         }
         catch (Exception error)
         {
@@ -432,13 +497,22 @@ public sealed class PlaySession : IHudSession, IDisposable
         }
     }
 
+    /// <summary>Stand still until every save is on the disk, or the player has given it up. Before anything that could end the process.</summary>
+    public void FinishSaving()
+    {
+        // (A sim nobody runs answers what it was asked as it shuts.)
+        if (!Sim.IsRunning) Sim.Dispose();
+        if (!_paced) SayPace();
+        _paced = true;
+        Saves.Finish((seconds) => Godot.GD.Print($"Still saving the day ({seconds:0} s)"));
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
+        FinishSaving();
         Sim.Dispose();
-        // A save asked for just before the window was shut is written first.
-        _saving.Wait(TimeSpan.FromSeconds(5));
     }
     bool _disposed;
 }

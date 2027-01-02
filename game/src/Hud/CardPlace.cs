@@ -6,6 +6,15 @@ namespace Hearth.Hud;
 /// <summary>Finds room for a card among the panels already on the screen.</summary>
 public static class CardPlace
 {
+    /// <summary>Intersect the ray from the middle to the target with the inset frame.</summary>
+    public static Vector2 Edge(Vector2 frame, Vector2 target, Vector2 size)
+    {
+        var half = (frame - size) / 2;
+        var delta = target - frame / 2;
+        if (delta.LengthSquared() < 1) delta = Vector2.Up;
+        return half + delta / Mathf.Max(Mathf.Abs(delta.X) / half.X, Mathf.Abs(delta.Y) / half.Y);
+    }
+
     /// <summary>
     /// Where something that follows a person goes so as not to lie on <paramref name="board"/>: slid left of it or
     /// under it, whichever is nearer. Clear of it, its own place.

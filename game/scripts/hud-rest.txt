@@ -1,0 +1,44 @@
+# The resting HUD in real play: indoors, on a bright street, someone at the edge, moving; and what it costs.
+# godot --path game -- --script=game/scripts/hud-rest.txt --new --hour=13 --max-people=12
+expect picture mira
+shot rest-1-start.png
+see person mira
+wait 90
+shot rest-2-home.png
+click hud WallsButton
+wait 20
+shot rest-3-view.png
+click hud MoreButton
+wait 20
+shot rest-4-more.png
+key Escape
+key N
+wait 30
+shot rest-5-week.png
+key N
+click hud Portrait
+wait 30
+shot rest-6-mood.png
+key Escape
+hover hud Purse
+wait 50
+shot rest-7-tip.png
+given need mira hunger 12
+given need jonah hunger 4
+wait 60
+shot rest-8-low.png
+given need jonah hunger 90
+# (Tab with nothing focused plays the next person; an arrow goes to the HUD.)
+key Down
+wait 10
+shot rest-9-keys.png
+hover empty
+see 24,3,0.6,0.6,14
+wait 90
+shot rest-10-street.png
+see 0,9,2.4,0.5,12
+wait 90
+shot rest-11-street.png
+see person mira
+wait 60
+cost 240

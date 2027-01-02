@@ -17,7 +17,7 @@ public static class Grown
     public const double GAP = 16;
 
     /// <summary>The offers that are romantic, or lead to a family.</summary>
-    static readonly HashSet<string> ROMANTIC = new() { "fond", "kiss", "partner", "movein", "child", "adopt", "flirt", "topic:flirt" };
+    static readonly HashSet<string> ROMANTIC = new() { "fond", "kiss", "partner", "movein", "child", "adopt", "flirt", "topic:flirt", "plan_date", "propose", "wedding" };
 
     public static bool Is(double years) => years >= YEARS;
 
@@ -70,6 +70,7 @@ public static class Grown
         {
             if (bond.Romance == "" || (!minors.Contains(bond.A) && !minors.Contains(bond.B))) continue;
             bond.Romance = "";
+            bond.Union = bond.MeetingId = null;
             bond.Mover = null;
             bond.LeftHome = null;
             cleared++;

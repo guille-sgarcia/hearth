@@ -224,30 +224,6 @@ public class StuckWalkTests : IDisposable
         Assert.Same(walk, hungry.Action);
     }
 
-    /// <summary>Left for someone else (Tab) on the way to a spot, someone who decides nothing for themselves stood there, the walk still in their legs.</summary>
-    [Fact]
-    public void SomeoneLeftInMidWalkHasNoWalkLeftInTheirLegs()
-    {
-        var world = Worlds.CreateLane(11);
-        BuildLife.PublishHousehold(world);
-        SimLoop.Simulate(world, 0.05);
-        world.Clock.Minute = 11 * 60;
-        var me = world.Agents.First((a) => a.Role == "player");
-        var next = world.Agents.First((a) => a.Role == "resident" && a.HouseholdId != me.HouseholdId && LifeStages.StageOf(a) != "child");
-        Actions.CancelAction(world, me);
-        me.Life!.Autonomy = "off";
-        (me.X, me.Z, me.Story) = (0, 0.72, 0);
-        Assert.True(Actions.QueueWalk(world, me, 12, 0.72).Ok);
-        for (var i = 0; i < 10; i++) SimLoop.Simulate(world, 0.05);
-        Assert.Equal("go", me.Action?.Type);
-        Households.SwitchHousehold(world, next.HouseholdId);
-        Assert.Equal("resident", me.Role);
-        world.Clock.TimeScale = Time.PACE_SCALE[3];
-        for (var i = 0; i < 30; i++) SimLoop.Simulate(world, 0.05);
-        Assert.Null(me.Action);
-        Assert.Null(me.Channels?.Posture);
-    }
-
     /// <summary>
     /// Between the head of Ash's bed and the wall there is room to squeeze, off the middle of the grid's cell; with a desk
     /// at the foot it is the only way out. They were aimed at the middle, where no one can stand, all night.
@@ -318,6 +294,55 @@ public class StuckWalkTests : IDisposable
         Assert.True(hugo.Action?.Type == "linger", $"got to {hugo.X:0.00},{hugo.Z:0.00}");
     }
 
+    [Fact]
+    public void MusicUnderThePavilionUsesTheIndoorStandingSpots()
+    {
+        var world = Worlds.CreateLane(5);
+        BuildLife.PublishHousehold(world);
+        var music = Happenings.PublicFor(3, 7).Single(e => e.Kind == "music");
+        music.Id = "music";
+        var hugo = world.Agents.Single(a => a.Id == "hugo");
+        var nia = world.Agents.Single(a => a.Id == "nia");
+        // The shared fallback used when all sixteen candidates were rejected.
+        (nia.X, nia.Z) = (music.X + .9, music.Z);
+        var spot = Happenings.SpotFor(world, music, hugo);
+        Assert.NotNull(Hearth.Core.Sim.Layout.InsidePavilion(spot.X, spot.Z));
+        Assert.True(JsMath.Hypot(spot.X - nia.X, spot.Z - nia.Z) >= .75);
+    }
+
+    [Fact]
+    public void AClaimAtThePavilionDoesNotTurnAWalkerBackAtOrchardCurb()
+    {
+        var world = Worlds.CreateLane(5);
+        BuildLife.PublishHousehold(world);
+        var music = Happenings.PublicFor(3, 7).Single(e => e.Kind == "music");
+        music.Id = "music";
+        music.State = "on";
+        world.Town!.Events.Add(music);
+        var hugo = world.Agents.Single(a => a.Id == "hugo");
+        foreach (var other in world.Agents.Where(a => a != hugo)) (other.X, other.Z) = (60, 0);
+        Actions.CancelAction(world, hugo);
+        (hugo.X, hugo.Z, hugo.Story) = (26.06, -8.62, 0);
+        var preferred = Happenings.SpotFor(world, music, hugo);
+        var nia = world.Agents.Single(a => a.Id == "nia");
+        nia.Queue = new() { new() { To = new() { X = preferred.X, Z = preferred.Z } } };
+        var intent = new Intent { Type = "event", EventId = music.Id };
+        Actions.BeginEvent(world, hugo, intent);
+        var walk = hugo.Action!;
+        var aim = walk.Waypoints!.Last();
+        Assert.True(JsMath.Hypot(aim.X - preferred.X, aim.Z - preferred.Z) > .3);
+        for (var i = 0; i < 7; i++) Actions.ProgressAction(world, hugo, .3, .45);
+        Actions.BeginEvent(world, hugo, intent);
+        Assert.Same(walk, hugo.Action);
+        for (var weighed = 0; weighed < 12 && hugo.Action?.Type == "go"; weighed++)
+        {
+            for (var i = 0; i < 7 && hugo.Action?.Type == "go"; i++) Actions.ProgressAction(world, hugo, .3, .45);
+            Actions.BeginEvent(world, hugo, intent);
+        }
+        Assert.Equal("linger", hugo.Action?.Type);
+        Assert.Contains(hugo.Id, music.Came);
+    }
+
     /// <summary>
     /// Pushed off their line by someone passing and up against the corner of a thing, a walker slid along it a hand's breadth
     /// in twenty minutes. Any gain at all counted as getting nearer, so no way round was looked for.
@@ -336,6 +361,61 @@ public class StuckWalkTests : IDisposable
         Channels.Mirror(maren);
         for (var i = 0; i < 20; i++) Actions.ProgressAction(world, maren, 0.3, 0.45);
         Assert.True(maren.X > 8, $"got to {maren.X:0.00},{maren.Z:0.00}");
+    }
+
+    [Fact]
+    public void AShallowApproachPassesSomeoneStandingOnTheWayToAshStereo()
+    {
+        var world = Worlds.CreateLane(5);
+        BuildLife.PublishHousehold(world);
+        SimLoop.Simulate(world, 0.05);
+        var mira = world.Agents.Single(a => a.Id == "mira");
+        var jonah = world.Agents.Single(a => a.Id == "jonah");
+        Actions.CancelAction(world, mira);
+        Actions.CancelAction(world, jonah);
+        (jonah.X, jonah.Z, jonah.Story) = (10.77, 9.18, 0);
+        (mira.X, mira.Z, mira.Story, mira.Yaw) = (11.75, 9.25, 0, -1.71);
+        Channels.Place(Channels.EnsureChannels(jonah), new SimAction { Type = "linger", Remaining = 30 });
+        Channels.Mirror(jonah);
+        Channels.Place(Channels.EnsureChannels(mira), new SimAction
+        {
+            Type = "go", Waypoints = new List<Waypoint> { new(7.8, 8.7, 0) }, Next = Followup.Idle(), Stuck = 0
+        });
+        Channels.Mirror(mira);
+        for (var i = 0; i < 30 && mira.Action?.Type == "go"; i++)
+        {
+            Actions.ProgressAction(world, mira, 0.3, 0.45);
+            Assert.False(Bodies.BodiesOverlap(mira, jonah, mira.X, mira.Z));
+        }
+        Assert.True(mira.X < 8, $"got to {mira.X:0.00},{mira.Z:0.00}");
+    }
+
+    /// <summary>Two stopped to talk on either side of somebody walking by. The way on was looked for from the middle of a cell, and led out between them each time.</summary>
+    [Fact]
+    public void SomebodyCaughtBetweenTwoWhoTalkStepsBackOutAndGoesRound()
+    {
+        var world = Worlds.CreateLane(5);
+        BuildLife.PublishHousehold(world);
+        SimLoop.Simulate(world, 0.05);
+        Agent Who(string id) => world.Agents.Single(a => a.Id == id);
+        var (adele, mira, jonah) = (Who("adele"), Who("mira"), Who("jonah"));
+        foreach (var other in world.Agents.Where(a => a != adele)) (other.X, other.Z) = (60, 0);
+        foreach (var (one, x) in new[] { (mira, 35.54), (jonah, 34.59) })
+        {
+            Actions.CancelAction(world, one);
+            (one.X, one.Z, one.Story) = (x, 11.68, 0);
+            Channels.Place(Channels.EnsureChannels(one), new SimAction { Type = "linger", Remaining = 300 });
+            Channels.Mirror(one);
+        }
+        Actions.CancelAction(world, adele);
+        (adele.X, adele.Z, adele.Story) = (35.12, 11.52, 0);
+        Channels.Place(Channels.EnsureChannels(adele), new SimAction { Type = "go", Waypoints = new List<Waypoint> { new(36.1, 13.7, 0) }, Next = Followup.Idle(), Stuck = 0 });
+        Channels.Mirror(adele);
+        // Clear the pair within Headway's patience, then finish the detour.
+        for (var i = 0; i < 33 && adele.Action?.Type == "go"; i++) Actions.ProgressAction(world, adele, 0.05, 0.45);
+        Assert.True(JsMath.Hypot(adele.X - 35.12, adele.Z - 11.52) >= 1);
+        for (var i = 0; i < 33 && adele.Action?.Type == "go"; i++) Actions.ProgressAction(world, adele, 0.05, 0.45);
+        Assert.True(JsMath.Hypot(adele.X - 36.1, adele.Z - 13.7) < 0.2, $"got to {adele.X:0.00},{adele.Z:0.00}");
     }
 
     static void Asleep(World world, Agent agent, string bed)

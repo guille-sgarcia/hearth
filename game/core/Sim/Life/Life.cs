@@ -57,7 +57,7 @@ public static partial class Life
 
     internal static Agent? Find(World world, string? id) => id == null ? null : world.Agents.FirstOrDefault((agent) => agent.Id == id);
 
-    public static string NameOf(World world, string? id) => Find(world, id) is { } agent ? First(agent) : "someone";
+    public static string NameOf(World world, string? id) => Family.NameOf(world, id);
 
     // ---- state
 
@@ -77,6 +77,14 @@ public static partial class Life
         }
         foreach (var agent in world.Agents) EnsureAgent(world, agent);
         Family.Ensure(world);
+        // (How they feel is kept in the save, so it is there from the first.)
+        foreach (var agent in world.Agents)
+        {
+            if (agent.Life!.Feeling != null) continue;
+            var shown = agent.Emotion;
+            Moods.Refresh(world, agent);
+            agent.Emotion = shown;
+        }
         return state;
     }
 
@@ -92,6 +100,7 @@ public static partial class Life
         {
             Years = Math.Floor(years),
             Stage = LifeStages.Of(years),
+            Traits = Disposition.Classic(agent.Id),
             Fears = ChooseFears(world, agent),
             WantAt = Now(world) + Hash(world, agent.Id, "want") * 20,
             Step = JobStep(world, agent.Id),
@@ -115,6 +124,7 @@ public static partial class Life
             var life = agent.Life!;
             life.Moodlets.RemoveAll((m) => m.Until <= minute);
             Birthdays(world, agent);
+            Workday.Minute(world, agent, minute);
             // A long shift has a lunch in it: nobody starves at the counter.
             if (agent.Action?.Type == "shift" && agent.Needs.Hunger < 25 && life.Lunch != world.Clock.Day)
             {
@@ -125,8 +135,11 @@ public static partial class Life
         TidyDrift(world, crossed);
         HomePurse.Tick(world);
         Works.Tick(world);
+        if (newDay) PoliceDay.Recruit(world);
         Family.Tick(world, minute, crossed, halfHour, newDay);
         LifeGoals.Tick(world, halfHour);
+        Crime.Tick(world, minute, halfHour);
+        Director.Tick(world, halfHour);
         if (halfHour)
         {
             KeepPromises(world);
@@ -139,6 +152,7 @@ public static partial class Life
         }
         if (newDay)
         {
+            if (world.Economy != null) world.Economy = Economy.LedgerTotals.Compact(world.Economy, Link.ClockSeconds(world));
             MemoryDrift(world);
             Forgive(world);
             Journal.EndDay(world, world.Clock.Day - 1);
@@ -160,16 +174,27 @@ public static partial class Life
     /// Keep a notable memory. A fresh one of the same kind about the same person within half a day
     /// deepens the old one instead of crowding the journal.
     /// </summary>
-    public static Memory Remember(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double? fade = null, string? heard = null, string? from = null)
+    public static Memory Remember(World world, Agent agent, string kind, string text, string? about, double slant, double weight, double? fade = null, string? heard = null, string? from = null, List<string>? participants = null, bool refreshReceived = false)
     {
         var now = Now(world);
-        if (heard == null)
+        if (heard == null && (participants == null || refreshReceived))
         {
             for (var i = agent.Memory.Count - 1; i >= 0; i--)
             {
                 var old = agent.Memory[i];
-                if (old.Kind != kind || old.About != about || old.Heard != null) continue;
-                if (now - (old.Day * 1440 + old.Minute) > 720) break;
+                if (old.Kind != kind || old.About != about || old.Heard != null || old.Repaired == true) continue;
+                if (old.Text != text || old.Day != world.Clock.Day || Math.Sign(old.Slant ?? 0) != Math.Sign(slant) ||
+                    now - (old.Day * 1440 + old.Minute) > 720) break;
+                if (SocialStories.Known(kind))
+                {
+                    if (old.Text != text || old.Participants is { Count: > 2 }) break;
+                    if (participants != null && old.Participants?.SequenceEqual(participants) != true) break;
+                    // Refresh in chronological order: a new confidence comes after yesterday's promise.
+                    agent.Memory.RemoveAt(i);
+                    agent.Memory.Add(old);
+                    (old.Day, old.Minute, old.Slant, old.Weight) = (world.Clock.Day, world.Clock.Minute, slant, weight);
+                    return old;
+                }
                 old.Weight = Memories.ClampWeight(Math.Max(old.Weight ?? 0, weight) + weight * 0.25);
                 old.Slant = Memories.ClampSlant(((old.Slant ?? 0) + slant) / 2 + Math.Sign(slant) * 0.05);
                 old.Text = text;
@@ -186,7 +211,8 @@ public static partial class Life
             Minute = world.Clock.Minute,
             Day = world.Clock.Day,
             Text = text,
-            Participants = about != null ? new List<string> { agent.Id, about } : new List<string> { agent.Id },
+            Participants = participants ?? (about == null ? new() { agent.Id } :
+                SocialStories.ActorFirst(kind) ? new() { about, agent.Id } : new() { agent.Id, about }),
             Place = Layout.ChunkContaining(agent.X, agent.Z)?.Id ?? agent.HomeChunkId,
             Weight = Memories.ClampWeight(weight),
             Slant = Memories.ClampSlant(slant),
@@ -197,7 +223,17 @@ public static partial class Life
             From = from,
             Fade = fade ?? (heard != null ? HEARD_FADE : NOTABLE_FADE),
         };
-        Memories.Keep(agent, memory);
+        // So must a refusal and what led to it: "asked for space" is no reason to forget why.
+        if (kind == "said_no" && world.Life?.RecentReactions?.LastOrDefault() is { Kind: "refuse" } refusal && refusal.ActorId == agent.Id && refusal.At == now)
+        {
+            Memories.Keep(agent, memory, refusal.Causes);
+            Journal.FromMemory(world, agent, memory);
+            return memory;
+        }
+        // A reply and its evidence must coexist at least through this exchange.
+        // (So must a decision between two and what it was made on: getting back together pushed out the memory of the evening that brought it about.)
+        var reaction = kind is "warn" or "apology_for" or "reconcile" or "breakup" ? world.Life?.RecentReactions?.LastOrDefault() : null;
+        Memories.Keep(agent, memory, reaction?.Kind == kind && reaction.At == now ? reaction.Causes : null);
         Journal.FromMemory(world, agent, memory);
         return memory;
     }
@@ -214,15 +250,32 @@ public static partial class Life
 
     /// <summary>A line of the lane's story, told to the player as a notice when it is news.</summary>
     /// <remarks>The household journal keeps it as <paramref name="story"/> (or the text itself), by its kind and weight.</remarks>
-    public static void Tell(World world, string text, List<string> about, bool notice = true, string kind = "news", double weight = 44, string? story = null)
+    public static void Tell(World world, string text, List<string> about, bool notice = true, string kind = "news", double weight = 44, string? story = null, string? source = null)
     {
-        Journal.Note(world, kind, weight, story ?? text, about, null);
+        Journal.Note(world, kind, weight, story ?? text, about, source);
         var state = world.Life ?? Ensure(world);
         state.Log.Add(new LifeEvent { Day = world.Clock.Day, Minute = world.Clock.Minute, Text = text, About = about });
         if (state.Log.Count > 40) state.Log.RemoveAt(0);
         // The lane's feed (Town) carries every story line, toasted or not, for the neighbourhood board.
         Town.Post(world, "life", text, about.ToList());
-        if (notice) Actions.Notify(world, text);
+        if (notice && Concerns(world, about, kind)) Actions.Notify(world, text);
+    }
+
+    /// <summary>How well somebody of the household has to know them for their news to be worth a notice. (The journal and the board have all of it.)</summary>
+    const double KNOWN = 22;
+
+    /// <summary>Is this a notice for the one playing? What happens to their own is, and what happens to somebody one of them knows; who is whose friend at other people's houses is not.</summary>
+    internal static bool Concerns(World world, List<string> about, string kind)
+    {
+        Agent? player = null;
+        foreach (var agent in world.Agents) if (agent.Role == "player") { player = agent; break; }
+        if (player == null || about.Count == 0) return true;
+        var home = new List<Agent>();
+        foreach (var agent in world.Agents) if (agent.HouseholdId == player.HouseholdId) home.Add(agent);
+        foreach (var id in about) foreach (var one in home) if (one.Id == id) return true;
+        if (kind is "friends" or "drift" or "rivals" or "feud") return false;
+        foreach (var id in about) foreach (var one in home) if (SocialModel.Feelings(world, one.Id, id).Familiarity >= KNOWN) return true;
+        return false;
     }
 
     /// <summary>Notable memories about another person feel like this: the sum of slant × weight, firsthand counting double.</summary>
@@ -231,12 +284,15 @@ public static partial class Life
         double sum = 0;
         foreach (var memory in agent.Memory)
         {
-            if (memory.About != otherId || memory.Kind == null) continue;
+            if (memory.About != otherId || !Settles(memory)) continue;
             var weight = memory.Weight ?? 0;
             sum += (memory.Slant ?? 0) * weight * (memory.Heard != null ? 0.5 : 1);
         }
         return sum;
     }
+
+    // Relationship milestones describe a result. They cannot drive that same result tomorrow.
+    internal static bool Settles(Memory m) => SocialStories.Settles(m);
 
     /// <summary>Once a day the strongest memories settle into how a person feels about the other.</summary>
     static void MemoryDrift(World world)
@@ -246,7 +302,7 @@ public static partial class Life
             var totals = new OrderedMap<double>();
             foreach (var memory in agent.Memory)
             {
-                if (memory.Kind == null || memory.About == null || memory.About == agent.Id) continue;
+                if (!Settles(memory) || memory.About == null || memory.About == agent.Id) continue;
                 var value = (memory.Slant ?? 0) * (memory.Weight ?? 0) * (memory.Heard != null ? 0.04 : 0.08);
                 totals[memory.About] = (totals.TryGetValue(memory.About, out var had) ? had : 0) + value;
             }
@@ -254,8 +310,8 @@ public static partial class Life
             {
                 if (Find(world, otherId) == null || Math.Abs(total) < 0.75) continue;
                 var delta = Math.Max(-8, Math.Min(8, total));
-                if (delta > 0) SocialModel.Nudge(world, agent.Id, otherId, ("friendship", delta), ("trust", delta * 0.6), ("resentment", -delta * 0.5));
-                else SocialModel.Nudge(world, agent.Id, otherId, ("friendship", delta * 0.7), ("trust", delta * 0.8), ("resentment", -delta));
+                if (delta > 0) BondLedger.Drift(world, agent, otherId, total, ("friendship", delta), ("trust", delta * 0.6), ("resentment", -delta * 0.5));
+                else BondLedger.Drift(world, agent, otherId, total, ("friendship", delta * 0.7), ("trust", delta * 0.8), ("resentment", -delta));
             }
         }
     }
@@ -279,7 +335,20 @@ public static partial class Life
             if (me == null || other == null) continue;
             var ease = FORGIVE_PER_DAY + Needs.TraitAxis(me.Traits.Sociability, 0.5) * 1.5;
             if (me.HouseholdId == other.HouseholdId || SocialModel.IsKin(world, me.Id, other.Id)) ease += 1.5;
+            // A shared friend makes it easier to let a quarrel go. Time helps most
+            // when the last fresh grievance is behind them.
+            if (BondOf(world, me.Id, other.Id) is { Feud.Length: > 0 })
+            {
+                var hurt = me.Memory.LastOrDefault(m => m.About == other.Id && Settles(m) && m.Slant < -0.25);
+                if (hurt == null || world.Clock.Day - hurt.Day >= 5) ease += 1.5;
+                if (world.Agents.Any(p => p != me && p != other &&
+                    world.Society.Feelings.Exists(f => f.From == me.Id && f.To == p.Id && f.Friendship >= 48) &&
+                    world.Society.Feelings.Exists(f => f.From == other.Id && f.To == p.Id && f.Friendship >= 48))) ease += 0.75;
+            }
             if (Perks.Has(me, "peacemaker") || Perks.Has(other, "peacemaker")) ease += Perks.PEACE_PER_DAY;
+            if (BondOf(world, me.Id, other.Id) is { Feud.Length: > 0 })
+                row.TimeRelief = (row.TimeRelief ?? 0) + Math.Min(row.Resentment, ease);
+            BondLedger.Move(row, "resentment", row.Resentment, Math.Max(0, row.Resentment - ease), null);
             row.Resentment = Math.Max(0, row.Resentment - ease);
         }
     }
@@ -385,7 +454,7 @@ public static partial class Life
     public static double JobStep(World world, string agentId) =>
         EconomyHomeOf(world, agentId)?.Employments.First((job) => job.CharacterId == agentId).StepIndex + Careers.Above(world, agentId) ?? -1;
 
-    public static string WorkName(string careerId) => Workplaces.WORK_SITES.FirstOrDefault((site) => site.CareerId == careerId)?.Name ?? "work";
+    public static string WorkName(string careerId) => Workplaces.AllSites.FirstOrDefault((site) => site.CareerId == careerId)?.Name ?? "work";
 
     internal static void SetEmployment(World world, string agentId, Func<Employment?, Economy.Household, (Employment? Job, bool Changed)> change)
     {
@@ -486,11 +555,11 @@ public static partial class Life
         var life = agent.Life!;
         var now = Now(world);
         var step = JobStep(world, agent.Id);
-        if (step < 0 && life.LostCareer != null && now - life.LostAt >= 2880 && !LifeStages.Young(life.Stage))
+        if (step < 0 && life.LostCareer != null && !Law.Kept(world, agent.Id) && now - life.LostAt >= 2880 && !LifeStages.Young(life.Stage))
         {
             // Taken back after two days, on the first rung.
             var careerId = life.LostCareer;
-            var site = Workplaces.WORK_SITES.FirstOrDefault((item) => item.CareerId == careerId);
+            var site = Workplaces.AllSites.FirstOrDefault((item) => item.CareerId == careerId);
             SetEmployment(world, agent.Id, (job, home) => job != null ? (job, false) : (new Employment
             {
                 CharacterId = agent.Id, CareerId = careerId, WorkplacePlaceId = site?.Id ?? careerId, StepIndex = 0, BlocksOnStep = 0, BankedSimSeconds = 0,
@@ -515,7 +584,7 @@ public static partial class Life
         if (!raised && deserving && Hash(world, agent.Id, "raise", Math.Floor(now / 1440)) < 0.12 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 0.3 + RaiseLuck(agent))
         {
             var careerId = EconomyHomeOf(world, agent.Id)!.Employments.First((job) => job.CharacterId == agent.Id).CareerId;
-            var steps = Economy.Catalog.CAREERS.FirstOrDefault((career) => career.Id == careerId)?.Steps.Count ?? 0;
+            var steps = Careers.CareerOf(careerId)?.Steps.Count ?? 0;
             if (step + 1 < steps)
             {
                 SetEmployment(world, agent.Id, (job, _) => job == null ? (null, false) : (job with { StepIndex = step + 1, BlocksOnStep = 0 }, true));

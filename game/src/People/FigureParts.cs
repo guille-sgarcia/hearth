@@ -26,7 +26,7 @@ public sealed class FigureParts
         return new FigureParts
         {
             Person = person,
-            Posing = new Posing(person.Plan) { Skirted = look.BottomStyle is "skirt" or "mini" || look.TopStyle == "dress", Short = look.BottomStyle == "mini" && look.TopStyle != "dress", Mouth = Lips(person) },
+            Posing = new Posing(person.Plan) { Skirted = look.BottomStyle is "skirt" or "mini" || People.Outfit.Gown(look.TopStyle), Short = look.BottomStyle == "mini" && !People.Outfit.Gown(look.TopStyle), Mouth = Lips(person) },
         };
     }
 
@@ -34,6 +34,9 @@ public sealed class FigureParts
     {
         var at = Godot.Vector3.Zero; var P = p.Human.Positions; var loop = p.Human.Asset.Landmarks["lipLoop"];
         foreach (var v in loop) at += new Godot.Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]) / loop.Length;
+        // (That is their inner edge. What meets in a kiss, and what a cup goes to, stands further out: full lips more than thin ones.)
+        float front = at.Z; for (int v = 0; v < p.Human.Asset.Welded; v++) if (MathF.Abs(P[v * 3]) < 0.006f && MathF.Abs(P[v * 3 + 1] - at.Y) < 0.007f) front = MathF.Max(front, P[v * 3 + 2]);
+        at.Z += (front - at.Z) * 0.16f;
         return at;
     }
 
@@ -56,7 +59,11 @@ public sealed class FigureParts
         {
             var P = Person.Human.Positions;
             Hidden = new bool[Person.Human.Asset.Welded];
-            for (int v = 0; v < Hidden.Length; v++) Hidden[v] = covered(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+            // (Never a hand, nor a bare forearm: nothing here is a glove, but on a boy whose hands hang by his hips the shorts' own cover had a corner of
+            // each, and there was a hole in the back of the hand.)
+            bool bare = look.TopStyle is "tee" or "tank" or "dress";
+            for (int v = 0; v < Hidden.Length; v++)
+                Hidden[v] = !(Person.Major[v] is Bone.HandL or Bone.HandR || bare && Person.Major[v] is Bone.ForeL or Bone.ForeR) && covered(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
         }
         Posing.Room = new ArmRoom(Person);
         Posing.Sets = BodySets.Of(Person, Outfit.Soles, Outfit.SoleBones);

@@ -21,8 +21,15 @@ public sealed class TreePerson : JsObject
     /// <summary>The day they died, and how old they were.</summary>
     public double? Died { get; set; }
     public double? Aged { get; set; }
+    /// <summary>The age they will live to, where that is not the one their name gives (<see cref="Lifespan.LastYear"/>): somebody who came to the lane old.</summary>
+    public double? Until { get; set; }
+    /// <summary>The day they left the lane for good, alive.</summary>
+    public double? Left { get; set; }
     public List<string> Parents { get; set; } = new();
     public bool? Adopted { get; set; }
+    /// <summary>Brothers and sisters whose parents nobody here ever met, and other family (a cousin, somebody's aunt): both ways.</summary>
+    public List<string>? Siblings { get; set; }
+    public List<string>? Kin { get; set; }
     /// <summary>Whoever they made a home or had a child with, newest last.</summary>
     public List<string>? Partners { get; set; }
 }
@@ -58,6 +65,8 @@ public sealed class Infant : JsObject
     public bool Asleep { get; set; }
     /// <summary>The sim minute the crying began; null while content.</summary>
     public double? Crying { get; set; }
+    /// <summary>Since when one of their needs has been low, asleep or awake; null while none is.</summary>
+    public double? Low { get; set; }
     /// <summary>Who saw to them last, and when.</summary>
     public string? Carer { get; set; }
     public double CaredAt { get; set; }
@@ -65,9 +74,13 @@ public sealed class Infant : JsObject
     public string? Held { get; set; }
     /// <summary>How often lately someone from outside had to step in. Fades.</summary>
     public double Missed { get; set; }
+    /// <summary>That was while the player was playing another house.</summary>
+    public bool? Elsewhere { get; set; }
     /// <summary>With a relative or a friend for a day, and until when.</summary>
     public string? StaysWith { get; set; }
     public double? StaysUntil { get; set; }
+    /// <summary>That is only while everybody at home is at work (<see cref="Minding"/>): they are back as soon as somebody is.</summary>
+    public bool? Day { get; set; }
     public Traits Traits { get; set; } = new();
     public LookV2? Look { get; set; }
     /// <summary>What each carer has come to mean to them: it becomes how they feel about them.</summary>
@@ -116,6 +129,10 @@ public sealed class FamilyState : JsObject
     public string? Span { get; set; }
     public List<Keepsake> Keepsakes { get; set; } = new();
     public List<Occasion> Occasions { get; set; } = new();
+    /// <summary>Household → who is with its little ones on a working day; the last day that was seen to; and who has been told that one was left alone.</summary>
+    public Dictionary<string, Minding>? Minding { get; set; }
+    public double? MindedDay { get; set; }
+    public Dictionary<string, Neglect>? Neglect { get; set; }
     /// <summary>House id → the day it was seen to stand empty.</summary>
     public OrderedMap<double> Empty { get; set; } = new();
     /// <summary>Counts for the tree panel and the tests: born, adopted, died, came, founded.</summary>

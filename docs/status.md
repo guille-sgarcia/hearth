@@ -6,12 +6,11 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
-## Bug hunt, last round (`game/`), 25 Dec 2026
+## Routes that fit, and nights without a bed (`game/`), 2 Jan 2027
 
-- **Routes:** a route now only goes where a body gets all the way through (`Grid.GoesThrough`). Before, 416 of 2,856 routes on the lane had a gap too narrow to pass.
-- **Also fixed:** a hungry person pacing all night without eating; someone frozen in mid-walk after another was chosen; sleeping in the desk chair or on the floor; small differences between a saved and a loaded game; the money shown after a late gift.
-- **Checked:** 1,275 tests, the first-hour and no-bed play scripts, and four 28-day soaks without a fault.
-- **Open:** the safety net freed someone five times in those soaks, cause unknown; the slowest single step is about 100 to 140 ms, up from 50 to 75. Notes: `docs/soak-and-saves.md`.
+- **Routes:** a route only goes where a body gets all the way through (`Grid.GoesThrough`). In a crowded Ash House kitchen 336 of 2,832 routes had a gap too narrow to pass, and people stopped at it; now none do.
+- **No bed:** whoever sleeps on the floor finds room for the whole body and holds no plate; asleep in a chair, their eyes are shut. Script: `scripts/no-bed.txt`.
+- **Also:** somebody hungry and on the way to a meal at night is not turned round on the hour; the money shown is right at once when two purses are put together.
 
 ## Plants and furniture (25 Dec 2026)
 
@@ -35,6 +34,7 @@ The golden traces stopped being checked against the TypeScript sim at that chang
 ## Careers, skills and money (`game/`), 25 Dec 2026
 
 - **Careers** (`core/Sim/Work`, notes and the balance table in `docs/swarm/work-skills-money.md`): three posts at each workplace; standing from how shifts went; a boss and a coworker with opinions; warnings, promotions, being let go, changing jobs; small things to answer at work.
+- **The Bellows** (`core/Sim/Town/Club.cs`, notes in `docs/swarm/CLUB.md`): a gym and social club between the Green and the harbour, on the played lane. Day entry or a week's membership, two treadmills, bike, bench, dumbbells, bar, punch bag and mats, showers, a lounge, and a club evening on Thursdays. Residents go by their own wish, and you can ask someone along. Treadmill, weights and better mats are on the build shelf. Training plays the general exercise movement until its own clips exist.
 - **Skills:** nine, by doing or by paid lessons, with a perk at each level.
 - **Trade and upkeep:** paintings, songs, herbs, carvings, preserves and stories to a dealer or the Saturday market; repairs for neighbours; things wear, break and get mended; three standards of living; rates on large purses.
 - **Balance, 28 days, 5 seeds:** two earners who save end near 800 marks (1,870 before). A poor single who only spends stays near 0.
@@ -553,7 +553,7 @@ Building now changes how people live. The details are in the README's Build sect
 - Baked furniture can't be moved or cleared, and built pieces don't block walking.
 - Baked houses' windows for scoring are estimated from the lane layout.
 - Plants don't get thirsty. Watering and dancing have no animations of their own.
-- Finishes tint props by material name, so a new prop needs wood or fabric in its material names.
+- ~~Finishes tint props by material name, so a new prop needs wood or fabric in its material names.~~ Since 1 January 2027 each model says which of its materials a swatch paints (`docs/MODEL-STANDARD.md`); the older models are looked up in one table (`game/src/Build/OlderPaint.cs`), and `art/fittings/paint-words.json` holds every piece to its words.
 
 ## Living world in `game/`, 19 Dec 2026
 

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -37,6 +38,11 @@ public partial class BuildPreview : Node3D
     int _frame;
     int _settled = -1;
     bool _entered;
+    int _perfStage;
+    int _perfTick;
+    long _perfLastTicks;
+    long _perfAllocStart;
+    readonly List<double> _perfMs = new();
 
     public override void _Ready()
     {
@@ -94,22 +100,78 @@ public partial class BuildPreview : Node3D
             if (_frame < 2) return;
             var view = GetNode<LaneView>("LaneView");
             if (_args.GetValueOrDefault("furnish") == "early") Furnish();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             _build.Enter(_world, GetNode<Camera3D>("PlayCamera"), view);
+            sw.Stop();
             _entered = true;
-            GD.Print($"[build] entered: {_world.Building.Walls.Count} walls, {_world.Building.Roofs.Count} roofs, {_world.Building.Stairs.Count} stairs, money {_build.Money}");
+            GD.Print($"[build] entered in {sw.Elapsed.TotalMilliseconds:0.0} ms: {_world.Building.Walls.Count} walls, {_world.Building.Roofs.Count} roofs, {_world.Building.Stairs.Count} stairs, money {_build.Money}");
             return;
         }
+        if (_args.ContainsKey("verify-gate"))
+        {
+            RunGateVerification();
+            return;
+        }
+        if (_args.ContainsKey("check-thumbs"))
+        {
+            RunThumbAudit();
+            return;
+        }
+        if (_args.ContainsKey("perf"))
+        {
+            StepPerf();
+            return;
+        }
+        if (_args.ContainsKey("cost"))
+            RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         if (_script.Step()) return;
         if (_args.GetValueOrDefault("furnish") == "late") Furnish();
         if (_shot == null) return;
         if (_build.Hud.Pictures.Busy) return;
         if (_settled < 0) _settled = _frame;
         if (_frame - _settled < _settle) return;
+        if (_args.ContainsKey("cost"))
+        {
+            var rid = GetViewport().GetViewportRid();
+            var gpuMs = RenderingServer.ViewportGetMeasuredRenderTimeGpu(rid);
+            var cpuMs = RenderingServer.ViewportGetMeasuredRenderTimeCpu(rid);
+            GD.Print($"[build-cost] shelf_glass_draws={_build.Hud.CountShelfGlassDraws()} total_draws={RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} gpu_ms={gpuMs:0.00} cpu_ms={cpuMs:0.00}");
+        }
+        if (_args.ContainsKey("fit"))
+            foreach (var fault in _build.Hud.Fit()) GD.Print($"OVERFLOW build: {fault}");
         Save(_shot);
         GetTree().Quit();
-        var pid = OS.GetProcessId();
-        _ = System.Threading.Tasks.Task.Delay(20000).ContinueWith(_ => OS.Kill(pid));
+        WayOut.EndIn(20);
         _shot = null;
+    }
+
+    bool _thumbAuditRunning;
+    async void RunThumbAudit()
+    {
+        if (_thumbAuditRunning) return;
+        _thumbAuditRunning = true;
+        var all = Cards.AllSearchable().ToList();
+        int ok = 0, fail = 0;
+        var failures = new List<string>();
+        foreach (var c in all)
+        {
+            Texture2D? got = null;
+            bool done = false;
+            _build.Hud.Pictures.Request(c, (tex) => { got = tex; done = true; });
+            while (!done) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (got == null) continue; // Non-3D card without mesh/chip
+            var img = got.GetImage();
+            var fault = img != null ? Thumbs.AuditImage(img, c.Id) : "null image";
+            if (fault == null) ok++;
+            else
+            {
+                fail++;
+                failures.Add($"{c.Id}: {fault}");
+                GD.Print($"[thumbs] FAIL {c.Id}: {fault}");
+            }
+        }
+        GD.Print($"[thumbs] SUMMARY: {ok} passed, {fail} failed (of {all.Count} cards)");
+        WayOut.Quit(GetTree(), fail == 0 ? 0 : 1);
     }
 
     void Furnish()
@@ -126,6 +188,90 @@ public partial class BuildPreview : Node3D
     {
         GetViewport().GetTexture().GetImage().SavePng(path);
         GD.Print($"[build] saved {path}");
+    }
+
+    void StepPerf()
+    {
+        if (_perfStage == 0)
+        {
+            if (_build.Hud.Pictures.Busy || _frame < 25) return;
+            BeginPerfStage(1);
+            return;
+        }
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (_perfTick > 0)
+            _perfMs.Add((now - _perfLastTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+        _perfLastTicks = now;
+        _perfTick++;
+
+        switch (_perfStage)
+        {
+            case 1: // Build still (100 frames)
+                if (_perfTick > 100)
+                {
+                    ReportPerf("build_still");
+                    _build.Choose("loveseat");
+                    var pt = _build.ScreenOf(new Vec2(7.8, 5.6));
+                    Input.ParseInputEvent(new InputEventMouseMotion { Position = pt, GlobalPosition = pt });
+                    BeginPerfStage(15); // 10 settle frames so initial check lands before measuring stationary slip
+                }
+                break;
+            case 15:
+                if (_perfTick > 10) BeginPerfStage(2);
+                break;
+            case 2: // Stationary sofa slip (100 frames)
+                if (_perfTick > 100)
+                {
+                    ReportPerf("stationary_sofa_slip");
+                    BeginPerfStage(3);
+                }
+                break;
+            case 3: // Moving sofa ghost across floor (95 frames)
+                var t = _perfTick / 95.0;
+                var mx = 5.5 + 4.5 * Math.Sin(t * Math.PI * 2);
+                var mz = 4.5 + 1.8 * Math.Cos(t * Math.PI * 2);
+                var mpt = _build.ScreenOf(new Vec2(mx, mz));
+                Input.ParseInputEvent(new InputEventMouseMotion { Position = mpt, GlobalPosition = mpt });
+                if (_perfTick > 95)
+                {
+                    ReportPerf("moving_sofa_ghost");
+                    _build.ClearHand();
+                    BeginPerfStage(4);
+                }
+                break;
+            case 4: // Shelf paging across categories & pages (120 frames)
+                if (_perfTick % 15 == 1)
+                {
+                    var cats = Cards.Categories;
+                    _build.ShowCategory(cats[(_perfTick / 15) % cats.Length].Id);
+                }
+                if (_perfTick > 120)
+                {
+                    ReportPerf("shelf_paging");
+                    foreach (var fault in _build.Hud.Fit()) GD.Print($"OVERFLOW perf_end: {fault}");
+                    GetTree().Quit();
+                }
+                break;
+        }
+    }
+
+    void BeginPerfStage(int stage)
+    {
+        _perfStage = stage;
+        _perfTick = 0;
+        _perfMs.Clear();
+        _perfLastTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+        _perfAllocStart = GC.GetAllocatedBytesForCurrentThread();
+    }
+
+    void ReportPerf(string name)
+    {
+        var allocKb = (GC.GetAllocatedBytesForCurrentThread() - _perfAllocStart) / 1024.0 / Math.Max(1, _perfMs.Count);
+        _perfMs.Sort();
+        double Pct(double p) => _perfMs.Count == 0 ? 0 : _perfMs[Math.Clamp((int)Math.Floor((_perfMs.Count - 1) * p), 0, _perfMs.Count - 1)];
+        var over8 = _perfMs.Count((ms) => ms > 8.0);
+        var over25 = _perfMs.Count((ms) => ms > 25.0);
+        GD.Print($"[perf] {name}: frames={_perfMs.Count} median={Pct(0.5):0.00}ms p95={Pct(0.95):0.00}ms worst={Pct(1.0):0.00}ms >8ms={over8} >25ms={over25} alloc={allocKb:0.0}KB/frame");
     }
 
 }

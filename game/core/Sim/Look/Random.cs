@@ -82,7 +82,18 @@ public static class LookRandom
         var hair = cat.Sets["hair"];
         var natural = hair.Where((s) => LookData.NATURAL_HAIR.Contains(s.Hex)).ToList();
         var fashion = hair.Where((s) => !LookData.NATURAL_HAIR.Contains(s.Hex)).ToList();
-        var list = LookDefaults.Chance(next, 0.87) || fashion.Count == 0 ? natural : fashion;
+        bool native = cat == LookData.CATALOGUE;
+        var list = LookDefaults.Chance(next, native ? 0.97 : 0.87) || fashion.Count == 0 ? natural : fashion;
+        if (native && list == natural && natural.Count > 0)
+        {
+            // The swatches include several pale blondes and greys for editing.
+            // Giving each equal odds makes these dominate a small cast.
+            var shade = LookDefaults.Weighted(next, natural, s => LookColour.HexToHsl(s.Hex).L switch
+            {
+                > 0.7 => 0.12, > 0.5 => 0.4, _ => 1
+            });
+            return new HairColor { Base = shade!.Hex };
+        }
         return new HairColor { Base = LookDefaults.OneOf(next, list.Count > 0 ? list : hair).Hex };
     }
 
@@ -216,7 +227,7 @@ public static class LookRandom
         a.Frame == b.Frame && a.WearPref == b.WearPref && ReferenceEquals(a.Shape, b.Shape) && ReferenceEquals(a.Skin, b.Skin)
         && ReferenceEquals(a.Eyes, b.Eyes) && ReferenceEquals(a.Hair, b.Hair) && ReferenceEquals(a.HairColor, b.HairColor)
         && ReferenceEquals(a.Brows, b.Brows) && ReferenceEquals(a.FacialHair, b.FacialHair) && ReferenceEquals(a.Makeup, b.Makeup)
-        && ReferenceEquals(a.Details, b.Details) && ReferenceEquals(a.Tattoos, b.Tattoos) && ReferenceEquals(a.Piercings, b.Piercings);
+        && ReferenceEquals(a.Details, b.Details) && ReferenceEquals(a.Tattoos, b.Tattoos) && ReferenceEquals(a.Piercings, b.Piercings) && a.Head == b.Head;
 
     /// <summary>
     /// Re-roll `parts` of the look. `keep` names padlocked parts: a kept part survives even where a

@@ -1,0 +1,31 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_ohn5j"]
+code = "shader_type spatial;
+render_mode cull_disabled, depth_draw_never, shadows_disabled;
+uniform float amount = 0.0;
+uniform float veil = 0.0;
+varying vec3 at;
+void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz; }
+float grain(vec2 p) { return fract(sin(dot(floor(p), vec2(12.98, 78.23))) * 43758.5); }
+float cloud(vec2 p) {
+	vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(grain(i), grain(i + vec2(1.0, 0.0)), f.x), mix(grain(i + vec2(0.0, 1.0)), grain(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+	vec2 q = vec2(at.x + at.z, at.y);
+	float lane = grain(vec2(q.x * 38.0, 3.0));
+	float run = step(0.84, lane) * smoothstep(0.0, 0.02, fract(q.y * 0.6 + TIME * 0.09 + lane * 9.0) - 0.45);
+	float body = smoothstep(0.25, 0.25 + 0.35, q.y) * smoothstep(1.42 + 0.12, 1.42 - 0.15, q.y);
+	float fog = amount * (mix(0.42, 0.88, body * veil) + 0.22 * (cloud(q * 7.0) - 0.5)) * (1.0 - 0.22 * run);
+	ALBEDO = mix(vec3(0.72, 0.80, 0.82), vec3(0.90, 0.94, 0.95), fog);
+	ROUGHNESS = mix(0.06, 0.55, fog);
+	SPECULAR = 0.5;
+	ALPHA = clamp(max(0.16, fog), 0.0, 0.92);
+}"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_ohn5j")
+shader_parameter/amount = null
+shader_parameter/veil = null

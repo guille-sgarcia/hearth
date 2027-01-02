@@ -35,14 +35,16 @@ public static class Stories
 
     /// <summary>
     /// Top of the full-height walls on a story. Fences and rails stay out of it.
-    /// A run set above the story module does not lift the floor.
+    /// Include the measured lift of the adopted exterior, including copies above it.
+    /// A taller decorative run still does not lift the floor.
     /// </summary>
     public static double StoryWallHeight(HouseholdModel model, double story)
     {
         double top = 0;
+        var exteriorTop = GROUND_WALL_TOP + LaneOpenings.Lift(model.AdoptedStructureId ?? "");
         foreach (var wall in model.Walls)
         {
-            if (StoryOf(wall.Story) != story || wall.Height < 2 || wall.Height > GROUND_WALL_TOP) continue;
+            if (StoryOf(wall.Story) != story || wall.Height < 2 || wall.Height > (wall.Exterior == null ? GROUND_WALL_TOP : exteriorTop)) continue;
             top = Math.Max(top, wall.Height);
         }
         return top > 0 ? top : STORY_HEIGHT;
@@ -206,9 +208,8 @@ public static class Stories
         return Math.Min(14, Math.Max(0.8, meet));
     }
 
-    private static RoofSpan RoofOver(HouseholdModel model, Room room, double foundation)
+    private static RoofSpan RoofOver(HouseholdModel model, Room room, (double MinX, double MaxX, double MinZ, double MaxZ) box, double foundation)
     {
-        var box = Bounds(room.Polygon);
         var width = Math.Max(1.2, box.MaxX - box.MinX);
         var depth = Math.Max(1.2, box.MaxZ - box.MinZ);
         var alongX = width >= depth;
@@ -242,46 +243,132 @@ public static class Stories
     }
 
     /// <summary>
-    /// The highest story that has walls wears the roof. A new story lifts that roof
-    /// with the walls. Lower auto roofs come off so the ceiling is the floor above.
+    /// Every closed room has a roof or a floor over it. A new story takes the generated roof off the rooms under it and gets one that looks
+    /// the same; what it leaves uncovered (a wing beside it, the rest of a longer room) keeps a roof or gets its own.
     /// </summary>
     public static HouseholdModel CoverClosedRooms(HouseholdModel model)
     {
-        var next = Model.CloneModel(model);
-        var present = Rooms.StoriesOf(next).Where((story) => next.Walls.Any((wall) => StoryOf(wall.Story) == story)).ToList();
+        var cursor = Model.CloneModel(model);
+        cursor.Roofs ??= new List<RoofSpan>();
+        var present = Rooms.StoriesOf(cursor).Where((story) => cursor.Walls.Any((wall) => StoryOf(wall.Story) == story)).ToList();
         var top = present.Count > 0 ? JsMath.Max(present) : 0;
-        var foundation = next.Foundation?.Height ?? 0;
-        next.Roofs = (next.Roofs ?? new List<RoofSpan>()).Where((roof) => roof.RoomId == null || StoryOf(roof.Story) == top).ToList();
-        foreach (var roof in next.Roofs)
+        var foundation = cursor.Foundation?.Height ?? 0;
+        var rooms = present.Append(top).Distinct().ToDictionary((story) => story, (story) => Rooms.DeriveRooms(cursor, story));
+        List<Room> Above(double story) => rooms.Where((one) => one.Key > story).SelectMany((one) => one.Value).ToList();
+
+        bool Misfit(RoofSpan roof)
+        {
+            var story = StoryOf(roof.Story);
+            if (rooms.GetValueOrDefault(story)?.FirstOrDefault((one) => one.Id == roof.RoomId) is not { } room) return false;
+            return Area(RoofBox(roof)) < Area(Bounds(room.Polygon)) * 0.95 &&
+                !Uncovered(room, Above(story)).Any((part) => Math.Abs(Area(RoofBox(RoofOver(cursor, room, part.Box, foundation))) - Area(RoofBox(roof))) < 0.05);
+        }
+
+        // A generated roof stays while nothing stands on it. One that a higher story stands in, or whose own story is gone, comes off,
+        // and so does one laid over the rest of a room beside a story that has changed since.
+        var taken = cursor.Roofs.Where((roof) => roof.RoomId != null && (StoryOf(roof.Story) > top ||
+            Above(StoryOf(roof.Story)).Any((room) => Meet(RoofBox(roof), Bounds(room.Polygon))) || Misfit(roof))).ToList();
+        cursor.Roofs = cursor.Roofs.Where((roof) => !taken.Contains(roof)).ToList();
+        foreach (var roof in cursor.Roofs)
         {
             if (roof.RoomId == null) continue;
-            roof.Eave = EaveFor(next, top, foundation);
             JsJson.AddKey(roof, "story");
-            roof.Story = top;
+            roof.Story = StoryOf(roof.Story);
+            roof.Eave = EaveFor(cursor, roof.Story.Value, foundation);
         }
-        var cursor = next;
-        foreach (var room in Rooms.DeriveRooms(cursor, top))
+        foreach (var (story, list) in rooms.OrderByDescending((one) => one.Key))
         {
-            var center = Geom.Centroid(room.Polygon);
-            var covered = (cursor.Roofs ?? new List<RoofSpan>()).Any((roof) => StoryOf(roof.Story) == top && RoofCovers(roof, center));
-            if (covered) continue;
-            var span = RoofOver(cursor, room, foundation);
-            // Never reuse a roof id (a save's `roof-room-0` may still stand over another room).
-            var ids = new HashSet<string>((cursor.Roofs ?? new List<RoofSpan>()).Select((roof) => roof.Id), StringComparer.Ordinal);
-            for (var n = 2; ids.Contains(span.Id); n += 1) span.Id = $"roof-{room.Id}-{n}";
-            var added = Validate.TryAddRoof(cursor, span);
-            if (added.Ok)
+            var above = Above(story);
+            foreach (var room in list)
             {
-                cursor = added.Value;
-                var roof = cursor.Roofs.FirstOrDefault((item) => item.Id == span.Id);
-                if (roof != null && roof.Paid == null)
+                foreach (var part in Uncovered(room, above))
                 {
-                    JsJson.AddKey(roof, "paid");
-                    roof.Paid = Cost.RoofPrice(roof);
+                    var middle = part.Whole ? Geom.Centroid(room.Polygon) : new Vec2((part.Box.MinX + part.Box.MaxX) / 2, (part.Box.MinZ + part.Box.MaxZ) / 2);
+                    // (A roof laid by hand counts wherever the player laid it.)
+                    if (cursor.Roofs.Any((roof) => (StoryOf(roof.Story) == story || story < top && roof.RoomId == null && StoryOf(roof.Story) > story) && RoofCovers(roof, middle))) continue;
+                    var span = RoofOver(cursor, room, part.Box, foundation);
+                    // It goes on as the roof it had looked.
+                    if (taken.FirstOrDefault((roof) => RoofCovers(roof, middle)) is { } before)
+                    {
+                        (span.Covering, span.Form) = (before.Covering, before.Form);
+                        if (before.Color != null)
+                        {
+                            JsJson.AddKey(span, "color");
+                            span.Color = before.Color;
+                        }
+                    }
+                    // Never reuse a roof id (a save's `roof-room-0` may still stand over another room).
+                    var ids = new HashSet<string>(cursor.Roofs.Select((roof) => roof.Id), StringComparer.Ordinal);
+                    for (var n = 2; ids.Contains(span.Id); n += 1) span.Id = $"roof-{room.Id}-{n}";
+                    var added = Validate.TryAddRoof(cursor, span);
+                    if (!added.Ok) continue;
+                    cursor = added.Value;
+                    var laid = cursor.Roofs.FirstOrDefault((item) => item.Id == span.Id);
+                    if (laid != null && laid.Paid == null)
+                    {
+                        JsJson.AddKey(laid, "paid");
+                        laid.Paid = Cost.RoofPrice(laid);
+                    }
                 }
             }
         }
         return cursor;
+    }
+
+    private static (double MinX, double MaxX, double MinZ, double MaxZ) RoofBox(RoofSpan roof)
+    {
+        var alongX = Math.Abs(roof.B.X - roof.A.X) >= Math.Abs(roof.B.Z - roof.A.Z);
+        var half = roof.Depth / 2;
+        return alongX
+            ? (Math.Min(roof.A.X, roof.B.X), Math.Max(roof.A.X, roof.B.X), roof.A.Z - half, roof.A.Z + half)
+            : (roof.A.X - half, roof.A.X + half, Math.Min(roof.A.Z, roof.B.Z), Math.Max(roof.A.Z, roof.B.Z));
+    }
+
+    private static double Area((double MinX, double MaxX, double MinZ, double MaxZ) box) => (box.MaxX - box.MinX) * (box.MaxZ - box.MinZ);
+
+    /// <summary>Whether two footprints share more than the width of a wall.</summary>
+    private static bool Meet((double MinX, double MaxX, double MinZ, double MaxZ) a, (double MinX, double MaxX, double MinZ, double MaxZ) b) =>
+        Math.Min(a.MaxX, b.MaxX) - Math.Max(a.MinX, b.MinX) > 0.3 && Math.Min(a.MaxZ, b.MaxZ) - Math.Max(a.MinZ, b.MinZ) > 0.3;
+
+    /// <summary>The parts of a room that no room of a higher story stands on: all of it, or the rectangles that are left.</summary>
+    private static IEnumerable<((double MinX, double MaxX, double MinZ, double MaxZ) Box, bool Whole)> Uncovered(Room room, List<Room> above)
+    {
+        var box = Bounds(room.Polygon);
+        var near = above.Where((one) => Meet(box, Bounds(one.Polygon))).ToList();
+        if (near.Count == 0)
+        {
+            yield return (box, true);
+            yield break;
+        }
+        // (Cut along every corner: each cell is then all open or all covered.)
+        List<double> Cuts(Func<Vec2, double> axis, double min, double max) =>
+            near.Prepend(room).SelectMany((one) => one.Polygon.Select(axis)).Append(min).Append(max).Where((at) => at >= min && at <= max)
+                .OrderBy((at) => at).Aggregate(new List<double>(), (list, at) => { if (list.Count == 0 || at - list[^1] > 0.05) list.Add(at); return list; });
+        var xs = Cuts((point) => point.X, box.MinX, box.MaxX);
+        var zs = Cuts((point) => point.Z, box.MinZ, box.MaxZ);
+        var open = new bool[Math.Max(0, xs.Count - 1), Math.Max(0, zs.Count - 1)];
+        for (var i = 0; i + 1 < xs.Count; i++)
+            for (var j = 0; j + 1 < zs.Count; j++)
+            {
+                var at = new Vec2((xs[i] + xs[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2);
+                open[i, j] = Geom.PointInPolygon(at, room.Polygon) && !near.Any((one) => Geom.PointInPolygon(at, one.Polygon));
+            }
+        while (true)
+        {
+            // The largest rectangle of open cells, then the next.
+            (double Area, int I0, int I1, int J0, int J1) best = (0, 0, 0, 0, 0);
+            for (var i0 = 0; i0 + 1 < xs.Count; i0++)
+                for (var j0 = 0; j0 + 1 < zs.Count; j0++)
+                    for (var i1 = i0; i1 + 1 < xs.Count && open[i1, j0]; i1++)
+                        for (var j1 = j0; j1 + 1 < zs.Count && Enumerable.Range(i0, i1 - i0 + 1).All((i) => open[i, j1]); j1++)
+                            if ((xs[i1 + 1] - xs[i0]) * (zs[j1 + 1] - zs[j0]) is var area && area > best.Area + 1e-6) best = (area, i0, i1, j0, j1);
+            if (best.Area <= 0) yield break;
+            for (var i = best.I0; i <= best.I1; i++)
+                for (var j = best.J0; j <= best.J1; j++) open[i, j] = false;
+            var part = (xs[best.I0], xs[best.I1 + 1], zs[best.J0], zs[best.J1 + 1]);
+            // (Less than a wall's width is the wall.)
+            if (part.Item2 - part.Item1 > 0.3 && part.Item4 - part.Item3 > 0.3) yield return (part, false);
+        }
     }
 
     /// <summary>Copy the room a stair sits in onto the story it opens, then cover the top.</summary>
@@ -292,28 +379,109 @@ public static class Stories
         {
             var from = StoryOf(stair.Story);
             var to = DestinationStory(stair);
-            var room = Rooms.DeriveRooms(next, from).FirstOrDefault((item) =>
-            {
-                var box = Bounds(item.Polygon);
-                return stair.Position.X > box.MinX && stair.Position.X < box.MaxX && stair.Position.Z > box.MinZ && stair.Position.Z < box.MaxZ;
-            });
+            var rooms = Rooms.DeriveRooms(next, from);
+            var room = RoomOf(rooms, stair);
             if (room == null) continue;
             var hasStory = next.Walls.Any((wall) => StoryOf(wall.Story) == to && WallBoundsRoom(wall, room));
             if (hasStory) continue;
-            foreach (var wall in next.Walls.ToList())
-            {
-                if (StoryOf(wall.Story) != from || !WallBoundsRoom(wall, room)) continue;
-                var copy = wall with { Id = $"{wall.Id}@{JsMath.Str(to)}" };
-                JsJson.AddKey(copy, "story");
-                copy.Story = to;
-                JsJson.AddKey(copy, "paid");
-                copy.Paid = 0;
-                if (Geom.Dist(copy.A, copy.B) < 0.35) continue;
-                var added = Validate.TryAddWall(next, copy);
-                if (added.Ok) next = added.Value;
-            }
+            foreach (var wall in RaisedWalls(next, rooms, room, from)) next = Raised(next, wall, to);
         }
         return CoverClosedRooms(next);
+    }
+
+    private static Room? RoomOf(List<Room> rooms, StairRun stair) => rooms.FirstOrDefault((item) =>
+    {
+        var box = Bounds(item.Polygon);
+        return stair.Position.X > box.MinX && stair.Position.X < box.MaxX && stair.Position.Z > box.MinZ && stair.Position.Z < box.MaxZ;
+    });
+
+    private static HouseholdModel Raised(HouseholdModel model, WallSegment wall, double to)
+    {
+        var copy = Cost.WithPaid(wall with { Id = $"{wall.Id}@{JsMath.Str(to)}" }, 0);
+        JsJson.AddKey(copy, "story");
+        copy.Story = to;
+        if (Geom.Dist(copy.A, copy.B) < 0.35) return model;
+        var added = Validate.TryAddWall(model, copy);
+        return added.Ok ? added.Value : model;
+    }
+
+    /// <summary>
+    /// The walls that close the story over a room: its own. Where one of them runs on past the room (an outer wall that a partition meets),
+    /// the story takes in the rooms further along it as well, and the partitions between them stay below.
+    /// </summary>
+    private static List<WallSegment> RaisedWalls(HouseholdModel model, List<Room> rooms, Room room, double from)
+    {
+        var walls = model.Walls.Where((wall) => StoryOf(wall.Story) == from && Geom.Dist(wall.A, wall.B) >= 0.35).ToList();
+        var own = walls.Where((wall) => WallBoundsRoom(wall, room)).ToList();
+        if (walls.All((wall) => own.Contains(wall) || Sides(wall, new List<Room> { room }) == (false, false))) return own;
+        var story = new List<Room> { room };
+        for (var grown = true; grown;)
+        {
+            grown = false;
+            foreach (var wall in walls)
+            {
+                var (left, right) = Sides(wall, story);
+                // (A wall with the story on both sides is a partition in it already.)
+                if (left == right) continue;
+                foreach (var other in rooms.Where((one) => !story.Contains(one)).ToList())
+                {
+                    var there = Sides(wall, new List<Room> { other });
+                    if (left ? !there.Left : !there.Right) continue;
+                    story.Add(other);
+                    grown = true;
+                }
+            }
+        }
+        return walls.Where((wall) => Sides(wall, story) is var (left, right) && left != right).ToList();
+    }
+
+    /// <summary>On which sides of a wall these rooms lie, anywhere along it.</summary>
+    private static (bool Left, bool Right) Sides(WallSegment wall, List<Room> rooms)
+    {
+        var length = Geom.Dist(wall.A, wall.B);
+        double ux = (wall.B.X - wall.A.X) / length, uz = (wall.B.Z - wall.A.Z) / length;
+        bool left = false, right = false;
+        for (var at = 0.25; at < length - 0.1; at += 0.25)
+        {
+            var point = new Vec2(wall.A.X + ux * at, wall.A.Z + uz * at);
+            left |= rooms.Any((room) => Geom.PointInPolygon(new Vec2(point.X - uz * 0.25, point.Z + ux * 0.25), room.Polygon));
+            right |= rooms.Any((room) => Geom.PointInPolygon(new Vec2(point.X + uz * 0.25, point.Z - ux * 0.25), room.Polygon));
+        }
+        return (left, right);
+    }
+
+    /// <summary>
+    /// A house saved while a second story took the roofs off the rooms beside it, and a stair left the story over it open where an outer
+    /// wall ran on: both are put right, for nothing. A story whose walls the player has changed since is left as it is.
+    /// Call it once for such a save, not at every load: a roof the player takes off stays off.
+    /// </summary>
+    public static HouseholdModel CloseOldStories(HouseholdModel model)
+    {
+        if (!model.Walls.Any((wall) => StoryOf(wall.Story) > 0)) return model;
+        var next = Model.CloneModel(model);
+        Rooms.MigrateRoomIds(next);
+        foreach (var stair in model.Stairs)
+        {
+            var from = StoryOf(stair.Story);
+            var to = DestinationStory(stair);
+            var rooms = Rooms.DeriveRooms(next, from);
+            if (to <= from || RoomOf(rooms, stair) is not { } room || RoomOf(Rooms.DeriveRooms(next, to), stair) != null) continue;
+            string Up(WallSegment wall) => $"{wall.Id}@{JsMath.Str(to)}";
+            var left = next.Walls.Where((wall) => StoryOf(wall.Story) == to).ToList();
+            var copied = next.Walls.Where((wall) => StoryOf(wall.Story) == from && WallBoundsRoom(wall, room) && Geom.Dist(wall.A, wall.B) >= 0.35).ToList();
+            var untouched = left.Count == copied.Count && copied.All((wall) => left.Any((one) => one.Id == Up(wall) && one.A == wall.A && one.B == wall.B));
+            if (!untouched) continue;
+            var raised = RaisedWalls(next, rooms, room, from);
+            // (The partitions it had put up there stood alone, with no door through them.)
+            if (!next.Furniture.Any((piece) => StoryOf(piece.Story) == to)) next.Walls.RemoveAll((wall) => StoryOf(wall.Story) == to && !raised.Any((one) => Up(one) == wall.Id) && !next.Openings.Any((opening) => opening.WallId == wall.Id));
+            foreach (var wall in raised)
+                if (!next.Walls.Any((one) => one.Id == Up(wall))) next = Raised(next, wall, to);
+        }
+        var had = next.Roofs.Select((roof) => roof.Id).ToHashSet(StringComparer.Ordinal);
+        var covered = CoverClosedRooms(next);
+        var added = covered.Roofs.Where((roof) => !had.Contains(roof.Id)).ToList();
+        foreach (var roof in added) roof.Paid = 0;
+        return added.Count > 0 || covered.Walls.Count != model.Walls.Count ? covered : model;
     }
 
     public static Vec2? RoomCenter(HouseholdModel model, string roomId)

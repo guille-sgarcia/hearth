@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Hearth.Anim;
+using Hearth.Core.Sim;
 
 namespace Hearth.People;
 
@@ -31,7 +32,18 @@ public partial class Person
     public string? HeldOwner { get; set; }
 
     /// <summary>The skin of the baby in arms (hex). Set it before <see cref="Held"/>.</summary>
-    public string? HeldSkin { get; set; }
+    public string? HeldSkin
+    {
+        get => _heldSkin;
+        set
+        {
+            if (value == _heldSkin) return;
+            _heldSkin = value;
+            // (Another baby on the same arm: a loaded day's, or a brother's.)
+            if (value != null && _held == "baby" && _heldNode != null && IsInstanceValid(_heldNode)) Bundle.Tint(_heldNode, value);
+        }
+    }
+    string? _heldSkin;
 
     static readonly Dictionary<string, Material> _cloths = new();
 
@@ -131,16 +143,42 @@ public partial class Person
         _heldNode.GlobalBasis = _heldLevel ? turn.Scaled(_heldNode.GlobalBasis.Scale) : turn;
     }
 
+    static readonly Queue<string> _ahead = new();
+    static readonly HashSet<string> _asked = new();
+
+    /// <summary>
+    /// Have the things these acts are done with ready by the time somebody is there. Asked for when they set off, and only then:
+    /// all there are at once are 130 MB and some fifty pipelines, most of them for nobody.
+    /// </summary>
+    public static void Fetch(IEnumerable<Act> acts)
+    {
+        foreach (var act in acts)
+            foreach (var move in act.Moves)
+                foreach (var tool in move.With)
+                    if (Tools.For(tool).Model is var model && _asked.Add(model)) _ahead.Enqueue(model);
+    }
+
+    /// <summary>
+    /// The next of the things asked for: read from the disk, and the copy it is drawn by from afar made. One step a frame, on
+    /// the main thread. Never on a thread of ours: Godot binds what is loaded to C# in two steps, and a second thread that
+    /// comes for the same file between them ends the game (once in forty starts).
+    /// </summary>
+    public static void FetchNext()
+    {
+        if (!_ahead.TryPeek(out var model)) return;
+        // (Read in one frame, its copy made in the next: the first of all is slow at both.)
+        if (!_heldScenes.ContainsKey(model)) { HeldScene(model); return; }
+        _ahead.Dequeue();
+        if (HeldScene(model) is { } scene) { var one = scene.Instantiate<Node3D>(); one.Transform = Transform3D.Identity; Farther(one, model); one.Free(); }
+    }
+
     static PackedScene? HeldScene(string model)
     {
-        lock (_heldScenes)
-        {
-            if (_heldScenes.TryGetValue(model, out var known)) return known;
-            var path = "res://models/" + model;
-            var scene = ResourceLoader.Exists(path) ? GD.Load<PackedScene>(path) : null;
-            if (scene == null) GD.PushWarning($"held: no {path} (run tools/sync-models.sh)");
-            _heldScenes[model] = scene;
-            return scene;
-        }
+        MainThread.Only(model);
+        if (_heldScenes.TryGetValue(model, out var known)) return known;
+        var path = "res://models/" + model;
+        var scene = ResourceLoader.Exists(path) ? GD.Load<PackedScene>(path) : null;
+        if (scene == null) GD.PushWarning($"held: no {path} (run tools/sync-models.sh)");
+        return _heldScenes[model] = scene;
     }
 }

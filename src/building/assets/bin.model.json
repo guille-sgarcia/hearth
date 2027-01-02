@@ -1,0 +1,19 @@
+{
+  "class": "accessory",
+  "source": "art/fittings/appliances.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "tread": [
+      0,
+      0.037,
+      0.196
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "bin",
+  "front": "+Z"
+}

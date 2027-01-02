@@ -2,14 +2,17 @@
 # Every kind of alert pressed, a line over someone's head, and a household member's Now stopped.
 expect open Guide
 given still mira
+given autonomy mira off
 given at mira 10.6,5.4
+# (Left to himself he goes and eats, and somebody eating is not starving.)
 given still jonah
+given autonomy jonah off
 given at jonah 9.4,4.6
 see 10,5,0.6,0.95,9
 
-# A line over a live person.
+# A line over a live person. (It is said over the one the player is not.)
 given bond jonah 9
-expect pop mira
+expect pop jonah
 shot script-6-pop.png
 
 # The household.
@@ -21,7 +24,8 @@ given need jonah hunger 4
 click hud Jonah is starving
 expect near jonah
 expect card Jonah
-click hud Put it away
+key Escape
+click hud Dismiss
 given need jonah hunger 90
 expect not alert hunger:jonah
 key Space
@@ -29,14 +33,20 @@ expect pace 1
 
 see 24,2
 given need mira energy 3
-click hud Mira can hardly stand
-expect near mira
+# (The played one has a tile and the orange pill for it, and no alert.)
+expect not text Mira can hardly stand
+expect text Tired
 given need mira energy 90
 
+# (A question waiting beside it would fold the letter away at this size.)
+given question none
 given arrears 6
 expect alert rent
-click hud marks of rent unpaid
-expect near mira
+wait 10
+click hud Open the purse
+expect open PursePanel
+key Escape
+expect not open PursePanel
 given arrears 0
 
 given guest adele
@@ -47,31 +57,40 @@ expect near adele
 shot script-7-guest.png
 click empty
 
-# Three at once with the town board open, and the guide.
+# Three at once with the week open, and the guide.
 given need jonah hunger 4
 given need mira energy 3
 given arrears 6
 expect alert rent
+wait 10
 key N
 wait 4
-expect clear Aside Board
+expect open Week
+expect clear Week Who
 shot script-8-crowded.png
 key N
+expect not open Week
+expect clear Aside PanelBar
 given need jonah hunger 90
 given need mira energy 90
 given arrears 0
 
 # Stop what someone in the household does.
+# (Someone with no will of their own does not step aside on his way there either.)
+given autonomy mira full
+given autonomy jonah full
 given still jonah
+# (Left to himself he may get up to ask for something before he is clicked.)
+given autonomy jonah off
 given use jonah ash-television watch
 expect doing jonah ash-television
 see person jonah
 click person jonah
 expect card Jonah
-expect text NOW
+expect text Stop
 shot script-9-now.png
 click hud ActionCard/Stop
 expect not doing jonah ash-television
 # The guide can be put away for good.
-click hud Guide/Skip
+click hud GuideLine/Skip
 expect guide gone

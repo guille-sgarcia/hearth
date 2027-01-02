@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Box = Hearth.Core.Sim.Box;
 using SimLayout = Hearth.Core.Sim.Layout;
 
@@ -93,17 +94,6 @@ public static class Reach
     }
 
     static Vec2 Lerp(Vec2 a, Vec2 b, double t) => new(a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t);
-
-    static bool InPiece(Vec2 p, FurniturePiece piece, double grow)
-    {
-        var dx = p.X - piece.Position.X;
-        var dz = p.Z - piece.Position.Z;
-        var c = Math.Cos(-piece.Rotation);
-        var s = Math.Sin(-piece.Rotation);
-        var lx = dx * c + dz * s;
-        var lz = -dx * s + dz * c;
-        return Math.Abs(lx) <= piece.Footprint.Width / 2 + grow && Math.Abs(lz) <= piece.Footprint.Depth / 2 + grow;
-    }
 
     /// <summary>One floor's reach, or null for a house with no walls or for a floor it has not got.</summary>
     public static Map? Of(HouseholdModel model, double story = 0) => Every(model) is { } floors && floors.TryGetValue(story, out var map) ? map : null;
@@ -207,21 +197,66 @@ public static class Reach
                 foreach (var solid in AshLoft.AshLoftSolids(model.Builtins).Where((solid) => solid.Story == story)) walls.Add(new Span(solid.A, solid.B, solid.Thickness / 2));
             }
         }
-        for (var iz = 0; iz < rows; iz++)
+        // Rasterize each obstruction only over its bounding rectangle. The extra
+        // cell on each edge leaves the original geometric test in charge of ties.
+        Array.Fill(map.Open, true);
+        void Block(double left, double top, double right, double bottom, Func<Vec2, bool> hits)
         {
-            for (var ix = 0; ix < cols; ix++)
-            {
-                var p = new Vec2(minX + (ix + 0.5) * CELL, minZ + (iz + 0.5) * CELL);
-                if (floor != null && (!floor.Any((polygon) => Geom.PointInPolygon(p, polygon)) || holes.Any((hole) => Geom.PointInPolygon(p, hole)))) continue;
-                if (walls.Any((w) => Geom.DistToSegment(w.A, w.B, p) < w.Half + PASSAGE) || pieces.Any((piece) => InPiece(p, piece, grow))) continue;
-                if (baked.Count > 0)
+            int Column(double x) => (int)Math.Clamp((x - minX) / CELL, 0, cols);
+            int Row(double z) => (int)Math.Clamp((z - minZ) / CELL, 0, rows);
+            int x0 = Math.Max(0, Column(left) - 1), x1 = Math.Min(cols, Column(right) + 2);
+            int z0 = Math.Max(0, Row(top) - 1), z1 = Math.Min(rows, Row(bottom) + 2);
+            for (int iz = z0; iz < z1; iz++)
+                for (int ix = x0; ix < x1; ix++)
                 {
-                    var city = Geom.LocalToCity(model.CityAnchor, p);
-                    if (baked.Any((box) => Math.Abs(city.X - box.X) < box.Sx / 2 + grow && Math.Abs(city.Z - box.Z) < box.Sz / 2 + grow)) continue;
+                    int index = iz * cols + ix;
+                    if (map.Open[index] && hits(new Vec2(minX + (ix + .5) * CELL, minZ + (iz + .5) * CELL)))
+                        map.Open[index] = false;
                 }
-                map.Open[iz * cols + ix] = true;
-            }
         }
+        foreach (var wall in walls)
+        {
+            var r = wall.Half + PASSAGE;
+            Block(Math.Min(wall.A.X, wall.B.X) - r, Math.Min(wall.A.Z, wall.B.Z) - r,
+                Math.Max(wall.A.X, wall.B.X) + r, Math.Max(wall.A.Z, wall.B.Z) + r,
+                p => Geom.DistToSegment(wall.A, wall.B, p) < r);
+        }
+        foreach (var piece in pieces)
+        {
+            var at = piece.Position;
+            var w = piece.Footprint.Width / 2 + grow;
+            var d = piece.Footprint.Depth / 2 + grow;
+            var c = Math.Cos(-piece.Rotation);
+            var s = Math.Sin(-piece.Rotation);
+            var rx = w * Math.Abs(c) + d * Math.Abs(s);
+            var rz = w * Math.Abs(s) + d * Math.Abs(c);
+            Block(at.X - rx, at.Z - rz, at.X + rx, at.Z + rz, p =>
+            {
+                var dx = p.X - at.X;
+                var dz = p.Z - at.Z;
+                return Math.Abs(dx * c + dz * s) <= w && Math.Abs(-dx * s + dz * c) <= d;
+            });
+        }
+        if (floor != null || baked.Count != 0)
+            for (var iz = 0; iz < rows; iz++)
+                for (var ix = 0; ix < cols; ix++)
+                {
+                    var index = iz * cols + ix;
+                    if (!map.Open[index]) continue;
+                    var p = new Vec2(minX + (ix + .5) * CELL, minZ + (iz + .5) * CELL);
+                    if (floor != null)
+                        map.Open[index] = floor.Any(polygon => Geom.PointInPolygon(p, polygon)) && !holes.Any(hole => Geom.PointInPolygon(p, hole));
+                    else
+                    {
+                        var city = Geom.LocalToCity(model.CityAnchor, p);
+                        foreach (var box in baked)
+                            if (Math.Abs(city.X - box.X) < box.Sx / 2 + grow && Math.Abs(city.Z - box.Z) < box.Sz / 2 + grow)
+                            {
+                                map.Open[index] = false;
+                                break;
+                            }
+                    }
+                }
         return map;
     }
 
@@ -271,19 +306,118 @@ public static class Reach
 
     /// <summary>Whether a piece is one people go to and use (not a rug, a picture, or a lamp).</summary>
     static bool Used(FurniturePiece piece) =>
-        Occupy.Blocks(piece) && !(piece.Kind == "prop" && Catalog.EntryOf(piece)?.Use is null or "lamp" or "plant" or "art" or "rug");
+        Occupy.Blocks(piece) && (piece.Kind != "prop" ||
+            Hearth.Core.Sim.BuildLife.FixtureOfPiece(piece) is "sink" or "toilet" or "larder" or "tub" or "shower" ||
+            Catalog.EntryOf(piece)?.Use is not (null or "lamp" or "plant" or "art" or "rug"));
 
     /// <summary>
     /// The refusal a change of the pieces earns, comparing the shell before and after on every floor: a room (more than a
     /// corner) cut off from the door, or a piece that could be used (one the house came with that the shell has not taken in
     /// too) no longer reachable. Null if fine.
     /// </summary>
+    sealed class CachedEvery
+    {
+        public int Signature;
+        public Dictionary<double, Map>? Floors;
+    }
+
+    static readonly ConditionalWeakTable<HouseholdModel, CachedEvery> EveryCache = new();
+
+    static int ModelSignature(HouseholdModel m) =>
+        HashCode.Combine(m.Walls.Count, m.Openings.Count, m.Stairs.Count, m.Furniture.Count, m.Floors?.Count ?? 0, m.Builtins?.Count ?? 0);
+
+    /// <summary>Pre-populate the baseline walkability cache for a model off the UI frame.</summary>
+    public static void WarmCache(HouseholdModel model) => EveryCached(model);
+
+    static Dictionary<double, Map>? EveryCached(HouseholdModel model)
+    {
+        var sig = ModelSignature(model);
+        if (EveryCache.TryGetValue(model, out var cached) && cached.Signature == sig) return cached.Floors;
+        var built = Every(model);
+        EveryCache.AddOrUpdate(model, new CachedEvery { Signature = sig, Floors = built });
+        return built;
+    }
+
+    static bool InPiece(Vec2 p, FurniturePiece piece, double grow)
+    {
+        var dx = p.X - piece.Position.X;
+        var dz = p.Z - piece.Position.Z;
+        var c = Math.Cos(-piece.Rotation);
+        var s = Math.Sin(-piece.Rotation);
+        var lx = dx * c + dz * s;
+        var lz = -dx * s + dz * c;
+        return Math.Abs(lx) <= piece.Footprint.Width / 2 + grow && Math.Abs(lz) <= piece.Footprint.Depth / 2 + grow;
+    }
+
+    /// <summary>Incremental single-piece update on top of <paramref name="was"/>: stamps only the new piece's cells and re-floods.</summary>
+    static Dictionary<double, Map> WithAddedPiece(HouseholdModel after, Dictionary<double, Map> was, FurniturePiece piece)
+    {
+        var targetStory = Stories.StoryOf(piece.Story);
+        var floors = new Dictionary<double, Map>(was.Count);
+        foreach (var (story, old) in was)
+        {
+            var open = new bool[old.Open.Length];
+            Array.Copy(old.Open, open, open.Length);
+            floors[story] = new Map { X0 = old.X0, Z0 = old.Z0, Cols = old.Cols, Rows = old.Rows, Open = open, Reached = new bool[old.Reached.Length] };
+        }
+        if (floors.TryGetValue(targetStory, out var map))
+        {
+            var grow = PASSAGE - Occupy.PIECE_CLEARANCE;
+            var r = Math.Sqrt(piece.Footprint.Width * piece.Footprint.Width + piece.Footprint.Depth * piece.Footprint.Depth) * 0.5 + grow + CELL;
+            var ix0 = Math.Max(0, (int)Math.Floor((piece.Position.X - r - map.X0) / CELL));
+            var ix1 = Math.Min(map.Cols - 1, (int)Math.Ceiling((piece.Position.X + r - map.X0) / CELL));
+            var iz0 = Math.Max(0, (int)Math.Floor((piece.Position.Z - r - map.Z0) / CELL));
+            var iz1 = Math.Min(map.Rows - 1, (int)Math.Ceiling((piece.Position.Z + r - map.Z0) / CELL));
+            for (var iz = iz0; iz <= iz1; iz++)
+            {
+                var pz = map.Z0 + (iz + 0.5) * CELL;
+                var rowBase = iz * map.Cols;
+                for (var ix = ix0; ix <= ix1; ix++)
+                {
+                    if (!map.Open[rowBase + ix]) continue;
+                    var p = new Vec2(map.X0 + (ix + 0.5) * CELL, pz);
+                    if (InPiece(p, piece, grow)) map.Open[rowBase + ix] = false;
+                }
+            }
+        }
+        var ground = floors[0];
+        var stack = new Stack<int>();
+        for (var ix = 0; ix < ground.Cols; ix++)
+        {
+            Seed(ground, stack, ix);
+            Seed(ground, stack, (ground.Rows - 1) * ground.Cols + ix);
+        }
+        for (var iz = 0; iz < ground.Rows; iz++)
+        {
+            Seed(ground, stack, iz * ground.Cols);
+            Seed(ground, stack, iz * ground.Cols + ground.Cols - 1);
+        }
+        Flood(ground, stack);
+        for (var grew = true; grew;)
+        {
+            grew = false;
+            foreach (var stair in after.Stairs)
+            {
+                if (!floors.TryGetValue(Stories.StoryOf(stair.Story), out var from) || !floors.TryGetValue(Stories.DestinationStory(stair), out var to)) continue;
+                var (foot, land) = Stories.StairEnds(stair);
+                grew |= Climb(from, foot, to, land) | Climb(to, land, from, foot);
+            }
+        }
+        return floors;
+    }
+
     public static BuildingIssue? Refusal(HouseholdModel before, HouseholdModel after, FurniturePiece piece)
     {
         if (!Occupy.Blocks(piece)) return null;
-        var was = Every(before);
-        var now = Every(after);
-        if (was == null || now == null) return null;
+        var was = EveryCached(before);
+        if (was == null) return null;
+        var incremental = after.Furniture.Count == before.Furniture.Count + 1
+            && after.Walls.Count == before.Walls.Count
+            && after.Openings.Count == before.Openings.Count
+            && after.Stairs.Count == before.Stairs.Count
+            && (after.Floors?.Count ?? 0) == (before.Floors?.Count ?? 0);
+        var now = incremental ? WithAddedPiece(after, was, piece) : Every(after);
+        if (now == null) return null;
         if (now.Values.Sum((map) => map.Stranded()) - was.Values.Sum((map) => map.Stranded()) >= SIZEABLE)
             return new BuildingIssue("furniture-walls-off", $"{piece.Id} would wall off part of the house");
         foreach (var other in after.Furniture)

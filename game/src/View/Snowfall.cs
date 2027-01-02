@@ -61,7 +61,7 @@ void fragment() {
             ScaleMin = 0.6f,
             ScaleMax = 1.4f,
         };
-        _flake = new ShaderMaterial { Shader = new Shader { Code = FlakeShader } };
+        _flake = new ShaderMaterial { Shader = Hearth.View.OneShader.Of(FlakeShader) };
         _flake.SetShaderParameter("tint", new Color(0.97f, 0.98f, 1f, 0.85f));
         _flake.SetShaderParameter("count", 0);
         _flakes = new GpuParticles3D
@@ -79,14 +79,6 @@ void fragment() {
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(_flakes);
-        AddChild(new GpuParticlesCollisionHeightField3D
-        {
-            Name = "Ground",
-            Size = new Vector3(Half * 2 + 4, 30f, Half * 2 + 4),
-            Resolution = GpuParticlesCollisionHeightField3D.ResolutionEnum.Resolution256,
-            UpdateMode = GpuParticlesCollisionHeightField3D.UpdateModeEnum.WhenMoved,
-            FollowCameraEnabled = true,
-        });
         Visible = false;
         _flakes.Emitting = false;
     }
@@ -116,6 +108,9 @@ void fragment() {
         _flake.SetShaderParameter("tops", tops);
     }
 
+    public override void _ExitTree() => _ground.Leave();
+
+    readonly GroundUnder _ground = new(Half, 30f, GpuParticlesCollisionHeightField3D.ResolutionEnum.Resolution256);
     LaneIndex? _lane;
     string? _open;
 
@@ -124,6 +119,7 @@ void fragment() {
     {
         if (structureId == _open || _lane is null) return;
         _open = structureId;
+        _ground.Look();
         RainShelter.Open(_flake, structureId != null && _lane.Structures.TryGetValue(structureId, out var house) ? house : null, 2.7f);
     }
 
@@ -133,8 +129,10 @@ void fragment() {
         var on = amount > 0.01f;
         Visible = on;
         _flakes.Emitting = on;
+        _ground.Join(this, on);
         if (!on) return;
         GlobalPosition = new Vector3(camera.X, Mathf.Max(0, camera.Y - 4f), camera.Z);
+        _ground.Follow(GlobalPosition);
         _fall.Direction = new Vector3(wind.X * 0.5f, -1f, wind.Z * 0.5f).Normalized();
         _flakes.AmountRatio = Mathf.Clamp(amount, 0.1f, 1f);
     }

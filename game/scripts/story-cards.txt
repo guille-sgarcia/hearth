@@ -1,0 +1,48 @@
+# What has come up, in the HUD: the card lies on nothing else, is put by with its x and taken up again among the notices, waits for the boss's question, and is answered.
+# godot --path game -- --new --hour=11 --script=game/scripts/story-cards.txt --picture=low --max-people=4 --passers=off
+expect open Who
+given story relative
+expect open Story
+wait 40
+expect clear Story Who
+expect clear Story Guide
+shot story-1-card.png
+key P
+wait 20
+expect open PeopleMenu
+expect clear Story PeopleMenu
+shot story-2-beside.png
+key Escape
+click hud Story/Close
+expect not open Story
+expect open StoryFolded
+wait 20
+shot story-3-put-by.png
+click hud StoryFolded
+expect open Story
+expect not open StoryFolded
+given asked late
+expect open WorkAsk
+expect not open Story
+shot story-4-boss-first.png
+# (His question is put by too, and then it is the letter's turn.)
+click hud WorkAsk/Close
+expect not open WorkAsk
+expect open WorkFolded
+expect open Story
+shot story-5-both.png
+click hud WorkFolded
+expect open WorkAsk
+expect not open WorkFolded
+expect not open Story
+click hud WorkAsk/Say no today
+expect not open WorkAsk
+expect open Story
+wait 1 seconds
+# (Held while the day goes on: the answer is not lost.)
+hold hud Story/Write back: come
+given purse 333
+expect waiting
+let go
+expect not open Story
+expect not open StoryFolded

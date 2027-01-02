@@ -1,0 +1,95 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_r2tak"]
+code = "
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx, world_vertex_coords;
+
+uniform sampler2D elevation : filter_linear, repeat_disable;
+uniform vec4 bounds = vec4(0.0);
+float lawn_height(vec2 p) {
+	if (bounds.z == 0.0) return 0.0;
+	vec2 uv = (p - bounds.xy) * bounds.zw;
+	if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;
+	return textureLod(elevation, uv, 0.0).r;
+}
+
+uniform vec2 wind = vec2(0.0);
+uniform float clock = 0.0;
+uniform float snow = 0.0;
+uniform float wet = 0.0;
+vec3 sway(vec3 root, float flex, float phase) {
+	float speed = length(wind);
+	vec2 to = wind / max(speed, 0.01);
+	float swing = sin(clock * 1.1 + root.x * 0.35 + root.z * 0.21) * 0.5 + sin(clock * 1.9 + root.x * 0.6 + phase * 2.0) * 0.3;
+	float lean = speed * 0.022 * (1.0 + swing);
+	vec3 off = vec3(to.x, -0.12, to.y) * lean;
+	float quick = 2.2 + speed * 0.5;
+	off += vec3(sin(clock * quick + phase * 23.0), sin(clock * quick * 1.17 + phase * 37.0), cos(clock * quick * 0.91 + phase * 29.0)) * (0.006 + speed * 0.0045);
+	return off * flex;
+}
+float grit(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+
+uniform vec3 eye = vec3(0.0, 1000.0, 0.0);
+uniform vec3 subject = vec3(0.0, 1000.0, 0.0);
+uniform float tube = 0.0;
+float peel(vec3 at) {
+	float near = smoothstep(0.7, 1.8, distance(at, eye));
+	if (tube <= 0.0) return near;
+	vec3 way = subject - eye;
+	float t = dot(at - eye, way) / max(dot(way, way), 0.01);
+	if (t <= 0.0 || t >= 0.97) return near;
+	return near * smoothstep(tube * 0.6, tube, distance(at, eye + way * t));
+}
+
+uniform sampler2D grain : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform vec3 bark[12];
+varying flat int kind;
+varying vec3 at;
+void vertex() {
+	kind = int(UV2.x + 0.5);
+	VERTEX.y += lawn_height(MODEL_MATRIX[3].xz);
+	VERTEX += sway(MODEL_MATRIX[3].xyz, COLOR.r * 2.0, COLOR.g);
+	at = VERTEX;
+}
+void fragment() {
+	vec3 col = bark[kind];
+	float near = 1.0 - smoothstep(8.0, 24.0, length(VERTEX));
+	vec4 g = texture(grain, UV * vec2(0.9, 0.33));
+	vec4 f = texture(grain, UV * vec2(2.6, 0.7));
+	if (kind == 2) {
+		// Birch: white, with dark lenticels across it and a rough black foot.
+		float mark = smoothstep(0.60, 0.72, texture(grain, UV * vec2(0.35, 2.4)).r);
+		float foot = smoothstep(0.8, 0.1, at.y + g.r * 0.5);
+		col = mix(col * (0.85 + 0.25 * f.r), vec3(0.05, 0.045, 0.04), max(mark * 0.8, foot * 0.8));
+	} else if (kind == 4) {
+		// Cherry: a dull red shine, banded round.
+		col *= 0.75 + 0.5 * texture(grain, UV * vec2(0.3, 1.7)).r;
+	} else {
+		// Ridges up the trunk.
+		col *= 0.55 + 0.9 * mix(0.5, g.g * 0.6 + f.r * 0.4, 0.5 + 0.5 * near);
+	}
+	vec3 n = normalize(NORMAL);
+	vec3 up = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
+	col *= mix(1.0, 0.7, smoothstep(0.4, 0.0, at.y));
+	col = mix(col, vec3(0.25, 0.30, 0.13), smoothstep(0.55, 0.8, g.b + up.z * 0.12) * smoothstep(2.2, 0.3, at.y) * 0.45);
+	col = mix(col, vec3(0.76, 0.81, 0.88), smoothstep(0.1, 0.6, up.y + (f.r - 0.5) * 0.5) * smoothstep(0.05, 0.5, snow));
+	ALBEDO = col * (1.0 - 0.35 * wet);
+	ROUGHNESS = mix(0.92, 0.55, wet);
+	SPECULAR = 0.25;
+	if (peel(at) < grit(FRAGCOORD.xy)) discard;
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_r2tak")
+shader_parameter/bounds = null
+shader_parameter/wind = null
+shader_parameter/clock = null
+shader_parameter/snow = null
+shader_parameter/wet = null
+shader_parameter/eye = null
+shader_parameter/subject = null
+shader_parameter/tube = null
+shader_parameter/bark = null

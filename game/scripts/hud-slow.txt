@@ -1,0 +1,25 @@
+# The pause menu, and the shelf of beds, as they open for the first time: each in one frame. Needs a screen.
+# Once with user://thumbs deleted, once with it there.
+# godot --path game -- --script=game/scripts/hud-slow.txt --new --hour=11 --picture=medium --max-people=8 --faces=mira,jonah,adele --passers=off
+wait 60
+first wait 1
+first key Escape
+expect text Paused
+key Escape
+expect not text Paused
+first click hud PeopleButton
+key Escape
+wait 30
+first click person jonah
+key Escape
+wait 20
+click hud Build
+expect build on
+wait 60
+first click hud Beds
+wait 60
+shot slow-beds.png
+first click hud Kitchen
+first click hud Plants
+click hud Cancel
+expect build off

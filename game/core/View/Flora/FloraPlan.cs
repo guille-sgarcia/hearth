@@ -58,9 +58,9 @@ public sealed class FloraPlan
     void PlantTrees()
     {
         var dice = new Dice(_seed * 31 + 1);
-        for (var i = 0; i < Layout.TREES.Count; i++)
+        for (var i = 0; i < Layout.LANE_TREES.Count; i++)
         {
-            var tree = Layout.TREES[i];
+            var tree = Layout.LANE_TREES[i];
             var kind = Kinds[i % Kinds.Length];
             var (height, crown) = Habit(kind);
             // A crown keeps out of the houses beside it: a tree in a narrow gap has been cut back.
@@ -195,7 +195,7 @@ public sealed class FloraPlan
             }
         }
         foreach (var lamp in Layout.LAMPS) Clump(lamp.X, lamp.Z, 0.6, 7, 0.6);
-        foreach (var site in Workplaces.WORK_SITES)
+        foreach (var site in Workplaces.AllSites)
         {
             Clump(site.MinX - 0.5, (site.MinZ + site.MaxZ) / 2, 0.5, 5, 0.8);
             for (var x = site.MinX; x < site.MaxX; x += 0.8) Clump(x, site.MaxZ + 0.55, 0.4, 3, 0.9);
@@ -220,7 +220,7 @@ public sealed class FloraPlan
     bool Rootable(double x, double z, double radius)
     {
         if (Ground.Taken(x, z, radius)) return false;
-        foreach (var t in Layout.TREES) if (Near(x - t.X, z - t.Z, 0.22 + radius)) return false;
+        foreach (var t in Layout.LANE_TREES) if (Near(x - t.X, z - t.Z, 0.22 + radius)) return false;
         foreach (var s in Shrubs) if (Near(x - s.X, z - s.Z, s.Radius * 0.8 + radius)) return false;
         foreach (var h in Hedges) if (new Patch(h.X0, h.Z - h.Depth / 2, h.X1, h.Z + h.Depth / 2).Holds(x, z, radius)) return false;
         return true;

@@ -178,6 +178,8 @@ public sealed class OneShots
         public float FadeIn = 0.25f, FadeOut = 0.35f;
         /// <summary>A loop that goes on until it is let go of (<see cref="Release"/>).</summary>
         public bool Held;
+        /// <summary>How fast a held loop goes round (1: as drawn).</summary>
+        public float Rate = 1;
         /// <summary>Where in its cycle a held loop began (0..1).</summary>
         public float Phase;
         /// <summary>It leaves the body free: gestures and the idle's habits come over it.</summary>
@@ -189,6 +191,12 @@ public sealed class OneShots
         {
             if (!Held || Leaving > 0) return;
             Leaving = MathF.Max(0.01f, fade);
+        }
+        /// <summary>Over with it from here: a loop is let go of, a gesture goes to its end.</summary>
+        public void End(float fade)
+        {
+            if (Held) { Release(fade); return; }
+            if (Clip.Seconds - Time > fade) (Time, FadeOut) = (Clip.Seconds - fade, fade);
         }
         public float Envelope => Held ? Mixer<int>.Smooth(Time / Math.Max(1e-3f, FadeIn)) * (Leaving > 0 ? Mixer<int>.Smooth(1 - Left / Leaving) : 1) : Math.Min(Mixer<int>.Smooth(Time / Math.Max(1e-3f, FadeIn)), Mixer<int>.Smooth((Clip.Seconds - Time) / Math.Max(1e-3f, FadeOut)));
     }
@@ -235,7 +243,7 @@ public sealed class OneShots
     {
         for (int i = _shots.Count - 1; i >= 0; i--)
         {
-            _shots[i].Time += dt;
+            _shots[i].Time += _shots[i].Held ? dt * _shots[i].Rate : dt;
             if (_shots[i].Held)
             {
                 if (_shots[i].Leaving > 0) _shots[i].Left += dt;
@@ -248,17 +256,16 @@ public sealed class OneShots
     /// <summary>Fade every shot out now (the body has to do something else).</summary>
     public void Cancel(float fade = 0.2f)
     {
-        foreach (var s in _shots)
-        {
-            if (s.Held) { s.Release(fade); continue; }
-            float left = s.Clip.Seconds - s.Time;
-            if (left > fade) { s.Time = s.Clip.Seconds - fade; s.FadeOut = fade; }
-        }
+        foreach (var s in _shots) s.End(fade);
     }
 
     public void Sample(PoseDelta into, float weight = 1)
     {
-        foreach (var s in _shots) s.Clip.Sample(s.Time / s.Clip.Seconds + s.Phase, into, s.Weight * s.Envelope * weight);
+        // (A loop that makes way for the next lasts longer than that takes to come in, for the hands' sake. The body has the two
+        // share it: bent for both at once, whoever smoothed a sheet after shaking it out had their face on the bed.)
+        float next = 0;
+        for (int i = _shots.Count - 1; i >= 0; i--) if (_shots[i] is { Held: true, Leaving: 0 } to) { next = to.Weight * to.Envelope; break; }
+        foreach (var s in _shots) s.Clip.Sample(s.Time / s.Clip.Seconds + s.Phase, into, (s.Held && s.Leaving > 0 ? MathF.Min(s.Weight * s.Envelope, 1 - next) : s.Weight * s.Envelope) * weight);
     }
 
     public void Clear() => _shots.Clear();

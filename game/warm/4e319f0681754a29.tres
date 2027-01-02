@@ -1,0 +1,40 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_s6p6t"]
+code = "
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley;
+uniform float clock = 0.0;
+varying vec3 feather;
+void vertex() {
+	// x: wings beating 0..1, y: its beat, z: its coat. COLOR.r: how far out along a wing, COLOR.g: which part.
+	float flap = INSTANCE_CUSTOM.x;
+	float beat = sin(clock * 34.0 + INSTANCE_CUSTOM.y * 40.0) * 1.0;
+	float out_ = COLOR.r;
+	if (out_ > 0.0) {
+		float side = sign(VERTEX.x);
+		float span = abs(VERTEX.x);
+		float a = beat * 0.95 + 0.15;
+		vec3 open = vec3(side * (0.02 + (span - 0.02) * cos(a)), VERTEX.y + (span - 0.02) * sin(a), VERTEX.z);
+		// Shut, a wing lies back along the body.
+		vec3 shut = vec3(side * (0.032 - 0.016 * out_), VERTEX.y - 0.004 - 0.008 * out_, VERTEX.z * 0.8 - 0.035 * out_);
+		VERTEX = mix(shut, open, smoothstep(0.0, 0.3, flap));
+	}
+	float coat = INSTANCE_CUSTOM.z * 3.0;
+	vec3 back = coat < 0.5 ? vec3(0.16, 0.10, 0.06) : coat < 1.5 ? vec3(0.05, 0.05, 0.06) : vec3(0.12, 0.17, 0.24);
+	vec3 breast = coat < 0.5 ? vec3(0.42, 0.33, 0.24) : coat < 1.5 ? vec3(0.09, 0.08, 0.08) : vec3(0.62, 0.52, 0.22);
+	vec3 beak = coat > 0.5 && coat < 1.5 ? vec3(0.75, 0.38, 0.04) : vec3(0.10, 0.08, 0.06);
+	feather = COLOR.g < 0.25 ? back : COLOR.g < 0.6 ? breast : COLOR.g < 0.9 ? back * 0.7 : beak;
+}
+void fragment() {
+	ALBEDO = feather;
+	ROUGHNESS = 0.75;
+	SPECULAR = 0.25;
+	NORMAL = normalize(FRONT_FACING ? NORMAL : -NORMAL);
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_s6p6t")
+shader_parameter/clock = null

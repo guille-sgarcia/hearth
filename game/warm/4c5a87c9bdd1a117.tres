@@ -1,0 +1,38 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_5jku6"]
+code = "shader_type spatial;
+render_mode cull_disabled;
+uniform float amount = 0.0;
+uniform vec2 half_size = vec2(0.7, 0.3);
+varying vec2 at;
+varying float high;
+vec2 grain(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5); }
+float domes(vec2 p) {
+	vec2 i = floor(p), f = fract(p); float best = 0.0;
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+		vec2 o = vec2(float(x), float(y)); vec2 g = grain(i + o); vec2 d = o + g - f; float r = 0.45 + 0.4 * g.y;
+		best = max(best, sqrt(max(0.0, r * r - dot(d, d))));
+	}
+	return best;
+}
+float foam(vec2 p) { return 0.045 * domes(p * 9.0 + vec2(TIME * 0.02, 0.0)) + 0.016 * domes(p * 26.0) + 0.008 * sin(p.x * 7.0 + TIME * 0.9); }
+void vertex() {
+	at = VERTEX.xz * half_size;
+	high = foam(at);
+	VERTEX = vec3(at.x, VERTEX.y + high * amount, at.y);
+	float e = 0.008;
+	NORMAL = normalize(vec3(high - foam(at + vec2(e, 0.0)), e, high - foam(at + vec2(0.0, e))));
+}
+void fragment() {
+	float bubble = domes(at * 55.0);
+	ALBEDO = mix(vec3(0.80, 0.90, 0.95), vec3(0.97, 0.985, 1.0), clamp(high * 22.0, 0.0, 1.0)) * (0.93 + 0.1 * bubble);
+	ROUGHNESS = 0.5; SPECULAR = 0.35;
+	EMISSION = ALBEDO * 0.06;
+}"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_5jku6")
+shader_parameter/amount = null
+shader_parameter/half_size = null

@@ -37,11 +37,25 @@ public readonly record struct AgentSnapshot(
 {
     /// <summary>The running action's verb, stage ("enter", "hold", "exit") and seconds in that stage (a use).</summary>
     public string? Verb { get; init; }
+    /// <summary>They have a dish to wash yet.</summary>
+    public bool Dish { get; init; }
     public string? Stage { get; init; }
     public double StageTime { get; init; }
+    /// <summary>The sim minutes a use still has to go (its hold; -1 without one): the view ends what the body is at in time, it decides nothing.</summary>
+    public double HoldLeft { get; init; } = -1;
+    /// <summary>What they are dressed for ("everyday", "active"...), and their fitness, 0..5: read by the view, which decides nothing by them.</summary>
+    public string Wearing { get; init; } = "everyday";
+    public int Fitness { get; init; }
     /// <summary>The channels' running activities by type (posture, hands, attention), as readChannels gives them.</summary>
     public string? Posture { get; init; }
     public string? Attention { get; init; }
+    /// <summary>On their way somewhere on foot, whatever it is part of: along a route, or steered by the player.</summary>
+    public bool Walking { get; init; }
+    /// <summary>The next point of their way is on another floor.</summary>
+    public bool Climbing { get; init; }
+    /// <summary>Where their way ends (not a number without one): the view has them dressed before it leads out of the house.</summary>
+    public double GoalX { get; init; } = double.NaN;
+    public double GoalZ { get; init; } = double.NaN;
     /// <summary>In a conversation group (isSpeaking).</summary>
     public bool Speaking { get; init; }
     /// <summary>moodLabel: "Content", "Steady", "Hungry"...</summary>
@@ -61,6 +75,10 @@ public readonly record struct AgentSnapshot(
     public string MoodCause { get; init; } = "";
     /// <summary>"child", "teen", "young", "adult" or "elder".</summary>
     public string LifeStage { get; init; } = "adult";
+    /// <summary>The same with a grown-up's years (<see cref="LifeStages.Drawn"/>): what their figure is cut for.</summary>
+    public string DrawnStage { get; init; } = "adult";
+    /// <summary>Grown up (<see cref="Hearth.Core.Sim.Grown"/>). Nobody is unless it is said: what is for adults only asks this.</summary>
+    public bool Grown { get; init; }
     /// <summary>Who they are dating or live with, if anyone.</summary>
     public string? PartnerOf { get; init; }
     // Live mode (core/Sim/Live), added after the life layer's fields.
@@ -85,8 +103,12 @@ public readonly record struct AgentSnapshot(
     public string? UseLabel { get; init; }
     public string? TalkTone { get; init; }
     public string? LingerAt { get; init; }
+    /// <summary>The touch they are in with whoever they talk with (<see cref="Touches"/>), or null.</summary>
+    public Touching? Touch { get; init; }
     /// <summary>Their nature (never edited once a person is made).</summary>
     public Traits? Nature { get; init; }
+    public IReadOnlyList<string> NamedTraits { get; init; } = Array.Empty<string>();
+    public bool SelfDirected { get; init; }
     /// <summary>What is in hand: "groceries", "plate", "book", "umbrella", or null.</summary>
     public string? Held { get; init; }
     /// <summary>"full", "low" or "off".</summary>
@@ -135,6 +157,10 @@ public sealed class SimSnapshot
     public List<ObjectSnapshot> Objects { get; } = new();
     /// <summary>The children too small to be about on their own (Family).</summary>
     public List<InfantSnapshot> Infants { get; } = new();
+    /// <summary>Public scene locations and phases, without actor identities.</summary>
+    public IReadOnlyList<CrimeScene> Scenes { get; internal set; } = Array.Empty<CrimeScene>();
+    /// <summary>Recent knocks from visitors calling at house doors (transient audio cue).</summary>
+    public List<DoorKnock> DoorKnocks { get; } = new();
     public List<string> ActiveChunks { get; } = new();
     /// <summary>The street's calendar, happenings and notices (Town). Shared between snapshots; never edited.</summary>
     public TownView Town { get; internal set; } = TownView.Empty;
@@ -188,10 +214,19 @@ public sealed class SimSnapshot
                 agent.Appearance)
             {
                 Verb = action?.Verb,
-                Stage = action?.Stage,
-                StageTime = action?.StageTime ?? 0,
+                Dish = agent.Carried?.Kind == "dish",
+                // (Who talks in a car is getting in or out of it all the same.)
+                Stage = (body.Posture is { Type: "ride" } ? body.Posture : action)?.Stage,
+                StageTime = (body.Posture is { Type: "ride" } ? body.Posture : action)?.StageTime ?? 0,
+                HoldLeft = action?.Type == "use" ? action.Remaining ?? -1 : -1,
+                Wearing = agent.Wearing.Occasion,
+                Fitness = Skills.Level(agent, "fitness"),
                 Posture = body.Posture?.Type,
-                Attention = body.Attention?.Type,
+                Attention = action is { PoliceOrder.Task: "search", Waypoints: null } ? "search-ground" : body.Attention?.Type,
+                Climbing = action?.Waypoints is { Count: > 0 } way && (way[0].Story ?? agent.Story ?? 0) != (agent.Story ?? 0),
+                GoalX = action?.Waypoints is { Count: > 0 } there ? there[^1].X : double.NaN,
+                GoalZ = action?.Waypoints is { Count: > 0 } last ? last[^1].Z : double.NaN,
+                Walking = action?.Waypoints is { Count: > 0 } || agent.Role == "player" && world.Control is { } steer && (steer.WishX != 0 || steer.WishZ != 0),
                 Speaking = SocialModel.IsSpeaking(agent),
                 Mood = Needs.MoodLabel(agent),
                 HouseholdId = agent.HouseholdId,
@@ -200,8 +235,8 @@ public sealed class SimSnapshot
                 MemorySlant = Newest(agent)?.Slant ?? 0,
                 Queue = agent.Queue is { Count: > 0 } queue ? queue.ConvertAll((item) => item.Label).ToArray() : System.Array.Empty<string>(),
                 MoodScore = agent.Life?.Mood ?? 0,
-                MoodCause = agent.Life?.Shown is { Count: > 0 } shown ? shown[0].Label : "",
-                LifeStage = LifeStages.StageOf(agent),
+                MoodCause = Secrets.Open(agent)?.Label ?? "",
+                LifeStage = LifeStages.StageOf(agent), DrawnStage = LifeStages.Drawn(agent), Grown = Hearth.Core.Sim.Grown.Is(agent),
                 PartnerOf = Life.PartnerOf(world, agent.Id),
             }.WithLive(world, agent));
         }
@@ -221,6 +256,12 @@ public sealed class SimSnapshot
             });
         }
         LittleView.Fill(world, Infants);
+        Scenes = world.Life?.Crime is { } crime && (crime.Plans.Count != 0 || crime.Cases.Count != 0)
+            ? Crime.Scenes(world) : Array.Empty<CrimeScene>();
+        DoorKnocks.Clear();
+        double nowMin = world.Clock.Day * 1440 + world.Clock.Minute;
+        foreach (var knock in world.DoorKnocks)
+            if (nowMin - knock.Stamp <= 2.0) DoorKnocks.Add(knock);
         ActiveChunks.Clear();
         ActiveChunks.AddRange(world.ActiveChunks);
         Town = TownView.Of(world);
@@ -276,8 +317,11 @@ public sealed class SimThread : IDisposable
     long frame;
     long substeps;
     long worldVersion;
+    /// <summary>Which world a command is looking at (<see cref="SimSnapshot.WorldVersion"/> once it is published). Only for use inside one.</summary>
+    public long CommandWorldVersion => worldVersion;
     double owed;
     double pace = 1;
+    double publishedPace = 1;
     Exception? failure;
 
     public SimThread(World world)
@@ -298,6 +342,11 @@ public sealed class SimThread : IDisposable
     /// <summary>How long one substep of the sim takes on its thread, in milliseconds (an eased average).</summary>
     public double SubstepMs => Volatile.Read(ref substepMs);
     double substepMs;
+
+    /// <summary>What it has run since the start, in every world it had: sim minutes, substeps, and the time those took.</summary>
+    public (double Minutes, long Steps, double Ms) Worked => (Volatile.Read(ref minutesRun), Volatile.Read(ref stepsRun), Volatile.Read(ref spentMs));
+    double minutesRun, spentMs;
+    long stepsRun;
     readonly Stopwatch stepClock = new();
 
     /// <summary>
@@ -330,6 +379,16 @@ public sealed class SimThread : IDisposable
         try { wake.Set(); }
         catch (ObjectDisposedException) { }
     }
+
+    bool held;
+
+    /// <summary>One indivisible command between steps. Saves queue behind it, even
+    /// during shutdown. Don't catch up time spent packing on the next wake.</summary>
+    public void PostPaused(Func<World, World> command) => Post(current =>
+    {
+        held = true;
+        return command(current);
+    });
 
     /// <summary>Run `command` on the sim thread and hand its result back.</summary>
     public Task<T> Ask<T>(Func<World, T> command)
@@ -423,7 +482,7 @@ public sealed class SimThread : IDisposable
             {
                 Volatile.Write(ref failure, error);
             }
-            last = now;
+            last = held ? clock.Elapsed.TotalSeconds : now;
             // Sleep to the next substep, or until a command arrives.
             var pace = Pace;
             var wait = pace > 0 && Failure == null ? Math.Max(0, (SUBSTEP - owed) / pace) : 0.1;
@@ -438,8 +497,9 @@ public sealed class SimThread : IDisposable
     /// </summary>
     public void Advance(double realSeconds)
     {
+        held = false;
         var changed = DrainCommands();
-        if (Failure != null) owed = 0;
+        if (Failure != null || held) owed = 0;
         else if (realSeconds > 0) owed += realSeconds * Pace;
         var ran = 0;
         while (owed >= SUBSTEP - 1e-9 && ran < MAX_CATCH_UP)
@@ -447,13 +507,22 @@ public sealed class SimThread : IDisposable
             stepClock.Restart();
             SimLoop.Simulate(world, SUBSTEP);
             var ms = stepClock.Elapsed.TotalMilliseconds;
+            Volatile.Write(ref spentMs, spentMs + ms);
+            Volatile.Write(ref minutesRun, minutesRun + SUBSTEP * world.Clock.TimeScale);
+            Volatile.Write(ref stepsRun, stepsRun + 1);
             Volatile.Write(ref substepMs, substepMs <= 0 ? ms : substepMs + (ms - substepMs) * 0.1);
             owed -= SUBSTEP;
             substeps += 1;
             ran += 1;
         }
         if (ran == MAX_CATCH_UP && owed >= SUBSTEP) owed = 0;
-        if (ran > 0 || changed) Publish();
+        var currentPace = Pace;
+        var paceChanged = Math.Abs(currentPace - publishedPace) > 1e-9;
+        if (ran > 0 || changed || paceChanged)
+        {
+            publishedPace = currentPace;
+            Publish();
+        }
     }
 
     bool DrainCommands()
@@ -520,8 +589,11 @@ static class AgentSnapshotLive
             Held = Live.Held(world, agent),
             UseLabel = agent.Action is { Type: "use" } use ? use.Label : null,
             TalkTone = ToneAround(world, agent.Id),
+            Touch = Touches.Of(world, agent),
             LingerAt = agent.Channels?.Posture is { Type: "linger" } linger ? Happenings.EventById(world, linger.EventId)?.Kind : null,
             Nature = agent.Traits,
+            NamedTraits = agent.Life.Traits?.ToArray() ?? Array.Empty<string>(),
+            SelfDirected = Autonomy.PlayingSelf(agent),
             Autonomy = Autonomy.LevelOf(agent),
             WhyWhat = agent.Life.WhyWhat,
             Why = agent.Life.Why,

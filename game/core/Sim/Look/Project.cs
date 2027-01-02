@@ -51,7 +51,7 @@ public static class LookProject
 
     public static readonly IReadOnlyDictionary<string, string> HAT_HAIR = new Dictionary<string, string>
     {
-        ["hair.long"] = "hair.tie", ["hair.waves"] = "hair.tie", ["hair.pony"] = "hair.tie", ["hair.curls"] = "hair.bob",
+        ["hair.long"] = "hair.tie", ["hair.waves"] = "hair.tie", ["hair.pony"] = "hair.tie", ["hair.curls"] = "hair.bob", ["hair.locs"] = "hair.tie", ["hair.coils"] = "hair.buzz",
     };
 
     public static readonly IReadOnlyDictionary<string, string> AMOUNT_KEY = new Dictionary<string, string>
@@ -117,6 +117,7 @@ public static class LookProject
     {
         var output = Base();
         output["frame"] = person.Frame;
+        if (person.Head != null) output[Heads.KEY] = person.Head;
         foreach (var (key, def) in LookData.SHAPE_KEYS)
         {
             output[key] = person.Shape.TryGetValue(key, out var value) ? value : def;
@@ -171,6 +172,12 @@ public static class LookProject
             Put(output, outfit.Wear.Get(slot), cat);
         }
         foreach (var slot in LookSlots.ACCESSORY_SLOTS) Put(output, outfit.Acc.Get(slot), cat);
+
+        // Older station uniforms used the wide brim. Keep both saves on the
+        // fitted service cap without changing hats in personal outfits.
+        if (outfit.Id == WorkWear.POST && hatPick?.Id is "hat.cap" or "hat.brim" &&
+            hatPick.C?.Get("primary") == "#15283f")
+            output["hat"] = "police";
 
         var earL = output.Get("earL") as string;
         var earR = output.Get("earR") as string;

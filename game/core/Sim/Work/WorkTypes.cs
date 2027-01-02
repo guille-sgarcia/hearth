@@ -32,6 +32,7 @@ public sealed class WorkBook : JsObject
     public double Crew { get; set; }
     /// <summary>Rungs above the last one the catalogue has for this career (<see cref="Careers.StepAt"/>).</summary>
     public double Above { get; set; }
+    public double? Experience { get; set; }
     /// <summary>0, 1 (warned) or 2 (a last warning).</summary>
     public double Warned { get; set; }
     /// <summary>How they go about it: null (steady), "push", "easy", "help" or "learn".</summary>
@@ -46,7 +47,11 @@ public sealed class WorkBook : JsObject
     public string? Ask { get; set; }
     public double? AskUntil { get; set; }
     public double? AskDay { get; set; }
+    /// <summary>The day the player last had a card about this one's work (optional: older saves have none).</summary>
+    public double? Carded { get; set; }
     public string? LastAsk { get; set; }
+    /// <summary>The last few that came up, oldest first, so none comes again soon. Null until one has.</summary>
+    public List<string>? Asks { get; set; }
     /// <summary>The last days at work, oldest first.</summary>
     public List<ShiftNote> Shifts { get; set; } = new();
     /// <summary>Career → the highest rung held there.</summary>

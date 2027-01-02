@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Hearth.Core.Js;
@@ -21,13 +22,15 @@ public static class Guide
 {
     public static readonly GuideStep[] STEPS =
     {
-        new("look", "Look around", "Drag with the right button to turn, the wheel to come closer"),
-        new("use", "Use something", "Click the fridge, a chair, a bed, and pick what to do"),
-        new("talk", "Talk to someone", "Click a person, then one of the topics under their name"),
-        new("pace", "Change the pace", "The buttons under the clock; Space stops the day"),
-        new("needs", "See how they feel", "Open the mood, top left, for what is behind it"),
-        new("goal", "Pick a goal", "Goals, top left: something to live toward"),
-        new("build", "Try build mode", "Press B: move a chair, hang a picture"),
+        // (Short lines so they stand cleanly on one line over the player's portrait.)
+        new("look", "Look around", "Hold the right button and drag"),
+        new("use", "Use something", "Click a chair or a bed"),
+        new("talk", "Talk to someone", "Click a person, then choose"),
+        new("pace", "Change the pace", "Use the buttons by the clock"),
+        new("needs", "See how they feel", "Click the portrait"),
+        new("goal", "Pick a goal", "The star at the lower right"),
+        new("homes", "Look at homes", FormattableString.Invariant($"The house at the top right, then Move house: a home with land from {HomePlots.Price + StarterHome.Price} marks")),
+        new("build", "Try build mode", "Press B, or Build"),
     };
 
     /// <summary>Start it (a new game only).</summary>

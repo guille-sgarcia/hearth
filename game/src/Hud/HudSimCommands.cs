@@ -13,12 +13,17 @@ namespace Hearth.Hud;
 public static class HudSimCommands
 {
     /// <summary>Apply <paramref name="command"/>. Lines for the player go to <paramref name="notice"/>.</summary>
-    public static void Apply(World world, HudCommand command, Action<string>? notice = null)
+    public static void Apply(World world, HudCommand command, Action<string>? notice = null, Action<MoveProgress>? progress = null)
     {
+        HudCapture.Invalidate(world);
         Agent? Find(string id) => world.Agents.FirstOrDefault((a) => a.Id == id);
         Agent? Player() => world.Agents.FirstOrDefault((a) => a.Role == "player");
         switch (command)
         {
+            case JusticeRequest request when Find(request.AgentId) is { } reader &&
+                (reader.Role == "player" || request is { Route: null, Action: null }):
+                if (JusticeData.Apply(world, reader, request.Route, request.Action) is { } message) notice?.Invoke(message);
+                break;
             case HudCommand.Pace pace:
                 var scale = double.IsFinite(pace.Scale) && pace.Scale > 0 ? pace.Scale : 0;
                 if (scale != world.Clock.TimeScale) Guide.Do(world, "pace");
@@ -41,11 +46,14 @@ public static class HudSimCommands
                 var used = Actions.QueueUse(world, agent, use.ObjectId, use.ActionId);
                 if (!used.Ok && used.Reason != null) notice?.Invoke(used.Reason);
                 break;
-            case HudCommand.Stop stop when Find(stop.AgentId) is { } agent && (Player() is not { } me || HouseholdSay.Shares(me, agent)):
-                Actions.StopAction(world, agent);
+            case HudCommand.SeeTo see when Find(see.AgentId) is { } agent:
+                if (NeedOrder.Send(world, agent, see.Need, see.Now) is { Ok: false, Reason: { } no }) notice?.Invoke(no);
+                break;
+            case HudCommand.Stop stop when (Find(stop.AgentId) ?? Believed.Unfound(world, stop.AgentId)) is { } agent && (Player() is not { } me || HouseholdSay.Shares(me, agent)):
+                Pressed.Stop(world, agent, stop.Channel, stop.What);
                 break;
             case HudCommand.Drop drop when Find(drop.AgentId) is { } agent:
-                Actions.DropQueued(agent, drop.Index);
+                Actions.DropQueued(agent, Pressed.Place(agent, drop.Index, drop.What));
                 break;
             case HudCommand.Stairs stairs when Find(stairs.AgentId) is { } agent:
                 Actions.TakeStairs(world, agent, stairs.StairId);
@@ -54,13 +62,21 @@ public static class HudSimCommands
                 var walked = Actions.QueueWalk(world, agent, walk.X, walk.Z, walk.Story);
                 if (!walked.Ok && walked.Reason != null) notice?.Invoke(walked.Reason);
                 break;
+            // Recheck on the simulation thread. Even if the reply changed, only a fresh press may order it.
+            case HudCommand.AskAgain ask when Find(ask.AgentId) is { } agent:
+            {
+                var card = HudCapture.CardFor(world, agent, ask.Target);
+                var item = card?.Items.Concat(card.Topics).FirstOrDefault(i => i.Id == ask.OfferId);
+                notice?.Invoke(item == null ? ask.Reason : item.Refusal ?? "They’re ready now. Choose it again to ask.");
+                break;
+            }
             case HudCommand.Social social when Find(social.AgentId) is { } agent:
                 Actions.OfferSocial(world, agent, social.TargetId, social.OfferId);
                 break;
             case HudCommand.Raise raise when Find(raise.AgentId) is { } agent:
-                Live.RaiseQueued(agent, raise.Index);
+                Live.RaiseQueued(agent, Pressed.Place(agent, raise.Index, raise.What));
                 break;
-            case HudCommand.Autonomy autonomy when Find(autonomy.AgentId) is { } agent:
+            case HudCommand.Autonomy autonomy when (Find(autonomy.AgentId) ?? Believed.Unfound(world, autonomy.AgentId)) is { } agent:
             {
                 var level = autonomy.Level ?? Hearth.Core.Sim.Autonomy.Next(Hearth.Core.Sim.Autonomy.LevelOf(agent));
                 if (Hearth.Core.Sim.Autonomy.Set(world, agent, level))
@@ -68,17 +84,17 @@ public static class HudSimCommands
                 break;
             }
             case HudCommand.PinWant pin when Find(pin.AgentId) is { } agent:
-                if (Wants.Pin(agent, pin.WantId))
+                if (Believed.In(world, () => Wants.Pin(agent, pin.WantId)))
                 {
-                    var want = agent.Life?.Wants.FirstOrDefault((w) => w.Id == pin.WantId);
+                    var want = Believed.In(world, () => agent.Life?.Wants.FirstOrDefault((w) => w.Id == pin.WantId));
                     if (want != null) notice?.Invoke(want.Pinned ? $"Pinned: {want.Label}" : $"Unpinned: {want.Label}");
                 }
                 break;
-            case HudCommand.Goal goal when Find(goal.AgentId) is { } agent:
-                if (LifeGoals.Choose(world, agent, goal.Key) && goal.Key != null)
+            case HudCommand.Goal goal when (Find(goal.AgentId) ?? Believed.Unfound(world, goal.AgentId)) is { } agent:
+                if (Believed.In(world, () => LifeGoals.Choose(world, agent, goal.Key)) && goal.Key != null)
                 {
                     Guide.Do(world, "goal");
-                    notice?.Invoke($"{agent.Name.Split(' ')[0]}'s goal: {LifeGoals.TitleOf(world, agent, goal.Key)}");
+                    notice?.Invoke($"{agent.Name.Split(' ')[0]}'s goal: {Believed.In(world, () => LifeGoals.TitleOf(world, agent, goal.Key))}");
                 }
                 break;
             case HudCommand.Host host when Find(host.AgentId) is { } agent:
@@ -93,15 +109,24 @@ public static class HudSimCommands
             case HudCommand.EndGuide:
                 Guide.Dismiss(world);
                 break;
-            case HudCommand.Dress dress when Find(dress.AgentId) is { } agent:
+            case HudCommand.Dress dress when (Find(dress.AgentId) ?? Believed.Unfound(world, dress.AgentId)) is { } agent:
                 Hearth.Core.Sim.Dress.ChangeInto(world, agent, dress.Occasion, "player");
                 notice?.Invoke($"{agent.Name.Split(' ')[0]} changed");
                 break;
             case HudCommand.Duty duty when Player() is { } player:
                 Actions.PerformDuty(world, player, duty.Order);
                 break;
+            case HudCommand.StoryReply story:
+                notice?.Invoke(Director.Answer(world, story.AskId, story.AnswerId).Line);
+                break;
             case HudCommand.ChildReply reply:
                 if (!Expect.Reply(world, reply.Answer)) notice?.Invoke("Not just now");
+                break;
+            case HudCommand.SocialReply answer:
+                if (!SocialStories.Reply(world, answer.Until, answer.Yes)) notice?.Invoke("That moment has passed");
+                break;
+            case HudCommand.GoToMeeting meeting:
+                if (!SocialStories.GoToIt(world, meeting.EventId)) notice?.Invoke("Can't get there just now");
                 break;
             case HudCommand.NameChild named when Player() is { } me:
                 if (Family.Rename(world, named.ChildId, named.Name)) notice?.Invoke($"{Family.NameOf(world, named.ChildId)} it is");
@@ -112,6 +137,24 @@ public static class HudSimCommands
             case HudCommand.ToSchool sent:
                 if (Upbringing.Send(world, sent.AgentId)) notice?.Invoke($"{Family.NameOf(world, sent.AgentId)} is off to school");
                 break;
+            case HudCommand.SellPlot plot when Player() is { } seller:
+            {
+                var result = HomePlots.Sell(world, seller.HouseholdId, plot.Lot);
+                notice?.Invoke(result.Detail ?? result.Reason ?? "");
+                break;
+            }
+            case HudCommand.BuyPlot plot when Player() is { } buyer:
+            {
+                var result = HomePlots.Buy(world, buyer.HouseholdId, plot.Lot);
+                notice?.Invoke(result.Detail ?? result.Reason ?? "");
+                break;
+            }
+            case HudCommand.MoveHome move when Player() is { } mover:
+            {
+                var result = HomeHousing.MoveHome(world, mover.HouseholdId, move.Lot, move.Purchase, move.Sell, progress);
+                notice?.Invoke(result.Detail ?? result.Reason ?? "");
+                break;
+            }
             case HudCommand.Tenure:
             {
                 var player = Player();
@@ -128,10 +171,12 @@ public static class HudSimCommands
                 {
                     var other = world.Households.FirstOrDefault((h) => h.Id != player?.HouseholdId);
                     if (other == null) break;
+                    if (Believed.NobodyAnswers(world, other.Id) is { } shut) { notice?.Invoke(shut); break; }
                     var result = HomeHousing.SwitchHousehold(world, other.Id);
                     notice?.Invoke((result.Ok ? result.Detail : result.Reason) ?? "");
                     break;
                 }
+                if (Believed.NobodyAnswers(world, switchHome.HouseholdId) is { } quiet) { notice?.Invoke(quiet); break; }
                 var played = Households.SwitchHousehold(world, switchHome.HouseholdId);
                 var name = world.Households.FirstOrDefault((h) => h.Id == switchHome.HouseholdId)?.Name ?? "home";
                 if (played != null) notice?.Invoke($"Playing {played.Name.Split(' ')[0]} at {name}");

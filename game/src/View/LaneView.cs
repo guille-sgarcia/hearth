@@ -36,6 +36,7 @@ public partial class LaneView : Node3D
     readonly List<(Node3D Node, bool Visible, ProcessModeEnum Mode)> _retired = new();
 
     string? _ignored = "";
+    IReadOnlyList<Hearth.Core.Building.FieldTerrain>? _lawn;
     float _wet = -1;
     float _lastDark = -1;
 
@@ -51,41 +52,57 @@ public partial class LaneView : Node3D
     public override void _Ready()
     {
         LaneFurniture.Sort(City);
+        Play.Preparing.Step();
         Lane = LaneIndex.Build(City);
+        Play.Preparing.Step();
         LaneFurniture.Rest(Lane);
+        Play.Preparing.Step();
         Materials = new LaneMaterials(Lane);
+        Play.Preparing.Step();
         AddChild(Materials.Land = new Land(Lane));
+        Play.Preparing.Step();
         AddChild(Materials.Tufts = new Tufts(Lane));
-        AddChild(Materials.Flora = new Flora.FloraView(Lane));
+        Play.Preparing.Step();
+        AddChild(Materials.Flora = new Flora.FloraView(Lane, Materials.Tufts));
+        Play.Preparing.Step();
         Collision = new LaneCollision(Lane);
+        Play.Preparing.Step();
         Doors = new LaneDoors(Lane);
+        Play.Preparing.Step();
         Lights = new LaneLights(Lane, this);
+        Play.Preparing.Step();
         HouseNumbers.Mount(Lane, this);
+        Play.Preparing.Step();
         LaneFixtures.Place(Lane, this);
+        Play.Preparing.Step();
         Cutaway = new WallCutaway(Lane);
+        Cutaway.Ahead();
+        Play.Preparing.Step();
         Batches = new LaneBatches(Lane, Materials, Cutaway);
         AddChild(Batches);
+        Play.Preparing.Step();
         Batches.Prime();
+        Play.Preparing.Step();
         foreach (var child in GetChildren())
             if (child is Node3D node && node is not (LaneBatches or Land or Tufts or Flora.FloraView) && node != Rain && HearthMeta.Str(node, "hearth_id") == "") Batches.Also(node);
         BuiltinDrawing.Drawn += OnBuiltins;
         Probes = new InteriorProbes(Lane, this);
+        Play.Preparing.Step();
         Rain = new Rain { Name = "Rain" };
         AddChild(Rain);
+        Play.Preparing.Step();
         Rain.Shelter(Lane);
         Wind.Settle(State.Weather);
         GD.Print($"Lane: {Lane.Structures.Count} structures, {Lane.Walls.Count} walls, {Lane.Roofs.Count} roofs, {Lane.Doors.Count} doors, {Lane.Sockets.Count} sockets, {Lane.Glass.Count} panes, {Lane.StreetGlow.Count} lanterns");
     }
 
-    string? _changed;
+    HashSet<string> _changed = new();
 
-    /// <summary>A house whose built-in pieces were moved, cleared or finished draws itself node by node.</summary>
-    void OnBuiltins(string? structure)
+    void OnBuiltins(HashSet<string> structures)
     {
-        if (_changed == structure) return;
-        if (_changed != null) Batches.Rejoin(_changed);
-        if (structure != null) Batches.Leave(structure);
-        _changed = structure;
+        foreach (var id in _changed) if (!structures.Contains(id)) Batches.Rejoin(id);
+        foreach (var id in structures) if (!_changed.Contains(id)) Batches.Leave(id);
+        _changed = structures;
     }
 
     public override void _ExitTree() => BuiltinDrawing.Drawn -= OnBuiltins;
@@ -149,20 +166,29 @@ public partial class LaneView : Node3D
             Camera.Ignore = new Godot.Collections.Array<Rid>(Collision.SolidsOf(_ignored));
         }
 
-        Doors.Update(State.Bodies, inside, eye, dt);
-        Lights.Update(State, dark, viewed ?? inside);
-        Materials.SetWindowGlow(dark);
+        Doors.Update(State.Bodies, inside, eye, dt, Cutaway);
+        foreach (var (workplace, front) in Lights.Fronts) front.Visible = !Cutaway.FrontDown(workplace);
+        // Warm indoor windows and lanterns glow at dusk/night and also on gloomy rainy days.
+        var glow = Mathf.Max(dark, look.Wet ? 0.72f : 0f);
+        Lights.Update(State, glow, viewed ?? inside);
+        Materials.SetWindowGlow(glow);
+        Probes.WindowLight((float)Core.Sim.Time.SunAltitude(State.Hour * 60), Air.CloudCover);
 
         // The street wets through over half a minute of rain and dries more slowly.
         var wantWet = look.Wet ? 1f : 0f;
         _wet = _wet < 0 ? wantWet : _wet + (wantWet - _wet) * Mathf.Min(1f, dt * (look.Wet ? 0.05f : 0.02f));
         Materials.SetWetness(_wet);
+        if ((Opened == null) != (viewed == null)) Air.RoomContacts(viewed != null);
         Opened = viewed;
         Rain.Open(viewed);
+        Probes.Open(viewed);
         Materials.Glass.Open(viewed != null && Lane.Structures.TryGetValue(viewed, out var opened) ? opened.Plan : null);
         Rain.Stir(eye, Wind.Now, look.Wet, look.Storm);
 
         foreach (var (node, _, _) in _retired) if (GodotObject.IsInstanceValid(node)) node.Visible = false;
+        // (Only when another one is published: just out of build mode the lawn is ahead of it, by as long as the sim takes.)
+        var lawn = Hearth.Core.Building.Occupy.WalkField().Terrain;
+        if (!ReferenceEquals(lawn, _lawn)) Materials.Land?.Shape(_lawn = lawn, Materials.Tufts, Materials.Flora);
         Materials.Tufts?.Follow(Camera, Wind.Now);
         Materials.Flora?.Follow(State, eye, dt, dark, _wet);
         Batches.Update(eye, viewed, inside ?? beside);

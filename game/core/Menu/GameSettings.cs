@@ -21,6 +21,8 @@ public sealed class GameSettings
     /// <summary>The interface's scale; 0 follows the window.</summary>
     public double Interface { get; set; }
     public bool ReducedMotion { get; set; }
+    /// <summary>See-through panels: "full", "less" or "off"; empty goes by the picture setting (off on low).</summary>
+    public string Glass { get; set; } = "";
     public bool FullScreen { get; set; }
     /// <summary>The lines over people when something changes: all, few (goals, skills, wants and what goes wrong) or none.</summary>
     public string PopAmount { get; set; } = ALL;
@@ -30,6 +32,8 @@ public sealed class GameSettings
     public double PanSpeed { get; set; } = 1;
     /// <summary>Real minutes of play between autosaves; 0 for none.</summary>
     public double AutosaveMinutes { get; set; } = 10;
+    /// <summary>The line over the portrait (the guide, a pinned want) is folded to its icon and count.</summary>
+    public bool GuideFolded { get; set; }
     /// <summary>The keys that are not the defaults (<see cref="KeyBinds.Changed"/>).</summary>
     public Dictionary<string, string>? Keys { get; set; }
 
@@ -61,6 +65,7 @@ public sealed class GameSettings
         settings.Interface = settings.Interface == 0 ? 0 : Within(settings.Interface, 0.75, 3, d.Interface);
         settings.PanSpeed = Within(settings.PanSpeed, 0.5, 2, d.PanSpeed);
         settings.AutosaveMinutes = settings.AutosaveMinutes == 0 ? 0 : Within(settings.AutosaveMinutes, 1, 120, d.AutosaveMinutes);
+        if (settings.Glass is not ("full" or "less" or "off")) settings.Glass = "";
         if (settings.PopAmount is not (ALL or FEW or NONE)) settings.PopAmount = d.PopAmount;
         return settings;
     }

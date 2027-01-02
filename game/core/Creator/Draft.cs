@@ -2,12 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Text;
 using System.Text.RegularExpressions;
 using Hearth.Core.Js;
 using Hearth.Core.Sim;
 using Hearth.Core.Sim.Look;
-using SimRelationship = Hearth.Core.Sim.Relationship;
 
 namespace Hearth.Core.Creator;
 
@@ -24,10 +22,32 @@ public static class CreatorDraft
     public static LookV2 Edit(LookV2 look, LookEdit e, Catalogue? cat = null) => LookEdits.EditLook(look, e, Cat(cat));
 
     /// <summary>Re-roll `parts`; `keep` are the padlocked parts, which survive even inside a wider part.</summary>
-    public static LookV2 Shuffle(LookV2 look, IReadOnlySet<string> parts, Wearing at, double seed, Catalogue? cat = null, IReadOnlySet<string>? keep = null) =>
-        LookRandom.Randomize(look, parts, at, Cat(cat), new RngStream(seed).Next, true, keep);
+    public static LookV2 Shuffle(LookV2 look, IReadOnlySet<string> parts, Wearing at, double seed, Catalogue? cat = null, IReadOnlySet<string>? keep = null)
+    {
+        var made = LookRandom.Randomize(look, parts, at, Cat(cat), new RngStream(seed).Next, true, keep);
+        // (The dice's hair is as nature gives it, mostly: what the player picks by hand is theirs.)
+        if (cat == null && parts.Any((p) => p is "hair" or "brows" or "details" or "face" or "facialHair" && keep?.Contains(p) != true)) made = Natural.Settle(made, FormattableString.Invariant($"shuffle-{seed}"), parts.Where((p) => keep?.Contains(p) != true).ToHashSet());
+        bool face = parts.Contains("face") && keep?.Contains("face") != true, eyes = keep?.Contains("eyeShape") == true;
+        if (!face && (!parts.Contains("eyeShape") || eyes)) return made;
+        // (A new face is somebody else's, not the same head with its sliders moved.)
+        var (was, salt, frame) = (look.Person.Head, FormattableString.Invariant($"shuffle-{seed}"), made.Person.Frame);
+        var head = face ? Heads.New(salt, frame) : Heads.With(was, Heads.EYES, salt, frame);
+        if (face && eyes && Heads.Read(was) is { } kept) { var parted = Heads.Read(head)!; parted[Heads.EYES] = kept[Heads.EYES]; head = Heads.Write(parted); }
+        if (ReferenceEquals(made, look) || ReferenceEquals(made.Person, look.Person))
+        {
+            made = (LookV2)made.ShallowCopy();
+            made.Person = (PersonLook)made.Person.ShallowCopy();
+        }
+        made.Person.Head = head;
+        return made;
+    }
 
-    public static LookV2 FreshLook(string frame, double seed, Catalogue? cat = null) => LookDefaults.NewLook(frame, Cat(cat), new RngStream(seed).Next);
+    public static LookV2 FreshLook(string frame, double seed, Catalogue? cat = null, string beside = "")
+    {
+        var look = LookDefaults.NewLook(frame, Cat(cat), new RngStream(seed).Next);
+        look.Person.Head = Heads.New(FormattableString.Invariant($"made-{seed}-{beside}"), frame);
+        return look;
+    }
 
     /// <summary>The member as the world gets it: look and wearing validated, the session's marks dropped.</summary>
     public static Member Validated(Member member, Catalogue? cat = null)
@@ -58,15 +78,20 @@ public static class CreatorDraft
     public static Member MemberOf(Agent agent, Catalogue? cat = null)
     {
         var look = LookOf(agent, cat);
+        look.Person.Head ??= Heads.FIRST.Contains(agent.Id) ? agent.Id : Heads.Of(agent.Id, look.Person.Frame);
         var (first, family) = SplitName(agent.Name);
         var wearing = agent.Wearing.Outfit != ""
             ? JsJson.CloneExact(agent.Wearing)
             : new Wearing { Occasion = "everyday", Outfit = look.Outfits.Get("everyday") is { Count: > 0 } list ? list[0].Id : "everyday-1" };
-        return new Member { AgentId = agent.Id, First = first, Family = family, Look = look, Wearing = wearing };
+        var traits = agent.Life?.Traits ?? Disposition.Classic(agent.Id);
+        return new Member { AgentId = agent.Id, First = first, Family = family, Look = look, Wearing = wearing,
+            Story = new Backstory { Traits = traits.ToList() } };
     }
 
     /// <summary>The household's members as deep copies, in household order.</summary>
-    public static List<Member> MembersOf(World world, string householdId, Catalogue? cat = null)
+    public static List<Member> MembersOf(World world, string householdId, Catalogue? cat = null) => Believed.In(world, () => MembersNow(world, householdId, cat));
+
+    static List<Member> MembersNow(World world, string householdId, Catalogue? cat)
     {
         var home = world.Households.FirstOrDefault((h) => h.Id == householdId);
         var ids = home?.MemberIds ?? world.Agents.Where((a) => a.HouseholdId == householdId).Select((a) => a.Id).ToList();
@@ -80,66 +105,32 @@ public static class CreatorDraft
         LookApply.SetWearing(agent, wearing, cat);
     }
 
-    static string FreeId(World world, string first)
-    {
-        var folded = first.ToLowerInvariant().Normalize(NormalizationForm.FormD);
-        var bare = Regex.Replace(folded, "[^a-z0-9]+", "");
-        var b = bare.Length > 0 ? bare : "person";
-        var id = b;
-        for (var n = 2; world.Agents.Any((a) => a.Id == id); n++) id = $"{b}-{n}";
-        return id;
-    }
-
-    /// <summary>A new resident of the household, standing beside a template, wearing the member's look.</summary>
+    /// <summary>
+    /// A new resident of the household, wearing the member's look: a person of their own (<see cref="Lodging.NewPerson"/>),
+    /// with their own nature, no skills yet, rested and fed, and nothing of anybody else's life. They stand beside
+    /// whoever of the household is there.
+    /// </summary>
     public static Agent? AddAgent(World world, string householdId, Member member, Catalogue? cat = null)
     {
         var home = world.Households.FirstOrDefault((h) => h.Id == householdId);
-        var template = world.Agents.FirstOrDefault((a) => a.HouseholdId == householdId) ?? world.Agents.FirstOrDefault();
-        if (home == null || template == null) return null;
-        var agent = JsJson.CloneExact(template);
-        var offset = home.MemberIds.Count * 0.7;
-        agent.Id = FreeId(world, member.First);
-        var name = string.Join(" ", new[] { member.First, member.Family }.Where((s) => s.Length > 0));
-        agent.Name = name.Length > 0 ? name : "New person";
-        agent.Role = "resident";
-        agent.HouseholdId = home.Id;
-        agent.HomeChunkId = home.HomeChunkId;
-        agent.X = template.X + 0.8 + offset * 0.2;
-        agent.Z = template.Z + 0.6;
-        agent.Action = null;
-        agent.Memory = new();
-        agent.SocialCooldown = 0;
-        agent.ThinkAt = 0;
-        agent.Money = 0;
-        var appearance = Appearances.DEFAULT_APPEARANCE;
-        appearance.Frame = member.Look.Person.Frame;
-        agent.Appearance = appearance;
+        if (home == null || world.Agents.Count == 0) return null;
+        var beside = world.Agents.FirstOrDefault((a) => a.HouseholdId == householdId && (a.Story ?? 0) == 0 && Layout.InsideClosedHouse(a.X, a.Z)?.Id == home.HomeChunkId);
+        var first = member.First.Trim().Length > 0 ? member.First.Trim() : "Person";
+        var name = string.Join(" ", new[] { member.First.Trim(), member.Family.Trim() }.Where((s) => s.Length > 0));
+        var id = Casting.IdFor(world, first);
         // (Someone made in the creator is grown up, whoever they are made beside.)
-        if (!Grown.Is(agent)) (agent.AgeYears, agent.LifeStage, agent.Life) = (Aging.KnownAge(agent.Id), "adult", null);
-        // What the template wore, was doing and held is its own, not the newcomer's.
-        agent.DressLock = null; JsJson.DeleteKey(agent, "dressLock");
-        agent.LastWorn = null; JsJson.DeleteKey(agent, "lastWorn");
-        agent.Channels = null; JsJson.DeleteKey(agent, "channels");
-        agent.Queue = null; JsJson.DeleteKey(agent, "queue");
-        agent.Hands = null; JsJson.DeleteKey(agent, "hands");
-        agent.Carried = null; JsJson.DeleteKey(agent, "carried");
-        agent.Commute = null; JsJson.DeleteKey(agent, "commute");
-        agent.Goals = null; JsJson.DeleteKey(agent, "goals");
-        agent.Emotion = null; JsJson.DeleteKey(agent, "emotion");
-        agent.LastAct = null; JsJson.DeleteKey(agent, "lastAct");
-        agent.Dawn = null; JsJson.DeleteKey(agent, "dawn");
-        agent.Story = template.Story;
-        world.Agents.Add(agent);
-        Link.AddBondPerson(world, agent);
-        home.MemberIds.Add(agent.Id);
-        foreach (var other in home.MemberIds)
-        {
-            if (other == agent.Id) continue;
-            var pair = new[] { agent.Id, other }.OrderBy((s) => s, StringComparer.Ordinal).ToArray();
-            world.Relationships.Add(new SimRelationship { A = pair[0], B = pair[1], Affinity = 30, Talks = 0 });
-        }
-        SocialModel.EnsureSociety(world);
-        DressAgent(agent, member.Look, member.Wearing, cat);
+        var years = 21 + Math.Floor(Life.Hash(world, id, "age") * 20);
+        // (Kept in the member's look, so the one dressed below is the one who came.)
+        member.Look.Person.Head ??= Heads.Of(id, member.Look.Person.Frame);
+        var known = home.MemberIds.ToList();
+        var agent = Lodging.NewPerson(world, home, id, name.Length > 0 ? name : "New person", JsJson.CloneExact(member.Look), years, Casting.NatureOf(world, id));
+        if (beside != null && !Grid.BodyBlocked(beside.X + 0.8, beside.Z + 0.6)) (agent.X, agent.Z) = (beside.X + 0.8, beside.Z + 0.6);
+        agent.NeedSet = "wellbeing";
+        agent.Goals = Goals.SeedGoals(agent, world.Clock.Day * 1440 + world.Clock.Minute);
+        agent.Money = world.Economy?.Households.FirstOrDefault((h) => h.Id == home.Id)?.Marks ?? 0;
+        if (Life.On(world) && world.Life != null) Life.EnsureAgent(world, agent);
+        foreach (var other in known) Sim.Relationships.ShiftAffinity(world, id, other, 30 - Sim.Relationships.AffinityBetween(world, id, other));
+        DressAgent(agent, JsJson.CloneExact(member.Look), JsJson.CloneExact(member.Wearing), cat);
         return agent;
     }
 
@@ -153,7 +144,7 @@ public static class CreatorDraft
         {
             var wearing = LookApply.ValidateWearing(m.Wearing, m.Look);
             LookProject.WornLook(m.Look, wearing, Cat(cat));
-            return (M: m, Agent: m.AgentId != null ? world.Agents.FirstOrDefault((a) => a.Id == m.AgentId) : null);
+            return (M: m, Agent: m.AgentId != null ? world.Agents.FirstOrDefault((a) => a.Id == m.AgentId) ?? Believed.Unfound(world, m.AgentId) : null);
         }).ToList();
 
         var home = world.Households.FirstOrDefault((h) => h.Id == householdId);
@@ -163,7 +154,9 @@ public static class CreatorDraft
             var (look, wearing, appearance, name) = (a.Look, a.Wearing, a.Appearance, a.Name);
             return (System.Action)(() => { a.Look = look; a.Wearing = wearing; a.Appearance = appearance; a.Name = name; });
         }).ToList();
-        var counts = (Agents: world.Agents.Count, Members: home?.MemberIds.Count ?? 0, Relationships: world.Relationships.Count);
+        var counts = (Agents: world.Agents.Count, Members: home?.MemberIds.Count ?? 0, Relationships: world.Relationships.Count, Kin: world.Society?.Kin.Count ?? 0);
+        // (These are replaced whole when somebody comes, never edited: the old ones are put back as they were.)
+        var (economy, city, objects) = (world.Economy, world.BondCity, world.Objects);
         var added = new List<Agent>();
         var ids = new string?[plans.Count];
         try
@@ -190,6 +183,14 @@ public static class CreatorDraft
             world.Agents.RemoveRange(counts.Agents, world.Agents.Count - counts.Agents);
             if (home != null) home.MemberIds.RemoveRange(counts.Members, home.MemberIds.Count - counts.Members);
             world.Relationships.RemoveRange(counts.Relationships, world.Relationships.Count - counts.Relationships);
+            (world.Economy, world.BondCity, world.Objects) = (economy, city, objects);
+            if (world.Society is { } society && added.Count > 0)
+            {
+                var gone = added.Select((a) => a.Id).ToHashSet();
+                society.Feelings.RemoveAll((row) => gone.Contains(row.From) || gone.Contains(row.To));
+                society.Kin.RemoveRange(counts.Kin, society.Kin.Count - counts.Kin);
+                world.Life?.Family?.People.RemoveAll((person) => gone.Contains(person.Id));
+            }
             throw;
         }
         SeedStories(world, members, ids);
@@ -223,7 +224,9 @@ public static class CreatorDraft
     }
 
     /// <summary>The people a household's new person could know, for the Story tab: the household first, then the neighbours.</summary>
-    public static List<StoryPerson> NeighboursOf(World world, string householdId)
+    public static List<StoryPerson> NeighboursOf(World world, string householdId) => Believed.In(world, () => NeighboursNow(world, householdId));
+
+    static List<StoryPerson> NeighboursNow(World world, string householdId)
     {
         var home = world.Households.FirstOrDefault((h) => h.Id == householdId);
         var order = (home?.MemberIds ?? new List<string>()).ToList();

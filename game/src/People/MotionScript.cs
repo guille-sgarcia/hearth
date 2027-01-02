@@ -9,7 +9,7 @@ namespace Hearth.People;
 /// A short scripted motion for looking at bodies and clothes: the studio films it (<c>--motion=NAME</c>)
 /// and the motion meter measures it. The script tells a <see cref="Puppet"/> what the game would tell it.
 /// </summary>
-public sealed class MotionScript
+public sealed partial class MotionScript
 {
     public required string Name;
     public required float Seconds;
@@ -109,11 +109,19 @@ public sealed class MotionScript
     /// <summary>The pose, seat and top the game has an act at.</summary>
     public static (PoseKind Kind, float? Seat, float? Top) Stage(string act) => act switch
     {
-        "cook" or "cook with care" or "cook angrily" or "grill" or "fold clothes" or "load clothes" or "wash hands" or "brush teeth" or "shift" or "market" => (PoseKind.Work, null, 0.91f),
+        "cook" or "cook with care" or "cook angrily" or "grill" or "grill, open" or "fold clothes" or "load clothes" or "wash hands" or "brush teeth" or "shift" or "bake" or "market" or "bakery" or "dye-works" or "orchard-rows" or "kiln-market" or "ellison-stall" or "press" or "clinic" or "harbor" => (PoseKind.Work, null, 0.91f),
+        "ferry" => (PoseKind.Idle, null, 1.25f),
+        "take prints" => (PoseKind.Idle, null, 0.90f),
+        "review board" => (PoseKind.Idle, null, 1.45f),
+        "interview" or "answer questions" => (PoseKind.Sit, 0.46f, 0.76f),
         "make bed" => (PoseKind.Work, null, 0.53f),
         "planting" => (PoseKind.Idle, null, 0),
+        "telephone" => (PoseKind.Idle, null, 0.77f),
+        "planting, kneeling" => (PoseKind.Idle, null, 0.24f),
+        "picnic, seated" => (PoseKind.Idle, null, null),
+        "chess" => (PoseKind.Idle, null, 0.73f),
         "eat" or "type" or "computer" or "write" or "study" => (PoseKind.Sit, 0.46f, 0.75f),
-        "bath" or "toilet" or "sit" or "lounge" or "cuddle" or "brood" or "cry" or "watch television" => (PoseKind.Sit, 0.46f, null),
+        "toilet" or "toilet, undone" or "sit" or "lounge" or "cuddle" or "brood" or "cry" or "watch television" => (PoseKind.Sit, 0.46f, null),
         "row" or "arms folded" or "sorry" or "close" or "quiet word" => (PoseKind.Talk, null, null),
         _ => (act.EndsWith(", seated") ? PoseKind.Sit : PoseKind.Idle, act.EndsWith(", seated") ? 0.46f : null, null),
     };
@@ -124,7 +132,7 @@ public sealed class MotionScript
     /// </summary>
     public static MotionScript Find(string name)
     {
-        if (All().Find(s => s.Name == name) is { } script) return script;
+        if (All().Find(s => s.Name == name) is { } script || (script = Washroom(name)) is not null) return script;
         if (name.StartsWith("act ")) return At(Everyone().Find(a => a.Id == name[4..]) ?? throw new ArgumentException($"no act {name[4..]}"), seconds: 14);
         // ("do fork and plate+fork bite": a gesture over one.)
         if (name.StartsWith("do ") && name.IndexOf('+') is > 0 and var plus)
@@ -132,7 +140,30 @@ public sealed class MotionScript
             string loop = name[3..plus], over = name[(plus + 1)..];
             return At(Everyone().Find(a => Array.Exists(a.Moves, m => m.Clip == loop)) ?? throw new ArgumentException($"no act with {loop}"), loop, 1.8f + ActClips.For(over).Seconds, over);
         }
-        if (name.StartsWith("do ")) return At(Everyone().Find(a => Array.Exists(a.Moves, m => m.Clip == name[3..])) ?? throw new ArgumentException($"no act with {name[3..]}"), name[3..], 5);
+        // ("do pull ups, new": as someone unfit does it.)
+        if (name.StartsWith("do ") && name.EndsWith(", new"))
+        {
+            var made = Find(name[..^5]); var drive = made.Drive;
+            return new MotionScript { Name = name, Seconds = made.Seconds, From = made.From, To = made.To, Drive = (p, t) => { p.Anim.Acts.Fit = 0.1f; drive(p, t); } };
+        }
+        if (name.StartsWith("do ")) return At(Everyone().Find(a => Array.Exists(a.Moves, m => m.Clip == name[3..])) ?? throw new ArgumentException($"no act with {name[3..]}"), name[3..], 1.8f + MathF.Max(3.2f, ActClips.For(name[3..]).Seconds));
+        // ("little toddle": how a small child moves; walking at their pace where it is a way of getting about.)
+        if (name.StartsWith("little "))
+        {
+            var what = Enum.Parse<Doing>(name[7..], true); float pace = what == Doing.Toddle ? 0.55f : what == Doing.Crawl ? 0.35f : 0;
+            return new MotionScript
+            {
+                Name = name, Seconds = 4.4f, From = pace > 0 ? 1.6f : 0.5f, To = 4.2f, Seat = null,
+                Drive = (p, t) =>
+                {
+                    if (t <= 0) { p.Little = new Little(); p.SetPose(PoseKind.Idle, 0); }
+                    p.SeatHeight = Little.FloorSeat;
+                    if (t >= 0.5f || pace > 0) p.Little!.Do(what);
+                    if (p.Kind is not PoseKind.Walk || p.Little!.Under == PoseKind.Sit) p.SetPose(p.Little!.Under, what == Doing.Tumble ? 0.22f : 0.4f);
+                    p.MoveTo(0, pace * t, 0);
+                },
+            };
+        }
         if (!name.StartsWith("shot ")) throw new ArgumentException($"no motion {name}");
         bool seated = name.EndsWith(", seated");
         return Gesture(name, ActClips.For(name[5..^(seated ? 8 : 0)]), seated ? PoseKind.Sit : PoseKind.Talk, seated ? 0.46f : null);

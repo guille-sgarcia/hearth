@@ -1,0 +1,19 @@
+{
+  "class": "garden",
+  "source": "art/fittings/garden.py",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "light": [
+      0,
+      1.56,
+      0.235
+    ]
+  },
+  "far": "HomeCopies",
+  "stem": "garden-lantern",
+  "front": "+Z"
+}

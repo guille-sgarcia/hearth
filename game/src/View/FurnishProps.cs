@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
 
@@ -11,6 +12,8 @@ namespace Hearth.View;
 /// </summary>
 public static class FurnishProps
 {
+    internal static string Stem(string file) => file.Replace("../building/", "").Replace(".glb", "");
+
     /// <summary>
     /// Stand every such piece the world has where it goes. Call it again when the world's pieces change (someone moved
     /// in): what is there already is left alone. <paramref name="replaced"/>: this is another world, so what it does not
@@ -18,38 +21,48 @@ public static class FurnishProps
     /// </summary>
     public static void Place(LaneIndex lane, Node3D parent, ICollection<string> inWorld, bool replaced = false)
     {
-        foreach (var piece in Furnish.Every)
+        var changed = replaced;
+        foreach (var piece in Furnish.Every.Concat(ClubShell.Pieces))
         {
-            if (replaced && !inWorld.Contains(piece.Id) && lane.Pieces.TryGetValue(piece.Id, out var gone))
+            // (What nobody uses in the club is no piece of the sim's: it is there when the club is.)
+            var there = inWorld.Contains(piece.Id) || piece.Kind == "still" && inWorld.Contains("club-desk");
+            if (replaced && !there && lane.Pieces.TryGetValue(piece.Id, out var gone))
             {
                 lane.Pieces.Remove(piece.Id);
                 gone.QueueFree();
                 continue;
             }
-            if (!inWorld.Contains(piece.Id) || lane.Pieces.ContainsKey(piece.Id)) continue;
+            if (!there || lane.Pieces.ContainsKey(piece.Id)) continue;
             var path = $"res://models/props/{piece.Model}".SimplifyPath();
             if (!ResourceLoader.Exists(path)) continue;
             var node = GD.Load<PackedScene>(path).Instantiate<Node3D>();
-            node.Name = piece.Id;
-            node.SetMeta("extras", new Godot.Collections.Dictionary { ["hearth_id"] = piece.Id, ["hearth_kind"] = "prop", ["hearth_structure"] = piece.ChunkId });
-            parent.AddChild(node);
-            var floor = lane.Structures.TryGetValue(piece.ChunkId, out var s) && s.FloorTop > 0.05f ? s.FloorTop : (float)Steps.HOUSE_FLOOR;
-            node.GlobalPosition = new Vector3((float)piece.X, floor, (float)piece.Z);
-            node.Rotation = new Vector3(0, (float)piece.Yaw, 0);
-            if (piece.Kind == "desk") DrawUp(node);
-            LaneFixtures.Collide(node);
-            lane.Pieces[piece.Id] = node;
+            PlacePiece(lane, parent, piece, node);
+            changed = true;
         }
         // A loaded house that had moved or cleared one was drawn before these stood here.
-        BuiltinDrawing.Reapply(lane);
+        if (changed) BuiltinDrawing.Reapply(lane);
+    }
+
+    internal static void PlacePiece(LaneIndex lane, Node3D parent, Furnish.Piece piece, Node3D node)
+    {
+        node.Name = piece.Id;
+        node.SetMeta("extras", new Godot.Collections.Dictionary { ["hearth_id"] = piece.Id, ["hearth_kind"] = "prop", ["hearth_structure"] = piece.ChunkId });
+        parent.AddChild(node);
+        var floor = lane.Structures.TryGetValue(piece.ChunkId, out var s) && s.FloorTop > 0.05f ? s.FloorTop : (float)Steps.HOUSE_FLOOR;
+        // (The Bellows' boards lie a finger over its slab: a rug would be under them.)
+        if (piece.ChunkId == Club.ID && piece.Kind == "still" && piece.Sx == 0) floor += 0.016f;
+        node.GlobalPosition = new Vector3((float)piece.X, floor, (float)piece.Z);
+        node.Rotation = new Vector3(0, (float)piece.Yaw, 0);
+        if (piece.Kind == "desk") DrawUp(node);
+        LaneFixtures.Collide(node);
+        PlacedModel.Attach(node, Stem(piece.Model), piece.Id);
+        lane.Pieces[piece.Id] = node;
     }
 
     /// <summary>The chair whoever works at a desk sits on (0.62 m back from its middle, as <c>Placing</c> seats them): it goes where the desk goes.</summary>
     static void DrawUp(Node3D desk)
     {
-        const string path = "res://models/props/bedroom/desk-chair.glb";
-        if (!ResourceLoader.Exists(path)) return;
-        var chair = GD.Load<PackedScene>(path).Instantiate<Node3D>();
+        if (Hearth.Build.BuildKit.Shared.Make("bedroom/desk-chair") is not { } chair) return;
         chair.Name = "DeskChair";
         // (Its own id would be picked before the desk's.)
         foreach (var node in chair.FindChildren("*", "Node3D", true, false)) node.RemoveMeta("extras");

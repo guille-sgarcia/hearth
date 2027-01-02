@@ -1,5 +1,6 @@
 using Godot;
 using Hearth.View;
+using Hearth.Core.View;
 
 namespace Hearth;
 
@@ -19,6 +20,7 @@ public partial class Atmosphere : Node3D
     public Environment Env => _env;
     Environment _env = null!;
     LaneSky _sky = null!;
+    DirectionalLight3D _skySun = null!;
 
     /// <summary>Hour of day, 0 to 24.</summary>
     public float Hour { get; set; } = 10.5f;
@@ -31,13 +33,24 @@ public partial class Atmosphere : Node3D
     public Vector3 WindNow { get; set; }
 
     float _grey = -1;
+    public float CloudCover => _cover.Grey;
     SkyLight.Cover _cover;
     float _fogNear, _fogFar, _mist;
+
+    // Reuse the existing occlusion pass. Shorter reach and finer detail keep
+    // shade at the join between furniture and plaster, not across the wall.
+    public void RoomContacts(bool open)
+    {
+        _env.SsaoRadius = open ? 0.55f : 0.9f;
+        _env.SsaoIntensity = open ? 2.1f : 1.6f;
+        _env.SsaoDetail = open ? 0.95f : 0.6f;
+    }
 
     /// <summary>Take on the weather at once instead of over a few seconds.</summary>
     public void Settle()
     {
         _grey = -1;
+        Jumped();
         _sky?.Settle();
     }
 
@@ -62,9 +75,6 @@ public partial class Atmosphere : Node3D
             SdfgiBounceFeedback = 0.6f,
             SdfgiEnergy = 1.0f,
             SsaoEnabled = true,
-            SsaoRadius = 0.9f,
-            SsaoIntensity = 1.6f,
-            SsaoDetail = 0.6f,
             SsilEnabled = true,
             SsilRadius = 3f,
             SsilIntensity = 0.8f,
@@ -77,7 +87,7 @@ public partial class Atmosphere : Node3D
             GlowBloom = 0.02f,
             GlowHdrThreshold = 1.1f,
             GlowBlendMode = Environment.GlowBlendModeEnum.Softlight,
-            VolumetricFogEnabled = true,
+            VolumetricFogEnabled = View.Mist.Can,
             VolumetricFogDensity = 0.004f,
             VolumetricFogAnisotropy = 0.55f,
             VolumetricFogLength = 90f,
@@ -94,6 +104,7 @@ public partial class Atmosphere : Node3D
             FogSunScatter = 0.12f,
             AdjustmentEnabled = true,
         };
+        RoomContacts(false);
         World = new WorldEnvironment { Environment = _env, CameraAttributes = new CameraAttributesPractical { AutoExposureEnabled = false } };
         AddChild(World);
 
@@ -107,14 +118,23 @@ public partial class Atmosphere : Node3D
             ShadowBlur = 1.2f,
             LightAngularDistance = 0.6f,
             LightEnergy = 1.6f,
+            SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly,
         };
         AddChild(Sun);
+        // The haze over the sky glows about the sun. Each step of a light the sky knows of has its light filtered anew, so it
+        // is given one of its own, which moves only when that is done anyway. It lights nothing.
+        // (Not eased between physics ticks: the same step told over two frames is filtered twice.)
+        _skySun = new DirectionalLight3D { Name = "SkySun", SkyMode = DirectionalLight3D.SkyModeEnum.SkyOnly, PhysicsInterpolationMode = PhysicsInterpolationModeEnum.Off };
+        AddChild(_skySun);
         Moon = new DirectionalLight3D
         {
             Name = "Moon",
             ShadowEnabled = true,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
             DirectionalShadowMaxDistance = 40f,
+            // (Two shares of the map: the near one reached four metres, short of where the camera ever is, and a room lay in the coarse one, its shadows in blocks.)
+            DirectionalShadowSplit1 = 0.4f,
+            ShadowBlur = 1.6f,
             LightColor = new Color(0.62f, 0.72f, 1f),
             LightEnergy = 0f,
             SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly,
@@ -130,9 +150,36 @@ public partial class Atmosphere : Node3D
     (WeatherKind Weather, float Overcast, float Snow) _shown;
     float _shownHour = -1;
 
+    readonly LightHistory _history = new(Engine.GetFramesDrawn());
+    bool _mistAlone;
+    float _mistMixed;
+    public const int LightAnew = LightHistory.Frames;
+    /// <summary>True once the new hour has had time to light the scene, even while the clock is paused.</summary>
+    public bool LightThere => _history.Ready(Engine.GetFramesDrawn());
+
+    // The lit mist is a mix of this frame's and those before, which after a jump is the old hour's light: until the bounced light it
+    // takes in has caught up, it is this one's alone. (By the share, not by the switch: switched off the engine keeps what it
+    // had, and the old hour's mist came back with the switch.)
+    void Jumped()
+    {
+        _history.Restart(Engine.GetFramesDrawn());
+        if (OS.IsStdOutVerbose()) GD.Print($"Light: reset at frame {Engine.GetFramesDrawn()}, hour {Hour:0.000}");
+        if (_mistAlone || _env == null) return;
+        _mistAlone = true;
+        _mistMixed = _env.VolumetricFogTemporalReprojectionAmount;
+        _env.VolumetricFogTemporalReprojectionAmount = 0;
+    }
+
     public override void _Process(double delta)
     {
         var dt = (float)delta;
+        if (LightHistory.Jumped(_shownHour, Hour)) Jumped();
+        else if (_mistAlone && LightThere)
+        {
+            _env.VolumetricFogTemporalReprojectionAmount = _mistMixed;
+            _mistAlone = false;
+            if (OS.IsStdOutVerbose()) GD.Print($"Light: ready at frame {Engine.GetFramesDrawn()}, hour {Hour:0.000}");
+        }
         _sky.Drift(WindNow, dt);
         _since += dt;
         var asked = (Weather, Overcast, SnowLying);
@@ -197,8 +244,10 @@ public partial class Atmosphere : Node3D
         Sun.Visible = light.SunEnergy > 0.002f && toSun.Y > -0.05f;
         // Under heavy cloud the sun's shadows go soft.
         // (Any wider and the few samples the filter takes show as speckle on every pale board.)
-        Sun.ShadowBlur = 1.1f + grey * 1.2f;
-        Sun.LightAngularDistance = 0.5f * (1f - grey);
+        // (Low takes so few that at this width a chin's shadow lay on its own shirt as a sprinkling of dots: there it is kept narrow.)
+        bool coarse = Sun.DirectionalShadowMode == DirectionalLight3D.ShadowMode.Orthogonal;
+        Sun.ShadowBlur = (1.1f + grey * 1.2f) * (coarse ? 0.36f : 1);
+        Sun.LightAngularDistance = PictureSettings.Recipe.WideShadows ? 0.5f * (1f - grey) : 0f;
         Sun.ShadowOpacity = 1f - grey * 0.45f;
         Sun.LightVolumetricFogEnergy = 1f + low * 1.5f;
 
@@ -208,10 +257,17 @@ public partial class Atmosphere : Node3D
         Moon.LookAtFromPosition(Vector3.Zero, -toMoon, Vector3.Up);
         Moon.LightEnergy = 0.30f * moonUp * (1f - grey * 0.8f);
         Moon.Visible = Moon.LightEnergy > 0.002f;
-        Moon.DirectionalShadowMode = Sun.DirectionalShadowMode == DirectionalLight3D.ShadowMode.Orthogonal ? Sun.DirectionalShadowMode : DirectionalLight3D.ShadowMode.Parallel2Splits;
+        // Reassigning the same mode still bumps the renderer's light version.
+        var moonMode = Sun.DirectionalShadowMode == DirectionalLight3D.ShadowMode.Orthogonal
+            ? DirectionalLight3D.ShadowMode.Orthogonal : DirectionalLight3D.ShadowMode.Parallel2Splits;
+        if (Moon.DirectionalShadowMode != moonMode) Moon.DirectionalShadowMode = moonMode;
         (Moon.ShadowBias, Moon.ShadowNormalBias) = (Sun.ShadowBias, Sun.ShadowNormalBias);
 
-        _sky.Update(light, toSun.Y > -0.05f ? leaning with { Y = toSun.Y * 0.8f } : toSun, toMoon, Weather, dt);
+        if (_sky.Update(light, toSun.Y > -0.05f ? leaning with { Y = toSun.Y * 0.8f } : toSun, toMoon, Weather, dt) || _skySun.Visible != Sun.Visible)
+        {
+            _skySun.Basis = Sun.Basis;
+            (_skySun.LightEnergy, _skySun.LightColor, _skySun.Visible) = (Sun.LightEnergy, Sun.LightColor, Sun.Visible);
+        }
         _env.AmbientLightEnergy = light.Ambient * PictureSettings.AmbientScale;
         _env.VolumetricFogDensity = _mist + low * (1f - grey) * 0.0022f + light.Night * 0.0016f;
         _env.VolumetricFogAlbedo = new Color(0.92f, 0.94f, 0.97f);

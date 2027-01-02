@@ -62,8 +62,8 @@ public static class Bodies
     {
         var key = new StringBuilder();
         key.Append(look.Frame).Append('|').Append(look.TopStyle).Append('|').Append(look.BottomStyle).Append('|');
-        foreach (var slider in Appearances.BODY_SLIDERS) key.Append(look.Slider(slider).ToString("R")).Append(',');
-        if (Look.YoungLook.YearsOf(look) is { } years) key.Append('y').Append(years.ToString("R"));
+        foreach (var slider in Appearances.BODY_SLIDERS) key.Append(look.Slider(slider).ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(',');
+        if (Look.YoungLook.YearsOf(look) is { } years) key.Append('y').Append(years.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
         var text = key.ToString();
         if (RADIUS.TryGetValue(text, out var cached)) return cached;
         var masculine = look.Frame == "masculine";
@@ -88,7 +88,9 @@ public static class Bodies
         var need = BodyClearance(agent.Appearance, other.Appearance);
         var dx = x - other.X;
         var dz = z - other.Z;
-        return dx * dx + dz * dz < need * need;
+        var apart = dx * dx + dz * dz;
+        // (Whoever rides is in the middle of a car, and a car is longer than a body.)
+        return apart < need * need || apart < 16 && Actions.InsideCar(agent, other, x, z);
     }
 
     public static bool BodiesOverlap(Agent agent, Agent other) => BodiesOverlap(agent, other, agent.X, agent.Z);

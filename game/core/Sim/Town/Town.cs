@@ -39,7 +39,7 @@ public static class Town
             item.Venue ??= "cinder-green";
             if (!double.IsFinite(item.Most)) item.Most = 0;
         }
-        foreach (var number in town.Events.Select((item) => item.Id.StartsWith("ev", StringComparison.Ordinal) && double.TryParse(item.Id[2..], out var n) ? n : 0))
+        foreach (var number in town.Events.Select((item) => item.Id.StartsWith("ev", StringComparison.Ordinal) && double.TryParse(item.Id[2..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0))
             if (number >= town.Serial) town.Serial = number + 1;
         town.Notes = (town.Notes ?? new List<TownNote>()).Where((note) => note != null && !string.IsNullOrEmpty(note.Text)).ToList();
         town.Seen ??= new TownSeen();
@@ -101,8 +101,10 @@ public static class Town
         Happenings.Advance(world);
         var minuteTurned = Math.Floor(now) != Math.Floor(before);
         if (!minuteTurned) return;
+        Washroom.Tick(world);
         Happenings.Count(world);
         Happenings.MaybeHost(world);
+        Club.Tick(world);
         Chill(world);
         if (Math.Floor(now / 60) != Math.Floor(before / 60)) NoticeHour(world);
     }
@@ -170,7 +172,7 @@ public static class Town
                 if (seen.TryGetValue(job.CharacterId, out var was) && job.StepIndex > was)
                 {
                     var person = world.Agents.FirstOrDefault((agent) => agent.Id == job.CharacterId);
-                    var career = Hearth.Core.Economy.Catalog.CAREERS.FirstOrDefault((item) => item.Id == job.CareerId);
+                    var career = Careers.CareerOf(job.CareerId);
                     var step = career != null && job.StepIndex < career.Steps.Count ? career.Steps[(int)job.StepIndex] : null;
                     if (person != null) Post(world, "work", step != null ? $"{person.Name.Split(' ')[0]} got promoted to {step.Title.ToLowerInvariant()}" : $"{person.Name.Split(' ')[0]} got promoted", new List<string> { person.Id });
                 }

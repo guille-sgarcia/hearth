@@ -1,0 +1,13 @@
+# What every exported build must do before it is handed out (game/tools/starts.sh): a new game, a save, that save loaded.
+wait 30
+given purse 900
+expect purse 900
+key F5
+expect saved
+given purse 5
+expect purse 5
+key F9
+expect purse 900
+expect open DayClock
+expect begun
+wait 60

@@ -8,8 +8,8 @@ namespace Hearth.View;
 
 /// <summary>
 /// Draws the lane's still geometry in a few large pieces instead of some two thousand small ones. Every structure's
-/// meshes are merged by material into two batches (its <em>shell</em>: what the cutaway moves; its <em>body</em>:
-/// floors, furniture and the rest), the street into stretches of road, and each batch throws its shadow from one mesh of
+/// meshes are merged by material into batches (its <em>shell</em>: what the cutaway moves; its <em>body</em>:
+/// floors and the rest, with editable furnishings separate), the street into stretches of road, and each batch throws its shadow from one mesh of
 /// bare positions. Plain painted surfaces share one material (<see cref="LanePaint"/>).
 /// <para>The lane's own nodes stay as they are, in the tree and <c>Visible</c>, so picking, collision, the cutaway,
 /// built-in furniture editing and the global illumination's picture of the lane all still work on them. While a batch
@@ -21,6 +21,10 @@ public sealed partial class LaneBatches : Node3D
 {
     /// <summary>The batches off: every node draws itself (<c>--batches=off</c>, for comparing the picture).</summary>
     public static bool Off;
+
+    // Compatibility can lose the finish, roughness and metal values in CUSTOM0/1.
+    // Merge by the original material there, as for textured meshes.
+    readonly bool _compatibility = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
 
     /// <summary>How long a stretch of the street is one batch, in metres.</summary>
     const float Stretch = 32f;
@@ -48,6 +52,7 @@ public sealed partial class LaneBatches : Node3D
         public required string Name;
         public required string Structure;
         public required bool Shell;
+        public required bool Furniture;
         public required bool Inside;
         public readonly List<MeshInstance3D> Nodes = new();
         public readonly List<uint> Layers = new();
@@ -55,6 +60,8 @@ public sealed partial class LaneBatches : Node3D
         public MeshInstance3D? Shadow;
         public Vector3 Origin;
         public Aabb Box;
+        /// <summary>One wall of a shell that is a batch too: it stands while that one has stepped aside.</summary>
+        public Batch? Of;
         public bool Ready;
         /// <summary>The batch draws; its nodes do not.</summary>
         public bool Standing;
@@ -103,7 +110,7 @@ public sealed partial class LaneBatches : Node3D
 
     void Prime(MeshInstance3D mesh, int surface)
     {
-        if (Material(mesh, surface) is not { } mat || _materials.LookOf(mat) is var look && !LanePaint.Plain(mat, look)) return;
+        if (_compatibility || Material(mesh, surface) is not { } mat || _materials.LookOf(mat) is var look && !LanePaint.Plain(mat, look)) return;
         _materials.Paint.Of(SortOf(look, false));
         _materials.Paint.Of(SortOf(look, true));
     }
@@ -120,7 +127,9 @@ public sealed partial class LaneBatches : Node3D
         shell.UnionWith(_lane.Dressings);
         shell.UnionWith(_lane.Canopies);
         foreach (var s in _lane.Structures.Values) shell.UnionWith(s.Jambs);
+        shell.UnionWith(_cutaway.Hung);
         var moving = new HashSet<Node>(_lane.Doors);
+        var furnishings = new HashSet<Node>(BuiltinDrawing.Furniture(_lane));
         var byKey = new Dictionary<(string, bool, int), Batch>();
 
         void Add(MeshInstance3D mesh, string structure, bool ofShell, bool inside)
@@ -129,8 +138,11 @@ public sealed partial class LaneBatches : Node3D
             // (What the cutaway has put away for now belongs too: its batch is merged once it is back.)
             if (!mesh.IsVisibleInTree() && !(ofShell && _cutaway.Took(mesh))) return;
             if (mesh.MaterialOverride != null && mesh.MaterialOverride is not StandardMaterial3D) return;
-            if (!Batchable(mesh)) return;
-            var cell = 0;
+            if (!Batchable(mesh) || HasCopy(mesh, structure)) return;
+            // A retint or a move invalidates only furnishings. A floor covered by a new
+            // finish can disappear independently of the rest of the building, too.
+            var furniture = inside && Under(mesh, furnishings);
+            var cell = furniture ? 1 : inside && HearthMeta.Kind(mesh) == "floor" ? 2 : 0;
             var box = LaneIndex.WorldBox(mesh);
             if (structure is "" or "cinder-street")
             {
@@ -141,7 +153,10 @@ public sealed partial class LaneBatches : Node3D
             }
             if (!byKey.TryGetValue((structure, ofShell, cell), out var batch))
             {
-                batch = new Batch { Name = $"{structure}{(ofShell ? "_shell" : "_body")}{(structure == "cinder-street" ? $"_{cell}" : "")}", Structure = structure, Shell = ofShell, Inside = inside && !ofShell, Box = box };
+                var part = structure == "cinder-street" ? $"body_{cell}" :
+                    furniture ? "furniture" : ofShell ? "shell" : cell == 2 ? "floor" : "body";
+                batch = new Batch { Name = $"{structure}_{part}", Structure = structure, Shell = ofShell,
+                    Furniture = furniture, Inside = inside && !ofShell, Box = box };
                 byKey[(structure, ofShell, cell)] = batch;
                 _batches.Add(batch);
             }
@@ -161,9 +176,10 @@ public sealed partial class LaneBatches : Node3D
         {
             var structure = HearthMeta.Structure(root);
             foreach (var node in root.FindChildren("*", "MeshInstance3D", true, false))
-                Add((MeshInstance3D)node, structure, false, _lane.Structures.ContainsKey(structure));
+                Add((MeshInstance3D)node, structure, HearthMeta.Kind(root) == "front", _lane.Structures.ContainsKey(structure));
         }
 
+        AddClubWalls();
         _batches.RemoveAll((b) => b.Nodes.Count < 2);
         foreach (var batch in _batches)
         {
@@ -224,7 +240,7 @@ public sealed partial class LaneBatches : Node3D
     /// <summary>Frames shown so far (frames run, with no display to show them on).</summary>
     public static ulong Frames() => Headless ? Engine.GetProcessFrames() : (ulong)Engine.GetFramesDrawn();
 
-    /// <summary>Read one batch's meshes a frame (that is the main thread's part) and hand them to a worker.</summary>
+    /// <summary>Read one batch's meshes on the main thread and hand them to a worker.</summary>
     void Start(Batch batch)
     {
         _flying++;
@@ -246,7 +262,7 @@ public sealed partial class LaneBatches : Node3D
                 var index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
                 if (index.Length == 0) index = Enumerable.Range(0, at.Length).ToArray();
                 var look = _materials.LookOf(mat);
-                var plain = LanePaint.Plain(mat, look);
+                var plain = !_compatibility && LanePaint.Plain(mat, look);
                 var textured = !plain && !mat.Uv1Triplanar;
                 pieces.Add(new Piece
                 {
@@ -264,12 +280,13 @@ public sealed partial class LaneBatches : Node3D
             }
         }
         People.Quiet.Pool();
-        Task.Run(() =>
+        Beside.Run(Task.Run(() =>
         {
+            if (WayOut.Closing) return;
             try { Merge(batch, pieces); }
             catch (Exception error) { GD.PushWarning($"Lane batch {batch.Name}: {error.Message}"); batch.Nodes.Clear(); }
             lock (_lock) _finished.Enqueue(batch);
-        });
+        }));
     }
 
     readonly Dictionary<Batch, (List<(ImporterMesh Mesh, bool Glass)> Drawn, ImporterMesh? Shadow)> _made = new();
@@ -394,6 +411,36 @@ public sealed partial class LaneBatches : Node3D
 
     static readonly StandardMaterial3D ShadowMaterial = new() { ResourceName = "LaneShadow", CullMode = BaseMaterial3D.CullModeEnum.Disabled };
 
+    // Rigid textured pieces keep their own visible materials and UVs. All the
+    // opaque parts can share one shadow surface, even between differently dyed copies.
+    static readonly Dictionary<string, ArrayMesh> Shadows = new();
+    internal static void ShadowOf(Node3D root, string stem, List<MeshInstance3D> meshes)
+    {
+        if (meshes.Any(m => m.CastShadow != GeometryInstance3D.ShadowCastingSetting.On)) return;
+        if (!Shadows.TryGetValue(stem, out var shadow))
+        {
+            var parts = new List<Piece>();
+            foreach (var mesh in meshes)
+            {
+                var faces = mesh.Mesh.GetFaces();
+                if (faces.Length == 0) return;
+                parts.Add(new Piece
+                {
+                    At = faces, Index = Enumerable.Range(0, faces.Length).ToArray(), Normal = [],
+                    Xf = Build.HomeCopies.Under(mesh, root), Shadow = true, Key = ShadowMaterial,
+                });
+            }
+            using var shape = Silhouette(parts);
+            Shadows[stem] = shadow = shape.GetMesh();
+        }
+        foreach (var mesh in meshes) mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        root.AddChild(new MeshInstance3D
+        {
+            Name = "Shade", Mesh = shadow, GIMode = GeometryInstance3D.GIModeEnum.Disabled,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly,
+        });
+    }
+
     /// <summary>What a batch's shadow is thrown from: its corners alone, each once, in one surface.</summary>
     static ImporterMesh Silhouette(List<Piece> pieces)
     {
@@ -454,60 +501,89 @@ public sealed partial class LaneBatches : Node3D
         batch.Stale = true;
     }
 
-    /// <summary>This structure's nodes draw themselves from now on (its drawing was changed: a moved or re-tinted piece).</summary>
+    /// <summary>This structure's furnishings draw themselves from now on (its drawing was changed: a moved or re-tinted piece).</summary>
     public void Leave(string structure)
     {
-        if (_never.Add(structure)) foreach (var batch in _batches) if (batch.Structure == structure) batch.Stale = true;
+        if (_never.Add(structure)) foreach (var batch in _batches) if (batch.Furniture && batch.Structure == structure) batch.Stale = true;
     }
 
     /// <summary>This structure is as the file has it again.</summary>
     public void Rejoin(string structure)
     {
-        if (_never.Remove(structure)) foreach (var batch in _batches) if (batch.Structure == structure) batch.Stale = true;
+        if (_never.Remove(structure)) foreach (var batch in _batches) if (batch.Furniture && batch.Structure == structure) batch.Stale = true;
     }
 
     /// <summary>Whether everything a batch stands for is drawn just as it was merged.</summary>
     bool Whole(Batch batch)
     {
-        if (_never.Contains(batch.Structure)) return false;
+        if (batch.Furniture && _never.Contains(batch.Structure)) return false;
         foreach (var node in batch.Nodes) if (batch.Shell && !_cutaway.AtRest(node)) return false;
         foreach (var node in batch.Nodes) if (!GodotObject.IsInstanceValid(node) || !node.IsVisibleInTree()) return false;
         return true;
     }
 
     /// <summary>
+    /// While the loading page waits for pipelines, work on the batches already
+    /// chosen by the lane. Leave visibility to the next cutaway update.
+    /// </summary>
+    internal void PrepareNext()
+    {
+        if (_begun && !Off && (_waiting.Count > 0 || _flying > 0)) MergeNext(2);
+    }
+
+    void MergeNext(int limit)
+    {
+        // Merged only as the file has it: a house whose walls are down waits until they are up again.
+        if (_flying < limit && _waiting.FindIndex(Whole) is >= 0 and var next)
+        {
+            var batch = _waiting[next];
+            _waiting.RemoveAt(next);
+            Start(batch);
+        }
+        Batch? ready = null;
+        lock (_lock) if (_finished.Count > 0) ready = _finished.Dequeue();
+        if (ready != null) Finish(ready);
+    }
+
+    /// <summary>
     /// After the cutaway has had its say this frame: each batch stands in for its nodes, or steps aside for them.
     /// <paramref name="near"/> and <paramref name="viewed"/> are the structures the cutaway may be working on.
+    /// A call also takes the merging one step on, unless <paramref name="merge"/> is off (a frame with enough to do already).
     /// </summary>
-    public void Update(Vector3 eye, string? viewed, string? near)
+    public void Update(Vector3 eye, string? viewed, string? near, bool merge = true)
     {
         if (!_begun && Frames() > 1) Begin();
-        if (_waiting.Count > 0 || _flying > 0)
-        {
-            // Merged only as the file has it: a house whose walls are down waits until they are up again.
-            if (_waiting.FindIndex(Whole) is >= 0 and var next)
-            {
-                var batch = _waiting[next];
-                _waiting.RemoveAt(next);
-                Start(batch);
-            }
-            Batch? ready = null;
-            lock (_lock) if (_finished.Count > 0) ready = _finished.Dequeue();
-            if (ready != null) Finish(ready);
-            if (!_told && Done && (_told = true)) GD.Print($"Lane batches: ready; {_waiting.Count} waiting for their walls; {_batches.Sum((b) => b.Drawn.Sum((d) => d.Mesh.GetSurfaceCount()))} surfaces drawn, {_batches.Count((b) => b.Shadow != null)} shadows, {_batches.Count((b) => b.Standing)} standing");
-        }
+        if (merge && (_waiting.Count > 0 || _flying > 0)) MergeNext(int.MaxValue);
+        // (Not before its own are merged: what is hidden then is left out of them.)
+        if (_clubReady |= _begun && _batches.TrueForAll((b) => b.Ready || b.Structure != Hearth.Core.Sim.Club.ID)) ClubRooms(eye, viewed == Hearth.Core.Sim.Club.ID);
         foreach (var batch in _batches)
         {
             if (!batch.Ready) continue;
+            // (After the batch it is a part of, which comes before it: never both.)
+            if (batch.Of is { } all)
+            {
+                Stand(batch, all.Ready && !all.Standing && batch.Structure == viewed && Whole(batch));
+                if (batch.Shadow is { } shade && shade.Visible != batch.Standing) shade.Visible = batch.Standing;
+                continue;
+            }
             if (batch.Stale || (batch.Shell && (!batch.Standing || batch.Structure == viewed || batch.Structure == near)))
             {
                 batch.Stale = false;
-                Stand(batch, Whole(batch));
+                var whole = Whole(batch);
+                if (whole && !batch.Standing) foreach (var part in _batches) if (part.Of == batch) Stand(part, false);
+                Stand(batch, whole);
+            }
+            if (batch.Inside && batch.Structure == Hearth.Core.Sim.Club.ID && batch.Standing)
+            {
+                var seen = batch.Structure == viewed || batch.Box.Grow(ClubShell.RoomsFrom).HasPoint(eye);
+                foreach (var node in batch.Drawn) if (node.Visible != seen) node.Visible = seen;
             }
             if (batch.Shadow == null) continue;
-            var casts = batch.Standing && (!batch.Inside || batch.Structure == viewed || batch.Box.Grow(InsideShadows).HasPoint(eye));
+            // (Nobody makes out through the Bellows' panes what a machine's shadow does.)
+            var casts = batch.Standing && (!batch.Inside || batch.Structure == viewed || batch.Structure != Hearth.Core.Sim.Club.ID && batch.Box.Grow(InsideShadows).HasPoint(eye));
             if (batch.Shadow.Visible != casts) batch.Shadow.Visible = casts;
         }
+        if (merge && !Off && !_told && Done && (_told = true)) GD.Print($"Lane batches: ready; {_waiting.Count} waiting for their walls; {_batches.Sum((b) => b.Drawn.Sum((d) => d.Mesh.GetSurfaceCount()))} surfaces drawn, {_batches.Count((b) => b.Shadow != null)} shadows, {_batches.Count((b) => b.Standing)} standing");
     }
 
     /// <summary>For a debugging run: each batch that has stepped aside, and the first of its nodes that is not as it was merged.</summary>
@@ -520,6 +596,6 @@ public sealed partial class LaneBatches : Node3D
         batch.Standing = standing;
         foreach (var node in batch.Drawn) node.Visible = standing;
         for (var i = 0; i < batch.Nodes.Count; i++)
-            if (GodotObject.IsInstanceValid(batch.Nodes[i]) && batch.Nodes[i].IsInsideTree()) batch.Nodes[i].Layers = standing ? 0 : batch.Layers[i];
+            if (GodotObject.IsInstanceValid(batch.Nodes[i]) && batch.Nodes[i].IsInsideTree()) RenderLayers.Set(batch.Nodes[i], standing ? 0 : batch.Layers[i]);
     }
 }

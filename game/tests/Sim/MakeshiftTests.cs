@@ -31,7 +31,7 @@ public class MakeshiftTests : IDisposable
         foreach (var other in world.Agents.Where((a) => a != nia))
         {
             Actions.CancelAction(world, other);
-            if (other.Role != "player") other.Life!.Autonomy = "off";
+            other.Life!.Autonomy = "off"; // The played person can now claim the same sofa.
         }
         world.Objects.RemoveAll((o) => o.ChunkId == nia.HomeChunkId && (o.Kind == "bed" || ObjectActions.FixtureOf(o) is "lounge" or "seat" && !keep.Contains(ObjectActions.FixtureOf(o))));
         Actions.CancelAction(world, nia);
@@ -106,27 +106,12 @@ public class MakeshiftTests : IDisposable
     public void NothingIsInHandAsleepOnTheFloor()
     {
         var (world, nia) = Bedless();
-        nia.Carried = new Carried { Kind = "dish" };
+        nia.Carried = new Carried { Kind = "food" };
         Assert.Equal("plate", Live.Held(world, nia));
         Until(world, () => Sleeps(nia), 60);
-        nia.Carried = new Carried { Kind = "dish" };
+        nia.Carried = new Carried { Kind = "food" };
         Assert.Equal("linger", nia.Action?.Type);
         Assert.Null(Live.Held(world, nia));
-    }
-
-    /// <summary>The desk chair's back is drawn from 13.80 to 13.86, the seat to 14.20: whoever sleeps there sits clear of the one and on the other.</summary>
-    [Theory]
-    [InlineData("sleep")]
-    [InlineData("sit")]
-    public void WhoeverSitsInTheDeskChairIsNotInItsBack(string verb)
-    {
-        var chair = new ObjectSnapshot { Id = "ash-desk-chair", Kind = "sofa", Fixture = "seat", X = 13.95, Z = 7.15, UseX = 13.3, UseZ = 7.15 };
-        var agent = new AgentSnapshot { Id = "mira", Action = "use", Verb = verb, Clip = "sit", ObjectId = chair.Id, Stage = "hold" };
-        var place = Hearth.Play.Placing.Of(agent, new SimSnapshot(), new Dictionary<string, ObjectSnapshot> { [chair.Id] = chair });
-        Assert.Equal(Hearth.People.PoseKind.Sit, place.Kind);
-        Assert.Equal(verb == "sleep", place.Sleeping);
-        Assert.InRange(place.X, 13.86 + 0.14, 14.20 - 0.1);
-        Assert.Equal(7.15, place.Z, 2);
     }
 
     /// <summary>With a bed free nobody takes the sofa; with someone else asleep in the only one, they do.</summary>

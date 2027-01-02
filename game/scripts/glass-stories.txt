@@ -1,0 +1,216 @@
+# --new --picture=medium --hour=12 --max-people=9 --passers=off --script=scripts/glass-stories.txt
+expect warm
+given still mira
+given autonomy mira off
+given still jonah
+given autonomy jonah off
+given at mira 10.6,5.4
+given at jonah 9.6,5.0
+given bond jonah 35
+given need mira energy 60
+given need mira hunger 74
+given need mira fun 18
+see 10.1,5.2,0.6,0.65,8
+see follow
+wait 60
+given question none
+first wait 1
+first click hud PeopleButton
+expect picture adele
+hover empty
+wait 24
+shot noon-people.png
+first click hud Person_jonah
+expect text Brother
+expect text Mira feels
+expect text Jonah feels
+hover empty
+wait 24
+shot noon-person.png
+first click hud MoodButton
+expect text Have fun
+hover empty
+wait 24
+shot noon-mood.png
+first click hud NeedsButton
+expect open NeedsPanel
+first click hud GoalsButton
+click hud Goals/Wants
+expect open Want_0
+click hud Want_0
+hover empty
+wait 36
+shot noon-wants.png
+click hud Life/Fears
+hover empty
+wait 24
+shot noon-fears.png
+key Escape
+expect open Goals
+given bond adele 45
+wait 32 minutes
+given question none
+first click hud JournalButton
+expect open JournalSheet
+expect text Became friends
+hover empty
+wait 24
+shot noon-journal.png
+click hud JournalSheet/Life story
+hover empty
+wait 24
+shot noon-story.png
+key Escape
+expect open JournalSheet
+click hud JournalSheet/Memories
+expect text Became friends
+hover empty
+wait 30
+shot noon-memories.png
+click hud Life/Why
+hover empty
+wait 24
+shot noon-why.png
+key Escape
+key Escape
+expect open JournalSheet
+key Escape
+given couple mira soren
+given child mira soren 8 pia girl
+given child mira soren 0.4 otto boy
+wait 210
+given hungry otto
+given question none
+first key F
+expect open Family
+expect text Pia
+expect text Otto
+hover empty
+wait 30
+shot noon-family.png
+click hud Family/Family tree
+click hud Family/Kin_pia
+hover empty
+wait 30
+shot noon-tree.png
+key Escape
+expect open Kin_mira
+click hud Family/Lifespan
+expect text Normal
+key Escape
+key Escape
+expect not open Family
+given hour 22
+given need mira energy 16
+given need mira hunger 68
+given need mira fun 76
+wait 60
+given question none
+key Space
+expect held
+click hud MoodButton
+expect text Go to bed
+hover empty
+wait 24
+shot night-mood.png
+click hud PeopleButton
+click hud Person_jonah
+hover empty
+wait 24
+shot night-person.png
+click hud GoalsButton
+click hud Goals/Wants
+hover empty
+wait 24
+shot night-wants.png
+click hud Life/Fears
+hover empty
+wait 24
+shot night-fears.png
+key J
+hover empty
+wait 24
+shot night-journal.png
+click hud JournalSheet/Life story
+hover empty
+wait 24
+shot night-story.png
+key Escape
+click hud JournalSheet/Memories
+hover empty
+wait 24
+shot night-memories.png
+click hud Life/Why
+hover empty
+wait 24
+shot night-why.png
+key F
+hover empty
+wait 24
+shot night-family.png
+click hud Family/Family tree
+click hud Family/Kin_pia
+hover empty
+wait 24
+shot night-tree.png
+key F
+given hour 12
+click hud MoreButton
+click hud MoreMenu/Menu
+expect open Choices
+click hud Settings
+click hud Tab-interface
+wait 30
+click hud Page/Largest
+wait 24
+key Escape
+key Escape
+expect not open Choices
+wait 30
+click hud PeopleButton
+click hud Person_jonah
+hover empty
+wait 24
+shot large-person.png
+click hud MoodButton
+hover empty
+wait 24
+shot large-mood.png
+click hud GoalsButton
+click hud Goals/Wants
+hover empty
+wait 24
+shot large-wants.png
+click hud Life/Fears
+hover empty
+wait 24
+shot large-fears.png
+key J
+hover empty
+wait 24
+shot large-journal.png
+click hud JournalSheet/Life story
+hover empty
+wait 24
+shot large-story.png
+key Escape
+click hud JournalSheet/Memories
+hover empty
+wait 24
+shot large-memories.png
+click hud Life/Why
+hover empty
+wait 24
+shot large-why.png
+key F
+hover empty
+wait 24
+shot large-family.png
+click hud Family/Family tree
+click hud Family/Kin_pia
+hover empty
+wait 24
+shot large-tree.png
+key Escape
+key Escape
+expect not open Family

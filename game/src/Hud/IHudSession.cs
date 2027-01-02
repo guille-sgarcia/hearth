@@ -30,6 +30,9 @@ public interface IHudSession
     /// </summary>
     void Post(HudCommand command);
 
+    /// <summary>Switch to a household member by id. PlaySession queues this on the sim thread.</summary>
+    void Control(string agentId);
+
     /// <summary>A line for the player: sim notices (<c>Actions.TakeNotices</c>), refused uses, save results.</summary>
     event Action<string>? Notice;
 
@@ -41,21 +44,26 @@ public interface IHudSession
 public abstract record HudCommand(string Kind)
 {
     /// <summary>True for the commands <see cref="HudSimCommands.Apply"/> runs on the world; the rest are the view's or the app's.</summary>
-    public bool IsSim => this is not (Follow or Floor or Walls or MakeOver or Save or Load or Menu or Build or Look or Focus);
+    public bool IsSim => this is not (Follow or Floor or Walls or MakeOver or Save or Load or Menu or Build or Homes or Look or Focus);
 
     /// <summary>Sim minutes per real second (<c>Time.PACE_SCALE</c>; 0 holds the day).</summary>
     public sealed record Pace(double Scale) : HudCommand("pace");
     /// <summary>Use an object: an offer id from its card.</summary>
     public sealed record Use(string AgentId, string ObjectId, string ActionId) : HudCommand("use");
+    /// <summary>A need was pressed: go for the best thing for it (<see cref="NeedOrder"/>).</summary>
+    public sealed record SeeTo(string AgentId, string Need, bool Now = false) : HudCommand("seeTo");
     /// <summary>Stop what the agent does now (or a household member's trip).</summary>
-    public sealed record Stop(string AgentId) : HudCommand("stop");
+    /// <param name="Channel">Only this of several things they do at once ("posture", "hands", "attention"); empty: all of it.</param>
+    /// <param name="What">What it stood on when it was pressed (<see cref="HudQueueItem.What"/>): over by the time this comes, nothing is stopped.</param>
+    public sealed record Stop(string AgentId, string Channel = "", object? What = null) : HudCommand("stop");
     /// <summary>Take a waiting use off the agent's list.</summary>
-    public sealed record Drop(string AgentId, int Index) : HudCommand("drop");
+    public sealed record Drop(string AgentId, int Index, object? What = null) : HudCommand("drop");
     public sealed record Stairs(string AgentId, string StairId) : HudCommand("stairs");
     public sealed record Walk(string AgentId, double X, double Z, double Story) : HudCommand("walk");
+    public sealed record AskAgain(string AgentId, string Target, string OfferId, string Reason) : HudCommand("askAgain");
     public sealed record Social(string AgentId, string TargetId, string OfferId) : HudCommand("social");
     /// <summary>Move a waiting use one place up the list.</summary>
-    public sealed record Raise(string AgentId, int Index) : HudCommand("raise");
+    public sealed record Raise(string AgentId, int Index, object? What = null) : HudCommand("raise");
     /// <summary>Set a household member's autonomy: "full", "low" or "off" (null: the next one round).</summary>
     public sealed record Autonomy(string AgentId, string? Level) : HudCommand("autonomy");
     /// <summary>Change into an occasion's outfit now (<c>LookSlots.OCCASIONS</c>).</summary>
@@ -64,6 +72,10 @@ public abstract record HudCommand(string Kind)
     public sealed record Dress(string AgentId, string Occasion) : HudCommand("dress");
     public sealed record Duty(DutyOrder Order) : HudCommand("duty");
     /// <summary>Buy the played home, or go back to renting it.</summary>
+    public sealed record SellPlot(string Lot) : HudCommand("sellPlot");
+    public sealed record BuyPlot(string Lot) : HudCommand("buyPlot");
+    public sealed record Homes() : HudCommand("homes");
+    public sealed record MoveHome(string Lot, bool Purchase, bool Sell) : HudCommand("moveHome");
     public sealed record Tenure() : HudCommand("tenure");
     /// <summary>Play another household (null: the next one).</summary>
     public sealed record SwitchHome(string? HouseholdId) : HudCommand("switchHome");
@@ -86,7 +98,8 @@ public abstract record HudCommand(string Kind)
     /// <summary>Turn the camera to a place (an alert's person).</summary>
     public sealed record Look(double X, double Z, double Story) : HudCommand("look");
     /// <summary>Camera follows the controlled person.</summary>
-    public sealed record Follow(bool On) : HudCommand("follow");
+    /// <param name="Near">Come near as well, when it is far off.</param>
+    public sealed record Follow(bool On, bool Near = false) : HudCommand("follow");
     /// <summary>Look at the ground floor (0) or the upper floor (1).</summary>
     public sealed record Floor(int Story) : HudCommand("floor");
     /// <summary>The camera goes to someone and stays with them until it is sent elsewhere (a journal entry pressed).</summary>
@@ -99,12 +112,19 @@ public abstract record HudCommand(string Kind)
     public sealed record Build() : HudCommand("build");
     /// <summary>Answer a partner who would like a child: "pregnancy", "adoption", "later" or "no" (core/Sim/Family/Expect).</summary>
     public sealed record ChildReply(string Answer) : HudCommand("childReply");
+    public sealed record SocialReply(double Until, bool Yes) : HudCommand("socialReply");
+    public sealed record GoToMeeting(string EventId) : HudCommand("goToMeeting");
     /// <summary>Give a child of the household another first name.</summary>
     public sealed record NameChild(string ChildId, string Name) : HudCommand("nameChild");
     /// <summary>How long a life is: "short", "normal", "long" or "off".</summary>
     public sealed record Span(string Length) : HudCommand("span");
     /// <summary>Anything of the work panel's (WorkCapture.Apply): an answer at work, a way to go about it, a sale, a lesson.</summary>
     public sealed record Work(string AgentId, string What, string Target) : HudCommand("work");
+    /// <summary>Answer what has come up (<c>HudState.Story</c>): its id, and which of its choices.</summary>
+    public sealed record StoryReply(string AskId, string AnswerId) : HudCommand("storyReply");
     /// <summary>Send someone young off to school.</summary>
     public sealed record ToSchool(string AgentId) : HudCommand("toSchool");
 }
+
+/// <summary>A step in a case before the law, or what the player has settled about it.</summary>
+public sealed record JusticeRequest(string AgentId, JusticeRoute? Route, JusticeAction? Action = null) : HudCommand("justice");

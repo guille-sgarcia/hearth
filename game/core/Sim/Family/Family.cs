@@ -108,6 +108,7 @@ public static partial class Family
     {
         if (a == b) return false;
         if (ParentsOf(state, a).Overlaps(ParentsOf(state, b))) return true;
+        if (PersonOf(state, a)?.Siblings?.Contains(b) == true) return true;
         return world.Society?.Kin.Any((link) => link.Kind == "sibling" && ((link.A == a && link.B == b) || (link.A == b && link.B == a))) == true;
     }
 
@@ -118,7 +119,7 @@ public static partial class Family
 
     /// <summary>
     /// What <paramref name="other"/> is to <paramref name="of"/>: "daughter", "father", "sister", "aunt",
-    /// "grandson", "cousin", "partner"; empty when they are nothing to each other by family.
+    /// "grandson", "cousin", "partner", "relative"; empty when they are nothing to each other by family.
     /// </summary>
     public static string Relation(World world, string of, string other)
     {
@@ -142,6 +143,8 @@ public static partial class Family
         if (Life.RomanceOf(world, of, other) is "partners" or "living") return "partner";
         // (Someone gone was theirs to the end.)
         if (them.Died != null && me.Partners?.Contains(other) == true || me.Died != null && them.Partners?.Contains(of) == true) return "partner";
+        // Family, and which sort nobody has said.
+        if (me.Kin?.Contains(other) == true || world.Society?.Kin.Any((link) => link.A == of && link.B == other || link.A == other && link.B == of) == true) return "relative";
         return "";
     }
 
@@ -176,8 +179,10 @@ public static partial class Family
         }
     }
 
-    /// <summary>The grown people of a household.</summary>
-    public static List<Agent> GrownAt(World world, string householdId) => world.Agents.Where((agent) => agent.HouseholdId == householdId && Grown.Is(agent)).ToList();
+    public static IEnumerable<Infant> InfantsAll(World world) => world.Life?.Family?.Infants ?? Enumerable.Empty<Infant>();
+
+    /// <summary>The grown people of a household who are there for it (not one who is locked in: core/Sim/Crime).</summary>
+    public static List<Agent> GrownAt(World world, string householdId) => world.Agents.Where((agent) => agent.HouseholdId == householdId && Grown.Is(agent) && !Law.Kept(world, agent.Id)).ToList();
 
     public static IEnumerable<Infant> InfantsAt(World world, string householdId) =>
         world.Life?.Family?.Infants.Where((infant) => infant.HouseholdId == householdId) ?? Enumerable.Empty<Infant>();
@@ -200,7 +205,8 @@ public static partial class Family
     /// <summary>The oldest memory makes room for a new one, but never what a family is made of.</summary>
     internal static void Forget(Agent agent)
     {
-        var at = agent.Memory.FindIndex((memory) => memory.Kind is not ("grief" or "fond" or "child" or "childhood" or "keepsake" or "taken_in" or "expecting" or "own_home"));
+        var at = agent.Memory.FindIndex((memory) => !Memories.Milestone(memory) &&
+            memory.Kind is not ("childhood" or "keepsake" or "taken_in" or "expecting" or "own_home"));
         if (at >= 0) agent.Memory.RemoveAt(at);
     }
 

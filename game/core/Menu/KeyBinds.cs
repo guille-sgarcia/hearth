@@ -19,13 +19,15 @@ public sealed class KeyBinds
 
     public static readonly IReadOnlyList<KeyAction> ACTIONS = new KeyAction[]
     {
-        new("pause", "The day", "Hold or go on", "Space", "P"),
+        new("pause", "The day", "Hold or go on", "Space"),
         new("pace1", "The day", "Day pace", "1"),
         new("pace2", "The day", "Hurry", "2"),
         new("pace3", "The day", "Rush", "3"),
         new("use", "People", "Use what is at hand", "E"),
+        new("ring", "People", "All choices: at hand, or who is near", "T"),
         new("next", "People", "Play the next person", "Tab"),
         new("journal", "Pages", "Journal", "J"),
+        new("people", "Pages", "People", "P"),
         new("family", "Pages", "Family", "F"),
         new("work", "Pages", "Work and skills", "K"),
         new("news", "Pages", "The lane's week and news", "N"),
@@ -82,6 +84,9 @@ public sealed class KeyBinds
         var binds = new KeyBinds();
         foreach (var (action, key) in kept ?? new Dictionary<string, string>())
             if (binds.keys.ContainsKey(action) && !string.IsNullOrWhiteSpace(key) && !Same(key, ESCAPE) && (known?.Invoke(key) ?? true)) binds.keys[action] = key;
+        // (An action that came later gives way to a key the player gave away before there was one, and takes one that is free.)
+        if (kept?.ContainsKey("ring") != true && ACTIONS.Any((a) => a.Id != "ring" && Same(binds.keys[a.Id], binds.keys["ring"])) &&
+            ACTIONS.Select((a) => a.Default).FirstOrDefault((key) => !binds.keys.Values.Any((has) => Same(has, key))) is { } spare) binds.keys["ring"] = spare;
         if (binds.keys.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() != ACTIONS.Count) binds.Reset();
         return binds;
     }

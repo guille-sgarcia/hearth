@@ -15,6 +15,7 @@ namespace Hearth.People;
 public sealed class ArmRoom
 {
     readonly BodyShell _shell;
+    internal BodyShell Shell => _shell;
     readonly Capsule[] _body;
     readonly Vector3[] _j;
     readonly float _fore, _wrist;
@@ -67,6 +68,8 @@ public sealed class ArmRoom
     readonly Quaternion[] _raw = new Quaternion[6];
     readonly Vector3[] _by = new Vector3[6], _going = new Vector3[6];
     bool _begun;
+    /// <summary>The arms are held off the body as another's were (<see cref="Puppet.TakeFrom"/>), and ease from there to what this one needs.</summary>
+    public void TakeFrom(ArmRoom old) { Array.Copy(old._by, _by, 6); Array.Copy(old._going, _going, 6); _begun = old._begun; }
 
     /// <summary>One frame: <see cref="Solve"/>, its turns eased over time. With no time gone by they are what they are.</summary>
     public void Clear(Posing pose, float dt = 0)

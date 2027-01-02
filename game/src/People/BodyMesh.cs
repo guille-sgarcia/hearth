@@ -47,6 +47,76 @@ public static class BodyMesh
         public required Vector3[] Normals;
     }
 
+    /// <summary>
+    /// Lips do not part right up to the corners: what lies about a corner goes with it as the jaw drops. (Parted to the very end, a man's straight mouth was
+    /// open there by a square slit, and one saw into the throat through it: a black dot at either end.) The upper lip follows its corners down in one bow
+    /// from the middle, and the cheek beside a corner shares in it: flat all along and then steep the lip looked strained, and a crease ran out over the cheek.
+    /// </summary>
+    static void CloseCorners(HumanAsset asset, float[] P, float[] d)
+    {
+        static float Soft(float x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+        float middle = 0; var loop = asset.Landmarks["lipLoop"]; foreach (var v in loop) middle += P[v * 3] / loop.Length;
+        var (start, list) = asset.Neighbours();
+        foreach (var c in asset.Landmarks["mouthCorners"])
+        {
+            var at = new Vector3(P[c * 3], P[c * 3 + 1], P[c * 3 + 2]); float half = at.X - middle, was = MathF.Min(d[c * 3 + 1], -1e-5f);
+            var goes = new Vector3(d[c * 3], d[c * 3 + 1], d[c * 3 + 2]) * Drop; var beside = new List<(int V, float W)>();
+            for (int v = 0; v < P.Length / 3; v++)
+            {
+                var off = new Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]) - at; float side = 1 + off.X / half; // (0 in the middle, 1 at the corner)
+                if (side < 0 || side > 1.9f || MathF.Abs(off.Y) > 0.034f || off.Z < -0.034f) continue;
+                // (What the jaw takes along is the lower lip and what is under it; the rest is above the line between the two.)
+                float lower = Soft(d[v * 3 + 1] / was * 1.6f - 0.3f), beyond = 1 - Soft((side - 1) * MathF.Abs(half) / 0.020f), up = 1 - Soft((MathF.Abs(off.Y) - 0.004f) / 0.026f);
+                float above = MathF.Pow(MathF.Min(side, 1), 2.2f) * beyond * up, under = 1 - Soft((off.Length() - 0.002f) / 0.017f), w = Mathf.Lerp(above, under, lower);
+                for (int k = 0; k < 3; k++) d[v * 3 + k] = Mathf.Lerp(d[v * 3 + k], goes[k], w);
+                float cheek = Soft((side - 0.94f) / 0.14f) * (1 - Soft((off.Length() - 0.010f) / 0.016f)); if (cheek > 0) beside.Add((v, cheek * 0.7f));
+            }
+            var step = new Vector3[beside.Count];
+            for (int round = 0; round < 24; round++)
+            {
+                for (int i = 0; i < step.Length; i++)
+                {
+                    var (v, w) = beside[i]; int a = start[v], b = start[v + 1]; var sum = Vector3.Zero; for (int n = a; n < b; n++) { int u = list[n] * 3; sum += new Vector3(d[u], d[u + 1], d[u + 2]); }
+                    step[i] = (sum / (b - a) - new Vector3(d[v * 3], d[v * 3 + 1], d[v * 3 + 2])) * w;
+                }
+                for (int i = 0; i < step.Length; i++) { int v = beside[i].V * 3; d[v] += step[i].X; d[v + 1] += step[i].Y; d[v + 2] += step[i].Z; }
+            }
+        }
+    }
+    /// <summary>
+    /// The line between the lips ends softly in the cheek: past the red it went on for some millimetres as a dark thread. Only how the skin there is shaded; the lips keep
+    /// their own line.
+    /// </summary>
+    static void SoftCorners(HumanAsset asset, float[] P, float[] N)
+    {
+        static float Soft(float x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+        float middle = 0; var loop = asset.Landmarks["lipLoop"]; foreach (var v in loop) middle += P[v * 3] / loop.Length;
+        var (start, list) = asset.Neighbours(); var skin = asset.FaceSkin(); var inside = new HashSet<int>(); foreach (var v in asset.Landmarks["mouthInterior"]) inside.Add(v);
+        foreach (var c in asset.Landmarks["mouthCorners"])
+        {
+            var at = new Vector3(P[c * 3], P[c * 3 + 1], P[c * 3 + 2]); float half = at.X - middle; var near = new List<(int V, float W)>();
+            for (int v = 0; v < P.Length / 3; v++)
+            {
+                if (inside.Contains(v) || skin[v] <= 0 && v != c) continue;
+                var off = new Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]) - at; float far = off.Length(); if (far > 0.014f) continue;
+                float w = Soft((1 + off.X / half - 0.82f) / 0.16f) * (1 - Soft((far - 0.006f) / 0.008f)); if (w > 0) near.Add((v, w * 0.8f));
+            }
+            var step = new Vector3[near.Count];
+            for (int round = 0; round < 16; round++)
+            {
+                for (int i = 0; i < step.Length; i++)
+                {
+                    var (v, w) = near[i]; var own = new Vector3(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]); var sum = Vector3.Zero;
+                    for (int n = start[v]; n < start[v + 1]; n++) { int u = list[n]; if (!inside.Contains(u) && (skin[u] > 0 || u == c)) sum += new Vector3(N[u * 3], N[u * 3 + 1], N[u * 3 + 2]); }
+                    step[i] = sum.LengthSquared() < 1e-6f ? own : own.Lerp(sum.Normalized(), w).Normalized();
+                }
+                for (int i = 0; i < step.Length; i++) { int v = near[i].V * 3; (N[v], N[v + 1], N[v + 2]) = (step[i].X, step[i].Y, step[i].Z); }
+            }
+        }
+    }
+    /// <summary>How far the corners of the mouth go of what the jaw alone would take them.</summary>
+    const float Drop = 0.7f;
+
     /// <summary>The blend shapes' arrays, each on its own core (pure: safe on any thread).</summary>
     public static Prepared Prepare(ShapedPerson person)
     {
@@ -57,6 +127,7 @@ public static class BodyMesh
         var remap = asset.Remap;
         var P = m.Positions; var N = m.Normals;
         var normals = new Vector3[n];
+        N = (float[])N.Clone(); SoftCorners(asset, P, N);
         for (int r = 0; r < n; r++) { int v = remap[r]; normals[r] = new Vector3(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]); }
         int faces = HumanMorph.MoveNames.Length, total = faces + HandShapes.Length;
         var sv = new Vector3[total][]; var sn = new Vector3[total][];
@@ -68,12 +139,14 @@ public static class BodyMesh
             if (i < faces)
             {
                 var move = (HumanMove)i;
-                d = HumanMorph.MoveDeltas(move, asset, m.Weights);
-                for (int k = 0; k < d.Length; k++) d[k] *= person.Gain[k / 3];
+                bool blink = move == HumanMove.Blink;
+                d = blink ? Sculpt.Blink(person) : move is HumanMove.Smile or HumanMove.Grin ? Sculpt.Smile(person, move == HumanMove.Grin) : HumanMorph.MoveDeltas(move, asset, m.Weights);
+                if (!blink) for (int k = 0; k < d.Length; k++) d[k] *= person.Gain[k / 3];
+                if (move == HumanMove.Jaw) CloseCorners(asset, P, d);
                 deltas[i] = d;
                 var moved = new float[P.Length];
                 for (int k = 0; k < moved.Length; k++) moved[k] = P[k] + d[k];
-                dn = HumanMorph.MoveNormals(m, move, d, moved);
+                dn = HumanMorph.MoveNormals(m, move, d, moved); if (!blink) SoftCorners(asset, P, dn);
                 var a = new Vector3[n]; var b = new Vector3[n];
                 for (int r = 0; r < n; r++)
                 {
@@ -89,6 +162,7 @@ public static class BodyMesh
             var name = HandShapes[i - faces];
             d = HumanMorph.HandDeltas(asset, name[..^1], name[^1..]);
             for (int k = 0; k < d.Length; k++) d[k] *= person.Gain[k / 3];
+            if (name[..^1] == "flat") HumanMorph.Straighten(person, d, name[^1..] == "L" ? 1 : -1);
             var movedH = new float[P.Length];
             for (int k = 0; k < movedH.Length; k++) movedH[k] = P[k] + d[k];
             var hn = HumanMorph.WeldedNormals(asset, movedH);

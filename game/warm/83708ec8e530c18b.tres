@@ -1,0 +1,90 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_v5hk4"]
+code = "shader_type canvas_item;
+// w, h, corner, how far the shadow spreads: in units.
+instance uniform vec4 shape = vec4(100.0, 40.0, 20.0, 20.0);
+instance uniform vec4 top_tint = vec4(1.0);
+instance uniform vec4 foot_tint = vec4(1.0);
+// lit and round, shadow, rim, lies on other glass
+instance uniform vec4 make = vec4(0.0, 1.0, 1.0, 0.0);
+varying vec2 at;
+
+void vertex() { at = VERTEX; }
+
+float box(vec2 p, vec2 half_size, float r) {
+    vec2 q = abs(p) - half_size + r;
+    return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+uniform sampler2D picture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+
+vec3 behind(vec2 uv, float edge, float unit, vec2 pixel) {
+    float small = max(mix(4.4, 2.0, edge) - log2(max(unit, 0.25)), 0.0);
+    vec2 step_ = pixel * exp2(small) * 0.6;
+    vec3 sum = textureLod(picture, uv + step_ * vec2(1.0, 0.35), small).rgb;
+    sum += textureLod(picture, uv + step_ * vec2(-0.35, 1.0), small).rgb;
+    sum += textureLod(picture, uv + step_ * vec2(-1.0, -0.35), small).rgb;
+    sum += textureLod(picture, uv + step_ * vec2(0.35, -1.0), small).rgb;
+    return sum * 0.25;
+}
+uniform float least = 0.0;
+
+vec4 over(vec4 tint, vec2 uv, vec2 pixel, float unit, vec2 out_, float edge) {
+    if (tint.a > 0.995) return tint;
+    // (On other glass: a white film over it, and what is under that shows through both.)
+    if (make.w > 0.5) return tint;
+    // The edge bends the picture inward and is a little clearer than the middle.
+    float bend = edge * edge * 6.0 / unit;
+    vec3 back = behind(uv - out_ * bend * pixel, edge, unit, pixel);
+    float grey = dot(back, vec3(0.299, 0.587, 0.114));
+    back = clamp(mix(vec3(grey), back, 1.25) * 1.12, 0.0, 1.0);
+    grey = dot(back, vec3(0.299, 0.587, 0.114));
+    float light = dot(tint.rgb, vec3(0.299, 0.587, 0.114));
+    // Clear where the picture is bright, whiter where it is dark: never darker than the softest words need to pass 4.5 to 1.
+    float need = clamp((0.765 - grey) / max(light - grey, 0.02), 0.0, 0.97) * step(0.8, light);
+    float much = max(max(tint.a, need), least);
+    return vec4(mix(back, tint.rgb, much * (1.0 - 0.38 * edge * edge * (1.0 - least))), 1.0);
+}
+void fragment() {
+    vec2 half_size = shape.xy * 0.5;
+    vec2 p = at - half_size;
+    float r = shape.z;
+    // How many units a pixel is.
+    float unit = max(length(vec2(dFdx(at.x), dFdy(at.x))), 0.0001);
+    float d = box(p, half_size, r);
+    float inside = clamp(0.5 - d / unit, 0.0, 1.0);
+
+    float shade = 0.0;
+    if (make.y > 0.0) {
+        float far = box(p - vec2(0.0, shape.w * 0.42), half_size - vec2(shape.w * 0.12), r);
+        float wide = 1.0 - smoothstep(-shape.w * 0.9, shape.w, far);
+        float near = 1.0 - smoothstep(-1.0, 4.0, box(p - vec2(0.0, 1.6), half_size, r));
+        shade = (0.30 * wide * wide + 0.15 * near) * make.y;
+    }
+
+    vec4 glass = vec4(0.0);
+    if (inside > 0.0) {
+        vec2 q = abs(p) - (half_size - r);
+        vec2 out_ = q.x > 0.0 && q.y > 0.0 ? normalize(q) : (q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+        out_ *= sign(p + 0.0001);
+        float edge = clamp(1.0 + d / 10.0, 0.0, 1.0) * step(0.001, make.z);
+        float down = clamp(at.y / shape.y, 0.0, 1.0);
+        float mixed = make.x > 0.5 ? smoothstep(0.0, 0.9, length((at - shape.xy * vec2(0.42, 0.08)) / vec2(max(shape.x * 0.72, shape.y), shape.y))) : smoothstep(0.0, 0.6, down);
+        glass = over(mix(top_tint, foot_tint, mixed), SCREEN_UV, SCREEN_PIXEL_SIZE, unit, out_, edge);
+        // A faint blue light inside the bottom, and the bright line, strongest where the light comes from.
+        float low = clamp((at.y - shape.y + 20.0) / 20.0, 0.0, 1.0);
+        glass.rgb = mix(glass.rgb, glass.rgb * vec3(0.80, 0.90, 0.98), low * low * 0.5 * make.z * (make.x > 0.5 ? 0.7 : 1.0));
+        float lit = 0.5 + 0.5 * dot(out_, normalize(vec2(-0.45, -1.0)));
+        float line = smoothstep(-2.1, -0.9, d) ;
+        float rim = line * make.z * (0.40 + 0.6 * lit);
+        glass = mix(glass, vec4(1.0), rim);
+    }
+    inside *= glass.a;
+    float whole = inside + shade * (1.0 - clamp(0.5 - d / unit, 0.0, 1.0));
+    vec3 mixed_ = mix(vec3(0.031, 0.078, 0.141), glass.rgb, whole > 0.0 ? inside / whole : 0.0);
+    COLOR = vec4(mixed_, whole) * COLOR;
+}"
+
+[resource]
+shader = SubResource("Shader_v5hk4")
+shader_parameter/least = null

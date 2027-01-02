@@ -18,7 +18,7 @@ public partial class Rain : Node3D
     GpuParticles3D _drops = null!;
     GpuParticles3D _splash = null!;
     ParticleProcessMaterial _fall = null!;
-    GpuParticlesCollisionHeightField3D _ground = null!;
+    GroundUnder _ground = null!;
     ShaderMaterial _streak = null!;
     /// <summary>Most shelters the streak shader tests a drop against.</summary>
     const int MaxShelters = 48;
@@ -34,14 +34,19 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform sampler2D streak : source_color, filter_linear, repeat_disable;
 uniform vec4 tint : source_color;
 uniform sampler2D depth_texture : hint_depth_texture, filter_linear;
-varying float sheltered;
+varying flat float opacity;
 " + RainShelter.Code + @"
 void vertex() {
-	vec3 at = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	sheltered = under_cover(at, CAMERA_POSITION_WORLD, 0.0);
+	// Limit apparent size on approach, then fade the whole streak by its
+	// centre. Otherwise even a half-faded drop can span a window.
+	vec3 at = MODEL_MATRIX[3].xyz;
+	float metres = distance(at, CAMERA_POSITION_WORLD);
+	VERTEX.xy *= min(1.0, metres / 4.5);
+	opacity = tint.a * smoothstep(1.5, 2.5, metres);
+	if (under_cover(at, CAMERA_POSITION_WORLD, 0.0) > 0.5) opacity = 0.0;
 }
 void fragment() {
-	if (sheltered > 0.5) discard;
+	if (opacity <= 0.0) discard;
 	vec4 t = texture(streak, UV);
 	// Proximity fade where a streak meets the ground (as the standard material's).
 	float depth = texture(depth_texture, SCREEN_UV).r;
@@ -49,7 +54,7 @@ void fragment() {
 	world.xyz /= world.w;
 	float fade = clamp((VERTEX.z - world.z) / 0.3, 0.0, 1.0);
 	ALBEDO = tint.rgb;
-	ALPHA = tint.a * t.a * fade;
+	ALPHA = opacity * t.a * fade;
 }
 ";
 
@@ -93,13 +98,13 @@ void fragment() {
             ScaleMin = 0.8f,
             ScaleMax = 1.2f,
         };
-        _streak = new ShaderMaterial { Shader = new Shader { Code = StreakShader } };
+        _streak = new ShaderMaterial { Shader = Hearth.View.OneShader.Of(StreakShader) };
         _streak.SetShaderParameter("streak", StreakTexture());
         _streak.SetShaderParameter("tint", new Color(0.8f, 0.85f, 0.92f, 0.32f));
         _streak.SetShaderParameter("count", 0);
         var mesh = new QuadMesh { Size = new Vector2(0.018f, 0.55f), Material = _streak };
 
-        _drip = new ShaderMaterial { Shader = new Shader { Code = SplashShader } };
+        _drip = new ShaderMaterial { Shader = Hearth.View.OneShader.Of(SplashShader) };
         _splash = new GpuParticles3D
         {
             Name = "Splash",
@@ -145,17 +150,11 @@ void fragment() {
         _drops.SubEmitter = _drops.GetPathTo(_splash);
 
         // Roofs, canopies and the ground stop the rain: a height map of what is under the sky round the camera.
-        _ground = new GpuParticlesCollisionHeightField3D
-        {
-            Name = "Ground",
-            Size = new Vector3(Half * 2 + 4, 40f, Half * 2 + 4),
-            Resolution = GpuParticlesCollisionHeightField3D.ResolutionEnum.Resolution512,
-            UpdateMode = GpuParticlesCollisionHeightField3D.UpdateModeEnum.WhenMoved,
-            FollowCameraEnabled = true,
-        };
-        AddChild(_ground);
+        _ground = new GroundUnder(Half, 40f, GpuParticlesCollisionHeightField3D.ResolutionEnum.Resolution512);
         Visible = false;
     }
+
+    public override void _ExitTree() => _ground.Leave();
 
     /// <summary>
     /// A box over each closed building up to its wall tops, so rain stops where the roof is even
@@ -205,6 +204,7 @@ void fragment() {
     {
         if (structureId == _open || _lane is null) return;
         _open = structureId;
+        _ground.Look();
         var house = structureId != null && _lane.Structures.TryGetValue(structureId, out var found) ? found : null;
         RainShelter.Open(_streak, house, Roofless);
         RainShelter.Open(_drip, house, Roofless);
@@ -232,8 +232,10 @@ void fragment() {
     {
         Visible = wet;
         _drops.Emitting = wet;
+        _ground.Join(this, wet);
         if (!wet) return;
         GlobalPosition = new Vector3(camera.X, Mathf.Max(0, camera.Y - 6f), camera.Z);
+        _ground.Follow(GlobalPosition);
         // Rain is carried by most of the wind's speed.
         var fall = storm ? 11f : 8f;
         _fall.Direction = new Vector3(wind.X * 0.85f, -fall, wind.Z * 0.85f).Normalized();

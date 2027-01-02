@@ -11,8 +11,10 @@ namespace Hearth.People;
 /// </summary>
 public static class Materials
 {
-    static Shader? _skin;
-    static Shader SkinShader => _skin ??= new Shader { Code = Surfaces.SkinShader.Code };
+    // (Made by whoever comes first, and once: a figure's pieces are made side by side. Two that both found nothing made two of the same shader,
+    // each with its own pipelines, and the file a figure is kept in was another one each time that happened. Nor under a lock: OneShader says why.)
+    static readonly Hearth.View.OneShader.Kept _skin = new(() => Hearth.View.OneShader.Of(Surfaces.SkinShader.Code));
+    static Shader SkinShader => _skin.Value;
 
     public static Material Skin(Appearance look, FacePainting? face)
     {
@@ -34,6 +36,7 @@ public static class Materials
         sm.SetShaderParameter("brow_color", face.Brow);
         sm.SetShaderParameter("line_a", face.LineA);
         sm.SetShaderParameter("line_b", face.LineB);
+        sm.SetShaderParameter("line_turn", new Vector2(0.36f, 1.22f));
         sm.SetShaderParameter("scalp_color", face.Scalp);
         sm.SetShaderParameter("line_color", face.Line);
         sm.SetShaderParameter("beard_a", face.Beard.A);
@@ -78,15 +81,17 @@ public static class Materials
         var brown = new Rgb(s.R * 0.66f, s.G * 0.50f, s.B * 0.60f);
         // (The lips' red was mixed into the skin as drawn: it moves with it.)
         lip = new Rgb(lip.R * s.R / MathF.Max(1e-4f, skin.R), lip.G * MathF.Min(1.25f, s.G / MathF.Max(1e-4f, skin.G)), lip.B * MathF.Min(1.7f, s.B / MathF.Max(1e-4f, skin.B)));
-        return (s, lip.Lerp(brown, 0.2f + 0.55f * deep));
+        // (A drawn mouth has to show across a room, a man's too: redder and a little deeper than the skin about it.)
+        lip = lip.Lerp(new Rgb(MathF.Min(lip.R, s.R * 0.80f), s.G * 0.46f, s.B * 0.48f), Style.Of(0, 0.5f, 0.6f));
+        return (s, lip.Lerp(brown, (0.2f + 0.55f * deep) * Style.Of(1, 0.6f, 0.4f)));
     }
 
     /// <summary>A look's years on its skin (how uneven it is) or on its hair and brows (the share gone grey).</summary>
     public static void SetAge(Material material, Appearance look)
     {
         if (material is not ShaderMaterial { Shader: { } shader } m) return;
-        if (shader == _skin) m.SetShaderParameter("age", SkinRelief.Age(look));
-        if (shader == _skin || shader.Code.Contains("uniform float grey")) m.SetShaderParameter("grey", Grey(look));
+        if (shader == SkinShader) m.SetShaderParameter("age", SkinRelief.Age(look));
+        if (shader == SkinShader || shader.Code.Contains("uniform float grey")) m.SetShaderParameter("grey", Grey(look));
     }
 
     /// <summary>The share of the hair gone grey: none before forty or so, most of it at eighty.</summary>
@@ -97,6 +102,8 @@ public static class Materials
     {
         var (skin, lip) = Lifelike(p.Skin, p.Lip);
         m.SetShaderParameter("pal_skin", V(skin));
+        // The play light's low-reflectance weight is constant across this skin.
+        m.SetShaderParameter("deep_skin", 1f - Mathf.SmoothStep(0.015f, 0.1f, (skin.R + skin.G + skin.B) * 0.333f));
         m.SetShaderParameter("pal_socket", V(p.Socket));
         m.SetShaderParameter("pal_lip", V(lip));
         // (The drawn finish was set for a highlight several times as strong as skin's; at its true strength it can be tighter.)
@@ -105,6 +112,7 @@ public static class Materials
         m.SetShaderParameter("freckles", p.Freckles);
         m.SetShaderParameter("regions", p.Regions);
         m.SetShaderParameter("sheen", p.Sheen);
+        m.SetShaderParameter("drawn", Style.Of(0, 0.5f, 1));
     }
 
     /// <summary>The cloth's palette: top, bottom, accent (<see cref="LookPalette.Cloth(string, string, string)"/>).</summary>
@@ -129,17 +137,18 @@ public static class Materials
         if (code.Contains(" weave_map ")) m.SetShaderParameter("weave_map", Surfaces.SurfaceMaps.Weaves);
     }
 
-    static Shader? _lashes;
+    static readonly Hearth.View.OneShader.Kept _lashes = new(() => Hearth.View.OneShader.Of(Surfaces.HairShader.Lashes));
     public static Material Lashes(bool feminine)
     {
-        var m = new ShaderMaterial { Shader = _lashes ??= new Shader { Code = Surfaces.HairShader.Lashes }, RenderPriority = 3 };
+        var m = new ShaderMaterial { Shader = _lashes.Value, RenderPriority = 3 };
         m.SetShaderParameter("hairs", feminine ? 76f : 52f);
         return m;
     }
 
-    static Shader? _cloth, _clothTwo;
-    static Shader ClothShader => _cloth ??= new Shader { Code = Surfaces.ClothShader.Code("skip_vertex_transform") };
-    static Shader ClothTwoSided => _clothTwo ??= new Shader { Code = Surfaces.ClothShader.Code("skip_vertex_transform, cull_disabled") };
+    static readonly Hearth.View.OneShader.Kept _cloth = new(() => Hearth.View.OneShader.Of(Surfaces.ClothShader.Code("skip_vertex_transform")));
+    static readonly Hearth.View.OneShader.Kept _clothTwo = new(() => Hearth.View.OneShader.Of(Surfaces.ClothShader.Code("skip_vertex_transform, cull_disabled")));
+    static Shader ClothShader => _cloth.Value;
+    static Shader ClothTwoSided => _clothTwo.Value;
 
     /// <summary>A band drawn round the cloth: between two rest heights, clear of <c>Skip</c> either side of the front. <c>Slot</c> ≥ 0 takes its colour from the cloth palette.</summary>
     public readonly record struct Band(float Lo, float Hi, Color Color, float Skip = 0, float Roughness = 0.5f, int Slot = -1);
@@ -171,18 +180,16 @@ public static class Materials
         m.SetShaderParameter("relief", relief);
         m.SetShaderParameter("threads", threads);
         m.SetShaderParameter("fuzz", fuzz);
-        m.SetShaderParameter("rumple", rumple);
-        m.SetShaderParameter("cross_threads", cross);
+        m.SetShaderParameter("rumple", rumple * Style.Of(1, 0.4f, 0.2f));
+        m.SetShaderParameter("cross_threads", cross * Style.Of(1, 0.6f, 0.4f));
         if (palette is not null) SetCloth(m, palette);
         return m;
     }
 
-    static Shader? _shoe;
     // A shoe's parts are one mesh: each part's number rides in UV.x and picks its colour and finish
     // here, so the line between a sole and an upper is exact, not stepped across a vertex.
-    static Shader ShoeShader => _shoe ??= new Shader
-    {
-        Code = @"shader_type spatial;
+    static Shader ShoeShader => _shoe.Value;
+    static readonly Hearth.View.OneShader.Kept _shoe = new(() => Hearth.View.OneShader.Of(@"shader_type spatial;
 render_mode skip_vertex_transform, cull_disabled;
 uniform vec3 part_color[16];
 uniform float part_rough[16];
@@ -208,8 +215,7 @@ void fragment() {
 	ROUGHNESS = clamp(part_rough[id] + scuff * 0.12, 0.1, 1.0);
 	SPECULAR = 0.4;
 }
-",
-    };
+"));
 
     public static Material Shoe(Color[] colors, float[] roughness)
     {
@@ -233,9 +239,10 @@ void fragment() {
         m.SetShaderParameter("part_color", c);
     }
 
-    static Shader? _hair, _locks;
-    static Shader HairShader => _hair ??= new Shader { Code = Surfaces.HairShader.Code(false) };
-    static Shader LocksShader => _locks ??= new Shader { Code = Surfaces.HairShader.Code(true) };
+    static readonly Hearth.View.OneShader.Kept _hair = new(() => Surfaces.CutOut.Made(Surfaces.HairShader.Code(false)));
+    static readonly Hearth.View.OneShader.Kept _locks = new(() => Surfaces.CutOut.Made(Surfaces.HairShader.Code(true)));
+    static Shader HairShader => _hair.Value;
+    static Shader LocksShader => _locks.Value;
 
     public static Material Hair(Rgb color)
     {
