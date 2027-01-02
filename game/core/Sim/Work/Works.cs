@@ -66,7 +66,7 @@ public static class WorksSave
         var table = new OrderedMap<string>();
         foreach (var (home, how) in works.Table ?? new()) if (homes.Contains(home) && how is "well" or "fine") table[home] = how;
         works.Table = table;
-        works.Made = (works.Made ?? new()).Where((made) => made != null && KINDS.Contains(made.Kind ?? "") && people.Contains(made.By ?? "") && !string.IsNullOrEmpty(made.Id) && double.IsFinite(made.Quality) && double.IsFinite(made.Day))
+        works.Made = (works.Made ?? new()).Where((made) => made != null && KINDS.Contains(made.Kind ?? "") && (people.Contains(made.By ?? "") || Believed.Unfound(world, made.By) != null) && !string.IsNullOrEmpty(made.Id) && double.IsFinite(made.Quality) && double.IsFinite(made.Day))
             .Select((made) => { made.Quality = Math.Clamp(made.Quality, 0, 1); made.Label ??= made.Kind; return made; }).GroupBy((made) => made.Id).Select((g) => g.First()).ToList();
         works.Repairs = (works.Repairs ?? new()).Where((job) => job != null && !string.IsNullOrEmpty(job.Id) && homes.Contains(job.HomeId ?? "") && people.Contains(job.For ?? "") && double.IsFinite(job.Until) && double.IsFinite(job.Marks))
             .Select((job) =>

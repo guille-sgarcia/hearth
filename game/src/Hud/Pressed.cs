@@ -32,6 +32,30 @@ public static class Pressed
     /// </summary>
     public static void Stop(World world, Agent agent, string channel, object? what)
     {
+        if (ReferenceEquals(agent, Believed.Unfound(world, agent.Id)))
+        {
+            // Only change the saved activity on their card. Stopping a real shift,
+            // conversation or journey would affect pay, partners or the world twice.
+            if (On(agent, channel, what) is not { } part) return;
+            var body = Channels.EnsureChannels(agent);
+            if (part.Length > 0 && body.Get(part) == null) return;
+            var all = part.Length == 0 || Channels.RunningActivities(agent).Count < 2;
+            if (all)
+            {
+                agent.Queue = new();
+                if (agent.Life is { } life) (life.Told, life.Aside) = (null, null);
+            }
+            body.Paused.RemoveAll(item => all || item.Channel == part);
+            foreach (var slot in new[] { "posture", "hands", "attention" })
+            {
+                if (!all && slot != part) continue;
+                // As in Actions.StopAction, standing up from a use keeps its label while exiting.
+                if (body.Get(slot) is { Type: "use", Clip: not "answer" } use) use.Stage = "exit";
+                else body.Set(slot, null);
+            }
+            Channels.Mirror(agent);
+            return;
+        }
         if (On(agent, channel, what) is { } now) Consent.Stop(world, agent, now);
         else if (what is SimAction pressed && agent.Channels?.Paused.Find((item) => Same(pressed, item.Action)) is { } aside) Consent.StopPaused(world, agent, aside.Action, channel);
     }

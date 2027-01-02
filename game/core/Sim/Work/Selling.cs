@@ -38,9 +38,12 @@ public static class Selling
 
     public static double DealerPrice(World world, Agent seller, Made made) => Math.Max(1, Math.Floor(Price(world, seller, made) * DEALER));
 
+    // The household can still sell a piece while its maker is missing.
+    static Agent? Maker(World world, Made made) => Life.Find(world, made.By) ?? Believed.Unfound(world, made.By);
+
     /// <summary>What this household has made and not sold.</summary>
     public static List<Made> Goods(World world, string householdId) =>
-        world.Life?.Works is { } works ? works.Made.Where((made) => Life.Find(world, made.By)?.HouseholdId == householdId).ToList() : new();
+        world.Life?.Works is { } works ? works.Made.Where((made) => Maker(world, made)?.HouseholdId == householdId).ToList() : new();
 
     internal static Made Make(World world, Agent agent, string kind, string label, double quality)
     {
@@ -133,7 +136,7 @@ public static class Selling
 
     internal static void Morning(World world, WorksState works, double today)
     {
-        works.Made.RemoveAll((made) => made.Kind == "basket" && today - made.Day >= KEEPS || Life.Find(world, made.By) == null);
+        works.Made.RemoveAll((made) => made.Kind == "basket" && today - made.Day >= KEEPS || Maker(world, made) == null);
         var played = world.Agents.FirstOrDefault((agent) => agent.Role == "player")?.HouseholdId;
         foreach (var made in works.Made.ToList())
             if (Life.Find(world, made.By) is { } maker && maker.HouseholdId != played) Sale(world, maker, made, DealerPrice(world, maker, made));

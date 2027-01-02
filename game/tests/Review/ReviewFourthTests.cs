@@ -63,6 +63,73 @@ public class ReviewFourthTests : IDisposable
         return (string.Join(" / ", said), Less(after, before), Less(before, after));
     }
 
+    [Theory]
+    [InlineData("good_news")]
+    [InlineData("records")]
+    public void AStoryStillShowsButWaitsForDiscoveryInTheSimulation(string kind)
+    {
+        var world = SituationsTests.Set(kind, out var me);
+        Assert.True(Director.Start(world, kind, me));
+        var pressing = Director.Pressing(world);
+        var card = Director.Waiting(world)!;
+        var who = card.Other!;
+        Kill(world, who);
+        world = Copy(world);
+        Director.Tick(world, false);
+        Assert.Null(Director.Waiting(world));
+        Assert.Equal(pressing, Director.Pressing(world));
+        Assert.Equal(card.Id, HudCapture.Capture(world, me)!.Story!.Id);
+        Assert.DoesNotContain(world.Agents, a => a.Id == who);
+        Assert.Empty(Director.StateOf(world).Past);
+        var item = Assert.Single(Crime.StateOf(world).Cases);
+        Aftermath.Alarm(world, item, Me(world), Life.Now(world));
+        Director.Tick(world, false);
+        HudCapture.Invalidate(world);
+        Assert.NotEqual(card.Id, HudCapture.Capture(world, me)!.Story?.Id);
+        Assert.Equal(card.Id, Assert.Single(Director.StateOf(world).Past).Id);
+    }
+
+    [Fact]
+    public void APrivateConversationDoesNotEndOnOneCardBeforeTheClockMoves()
+    {
+        var world = SituationsTests.Set("good_news", out var me);
+        var one = Kit.P(world, "nia");
+        var other = Kit.P(world, "adele");
+        one.Action = new() { Type = "talk", PartnerId = other.Id, Remaining = 10 };
+        other.Action = new() { Type = "talk", PartnerId = one.Id, Remaining = 10 };
+        string Note() => HudCapture.CardFor(world, Kit.P(world, me), "person:" + other.Id)!.Note;
+        var before = Note();
+        Assert.Contains("Talking", before);
+        Kill(world, one.Id);
+        Assert.Null(other.Action);
+        Assert.Equal(before, Note());
+        Assert.Null(other.Action);
+        world = Copy(world);
+        Assert.Equal(before, Note());
+        world.Clock.Minute++;
+        Assert.DoesNotContain("Talking", Note());
+        Assert.Null(Kit.P(world, other.Id).Action);
+    }
+
+    [Fact]
+    public void AHouseholdCanStillSellTheMissingMakersWorkAfterReload()
+    {
+        var world = CrimeSample.Lane();
+        var home = Me(world).HouseholdId;
+        var maker = world.Agents.First(a => a.Role != "player" && Grown.Is(a));
+        Life.Relocate(world, maker, home);
+        var sell = Selling.Make(world, maker, "story", "Story for the paper", 0.6);
+        var keep = Selling.Make(world, maker, "painting", "A painting", 0.7);
+        Kill(world, maker.Id);
+        world = Copy(world);
+        Selling.Morning(world, world.Life!.Works!, Math.Floor(world.Clock.Day));
+        Assert.Contains(Selling.Goods(world, home), piece => piece.Id == keep.Id);
+        Assert.True(Selling.Sell(world, Me(world), sell.Id).Ok);
+        Assert.False(Selling.Sell(world, Me(world), sell.Id).Ok);
+        Aftermath.Alarm(world, Assert.Single(Crime.StateOf(world).Cases), Me(world), Life.Now(world));
+        Assert.DoesNotContain(world.Life!.Works!.Made, piece => piece.By == maker.Id);
+    }
+
     /// <summary>Every button that names somebody, pressed on a lane where they live and on the same lane a moment after they were killed, and nobody knows.</summary>
     [Theory]
     [InlineData("mate", 997001)] [InlineData("mate", 997002)] [InlineData("alone", 997003)] [InlineData("alone", 997004)] [InlineData("other", 997005)]

@@ -185,7 +185,8 @@ public static class Director
 
     static StoryView? See(World world, string kind, string meId, string? otherId, string? thirdId, string? what)
     {
-        if (Unfound(world, meId, otherId, thirdId)) return null;
+        // Only a HUD read through Believed.In includes an undiscovered person. The live
+        // simulation still finds nobody here and leaves the situation alone until discovery.
         var (me, other, third) = (Find(world, meId), Find(world, otherId), Find(world, thirdId));
         if (Situations.Def(kind) is not { } def || me?.Life == null || otherId != null && other?.Life == null || thirdId != null && third?.Life == null) return null;
         return new StoryView(world, def, me, other, third, what);
@@ -404,7 +405,7 @@ public static class Director
     {
         if (world.LifeOff) return null;
         // (Asked again each time it is shown, and again when it is answered: a card that is no longer so is not there to press.)
-        if (world.Life?.Story?.Open.FirstOrDefault((one) => Consent.Ours(world, one.Me)) is not { } ask || See(world, ask) is not { } view || !view.Def.Still(view))
+        if (world.Life?.Story?.Open.FirstOrDefault((one) => one.Until > Life.Now(world) && Consent.Ours(world, one.Me)) is not { } ask || See(world, ask) is not { } view || !view.Def.Still(view))
         {
             foreach (var agent in world.Agents)
                 if (agent.Life?.Goals?.Now != null && !Law.Kept(world, agent.Id) && LifeGoals.Played(world, agent) && LifeGoals.Turning(world, agent) is { } turn)
@@ -421,7 +422,10 @@ public static class Director
     const double SHORT = 240;
 
     /// <summary>Is there something to answer that will not wait long: a card of the evening, or the day's at work?</summary>
-    public static bool Pressing(World world) => !world.LifeOff && (WorkMoments.Waiting(world) != null || world.Life?.Story?.Open.Any((ask) => Consent.Ours(world, ask.Me) && !Unfound(world, ask.Me, ask.Other, ask.Third) && Situations.Def(ask.Kind)?.Waits <= SHORT) == true);
+    public static bool Pressing(World world) => !world.LifeOff && (WorkMoments.Waiting(world) != null ||
+        // The clock must not give away a disappearance while the same card is still on screen.
+        world.Life?.Story?.Open.Any(ask => ask.Until > Life.Now(world) && Situations.Def(ask.Kind)?.Waits <= SHORT &&
+            (Find(world, ask.Me) ?? Believed.Unfound(world, ask.Me)) is { } who && LifeGoals.Played(world, who)) == true);
 
     /// <summary>
     /// The pace the clock should have: down to the ordinary one when something pressing comes up, and back to what it was (kept in <paramref name="held"/>) once it is

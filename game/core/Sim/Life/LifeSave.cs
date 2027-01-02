@@ -156,7 +156,6 @@ public static class LifeSave
         state.Minute = Finite(state.Minute, -1);
         Guide.Clean(state);
         HomePurse.Clean(state, homes);
-        WorksSave.Clean(world, state, ids, homes);
         if (state.Renovations != null)
         {
             // (A house whose people moved out keeps its news: they are still told of it by whoever lives there next.)
@@ -195,6 +194,7 @@ public static class LifeSave
         ReactionHistory.Repair(state);
         FamilySave.Clean(world, state);
         CrimeSave.Clean(world, state);
+        WorksSave.Clean(world, state, ids, homes);
         PoliceDay.Clean(world);
         StorySave.Clean(world, state);
         if (state.Scenes != null)
