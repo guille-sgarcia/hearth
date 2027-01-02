@@ -10,7 +10,7 @@ public readonly record struct CommuteChoice(double Meters, bool Wet, bool Late);
 /// <summary>commute.ts `LaneJob` (renamed: lane-jobs.ts has a LaneJob of its own).</summary>
 public sealed record CommuteJob(WorkSite Site, double Start, double End);
 
-internal readonly record struct WorkJourney(CommuteJob Job, string Mode, double Minutes, double LeaveBy);
+internal readonly record struct WorkJourney(CommuteJob Job, string Mode, double Minutes, double LeaveBy, double BoardingMinutes = 0);
 
 /// <summary>commute.ts: walk or ride between home and a Cinder Lane workplace.</summary>
 public static class Commute
@@ -105,6 +105,7 @@ public static class Commute
         var late = RunningLate(world.Clock.Minute, job.Start, false);
         var mode = ChooseCommute(new CommuteChoice(distance, Weathers.WeatherOf(world).Wet, late));
         var minutes = distance * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
+        double boarding = 0;
         if (mode == "ride")
         {
             var north = Road.North(from.Z);
@@ -115,6 +116,7 @@ public static class Commute
             // (Too near to pull out and in again: they walk it.)
             if (route.Fits)
             {
+                boarding = Time.DEFAULT_TIMESCALE * (Actions.GET_IN + Actions.GET_OUT);
                 var walk = Math.Abs(pickUp - from.X) + Math.Abs(from.Z - Road.WaitZ(north)) +
                     Math.Abs(site.UseX - setDown) + Math.Abs(site.UseZ - Road.WaitZ(toNorth));
                 minutes = Time.DEFAULT_TIMESCALE * (walk / Actions.WALK_SPEED + route.Seconds);
@@ -128,7 +130,7 @@ public static class Commute
         if (mode == "ride" && agent.Role == "resident" && Autonomy.Full(agent) && agent.Needs.Hunger >= 29)
             margin += 15;
         var lead = Math.Max(COMMUTE_LEAD_MINUTES, 5 * Math.Ceiling((minutes + margin) / 5));
-        return new WorkJourney(job, mode, minutes, job.Start - lead);
+        return new WorkJourney(job, mode, minutes, job.Start - lead, boarding);
     }
 
     internal readonly record struct DepartureKey(double Minute, CommuteJob Job, double X, double Z,

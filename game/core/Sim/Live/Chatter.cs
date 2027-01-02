@@ -382,8 +382,12 @@ public static class Chatter
         var people = group.MemberIds.Select((id) => Find(world, id)).OfType<Agent>().ToList();
         var left = people.Max((person) => Channels.LiveTalk(person)?.Remaining ?? 0);
         foreach (var person in people)
-            if (person.Role == "resident" && Commute.Today(world, person) is { } job && world.Clock.Minute < job.Start && !Commute.AtWorkplace(person, job.Site) &&
-                world.Clock.Minute + left + minutes + Commute.Plan(world, person, job).Minutes + OUT_AND_IN > job.Start) return true;
+            if (person.Role == "resident" && Commute.Today(world, person) is { } job && world.Clock.Minute < job.Start && !Commute.AtWorkplace(person, job.Site))
+            {
+                var trip = Commute.Plan(world, person, job);
+                // A routed cab already counts getting in and out in its duration.
+                if (world.Clock.Minute + left + minutes + trip.Minutes + OUT_AND_IN - trip.BoardingMinutes > job.Start) return true;
+            }
         return false;
     }
 
