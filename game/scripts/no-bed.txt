@@ -1,5 +1,6 @@
-# Nights without a bed: Jonah has the only one, so Mira sleeps in the desk chair; then Jonah lies down on the floor.
+# Nights without a bed: the spare one is taken away and Jonah has the other, so Mira sleeps in the desk chair; then Jonah lies down on the floor.
 # godot --path game -- --script=game/scripts/no-bed.txt --new --hour=20 --picture=low --max-people=5 --passers=off
+given gone ash-spare-bed-1
 given still mira
 given still jonah
 given at jonah 13.5,6.6
