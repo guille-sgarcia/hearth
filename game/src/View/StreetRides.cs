@@ -83,6 +83,9 @@ public partial class StreetRides : Node3D
                 {
                     var off = (BaseMaterial3D)mat.Duplicate();
                     var on = (BaseMaterial3D)mat.Duplicate();
+                    // Only the lit copy is on the car when it enters the tree. Give
+                    // the unlit copy the same shader before the first daytime ride.
+                    MaterialVariants.Normalize(off);
                     off.EmissionEnergyMultiplier = 0;
                     on.EmissionEnergyMultiplier = mat.ResourceName == "Headlamps" ? 1.7f : 1.2f;
                     _lights[mat] = pair = (off, on);
