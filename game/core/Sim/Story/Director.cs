@@ -123,7 +123,7 @@ public static class Director
         var hour = Commute.MinuteOfDay(world.Clock.Minute) / 60;
         if (hour is >= 8 and < 21.5) foreach (var row in state.Later.Where((row) => now >= row.Due).ToList()) Come(world, state, row);
         Endings.Tick(world, state);
-        if (state.NextOwn <= now + 30 * 1440 && !state.Open.Any((ask) => Consent.Ours(world, ask.Me)) && (now >= state.NextOwn || now >= LastOwn(world, state) + OWN_GAP * 1440 && now > OWN_GAP * 1440))
+        if (state.NextOwn != double.MaxValue && !state.Open.Any((ask) => Consent.Ours(world, ask.Me)) && (now >= state.NextOwn || now >= LastOwn(world, state) + OWN_GAP * 1440 && now > OWN_GAP * 1440))
         {
             // (Somebody who has waited long is looked in on each half hour: a storm or a tired evening is over by the next look.)
             var due = now >= state.NextOwn || now - Math.Max(LastOwn(world, state), 0) > PARCHED * 1440;
