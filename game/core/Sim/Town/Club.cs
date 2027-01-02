@@ -416,7 +416,12 @@ public static class Club
         var club = world.Town!.Club!;
         var today = Works.Today(world);
         var last = club.Last.GetValueOrDefault(agent.Id, -9);
-        if (last >= today || Life.Hash(world, agent.Id, "club-day", today) >= Keen(world, agent) * (last == today - 1 ? 0.3 : 1) * (Regulars(today) || New(world, agent) ? 5.2 : 1.6) + (Weathers.WeatherOf(world).Wet ? 0.06 : 0)) return false;
+        if (last >= today) return false;
+        var first = New(world, agent);
+        var chance = Keen(world, agent) * (last == today - 1 ? 0.3 : 1) * (Regulars(today) || first ? 5.2 : 1.6);
+        // Even someone with little taste for training may want a first look.
+        if (first) chance = Math.Max(chance, 0.3);
+        if (Life.Hash(world, agent.Id, "club-day", today) >= chance + (Weathers.WeatherOf(world).Wet ? 0.06 : 0)) return false;
         var minute = world.Clock.Minute;
         var job = Commute.Today(world, agent);
         var early = job != null ? job.Start >= 12 * 60 : Life.Hash(world, agent.Id, "club-hour", today) < (Disposition.Of(agent).Any((d) => Pull(d.Id) < -25) ? 0.8 : 0.35);
