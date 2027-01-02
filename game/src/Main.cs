@@ -373,6 +373,7 @@ public partial class Main : Node3D
         if (preparing == null) ApplyPicture(picture);
         else Hearth.Hud.Glass.Pane.Follow();
         Preparing.CatchUp();
+        if (WayOut.Told) { StillOpening.Leave(); return; }
         bool Loading() => !_view.Batches.Done || _view.Materials.Flora is { Done: false } || PeopleView.Pending > 0 || _people.BuildQueue > 0;
         _hud.Loading = Loading;
         _hud.Unseen = () => _preparing != null || _waitingForDay;
@@ -422,7 +423,8 @@ public partial class Main : Node3D
             var pace = _session.Sim.Pace;
             _session.Sim.Pace = 0;
             await done.Look(_air, () => _view.Batches.Done && _people.BuildQueue == 0 && _people.Built >= _people.Agents, openingDay ? Ready : null);
-            if (_session.Sim.Pace == 0 && !WayOut.Told) _session.Sim.Pace = pace;
+            if (WayOut.Told) { StillOpening.Leave(); return; }
+            if (_session.Sim.Pace == 0) _session.Sim.Pace = pace;
             done.Leave();
             _preparing = null;
         }
@@ -455,7 +457,7 @@ public partial class Main : Node3D
     /// </summary>
     void LeaveOpening()
     {
-        if (WayOut.Full > 0) { GetTree().Quit(); return; }
+        if (WayOut.Full > 0) { WayOut.Tell(); GetTree().Quit(); return; }
         _session?.FinishSaving();
         LogOff.Unheed();
         GD.Print("Closed: nothing is left to save (the game was still being opened)");
@@ -734,6 +736,7 @@ public partial class Main : Node3D
     {
         // (Play runs, and nothing is behind a page: whatever became of the start, from here on there is a day.)
         if (StillOpening.Building && _preparing == null) StillOpening.Stands(() => _people.BuildQueue == 0 && _people.Built >= _people.Agents);
+        Preparing.CollectTasks();
         StillOpening.Look();
         var eye = _camera.GlobalPosition;
         _session.Refresh(delta, eye.X, eye.Z);
