@@ -36,6 +36,7 @@ public sealed partial class MenuLayer
     };
 
     string start = "classic";
+    StoryOptions stories = new(Crime.NEW_GAMES, true);
     double freshSeed = Math.Floor(GD.Randf() * 100000) + 1;
     readonly Dictionary<(string Lane, double Seed), (List<StartHome> Homes, List<StartHouse> Houses)> lanes = new();
     /// <summary>The lanes being looked up now: the classic one from the title on, so that the page never opens empty.</summary>
@@ -84,6 +85,10 @@ public sealed partial class MenuLayer
         if (title && (start != "classic" || lane.Homes.Count == 0)) host.FocusHome("", null);
         if (start == "own") DrawOwn(lane.Houses);
         else DrawHomes(lane.Homes);
+        body.AddChild(GlassSheet.Card(new StoryOptionsRow(stories, change =>
+        {
+            stories = change.Verb == "dark" ? stories with { Dark = change.Target } : stories with { Petty = change.Target == "on" };
+        }).Row));
         Relayout();
     }
 
@@ -269,7 +274,7 @@ public sealed partial class MenuLayer
     void Start(bool makeOver)
     {
         var (lane, seed) = LaneKey;
-        var game = new NewGame(lane, seed);
+        var game = new NewGame(lane, seed) { Dark = stories.Dark, Petty = stories.Petty };
         if (start == "own") game = game with { Own = own, Play = opened };
         else if (homeId != null && personId != null) game = game with { HouseholdId = homeId, AgentId = personId };
         else { Say("That lane has other people in it. Who will you play?"); return; }

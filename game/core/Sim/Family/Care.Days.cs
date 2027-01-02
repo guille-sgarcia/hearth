@@ -74,7 +74,8 @@ public static partial class Care
     internal static Agent? Kin(World world, string household, double day)
     {
         var grown = Raising(world, household);
-        return world.Agents.Where((agent) => agent.Life != null && agent.HouseholdId != household && Grown.Is(agent) && agent.Role != "player" && !Works(world, agent, day) && !Family.InfantsAt(world, agent.HouseholdId).Any())
+        if (grown.Count == 0) return null;
+        return world.Agents.Where((agent) => agent.Life != null && !Law.Kept(world, agent.Id) && agent.HouseholdId != household && Grown.Is(agent) && agent.Role != "player" && !Works(world, agent, day) && !Family.InfantsAt(world, agent.HouseholdId).Any())
             .Select((agent) => (Who: agent, How: grown.Max((one) => Family.Fondness(world, agent, one.Id)) + (grown.Any((one) => Family.Relation(world, agent.Id, one.Id) != "") ? 30 : 0)))
             .Where((row) => row.How >= 40).OrderByDescending((row) => row.How).ThenBy((row) => row.Who.Id, StringComparer.Ordinal).FirstOrDefault().Who;
     }
@@ -83,9 +84,9 @@ public static partial class Care
     static string? Minder(World world, string household, double day)
     {
         if (Arranged(world, household) is not { } row) return null;
-        if (row.Stand != null && Find(world, row.Stand) is { Life: not null } stands) return stands.Id;
+        if (row.Stand != null && !Law.Kept(world, row.Stand) && Find(world, row.Stand) is { Life: not null } stands) return stands.Id;
         if (row.Kind == "paid") return row.On == day && row.Booked == true || Purse(world, household) >= FEE ? MINDER : null;
-        return row.Kind == "kin" && Find(world, row.Who) is { Life: not null } kin && (row.On == day && row.Booked == true || !Works(world, kin, day)) ? kin.Id : null;
+        return row.Kind == "kin" && !Law.Kept(world, row.Who) && Find(world, row.Who) is { Life: not null } kin && (row.On == day && row.Booked == true || !Works(world, kin, day)) ? kin.Id : null;
     }
 
     static double Purse(World world, string household) => world.Economy?.Households.FirstOrDefault((home) => home.Id == household)?.Marks ?? 0;
@@ -99,9 +100,9 @@ public static partial class Care
             if (!Needed(world, grown, day)) continue;
             var played = Family.Played(world, home);
             var row = Arranged(world, home);
-            if (played && Minder(world, home, day) is { } minder)
+            if (played && row != null && Minder(world, home, day) is { } minder)
             {
-                Begin(world, home, row!, day);
+                Begin(world, home, row, day);
                 // (Promised for today is for today, whatever comes up. The night itself does not count: work found at midnight is known by morning.)
                 row.Booked = world.Clock.Minute >= DAWN ? true : null;
                 continue;
@@ -181,7 +182,7 @@ public static partial class Care
     /// <summary>Part of a day's pay, for the first days of it.</summary>
     static double LeavePay(World world, Agent agent, Minding row)
     {
-        if (row.Days >= PAID_DAYS || Commute.Schedule(world, agent) is not { } job || Catalog.CAREERS.FirstOrDefault((item) => item.Id == job.Site.CareerId) is not { } career || Life.PaidStep(world, agent.Id, career) is not { } step) return 0;
+        if (row.Days >= PAID_DAYS || Commute.Schedule(world, agent) is not { } job || Careers.CareerOf(job.Site.CareerId) is not { } career || Life.PaidStep(world, agent.Id, career) is not { } step) return 0;
         var blocks = Math.Floor((career.ShiftEndSeconds - career.ShiftStartSeconds) / step.BlockSimSeconds);
         return Math.Max(1, Math.Floor(blocks * Life.WageOf(agent, step) * PART));
     }
@@ -203,7 +204,7 @@ public static partial class Care
     /// <summary>Put the question of who is with them to the player. False when it cannot be now.</summary>
     internal static bool Arrange(World world, Agent me)
     {
-        if (Situations.Def("minding") is not { } def || Director.StateOf(world).Open.Any((ask) => ask.Kind == "minding")) return false;
+        if (!Director.Free(world, me) || Situations.Def("minding") is not { } def || Director.StateOf(world).Open.Any((ask) => ask.Kind == "minding")) return false;
         if (def.Find(new StoryView(world, def, me, null, null, null)) is not { } at) return false;
         Director.Raise(world, new StoryView(world, def, me, at.Other, at.Third, at.What) { Ref = at.Ref });
         return true;
@@ -335,6 +336,9 @@ public static partial class Care
         var state = Family.StateOf(world);
         if (who == null && Arranged(world, household) is not { }) return;
         var row = Arranged(world, household) ?? Settle(state, household, new Minding());
+        if (row.Stand is { } previous && previous != who)
+            foreach (var one in Family.InfantsAt(world, household))
+                if (one.Day == true && one.StaysWith == previous) Back(one);
         row.Stand = who;
         if (who != null) state.Neglect?.Remove(household);
         foreach (var infant in Family.InfantsAt(world, household)) infant.Missed = 0;

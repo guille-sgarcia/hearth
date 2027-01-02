@@ -25,7 +25,7 @@ public sealed partial class MenuLayer
         ("sound", "Sound", "music-notes"),
         ("interface", "Interface", "eye"),
         ("controls", "Controls", "game-controller"),
-        ("game", "Saving", "floppy-disk"),
+        ("game", "Game", "floppy-disk"),
     };
 
     HBoxContainer tabs = null!;
@@ -256,6 +256,8 @@ public sealed partial class MenuLayer
 
     void SavingPage()
     {
+        if (host.Stories is { } stories)
+            body.AddChild(GlassSheet.Card(new StoryOptionsRow(stories, host.ChangeStories).Row));
         Options("Autosave", $"After so much play, and whenever you leave. Each game keeps its last {SaveSlots.AUTOSAVES}, apart from your own saves.",
             GameSettings.AUTOSAVES.Select((minutes) => (minutes == 0 ? "Off" : $"{minutes:0} minutes", (Action)(() => { Prefs.Now.AutosaveMinutes = minutes; Prefs.Save(); }), (Func<bool>)(() => Prefs.Now.AutosaveMinutes == minutes))).ToArray());
         body.AddChild(GlassSheet.Card(Kit.Words($"{Prefs.Keys.KeyOf("save")} makes this game's quick save and {Prefs.Keys.KeyOf("load")} opens it. Saves are in {ProjectSettings.GlobalizePath("user://")}", 18, 540, Kit.Soft, wrap: true, most: 720)));

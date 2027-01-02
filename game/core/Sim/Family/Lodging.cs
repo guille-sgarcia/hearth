@@ -41,7 +41,7 @@ public static class Lodging
         ? Furnish.BedsFor(world, home.HomeChunkId, home.MemberIds.Count) < home.MemberIds.Count
         : BedRoom(world, home.HomeChunkId) + (world.Life?.Family?.Infants.Count((infant) => infant.HouseholdId == home.Id) ?? 0) + (world.Life?.Family?.Expecting.Count((row) => Find(world, row.A)?.HouseholdId == home.Id) ?? 0) < 0;
 
-    public static IEnumerable<string> EmptyHouses(World world) => HOUSES.Where((house) => world.Households.All((home) => home.HomeChunkId != house || home.MemberIds.Count == 0));
+    public static IEnumerable<string> EmptyHouses(World world) => HOUSES.Where((house) => world.Households.All((home) => home.HomeChunkId != house || home.MemberIds.Count == 0) && !Mourning.Shunned(world, house) && !Crime.Unfound(world, house));
 
     internal static void NewDay(World world)
     {
@@ -62,7 +62,8 @@ public static class Lodging
         if (world.Economy == null) return;
         foreach (var agent in world.Agents)
         {
-            if (agent.Life == null || !Grown.Is(agent)) continue;
+            // (Nobody is taken on, or hangs up their coat, from a cell.)
+            if (agent.Life == null || !Grown.Is(agent) || Law.Kept(world, agent.Id)) continue;
             var years = Aging.YearsOf(agent);
             var job = Life.EconomyHomeOf(world, agent.Id)?.Employments.FirstOrDefault((item) => item.CharacterId == agent.Id);
             if (job != null)
@@ -79,7 +80,7 @@ public static class Lodging
             if (years >= RETIRES - 4 || agent.Life.LostCareer != null || agent.Role == "player" || Family.InfantsAt(world, agent.HouseholdId).Any() && Family.GrownAt(world, agent.HouseholdId).Count > 1) continue;
             if (Life.Hash(world, agent.Id, "work", world.Clock.Day) > 0.3 + Needs.TraitAxis(agent.Traits.Diligence, 0.5) * 0.4) continue;
             var open = OpenWork(world);
-            if (open.Count == 0) continue;
+            if (open.Count == 0 || Mourning.TurnedDown(world, agent)) continue;
             Hire(world, agent, open[(int)(Life.Hash(world, agent.Id, "career") * open.Count)]);
         }
     }
@@ -123,7 +124,7 @@ public static class Lodging
     internal static string? Why(World world, Agent agent)
     {
         var years = Aging.YearsOf(agent);
-        if (agent.Life == null || years < 20 || years >= 60 || Expect.Of(world, agent.Id) != null || Households.HouseholdById(world, agent.HouseholdId) is not { } home || home.MemberIds.Count < 2) return null;
+        if (agent.Life == null || Law.Kept(world, agent.Id) || years < 20 || years >= 60 || Expect.Of(world, agent.Id) != null || Households.HouseholdById(world, agent.HouseholdId) is not { } home || home.MemberIds.Count < 2) return null;
         if (Life.RomanceOf(world, agent.Id, Life.PartnerOf(world, agent.Id) ?? "") == "living") return null;
         if (Crowded(world, home) && !Family.ChildrenOf(world, agent.Id).Any((child) => child.Died == null)) return "crowded";
         return home.MemberIds.Any((id) => Family.Relation(world, agent.Id, id) is "mother" or "father" or "grandmother" or "grandfather") ? "raised" : null;
@@ -182,7 +183,7 @@ public static class Lodging
     static void Newcomer(World world, FamilyState state, List<string> empty)
     {
         if (Family.Heads(world) >= Expect.ROOM - 2 || world.Agents.Count((agent) => Grown.Is(agent)) >= FEW) return;
-        var house = empty.FirstOrDefault((item) => state.Empty.TryGetValue(item, out var since) && world.Clock.Day - since >= STANDS_EMPTY);
+        var house = empty.FirstOrDefault((item) => state.Empty.TryGetValue(item, out var since) && world.Clock.Day - since >= STANDS_EMPTY && !Mourning.Shunned(world, item));
         if (house == null || Life.Hash(world, house, "newcomer", world.Clock.Day) > 0.4) return;
         // A lane with no children on it draws a family sooner than anyone else.
         var young = world.Agents.Any((agent) => !Grown.Is(agent)) || state.Infants.Count > 0;

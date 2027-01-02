@@ -31,7 +31,7 @@ public static class WorkCapture
         if (!Careers.On(world) || agent.Life == null || LifeStages.Young(LifeStages.StageOf(agent))) return null;
         var book = agent.Life.Work;
         var job = Careers.JobOf(world, agent.Id);
-        var career = job == null ? null : Hearth.Core.Economy.Catalog.CAREERS.FirstOrDefault((item) => item.Id == job.CareerId);
+        var career = job == null ? null : Careers.CareerOf(job.CareerId);
         var crew = job == null ? null : Careers.CrewOf(job.CareerId);
         var rung = (int)Math.Max(0, Life.JobStep(world, agent.Id));
         var skills = Hearth.Core.Sim.Skills.IDS.Select((id) =>

@@ -73,7 +73,7 @@ public static class HomePlots
             // Moving away can leave an unfurnished shell. Let the next buyer finish it.
             var existing = world.Buildings.GetValueOrDefault(site.Id);
             if (!owned && existing != null && (world.PlotOwners.ContainsKey(site.Id) ||
-                world.Households.Any(h => h.HomeChunkId == site.Id && h.MemberIds.Count > 0) || Missing(existing) == null)) continue;
+                world.Households.Any(h => h.HomeChunkId == site.Id && h.MemberIds.Count > 0) || Crime.Unfound(world, site.Id) || Missing(existing) == null)) continue;
             var price = existing == null ? Price : HomeHousing.PriceOf(world, site.Id);
             var reason = purse == null ? "Choose a household" : !owned && purse.Marks < price ? FormattableString.Invariant($"Need {price - purse.Marks} more marks") : null;
             offers.Add(new(site.Id, site.Name, price, owned, existing != null && existing.Walls.Count > 0, reason)
@@ -105,7 +105,7 @@ public static class HomePlots
     public static TenureResult Sell(World world, string householdId, string lot)
     {
         if (!Owned(world, lot, householdId) || !world.Buildings.TryGetValue(lot, out var shell) ||
-            world.Households.Any(h => h.HomeChunkId == lot && h.MemberIds.Count > 0))
+            world.Households.Any(h => h.HomeChunkId == lot && h.MemberIds.Count > 0) || Crime.Unfound(world, lot))
             return TenureResult.Refused("Choose an unoccupied plot you own");
         var purse = world.Economy.Households.FirstOrDefault(h => h.Id == householdId);
         if (purse == null) return TenureResult.Refused("Choose a household");

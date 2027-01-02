@@ -252,14 +252,14 @@ public static partial class Care
         double most = 14;
         foreach (var agent in world.Agents)
         {
-            if (agent.HouseholdId == infant.HouseholdId || !Grown.Is(agent) || agent.Role == "player" || SocialModel.PostureOf(agent) == "work") continue;
+            if (agent.HouseholdId == infant.HouseholdId || !Grown.Is(agent) || agent.Role == "player" || SocialModel.PostureOf(agent) == "work" || Law.Kept(world, agent.Id)) continue;
             double how = parents.Contains(agent.Id) ? 200 : 0;
             foreach (var parent in parents) how = Math.Max(how, Family.Fondness(world, agent, parent));
             if (Family.Relation(world, agent.Id, infant.Id) != "") how += 40;
             if (AsleepNow(agent)) how -= 15;
             if (how > most) { most = how; best = agent; }
         }
-        return best ?? world.Agents.Where((agent) => agent.HouseholdId != infant.HouseholdId && Grown.Is(agent) && agent.Role != "player").OrderBy((agent) => agent.Id, StringComparer.Ordinal).FirstOrDefault();
+        return best ?? world.Agents.Where((agent) => agent.HouseholdId != infant.HouseholdId && Grown.Is(agent) && agent.Role != "player" && !Law.Kept(world, agent.Id)).OrderBy((agent) => agent.Id, StringComparer.Ordinal).FirstOrDefault();
     }
 
     /// <summary>Nobody at home came: a relative or a neighbour looked in and saw to them. It is noticed.</summary>

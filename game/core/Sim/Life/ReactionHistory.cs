@@ -154,7 +154,7 @@ public static class ReactionHistory
             record.Causes.AddRange(triggers.Where(m => m.Id != null).OrderByDescending(m => Math.Abs(Force(m))).Select(m => m.Id!));
         else if (trigger?.Id is string id) record.Causes.Add(id);
         if (fromMood && actor.Life is { } mood)
-            record.MoodLabels = mood.Shown.Where(m => m.Source != "memory" && m.Value < 0)
+            record.MoodLabels = mood.Shown.Where(m => m.Source != "memory" && m.Value < 0 && !Secrets.Is(actor, m))
                 .OrderBy(m => m.Value).Select(m => m.Label).ToList();
         if (record.Causes.Count > 12) record.Causes.RemoveRange(12, record.Causes.Count - 12);
         foreach (var key in record.Causes)
@@ -258,7 +258,9 @@ public static class ReactionHistory
                 Weight = m?.Weight ?? 0, Day = m?.Day, Minute = m?.Minute, Place = m?.Place
             };
         }
-        return reaction.Causes.Select((id, i) => Link(reaction.Holders?.ElementAtOrDefault(i) ?? reaction.CauseHolderId ?? reaction.ActorId, id, 1)).ToArray();
+        // (What is on somebody's conscience is no reason that anybody else is given.)
+        bool Told(string holder, string id) => !Secrets.From(world, holder, reaction.Evidence?.FirstOrDefault(m => m.Id == id) ?? world.Agents.FirstOrDefault(a => a.Id == holder)?.Memory.FirstOrDefault(m => m.Id == id));
+        return reaction.Causes.Select((id, i) => (Holder: reaction.Holders?.ElementAtOrDefault(i) ?? reaction.CauseHolderId ?? reaction.ActorId, Id: id)).Where(row => Told(row.Holder, row.Id)).Select(row => Link(row.Holder, row.Id, 1)).ToArray();
     }
 
     public static IReadOnlyList<ReactionThread> Recent(World world, string person)

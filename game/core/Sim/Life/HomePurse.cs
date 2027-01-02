@@ -355,7 +355,7 @@ public static class HomePurse
     /// <summary>An unplayed household spends too: a better piece now and then, when there is enough by for it.</summary>
     static void Treat(World world, Hearth.Core.Sim.Household home, double today)
     {
-        var agent = world.Agents.FirstOrDefault((a) => a.HouseholdId == home.Id && !LifeStages.Young(LifeStages.StageOf(a)));
+        var agent = world.Agents.FirstOrDefault((a) => a.HouseholdId == home.Id && !LifeStages.Young(LifeStages.StageOf(a)) && !Law.Kept(world, a.Id));
         if (agent == null || Purse(world, home.Id) is not { } purse || Life.Hash(world, home.Id, "buys", today) > 0.4) return;
         var picks = Offers(world, agent).Where((buy) => buy.Marks + KEEP_BY <= purse.Marks).ToList();
         if (picks.Count == 0) return;

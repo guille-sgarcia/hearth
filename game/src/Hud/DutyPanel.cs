@@ -36,8 +36,8 @@ public sealed class DutyPanel
     readonly HFlowContainer modes = Flow(8), choices = Flow(8);
     readonly Pill skip;
 
-    bool? opened;
-    bool needed;
+    readonly PanelFold standing = new();
+    Dictionary<string, Control> lines = new();
     /// <summary>Asked for from More, wherever the player is.</summary>
     bool asked;
     string? pick;
@@ -53,7 +53,7 @@ public sealed class DutyPanel
         this.hud = hud;
         Sign.Pressed += () =>
         {
-            opened = true;
+            standing.Say(true);
             if (last != null) Paint(last);
             hud.LayoutFixed();
             Glass.Nav.Into(Root);
@@ -122,7 +122,7 @@ public sealed class DutyPanel
         var ids = last.Duties.Select((d) => d.WorkplaceId).ToList();
         var index = System.Math.Max(0, ids.IndexOf(shown));
         pick = ids[(index + step + ids.Count) % ids.Count];
-        opened = true;
+        standing.Say(true);
         stamp = "";
         Root.Rewind();
         Paint(last);
@@ -147,7 +147,7 @@ public sealed class DutyPanel
         var held = Root.IsInsideTree() ? Root.GetViewport().GuiGetFocusOwner() : null;
         var mine = held != null && Root.IsAncestorOf(held);
         asked = false;
-        opened = false;
+        standing.Say(false);
         if (last != null) Paint(last);
         hud.LayoutFixed();
         if (mine) Glass.Nav.Into(Sign);
@@ -156,7 +156,7 @@ public sealed class DutyPanel
     public void Toggle()
     {
         asked = !asked;
-        opened = asked;
+        standing.Say(asked);
         stamp = "";
         if (last != null) Paint(last);
         hud.LayoutFixed();
@@ -175,13 +175,13 @@ public sealed class DutyPanel
             Show(Root, false);
             return;
         }
+        // Keep the pressed choice under the pointer until release.
+        if (view.WorkplaceId == shown && lines.Values.Any(line => line is BaseButton button && button.GetDrawMode() == BaseButton.DrawMode.Pressed)) return;
         var next = string.Join("|", view.WorkplaceId, view.Demand, view.Attendance, view.RoutineDone, view.Choice ?? "", view.Running, view.Open,
-            string.Join(",", view.Faces.Select((f) => f.Name)), view.Laid ?? "", string.Join(",", view.Choices.Select((c) => c.Id + c.Label)));
+            string.Join(",", view.Faces.Select((f) => f.Name)), view.Laid ?? "", string.Join(",", view.Choices.Select((c) => c.Id + c.Label + c.Detail + c.Group + c.NoteOnly)));
         shown = view.WorkplaceId;
         var need = view.WorkplaceId == s.DutyHere && view.Open && (!view.RoutineDone || view.Attendance == "watch");
-        if (need && !needed) opened = null;
-        needed = need;
-        var open = opened ?? need;
+        var open = standing.Open(need, view.WorkplaceId == s.DutyHere && view.Open ? view.Waiting : System.Array.Empty<string>());
         Sign.Text = view.Name;
         Sign.Visible = !open;
         Show(Root, open, new Vector2(0, 12));
@@ -208,16 +208,40 @@ public sealed class DutyPanel
         foreach (var button in modes.GetChildren().OfType<Pill>()) button.On = button.GetMeta("mode").AsString() == view.Attendance;
         using (Glass.Nav.Keep(Root))
         {
-            HudParts.Clear(choices);
+            // Long case files scroll with the body. Ordinary shift choices stay in the footer.
+            var target = shown == Station.Id ? Root.Body : Root.Foot;
+            if (choices.GetParent() != target) choices.Reparent(target, false);
+            // Only what has changed is made anew. A button that is still there is the same button, with the focus it had.
+            var kept = new Dictionary<string, Control>();
+            void Line(string key, System.Func<Control> make)
+            {
+                if (kept.ContainsKey(key)) return;
+                if (!lines.Remove(key, out var line)) choices.AddChild(line = make());
+                if (line.GetIndex() != kept.Count) choices.MoveChild(line, kept.Count);
+                kept[key] = line;
+            }
+            string? group = null;
             foreach (var choice in view.Choices)
             {
+                if (choice.Group != group)
+                {
+                    group = choice.Group;
+                    Line($"group|{group}", () => Words(group ?? "Ordinary duties", 19, 640, Ink, most: Root.Inner, wrap: true));
+                }
+                if (choice.NoteOnly || choice.Detail != null)
+                    Line($"words|{choice.Id}|{(choice.NoteOnly ? choice.Label : choice.Detail)}", () => Words(choice.NoteOnly ? choice.Label : choice.Detail!, 17, 540, Ink, most: Root.Inner, wrap: true));
+                if (choice.NoteOnly) continue;
                 var choiceId = choice.Id;
-                var button = Button(choice.Label, "", () => Order(new DutyOrder("choose", shown, ChoiceId: choiceId)));
+                Line($"button|{choiceId}", () => Button(choice.Label, "", () => Order(new DutyOrder("choose", shown, ChoiceId: choiceId))));
+                var button = (Pill)kept[$"button|{choiceId}"];
+                if (button.Text != choice.Label) button.Text = choice.Label;
                 button.On = view.Choice == choice.Id;
-                choices.AddChild(button);
             }
+            foreach (var gone in lines.Values) { choices.RemoveChild(gone); gone.QueueFree(); }
+            lines = kept;
+            choices.Visible = view.Choices.Count > 0;
         }
-        Root.Foot.Visible = view.Choices.Count > 0;
+        Root.Foot.Visible = shown != Station.Id && view.Choices.Count > 0;
         Callable.From(hud.LayoutFixed).CallDeferred();
     }
 

@@ -201,6 +201,9 @@ public static class Placing
             place.Hidden = true;
             return place;
         }
+        // Station seat contacts are separate from the unobstructed walking targets.
+        if (Station.SeatOf(agent) is { } chair)
+            return new() { X = chair.X, Z = chair.Z, Seat = .46f, Floor = 0, Kind = PoseKind.Sit, Yaw = chair.Yaw };
         var talking = agent.Attention == "talk" || action == "talk" || agent.Speaking;
         if (action == "use" && agent.ObjectId is { } id && objects.TryGetValue(id, out var obj))
         {
@@ -220,7 +223,8 @@ public static class Placing
             return place;
         }
         place.Talking = talking;
-        place.Working = action == "shift";
+        // (On the way somewhere on duty they walk, and do not write as they go.)
+        place.Working = action == "shift" && !agent.Walking;
         if (talking && agent.Posture != "go") place.Kind = PoseKind.Talk;
         else if (place.Working) place.Kind = PoseKind.Work;
         // Talking where they stand, they face the one they talk with.

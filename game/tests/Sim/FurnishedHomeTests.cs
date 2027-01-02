@@ -61,7 +61,8 @@ public class FurnishedHomeTests : IDisposable
             // (A light on the ceiling has its switch on the wall, and changes at once; any other is walked to like the rest, and changes under their hand.)
             if (offer.Light.HasValue && ObjectActions.Overhead(obj))
             {
-                Assert.Equal(offer.Light, obj.Lit);
+                // (By its id: whoever has moved in meanwhile was given a bed, and the pieces of the houses were made anew.)
+                Assert.Equal(offer.Light, w.Objects.Single(o => o.Id == obj.Id).Lit);
                 continue;
             }
             bool Entered() => Channels.ActivitiesOf(person).Any(t => t.Type == "use" && t.ObjectId == station.Id && t.Clip == offer.Clip);

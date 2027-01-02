@@ -128,6 +128,7 @@ public static class Consent
         if ((!one || Channels.RunningActivities(agent).Count < 2) && agent.Life is { } life) (life.Told, life.Aside) = (null, null);
         if (one) Actions.StopOne(world, agent, channel);
         else Actions.StopAction(world, agent, asked: true);
+        if (!one || channel == "posture") Plots.Stopped(world, agent);
     }
 
     /// <summary>

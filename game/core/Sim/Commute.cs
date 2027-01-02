@@ -45,9 +45,9 @@ public static class Commute
     static Dictionary<string, CommuteJob> BuildTimetable()
     {
         var shifts = new Dictionary<string, CommuteJob>(StringComparer.Ordinal);
-        foreach (var site in Workplaces.WORK_SITES)
-        foreach (var career in Catalog.CAREERS)
-            if (site.CareerId == career.Id)
+        // (The station is not among the retail places, and its career is not in the catalogue.)
+        foreach (var site in Workplaces.AllSites)
+            if (Careers.CareerOf(site.CareerId) is { } career)
                 shifts.TryAdd(career.Id, new(site, career.ShiftStartSeconds / 60, career.ShiftEndSeconds / 60));
         return shifts;
     }
@@ -69,7 +69,7 @@ public static class Commute
 
     internal static CommuteJob? Today(World world, Agent agent)
     {
-        if (world.LifeOff || !Rhythm.On(world) || agent.Life?.OffDay == world.Clock.Day || agent.Life?.LeftWork == world.Clock.Day ||
+        if (world.LifeOff || !Rhythm.On(world) || agent.Life?.OffDay == world.Clock.Day || agent.Life?.LeftWork == world.Clock.Day || Law.Kept(world, agent.Id) ||
             Jobs.LettingShiftRun(world, agent.Id) || Schedule(world, agent) is not { } job ||
             !Town.WorkDay(job.Site.CareerId, world.Clock.Day)) return null;
         return job;
@@ -89,7 +89,7 @@ public static class Commute
                 Layout.InsideClosedHouse(agent.X, agent.Z) is { } host && Households.DoorStep(host.Id) is { } door
                     ? new Spot(door.X, door.Z) : new Spot(agent.X, agent.Z);
             var metres = double.Hypot(agent.X - start.X, agent.Z - start.Z) +
-                double.Hypot(site.DoorX - start.X, start.Z) + site.MinZ;
+                double.Hypot(site.DoorX - start.X, start.Z) + Math.Abs(site.DoorZ);
             var duration = metres * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
             // At faster paces rounding each corner consumes a longer step.
             var turns = 5 + Math.Max(1, world.Clock.TimeScale / Time.DEFAULT_TIMESCALE);
@@ -184,7 +184,7 @@ public static class Commute
 
     static WorkSite? Site(string? id)
     {
-        foreach (var item in Workplaces.WORK_SITES) if (item.Id == id) return item;
+        foreach (var item in Workplaces.AllSites) if (item.Id == id) return item;
         return null;
     }
 

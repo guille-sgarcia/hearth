@@ -98,7 +98,10 @@ public sealed class CultureTests
                     System.Text.RegularExpressions.Regex.Replace(System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(path)), "\"written\": [0-9]+", "")).Aggregate(string.Concat);
             });
             Assert.Equal(Files("plain", ""), Files("there", language));
-            Assert.Equal(Text(SaveFormat.LoadWorld(plain)), In("", () => Text(new SaveSlots(Path.Combine(root, "there")).Open("one")!)));
+            // (A played game from before the police station is given it as it is opened.)
+            var opened = SaveFormat.LoadWorld(plain);
+            PoliceDay.Register(opened);
+            Assert.Equal(Text(opened), In("", () => Text(new SaveSlots(Path.Combine(root, "there")).Open("one")!)));
             Assert.Equal(In("", () => new SaveSlots(Path.Combine(root, "plain")).List().Single().Card with { Written = 0 }), In(language, () => new SaveSlots(Path.Combine(root, "there")).List().Single().Card with { Written = 0 }));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }

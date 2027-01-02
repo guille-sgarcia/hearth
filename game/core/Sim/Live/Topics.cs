@@ -118,7 +118,7 @@ public static class Topics
             if (now - (memory.Day * 1440 + memory.Minute) < 360) continue;
             var with = memory.About == listener.Id || (memory.Participants?.Contains(listener.Id) ?? false);
             if (!with || memory.Heard != null) continue;
-            if (memory.Kind is "heard" or "want" or "crush") continue;
+            if (memory.Kind is "heard" or "want" or "crush" || Secrets.Is(memory)) continue;
             var force = (memory.Slant ?? 0) * (memory.Weight ?? 0);
             if (force <= strongest) continue;
             strongest = force;

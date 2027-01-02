@@ -199,7 +199,7 @@ public static class Upkeep
             if (home.Id == played || home.MemberIds.Count == 0) continue;
             SetTable(world, home.Id, purse > 90 + home.MemberIds.Count * 60 ? "fine" : purse > 50 + home.MemberIds.Count * 20 ? "well" : "plain");
             // Something broken a day or more: a handy one has had their chance at it.
-            var head = world.Agents.FirstOrDefault((agent) => agent.HouseholdId == home.Id && agent.Life != null && !LifeStages.Young(agent.Life.Stage));
+            var head = world.Agents.FirstOrDefault((agent) => agent.HouseholdId == home.Id && agent.Life != null && !LifeStages.Young(agent.Life.Stage) && !Law.Kept(world, agent.Id));
             if (head == null) continue;
             foreach (var buy in Offers(world, head))
                 if (works.Broken.TryGetValue(buy.Target, out var since) && today - since >= 2 && purse >= buy.Marks + 15 && works.Repairs.All((job) => job.ObjectId != buy.Target || job.TakenBy == null))
