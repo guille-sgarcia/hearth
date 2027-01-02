@@ -268,6 +268,13 @@ public static partial class WorkMoments
         // (A tired hand is tired whatever the trade; the rest gives way to what the place itself throws up.)
         double Weight(Moment moment) => moment.At != null || moment.Id is "tired" or "slip" ? moment.Weight : moment.Weight * ANYWHERE;
         var fits = ALL.Where((moment) => (moment.At == null || moment.At == book.At) && !Lately(moment.Id) && moment.Fits(world, agent, book)).ToList();
+        // A trade without its own cards can exhaust the shared questions.
+        // Leave today quiet and let the oldest question come back another day.
+        if (fits.Count == 0)
+        {
+            if (book.Asks is { Count: > 0 }) book.Asks.RemoveAt(0);
+            return;
+        }
         var at = Life.Hash(world, agent.Id, "moment-which", book.Day) * fits.Sum(Weight);
         var pick = fits.FirstOrDefault((moment) => (at -= Weight(moment)) < 0) ?? fits[^1];
         book.LastAsk = pick.Id;

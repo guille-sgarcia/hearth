@@ -34,6 +34,20 @@ public class RoundSixTests(ITestOutputHelper output)
 
     // ---- 1: what comes up at work is put to the player for everybody at home
 
+    [Fact]
+    public void AShiftCanRunOutOfFreshQuestions()
+    {
+        var w = At(Careers.Police, 7, "jonah");
+        var mira = P(w, "mira");
+        var book = mira.Life!.Work!;
+        (book.Minutes, book.Effort, book.Boss, mira.Needs.Energy) = (390, 390, 0, 70);
+        book.Asks = new() { "behind", "row", "late", "order", "new hand" };
+        book.LastAsk = "new hand";
+        WorkMoments.Tick(w, mira, book);
+        Assert.Null(book.Ask);
+        Assert.DoesNotContain("behind", book.Asks);
+    }
+
     public static IEnumerable<object[]> Trades() => Workplaces.WORK_SITES.Select((site) => new object[] { site.CareerId });
 
     [Theory]
