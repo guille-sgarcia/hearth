@@ -15,6 +15,7 @@ namespace Hearth.Hud;
 /// </summary>
 public sealed class PicturePanel
 {
+    public const string CabNote = "Show drivers and passengers up close and people getting in and out. All qualities may slow the game on older machines.";
     const string PeopleLookPath = "user://people-style.txt";
 
     readonly GameHud hud;
@@ -53,6 +54,11 @@ public sealed class PicturePanel
             Kit.Words("How sharp the street is drawn. Auto eases off only while the card cannot keep up.", 18, 540, Kit.Soft, wrap: true, most: innerW));
         Section("People's look", PeopleLooks.Select((l) => (l.Label, (Action)(() => { WritePeopleLook(l.Step); Paint(); }), (Func<bool>)(() => ReadPeopleLook() == l.Step))),
             Kit.Words("How true to life faces and bodies are. It shows when the game is next started.", 18, 540, Kit.Soft, wrap: true, most: innerW));
+        Section("Cab occupants", new (string, Action, Func<bool>)[]
+        {
+            ("High only", () => Commit(() => settings.AlwaysShowCabOccupants = false), () => !settings.AlwaysShowCabOccupants),
+            ("All qualities", () => Commit(() => settings.AlwaysShowCabOccupants = true), () => settings.AlwaysShowCabOccupants),
+        }, Kit.Words(CabNote, 18, 540, Kit.Soft, wrap: true, most: innerW));
         Section("Interface size", Sizes.Select((z) => (z.Label, (Action)(() => { hud.UiScale = z.Scale; Paint(); }), (Func<bool>)(() => Math.Abs(hud.UiScale - z.Scale) < 0.01f))),
             Kit.Words("Auto grows the HUD with the window, so it reads the same at 1080p and 4K.", 18, 540, Kit.Soft, wrap: true, most: innerW));
         Section("Lines over people", new (string, Action, Func<bool>)[]

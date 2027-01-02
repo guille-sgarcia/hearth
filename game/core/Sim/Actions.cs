@@ -574,7 +574,7 @@ public static partial class Actions
         List<Waypoint>? waypoints = null;
         if (fromStory == story)
         {
-            var street = StreetRoute(agent, x, z, spotId, story);
+            var street = StreetRoute(world, agent, x, z, spotId, story);
             var open = street != null && !RouteCrowded(world, agent, street, story) ? street : null;
             var around = open ?? FloorPath(world, agent, agent.X, agent.Z, x, z, story);
             if (around == null && story == 0 && Rhythm.On(world) && Layout.InsideClosedHouse(agent.X, agent.Z) == null)
@@ -724,7 +724,7 @@ public static partial class Actions
     }
 
     /// <summary>Straight from a to b goes through somebody: nearer to them than there is room for, and than it starts out.</summary>
-    static bool Through(List<Avoid>? bodies, Waypoint a, Waypoint b)
+    static bool Through(IReadOnlyList<Avoid>? bodies, Waypoint a, Waypoint b)
     {
         if (bodies == null) return false;
         var (dx, dz) = (b.X - a.X, b.Z - a.Z);
@@ -738,7 +738,7 @@ public static partial class Actions
         return false;
     }
 
-    static List<Waypoint> SmoothWaypoints(World world, Agent agent, List<Waypoint> points)
+    static List<Waypoint> SmoothWaypoints(World world, Agent agent, List<Waypoint> points, IReadOnlyList<Avoid>? round = null)
     {
         var output = new List<Waypoint>();
         var run = new List<Waypoint>();
@@ -746,7 +746,9 @@ public static partial class Actions
         void Flush()
         {
             if (run.Count == 0) return;
-            output.AddRange(SmoothRun(world, agent, run, story ?? 0, Standing(world, agent, story ?? 0, points[^1], run)));
+            var bodies = (story ?? 0) == StoryOf(agent) ? round : null;
+            bodies ??= Standing(world, agent, story ?? 0, points[^1], run);
+            output.AddRange(SmoothRun(world, agent, run, story ?? 0, bodies));
             run = new List<Waypoint>();
         }
         foreach (var point in points)
@@ -764,15 +766,26 @@ public static partial class Actions
 
     // (The way round somebody is a corner like any other, and was cut off like any other: straight through them, again each
     // time a new way was looked for. One stood an evening against a neighbour, with the whole lane free on the other side of a tree.)
-    static List<Waypoint> SmoothRun(World world, Agent agent, List<Waypoint> points, double story, List<Avoid>? bodies)
+    static List<Waypoint> SmoothRun(World world, Agent agent, List<Waypoint> points, double story, IReadOnlyList<Avoid>? bodies)
     {
         if (points.Count <= 2) return points;
+        // How far each point is along the road on the way as it was found. Pulled straight, it may not go further along it.
+        var road = story == 0 && Rhythm.On(world) ? new double[points.Count] : null;
+        for (var k = 1; k < road?.Length; k++)
+            road![k] = road[k - 1] + Road.OnFoot(points[k - 1].X, points[k - 1].Z, points[k].X, points[k].Z).Along;
+        bool Strays(Waypoint from, Waypoint to, double along)
+        {
+            var step = Road.OnFoot(from.X, from.Z, to.X, to.Z);
+            return step.Along > along + Road.Slant(step.Across);
+        }
         var pulled = new List<Waypoint> { points[0] };
         var i = 0;
         while (i < points.Count - 1)
         {
             var j = points.Count - 1;
-            while (j > i + 1 && (Through(bodies, points[i], points[j]) || !SegmentClear(points[i].X, points[i].Z, points[j].X, points[j].Z, story, Grid.BODY_RADIUS) ||
+            while (j > i + 1 && (road != null && Strays(points[i], points[j], road[j] - road[i]) ||
+                !SegmentClear(points[i].X, points[i].Z, points[j].X, points[j].Z, story, Grid.BODY_RADIUS) ||
+                Through(bodies, points[i], points[j]) ||
                 // (The way round a car that stands is not pulled straight again, through it.)
                 CarBetween(world, agent, points[i].X, points[i].Z, points[j].X, points[j].Z, story))) j -= 1;
             pulled.Add(points[j]);
@@ -793,7 +806,9 @@ public static partial class Actions
             var outLen = JsMath.Hypot(outDx, outDz);
             if (inLen < 1e-4 || outLen < 1e-4) continue;
             var dot = (inDx / inLen) * (outDx / outLen) + (inDz / inLen) * (outDz / outLen);
-            if (dot > 0.985 && !Through(bodies, prev, next) && SegmentClear(prev.X, prev.Z, next.X, next.Z, story, Grid.BODY_RADIUS)) continue;
+            if (dot > 0.985 && !(road != null && Strays(prev, next, Road.OnFoot(prev.X, prev.Z, corner.X, corner.Z).Along +
+                    Road.OnFoot(corner.X, corner.Z, next.X, next.Z).Along)) && SegmentClear(prev.X, prev.Z, next.X, next.Z, story, Grid.BODY_RADIUS) &&
+                !Through(bodies, prev, next)) continue;
             var placed = false;
             foreach (var reach in new[] { 0.62, 0.34, 0.18 })
             {
@@ -1045,7 +1060,7 @@ public static partial class Actions
     }
 
     /// <summary>The street graph's room route, only when it can be walked.</summary>
-    static List<PathPoint>? StreetRoute(Agent agent, double x, double z, string? spotId, double story)
+    static List<PathPoint>? StreetRoute(World world, Agent agent, double x, double z, string? spotId, double story)
     {
         var spots = StreetMap.RouteTo(new Spot(agent.X, agent.Z), new Spot(x, z), spotId);
         if (spots == null) return null;
@@ -1054,6 +1069,18 @@ public static partial class Actions
         if (last == null || JsMath.Hypot(last.X - x, last.Z - z) > 0.05) route.Add(new PathPoint(x, z));
         var ax = agent.X;
         var az = agent.Z;
+        if (story == 0 && Rhythm.On(world))
+        {
+            // (The graph runs down the middle of the lane. Who would walk along there takes the pavement instead.)
+            double along = 0, across = 0;
+            foreach (var point in route)
+            {
+                var step = Road.OnFoot(ax, az, point.X, point.Z);
+                (along, across, ax, az) = (along + step.Along, across + step.Across, point.X, point.Z);
+            }
+            if (along > Road.Slant(across)) return null;
+            (ax, az) = (agent.X, agent.Z);
+        }
         for (var i = 0; i < route.Count; i += 1)
         {
             var point = route[i];

@@ -5,7 +5,7 @@
 # Godot makes the shaders ready ahead only while it draws (its shader baker does nothing with --headless, and says nothing). A Mac's build is made on a Mac with a
 # screen; without Xcode's Metal compiler (`xcrun metal`) they go out half made, and a first start takes twice as long: HEARTH_BAKE=half lets that pass.
 # The others need something that speaks Vulkan, a processor will do (mesa's lavapipe), and a screen or xvfb-run in its place.
-# The lane's first residents are cut once here and shipped in game/figures, so a new player need not wait for them.
+# The lane's first residents and the cabs' drivers are cut once here and shipped in game/figures, so a new player need not wait for them.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 godot="${GODOT:-godot}"

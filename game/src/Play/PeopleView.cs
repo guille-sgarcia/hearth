@@ -79,7 +79,15 @@ public partial class PeopleView : Node3D
         public (string? Id, string? Clip) Brought;
         public string? BroughtFor;
         public Person? SeenAs;
+        /// <summary>The car they get into: whether they are at it already, where they came from and how they stood (the world's), and where the car was.</summary>
+        public CabStage? Boards;
+        public Vector2 CameFrom;
+        public float CameTurned, Pavement;
+        public Vector3? CabWas;
     }
+
+    /// <summary>The cars, for whoever rides in one (null: riders are not drawn).</summary>
+    public ICabs? Cabs { get; set; }
     readonly Random _random = Person.Seed is { } seed ? new Random(seed) : new Random();
     double _clock, _dt;
     ulong _lastTicks;
@@ -451,6 +459,7 @@ public partial class PeopleView : Node3D
         {
             rig.Fresh = true; rig.Took = false;
             rig.MemoryStamp = rig.TalkStamp = -1; rig.React = (null, -1); rig.ReactLook = rig.Glance = rig.Using = null; rig.TouchStamp = double.NaN;
+            rig.Boards = null; rig.CabWas = null;
             rig.Give = Vector2.Zero; rig.FloorAt = (float.NaN, 0, 0, false);
             rig.Duvet?.Release(); rig.Duvet = null; rig.SeenAs = null;
             Leave(rig);
@@ -649,6 +658,10 @@ public partial class PeopleView : Node3D
         AtBed(rig, agent, ref place);
         InWashroom(rig, ref place);
         InNook(rig, ref place);
+        CabSeat inCar = default;
+        var rides = place.Hidden && Cabs is { } cabs && cabs.Seat(rig.Id, out inCar);
+        if (rides) place = InCab(rig, person, inCar);
+        else { rig.Boards = null; rig.CabWas = null; }
         person.Puppet.Grown = agent.Grown && Growth.Grown(person.Look);
         person.Visible = !place.Hidden && !rig.Stale;
         KeepNear(rig, person);
@@ -666,7 +679,7 @@ public partial class PeopleView : Node3D
         var standing = place.Kind is PoseKind.Idle or PoseKind.Walk or PoseKind.Talk or PoseKind.Work;
         // Sat out on a shaped lawn: the seat where its piece stands, each foot on its own grass.
         rig.OnDeck = false;
-        rig.OnGrass = (place.Kind == PoseKind.Sit && !place.OnBed || OnFloor.GetValueOrDefault(rig.Id)) && story == 0 && Occupy.WalkField().Terrain.Count > 0 &&
+        rig.OnGrass = !rides && (place.Kind == PoseKind.Sit && !place.OnBed || OnFloor.GetValueOrDefault(rig.Id)) && story == 0 && Occupy.WalkField().Terrain.Count > 0 &&
             Hearth.Core.Sim.Layout.InsideClosedHouse(place.X, place.Z) == null;
         if (rig.OnGrass) place.Floor = (float)Occupy.SeatGround(place.X, place.Z);
         float floor;
@@ -763,6 +776,8 @@ public partial class PeopleView : Node3D
             var tz = them.Position.Z - z;
             if (tx * tx + tz * tz > 0.04f) yaw = MathF.Atan2(tx, tz);
         }
+        // (Sat in a car that drives they go with it, and do not run behind it.)
+        if (rides && inCar.Stage == CabStage.Drives) person.Puppet.Put();
         person.MoveTo(x, z, yaw + (rig.Whirl < 1 ? MathF.Tau * Mixer<int>.Smooth(rig.Whirl) : 0));
         person.Talking = place.Talking;
         // What is in hand (a book, a plate, groceries) is drawn from the prop GLBs where there is one.
@@ -776,7 +791,7 @@ public partial class PeopleView : Node3D
             && agent.ObjectId is { } cupboardId && Doored(cupboardId, agent.Clip);
         person.Held = cupboardPlate || Posted.ContainsKey(agent.Id) || rig.PlateAt != null && agent.Action == "use" && agent.Clip == "eat" && agent.Stage == "exit" || rig.Shower != null || rig.Bath != null || rig.Toilet != null || rig.Wears is Costume.Towel or Costume.Swim || agent.Held is "groceries" or "bag" && (agent.LingerAt != null || agent.Action == "shift") ? null : agent.Held;
         person.Eating = place.Eating;
-        person.Shelter = story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
+        person.Shelter = rides || story > 0 || Weathers.IsSheltered(x, z) ? 0 : 1;
         // Who holds the floor: both sides of a pair agree from the shared clock.
         // With a conversation beat (Live mode), whoever said the line holds the floor.
         person.Speaking = place.Talking && (agent.TalkTopic != null ? agent.TalkSpeaker : Turns.Speaks(agent.Id, agent.PartnerId ?? "", _clock));
@@ -808,10 +823,47 @@ public partial class PeopleView : Node3D
             rig.React = (kind, agent.ReactStamp);
         }
         // What the body is at: a piece in use, a shift, a happening, a row, or nothing, by how they feel.
-        var act = touch != null || person.Puppet.Little != null ? null : ActOf(rig, person, agent, place, snap);
+        var act = touch != null || person.Puppet.Little != null ? null : rides ? inCar.Driver ? Acts.ById("drive") : null : ActOf(rig, person, agent, place, snap);
         person.Do(act, act is null ? null : rig.Top, LeftOf(rig, agent), rig.Away);
         person.LookTarget = touch != null ? touch.Mien(person.Puppet).Look
             : person.Puppet.Little is { Looks: { } spot } ? spot : LookFor(rig, person, agent, place, snap);
+    }
+
+    /// <summary>The height of a car's wheel over its cabin's floor (art/fittings/street.py).</summary>
+    const float Wheel = 0.64f;
+
+    /// <summary>Sat in a car, or on the way into it or out of it.</summary>
+    Placement InCab(Rig rig, Person person, in CabSeat seat)
+    {
+        var cab = seat.Cab;
+        var turn = MathF.Atan2(cab.Basis.Z.X, cab.Basis.Z.Z);
+        if (rig.CabWas is { } was) person.Puppet.CabTravel += cab.Origin - was;
+        rig.CabWas = cab.Origin;
+        if (rig.Boards != seat.Stage)
+        {
+            // (From where they are drawn, if that is near. Whoever was not seen before comes from the kerb.)
+            var here = person.Position;
+            var near = person.Visible && !rig.Fresh && new Vector2(here.X - cab.Origin.X, here.Z - cab.Origin.Z).LengthSquared() < 9;
+            var local = near ? cab.AffineInverse() * here : new Vector3(CabDoor.Kerb.X, 0, CabDoor.Kerb.Y);
+            rig.CameFrom = new Vector2(local.X, local.Z);
+            rig.CameTurned = near ? person.Rotation.Y - turn : MathF.PI / 2;
+            rig.Boards = seat.Stage;
+            var beside = cab * new Vector3(CabDoor.Beside.X, 0, CabDoor.Beside.Y);
+            if (seat.Stage != CabStage.Drives) rig.Pavement = FloorUnder(beside.X, beside.Z, 0, rig.Floor, true, false);
+            // (First seen as the car comes near: they have been sitting in it all the time.)
+            else if (!person.Visible) person.SetPose(PoseKind.Sit, 0);
+        }
+        var marks = person.Puppet.Plan.Marks;
+        var hips = seat.Hips;
+        hips.Y = CabDoor.HipsFor(hips.Y, (marks.Crown - marks.HipY) * marks.Scale);
+        var sit = marks.SitHeight * marks.Scale;
+        var (at, yaw, sits, height, floor) = CabDoor.Place(seat.Stage, seat.Time, hips, rig.CameFrom, rig.CameTurned, 0.34f + sit, rig.Pavement);
+        var spot = cab * new Vector3(at.X, 0, at.Y);
+        if (seat.Driver) rig.Top = Wheel;
+        return new Placement
+        {
+            X = spot.X, Z = spot.Z, Yaw = turn + yaw, Floor = sits ? floor : null, Kind = sits ? PoseKind.Sit : PoseKind.Idle, Seat = height - sit - floor,
+        };
     }
 
     /// <summary>Small children sat on the floor just now, by id (<see cref="LittleOnes"/>).</summary>
@@ -1002,7 +1054,7 @@ public partial class PeopleView : Node3D
     /// </summary>
     Vector3? LookFor(Rig rig, Person person, in AgentSnapshot agent, Placement place, SimSnapshot snap)
     {
-        if (place.Sleeping || rig.Shower != null || rig.Bath != null || rig.Whirl < 1) return null;
+        if (place.Sleeping || rig.Boards != null || rig.Shower != null || rig.Bath != null || rig.Whirl < 1) return null;
         if (rig.ReactLeft > 0)
         {
             rig.ReactLeft -= (float)_dt;

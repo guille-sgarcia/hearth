@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using Godot;
 using Hearth.Core.Sim;
 using Hearth.View;
+using CabStage = Hearth.People.CabStage;
+using ICabs = Hearth.People.ICabs;
 using Time = Hearth.Core.Sim.Time;
 
 namespace Hearth.Play;
@@ -26,6 +28,10 @@ public partial class TownLife : Node3D
     StreetRides _rides = null!;
     HappeningProps _props = null!;
     PeopleView _passers = null!;
+    /// <summary>Start a driver pool and its builder only when occupants are enabled.</summary>
+    PeopleView? _drivers;
+    readonly LaneState _driverState = new();
+    readonly SimSnapshot _driverSnap = new();
     readonly LaneState _passerState = new();
     readonly SimSnapshot _passerSnap = new();
     /// <summary>Which passer walks in which pool slot (a slot's figure keeps its look, so none is rebuilt).</summary>
@@ -72,6 +78,28 @@ public partial class TownLife : Node3D
         AddChild(_passers);
     }
 
+    void DrawDrivers(Vector3 eye)
+    {
+        if (!PictureSettings.ShowCabOccupants)
+        {
+            // Drain any builds already in flight when the preset changed.
+            if (_drivers == null || _drivers.Agents == 0 && _drivers.BuildQueue == 0) return;
+            _driverSnap.Agents.Clear();
+        }
+        else if (_driverSnap.Agents.Count == 0)
+        {
+            if (_drivers == null)
+            {
+                _drivers = new PeopleView { Name = "Drivers", MaxFigures = StreetRides.Drivers, KeepsShapes = false, Cabs = _rides };
+                AddChild(_drivers);
+            }
+            for (var i = 0; i < StreetRides.Drivers; i++)
+                _driverSnap.Agents.Add(new AgentSnapshot(StreetRides.DriverIds[i], "Driver", "passer", Townsfolk.WEST - 20, StreetMap.LANE_Z, 0, 0,
+                    "ride", null, null, null, 80, 80, 80, 60, 70, 80, 80, 0, "content", null, null, StreetRides.DriverLook(i)) { Posture = "ride" });
+        }
+        _drivers!.Sync(_driverSnap, null, eye, _driverState);
+    }
+
     /// <summary>The snapshot's pieces when the furnishings were last stood: how many, and of which world.</summary>
     (int Count, long World) _furnished = (-1, -1);
     internal event System.Action? Furnished;
@@ -113,12 +141,6 @@ public partial class TownLife : Node3D
         _snow.Open(_view.Opened);
         _snow.Stir(eye, Wind.Now, _snowing);
 
-        // The cabs under the riders.
-        _riders.Clear();
-        foreach (var agent in snap.Agents)
-            if (agent.Action == "ride" || agent.Posture == "ride") _riders.Add(new Rider(agent.Id, (float)agent.X, (float)agent.Z, (float)agent.Yaw));
-        _rides.Sync(_riders, dt, LampClock.Darkness(_state.Hour) > 0.4f);
-
         // The happenings on now.
         _spots.Clear();
         var busy = false;
@@ -131,6 +153,22 @@ public partial class TownLife : Node3D
         _props.Sync(_spots);
 
         if (Passers) DrawPassers(snap, busy, eye);
+    }
+
+    /// <summary>The cars, for whoever draws the people in them.</summary>
+    public ICabs Cabs => _rides;
+
+    /// <summary>The cabs under the riders, and who drives them: before the people are put in their places, or those in a car would be a frame behind it.</summary>
+    public void Drive(double delta)
+    {
+        var eye = _view.Camera.GlobalPosition;
+        _riders.Clear();
+        foreach (var agent in _session.Snapshot.Agents)
+            if (agent.Action == "ride" || agent.Posture == "ride")
+                _riders.Add(new Rider(agent.Id, (float)agent.X, (float)agent.Z, (float)agent.Yaw,
+                    agent.Stage switch { Actions.GETTING_IN => CabStage.In, Actions.GETTING_OUT => CabStage.Out, _ => CabStage.Drives }, (float)agent.StageTime));
+        _rides.Sync(_riders, (float)delta, LampClock.Darkness(_state.Hour) > 0.4f, eye);
+        DrawDrivers(eye);
     }
 
     void DrawPassers(SimSnapshot snap, bool busy, Vector3 eye)

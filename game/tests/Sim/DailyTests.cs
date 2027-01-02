@@ -51,13 +51,15 @@ public class DailyTests
         (jonah.X, jonah.Z, jonah.Story) = (mira.X + dx, mira.Z + dz, 0);
         Actions.OfferSocial(w, jonah, mira.Id, "chat");
         var minutes = 0.0;
+        var trail = new MorningTrail();
         while (w.Clock.Minute < job.Start)
         {
             Step();
+            trail.Look(w);
             if (Channels.LiveTalk(jonah)?.PartnerId == mira.Id) minutes += .05 * w.Clock.TimeScale;
         }
         Assert.True(minutes >= 14, $"Chat lasted {minutes} minutes");
-        Assert.True(Commute.AtWorkplace(mira, job.Site), $"At opening Mira was doing {mira.Action?.Type}");
+        Assert.True(Commute.AtWorkplace(mira, job.Site), $"At opening Mira was doing {mira.Action?.Type}; {trail.Of($"mira day {w.Clock.Day}")}");
     }
 
     [Fact]

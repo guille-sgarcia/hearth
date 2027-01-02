@@ -97,6 +97,9 @@ public sealed partial class MenuLayer
             ("Life-like", () => PicturePanel.WritePeopleLook(0), () => PicturePanel.ReadPeopleLook() == 0),
             ("Mild", () => PicturePanel.WritePeopleLook(1), () => PicturePanel.ReadPeopleLook() == 1),
             ("Stylised", () => PicturePanel.WritePeopleLook(2), () => PicturePanel.ReadPeopleLook() == 2));
+        Options("Cab occupants", PicturePanel.CabNote,
+            ("High only", () => Set(() => picture.AlwaysShowCabOccupants = false), () => !picture.AlwaysShowCabOccupants),
+            ("All qualities", () => Set(() => picture.AlwaysShowCabOccupants = true), () => picture.AlwaysShowCabOccupants));
         void SetGlass(string mode)
         {
             Prefs.Now.Glass = mode;

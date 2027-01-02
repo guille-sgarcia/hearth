@@ -106,6 +106,8 @@ public static class Acts
         new("read poetry", "tender", new[] { M("read", 1, "book in hand"), M("read low", 1, "book in hand") }) { Asides = new[] { A("turn page", "", 2), A("heart", "tender", 1), A("sigh", "bliss") }, Every = 6 },
         new("browse shelf", "", new[] { M("browse") }) { Asides = new[] { A("reach up", ""), A("turn page", "puzzle") }, Every = 5 },
 
+        new("drive", "focus", new[] { M("hold wheel") }) { Asides = new[] { A("look round", "") }, Every = 16 },
+
         // ---- screens, sound and the telephone
         new("watch television", "", new[] { M("watch screen") }) { Asides = new[] { A("laugh seated", "delight", 3), A("gasp", "surprise", 2), A("lean in", "worry", 2), A("yawn", "yawn"), A("point at screen", "delight") }, Every = 6 },
         new("telephone", "", new[] { M("lift receiver", 1.1, "receiver"), M("phone to ear", 1.5, "receiver"), M("hang up", 1.1, "receiver") }) { InOrder = true, Asides = new[] { A("phone hand", "smile", 3), A("nod", "", 2), A("laugh", "delight") }, Every = 3.5 },

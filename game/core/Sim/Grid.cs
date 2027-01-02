@@ -379,6 +379,34 @@ public static class Grid
 
     static readonly (int Dx, int Dz)[] DIRS = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
+    /// <summary>
+    /// What a step on foot into each row of cells costs more in the lane: the carriageway a lot, right at its edge a little.
+    /// So people keep to the pavements and go over by the shortest way, and a shut pavement still leaves the road.
+    /// </summary>
+    const double ROAD_COST = 2, KERB_COST = 0.5;
+
+    /// <summary>The costs of all rows before each, summed up.</summary>
+    static readonly double[] STREET = Street();
+
+    static double[] Street()
+    {
+        var sum = new double[ROWS + 1];
+        for (var iz = 0; iz < ROWS; iz++)
+        {
+            var z = Layout.BOUNDS.MinZ + (iz + 0.5) * Layout.CELL;
+            sum[iz + 1] = sum[iz] + (z > Layout.ASPHALT.MinZ && z < Layout.ASPHALT.MaxZ ? ROAD_COST :
+                z > Layout.ASPHALT.MinZ - Layout.CELL && z < Layout.ASPHALT.MaxZ + Layout.CELL ? KERB_COST : 0);
+        }
+        return sum;
+    }
+
+    /// <summary>
+    /// What going from one row to another costs more, the least there is. The search counts it into what is still ahead: whoever
+    /// must cross does not look all over town first for a way round the road.
+    /// </summary>
+    static double StreetBetween(int from, int to) =>
+        from < to ? STREET[to + 1] - STREET[from + 1] : STREET[from] - STREET[to];
+
     static bool EndBlocked(double x, double z, double story) =>
         story == 0 ? Layout.PointBlockedExcept(x, z, null, Occupy.OmittedPieces(), Occupy.OmittedStructures()) || Occupy.LiveBlocked(new Vec2(x, z), 0, 0) : Occupy.LiveBlocked(new Vec2(x, z), story, 0);
 
@@ -393,6 +421,21 @@ public static class Grid
     /// <summary>A grid path from one point to another on a story, keeping clear of the bodies in `avoid`.</summary>
     /// <param name="lived">The lane: thin walls and gaps too narrow for a body stop a route (the parity world keeps its recorded traces).</param>
     public static List<PathPoint>? FindPath(double x0, double z0, double x1, double z1, double story = 0, IReadOnlyList<Avoid>? avoid = null, bool lived = false)
+    {
+        var began = System.Diagnostics.Stopwatch.GetTimestamp();
+        try { return Search(x0, z0, x1, z1, story, avoid, lived); }
+        finally
+        {
+            System.Threading.Interlocked.Increment(ref searches);
+            System.Threading.Interlocked.Add(ref searchTicks, System.Diagnostics.Stopwatch.GetTimestamp() - began);
+        }
+    }
+
+    static long searches, searchTicks;
+    /// <summary>How many ways have been looked for since the start, by anybody, and how long that took in all.</summary>
+    public static (long Count, double Ms) Searched => (System.Threading.Interlocked.Read(ref searches), System.Threading.Interlocked.Read(ref searchTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+
+    static List<PathPoint>? Search(double x0, double z0, double x1, double z1, double story, IReadOnlyList<Avoid>? avoid, bool lived)
     {
         avoid ??= Array.Empty<Avoid>();
         var startCell = CellOf(x0, z0);
@@ -439,8 +482,8 @@ public static class Grid
             if (lived && house != null && Layout.InsideClosedHouse(x0, z0) is { } from && from.Id != house.Id &&
                 Households.DoorStep(from.Id) is { } step && Layout.InsideClosedHouse(step.X, step.Z) == null &&
                 !BodyBlocked(step.X, step.Z, PINCH_RADIUS) &&
-                FindPath(x0, z0, step.X, step.Z, story, avoid, lived) is { } first &&
-                FindPath(step.X, step.Z, x1, z1, story, avoid, lived) is { } second)
+                Search(x0, z0, step.X, step.Z, story, avoid, lived) is { } first &&
+                Search(step.X, step.Z, x1, z1, story, avoid, lived) is { } second)
             {
                 first.AddRange(second);
                 return first;
@@ -490,7 +533,9 @@ public static class Grid
         // On a long return trip, prefer making progress over exploring every equally
         // short zigzag across open ground. Keep the original tie order for local walks.
         var weight = backwards && longWalk ? 1.25 : 1;
-        double FOf(int id) => gScore[id] + weight * (Math.Abs(id % COLS - goal.Ix) + Math.Abs(id / COLS - goal.Iz));
+        var street = lived && story == 0;
+        double FOf(int id) => gScore[id] + weight * (Math.Abs(id % COLS - goal.Ix) + Math.Abs(id / COLS - goal.Iz)) +
+            (street ? StreetBetween(id / COLS, goal.Iz) : 0);
         gScore[startI] = 0;
         touched.Add(startI);
         seqOf[startI] = seq;
@@ -538,7 +583,8 @@ public static class Grid
                 int room = cache.Room[nid];
                 if (room == 255) room = CellRoom(nx, nz, story);
                 if (lived && room == 2 && !(backwards && nid == goalI) && !Squeezes(cache, nx, nz, story)) continue;
-                var tentative = (double)gScore[current] + 1 + (room == 1 ? TIGHT_COST : room == 2 ? PINCH_COST : 0);
+                var tentative = (double)gScore[current] + 1 + (room == 1 ? TIGHT_COST : room == 2 ? PINCH_COST : 0) +
+                    (street ? STREET[nz + 1] - STREET[nz] : 0);
                 if (tentative < gScore[nid])
                 {
                     if (float.IsPositiveInfinity(gScore[nid])) touched.Add(nid);

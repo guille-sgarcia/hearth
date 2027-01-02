@@ -5,6 +5,9 @@ public enum PictureQuality { Low, Medium, High }
 
 public static class PictureFiltering
 {
+    /// <summary>Drawing the people in nearby cabs costs extra figure builds and animation.</summary>
+    public static bool ShowsCabOccupants(this PictureQuality quality, bool alwaysShow) => quality == PictureQuality.High || alwaysShow;
+
     /// <summary>High takes several samples a pixel. The other presets smooth the final picture in a single pass.</summary>
     public static bool UsesFxaa(this PictureQuality quality) => quality is PictureQuality.Low or PictureQuality.Medium;
 

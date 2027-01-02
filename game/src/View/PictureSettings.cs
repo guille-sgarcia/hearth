@@ -35,6 +35,9 @@ public sealed class PictureSettings
 
     /// <summary>(Medium until something is settled on.)</summary>
     public PictureQuality Quality { get; set; } = PictureQuality.Medium;
+    public bool AlwaysShowCabOccupants { get; set; }
+    public static bool ShowCabOccupants { get; private set; }
+
     /// <summary>3D render scale (1 is full resolution). Null takes the preset's.</summary>
     public float? Scale { get; set; }
 
@@ -54,6 +57,7 @@ public sealed class PictureSettings
             if (settings._settled) settings.Quality = q;
             if (read.Scale is > 0.25f and <= 2f) settings.Scale = read.Scale;
             settings.Auto = read.Auto;
+            settings.AlwaysShowCabOccupants = read.AlwaysShowCabOccupants;
             if (read.Card is { Length: > 0 }) settings.Trial = new(read.Card, read.Width, read.Height, read.Battery);
             return settings;
         }
@@ -67,7 +71,7 @@ public sealed class PictureSettings
     public void Save(PictureChoice.Trial? trial = null)
     {
         (Trial, _settled) = (trial, true);
-        var kept = new Stored { Quality = Quality.ToString().ToLowerInvariant(), Scale = Scale, Auto = Auto, Card = trial?.Card, Width = trial?.Width ?? 0, Height = trial?.Height ?? 0, Battery = trial?.Battery ?? false };
+        var kept = new Stored { Quality = Quality.ToString().ToLowerInvariant(), Scale = Scale, Auto = Auto, AlwaysShowCabOccupants = AlwaysShowCabOccupants, Card = trial?.Card, Width = trial?.Width ?? 0, Height = trial?.Height ?? 0, Battery = trial?.Battery ?? false };
         try { SafeFile.Write(ProjectSettings.GlobalizePath(Path), JsonSerializer.SerializeToUtf8Bytes(kept, Json)); }
         catch (System.Exception error) when (error is System.IO.IOException or System.UnauthorizedAccessException) { GD.PushWarning($"The picture settings could not be kept: {error.Message}"); }
     }
@@ -79,6 +83,7 @@ public sealed class PictureSettings
         public string Quality { get; set; } = "medium";
         public float? Scale { get; set; }
         public bool Auto { get; set; } = true;
+        public bool AlwaysShowCabOccupants { get; set; }
         public string? Card { get; set; }
         public int Width { get; set; }
         public int Height { get; set; }
@@ -121,6 +126,7 @@ public sealed class PictureSettings
     public void Apply(Viewport viewport, Environment env, DirectionalLight3D? sun)
     {
         Applied = Quality;
+        ShowCabOccupants = Quality.ShowsCabOccupants(AlwaysShowCabOccupants);
         Put(PictureRecipe.Of(Quality), viewport, env, sun);
         Following = Scale is null && Auto;
         SetScale(viewport, Scale ?? PresetScale);

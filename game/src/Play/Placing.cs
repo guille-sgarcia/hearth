@@ -195,7 +195,7 @@ public static class Placing
     {
         var place = new Placement { X = (float)agent.X, Z = (float)agent.Z, Yaw = (float)agent.Yaw, Kind = PoseKind.Idle, FreeYaw = true };
         var action = agent.Action;
-        // (A rider is in a cab the street draws; there is no cab in this view yet.)
+        // PeopleView puts the rider in the car only when the street has a visible seat.
         if (agent.Posture == "ride" || action == "ride")
         {
             place.Hidden = true;

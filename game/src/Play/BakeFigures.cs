@@ -5,11 +5,12 @@ using System.Linq;
 using Godot;
 using Hearth.Core.Sim;
 using Hearth.People;
+using StreetRides = Hearth.View.StreetRides;
 
 namespace Hearth.Play;
 
 /// <summary>
-/// Cuts the lane's first residents ahead of time, for the game to be shipped with (<c>game/tools/export.sh</c>):
+/// Cuts the lane's first residents, and who drives the cabs, ahead of time, for the game to be shipped with (<c>game/tools/export.sh</c>):
 /// <c>godot --headless --path game res://scenes/BakeFigures.tscn -- --to=DIR</c> writes their files to DIR as
 /// <see cref="FigureCache"/> names them. <c>--notices=FILE</c> also writes what the engine asks to be said of it and its parts. It needs no screen. Fails (exit code 1) unless everybody is there.
 /// </summary>
@@ -30,19 +31,22 @@ public partial class BakeFigures : Node
         var people = 0;
         var wrong = 0;
         HumanAsset.Load();
-        foreach (var agent in Worlds.CreateLane(7).Agents)
+        var who = Worlds.CreateLane(7).Agents.Select((agent) => (agent.Id, Look: ResidentLook.Of(agent), Keeps: true)).ToList();
+        // (As the drivers' own view asks for them: a figure whose shapes are not kept has a file of another name.)
+        for (var i = 0; i < StreetRides.Drivers; i++) who.Add((StreetRides.DriverIds[i], LookBridge.ToDrawn(StreetRides.DriverLook(i), StreetRides.DriverIds[i], "adult"), false));
+        foreach (var (id, look, keeps) in who)
         {
             people++;
             try
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                PeopleView.Cut(ResidentLook.Of(agent), true).Free();
-                GD.Print($"Bake: {agent.Id} in {clock.ElapsedMilliseconds} ms");
+                PeopleView.Cut(look, keeps).Free();
+                GD.Print($"Bake: {id} in {clock.ElapsedMilliseconds} ms");
             }
             catch (Exception error)
             {
                 wrong++;
-                GD.PrintErr($"Bake: {agent.Id} could not be cut: {error}");
+                GD.PrintErr($"Bake: {id} could not be cut: {error}");
             }
         }
         FigureCache.Settle();

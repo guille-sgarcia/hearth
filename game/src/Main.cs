@@ -344,6 +344,7 @@ public partial class Main : Node3D
         _street = new TownLife(_session, _view, _state) { Passers = passers, MaxPassers = maxPassers, ForceCover = snowCover };
         _street.Furnished += house.RefreshPieces;
         AddChild(_street);
+        _people.Cabs = _street.Cabs;
         Preparing.Step();
 
         var playWalls = _state.Walls;
@@ -766,6 +767,7 @@ public partial class Main : Node3D
             _camera.Nearest = _follow ? OrbitCamera.MinPull : 4.2f;
         }
         var near = _menus.OnTitle ? _camera.Focus : (_lookAt ?? _state.Player ?? Vector3.Zero);
+        _street?.Drive(delta);
         _people.Sync(Drawn, _session.ControlledId, near, _state);
         _little.Sync(_session.Snapshot, near);
         Preparing.Between();
