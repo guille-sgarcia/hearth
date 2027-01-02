@@ -9,8 +9,8 @@ namespace Hearth.Core.Tests.Sim;
 [Collection("Walk field")]
 public class DailyTests
 {
-    // (In the last two she came two minutes late, as the talk ran on past the time to leave.)
-    [Theory, InlineData(811), InlineData(806), InlineData(821)]
+    // (Leave time both for the chat and for the trip, even when a walk no longer fits.)
+    [Theory, InlineData(811), InlineData(806), InlineData(821), InlineData(802), InlineData(805)]
     public void MiraFinishesJonahsChatBeforeLeavingForWork(int seed)
     {
         BuildLife.ResetPublished();
@@ -50,14 +50,16 @@ public class DailyTests
         var (dx, dz) = new[] { (1.2, 0.0), (-1.2, 0), (0, 1.2), (0, -1.2) }
             .First(offset => !Grid.BodyBlocked(mira.X + offset.Item1, mira.Z + offset.Item2));
         (jonah.X, jonah.Z, jonah.Story) = (mira.X + dx, mira.Z + dz, 0);
-        Actions.OfferSocial(w, jonah, mira.Id, "chat");
+        // A willing listener, even if yesterday left them less friendly.
+        mira.Needs.Social = 40;
+        var reply = Actions.OfferSocial(w, jonah, mira.Id, "chat");
         var minutes = 0.0;
         while (w.Clock.Minute < job.Start)
         {
             Step();
             if (Channels.LiveTalk(jonah)?.PartnerId == mira.Id) minutes += .05 * w.Clock.TimeScale;
         }
-        Assert.True(minutes >= 14, $"Chat lasted {minutes} minutes");
+        Assert.True(minutes >= 14, $"Chat lasted {minutes} minutes: {reply}");
         Assert.True(Commute.AtWorkplace(mira, job.Site), $"At opening Mira was doing {mira.Action?.Type}");
     }
 
