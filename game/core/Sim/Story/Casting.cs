@@ -292,6 +292,7 @@ public static class Casting
         Furnish.Ensure(world);
         Furnish.Enjoy(world);
         BuildLife.SettleBath(world);
+        Club.Ensure(world);
         var opened = Life.Now(world);
         foreach (var agent in world.Agents)
         {

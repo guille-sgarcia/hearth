@@ -73,6 +73,24 @@ public class ClubTests
     }
 
     [Fact]
+    public void AFreshCastHasTheClubBeforeItsFirstSave()
+    {
+        try
+        {
+            BuildLife.ResetPublished();
+            var world = Casts.CreateLane(7);
+            BuildLife.PublishHousehold(world);
+            Assert.True(Club.On(world));
+            Assert.True(ClubPlan.Stands);
+            var pieces = ClubPlan.PIECES.Select(piece => piece.Id).Order().ToArray();
+            Assert.Equal(pieces, world.Objects.Where(Club.Is).Select(obj => obj.Id).Order());
+            var loaded = SaveFormat.LoadWorld(SaveFormat.SaveWorld(world));
+            Assert.Equal(pieces, loaded.Objects.Where(Club.Is).Select(obj => obj.Id).Order());
+        }
+        finally { Done(); }
+    }
+
+    [Fact]
     public void TheParityWorldHasNone()
     {
         try
