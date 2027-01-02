@@ -16,17 +16,13 @@ public partial class PeopleView
     /// <summary>Where each trade stands: world x and z, the way they face (radians), the height worked at, and which way a second one stands beside.</summary>
     static readonly Dictionary<string, (Vector2 At, float Yaw, float Top, Vector2 Beside)> Benches = new()
     {
-        // (From the drawn rooms: the ledger's desk, the dough table, the wheel, a vat, the fruit, the potter's board, the counter, the press's bed.)
+        // (From the drawn rooms: the ledger's desk, the wheel, a vat, the fruit, the potter's board, the press's bed. Furnished rooms use WorkSpots.)
         ["harbor"] = (new(51.90f, 6.05f), -MathF.PI / 2, 0.78f, new(0, 0.62f)),
-        ["bakery"] = (new(59.85f, 5.76f), MathF.PI, 0.78f, new(-0.72f, 0)),
         ["ferry"] = (new(70.00f, 6.73f), 0, 1.25f, default),
         ["dye-works"] = (new(76.40f, 5.80f), 0, 0.78f, new(4.0f, 0)),
         ["orchard-rows"] = (new(86.45f, 6.74f), 0, 0.80f, new(0.85f, 0)),
         ["kiln-market"] = (new(94.75f, 6.64f), 0, 0.90f, new(0.72f, 0)),
-        ["ellison-stall"] = (new(102.06f, 6.05f), -MathF.PI / 2, 0.92f, new(0, 0.75f)),
         ["press"] = (new(112.00f, 6.56f), 0, 0.91f, default),
-        ["clinic"] = (new(118.95f, 5.74f), 0, 0.90f, new(0.72f, 0)),
-        ["reading-room"] = (new(127.60f, 5.60f), MathF.PI, 0.76f, default),
     };
 
     /// <summary>The bench of the workplace they stand in, if a place at it is free.</summary>

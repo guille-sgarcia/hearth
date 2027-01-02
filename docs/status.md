@@ -28,6 +28,7 @@ The golden traces stopped being checked against the TypeScript sim at that chang
 ## Careers, skills and money (`game/`), 25 Dec 2026
 
 - **Careers** (`core/Sim/Work`, notes and the balance table in `docs/swarm/work-skills-money.md`): three posts at each workplace; standing from how shifts went; a boss and a coworker with opinions; warnings, promotions, being let go, changing jobs; small things to answer at work.
+- **The Bellows** (`core/Sim/Town/Club.cs`, notes in `docs/swarm/CLUB.md`): a gym and social club between the Green and the harbour, on the played lane. Day entry or a week's membership, two treadmills, bike, bench, dumbbells, bar, punch bag and mats, showers, a lounge, and a club evening on Thursdays. Residents go by their own wish, and you can ask someone along. Treadmill, weights and better mats are on the build shelf. Training plays the general exercise movement until its own clips exist.
 - **Skills:** nine, by doing or by paid lessons, with a perk at each level.
 - **Trade and upkeep:** paintings, songs, herbs, carvings, preserves and stories to a dealer or the Saturday market; repairs for neighbours; things wear, break and get mended; three standards of living; rates on large purses.
 - **Balance, 28 days, 5 seeds:** two earners who save end near 800 marks (1,870 before). A poor single who only spends stays near 0.

@@ -25,14 +25,15 @@ namespace Hearth.Play;
 /// pipelines compiled, and the sim's milliseconds per substep.</para>
 /// <c>--bench-shots=DIR</c> keeps a still of each stop; <c>--bench-frames=SETTLE,SAMPLE</c> sets how many
 /// frames each stop settles and is measured for (for slow renderers); <c>--bench-stops=a,b</c> only those;
-/// <c>--bench-tries=NAME:splits=2,ssao=0;...</c> the stops again with that changed in the picture's recipe.
+/// <c>--bench-tries=NAME:splits=2,ssao=0;...</c> the stops again with that changed in the picture's recipe;
+/// <c>--bench-size=1920x1080</c> a window of that size on a smaller screen too.
 /// </summary>
 public partial class Bench : Node
 {
     public sealed record Stop(string Name, Vector3 At, float Yaw, float Pitch, float Distance, float Hour, WeatherKind Weather, Cast People, string Note);
 
     /// <summary>Who the bench stands where: as the sim has them, three close together, or everyone out on the lane.</summary>
-    public enum Cast { Sim, Three, All, Wardrobe, Kitchen, Faces, Lamps }
+    public enum Cast { Sim, Three, All, Wardrobe, Kitchen, Faces, Club, Lamps }
 
     public static readonly Stop[] Stops =
     [
@@ -42,6 +43,17 @@ public partial class Bench : Node
         new("rain", new Vector3(22, 1.1f, -6), 0.35f, 0.32f, 8.5f, 15f, WeatherKind.Rain, Cast.All, "everyone out under umbrellas, rain"),
         new("night", new Vector3(8, 1.2f, -6), -1.15f, 0.34f, 34f, 21.5f, WeatherKind.Clear, Cast.All, "the lane end to end, half past nine at night"),
     ];
+
+    /// <summary>By name only: the Bellows cut open with six in it, and from the street, by day and in the evening.</summary>
+    static readonly Stop[] ClubStops =
+    [
+        new("club", new Vector3(45, 1.4f, 10.2f), -2.75f, 0.85f, 17f, 12f, WeatherKind.Clear, Cast.Club, "the Bellows cut away, noon"),
+        new("club-evening", new Vector3(45, 1.4f, 10.2f), -2.75f, 0.85f, 17f, 20.5f, WeatherKind.Clear, Cast.Club, "the Bellows cut away, half past eight"),
+        new("ash-evening", new Vector3(10, 1.4f, 8), -2.75f, 0.85f, 13f, 20.5f, WeatherKind.Clear, Cast.Sim, "Ash House cut away, half past eight, to hold the Bellows against"),
+        new("club-front", new Vector3(45, 1.6f, 0), -2.75f, 0.2f, 13f, 12f, WeatherKind.Clear, Cast.Club, "the Bellows from the street, noon"),
+        new("club-front-evening", new Vector3(45, 1.6f, 0), -2.75f, 0.2f, 13f, 20.5f, WeatherKind.Clear, Cast.Club, "the Bellows from the street, half past eight"),
+    ];
+    static readonly (double X, double Z, double Yaw)[] InTheClub = [(43.8, 10.8, 1.57), (43.8, 12.1, 1.57), (47.4, 14.7, -1.57), (46.7, 7.2, 1.57), (45.6, 7.0, 1.57), (43, 17, 0)];
 
     /// <summary>What the bench needs of the running game.</summary>
     public sealed class Hooks
@@ -93,7 +105,7 @@ public partial class Bench : Node
         _out = output;
         _shots = shots;
         var wanted = stops?.Split(',');
-        _stops = wanted == null ? Stops : Stops.Concat(LooksStops).Concat(FaceStops).Concat(AskedFaces).Concat(LampStops).Where(s => wanted.Contains(s.Name) || s.People == Cast.Lamps && wanted.Contains("lamps") || s.People == Cast.Faces && wanted.Contains("faces") && FaceStops.Contains(s)).ToArray();
+        _stops = wanted == null ? Stops : Stops.Concat(ClubStops).Concat(LooksStops).Concat(FaceStops).Concat(AskedFaces).Concat(LampStops).Where(s => wanted.Contains(s.Name) || s.People == Cast.Lamps && wanted.Contains("lamps") || s.People == Cast.Faces && wanted.Contains("faces") && FaceStops.Contains(s)).ToArray();
         if (wanted?.Contains("morning") == true) _stops = [.. _stops, .. FirstMorning(game.Session.Snapshot)];
         (_settle, _sample) = frames;
         Name = "Bench";
@@ -114,6 +126,13 @@ public partial class Bench : Node
         AddChild(new Closer { Of = this, Name = "Closer", ProcessPriority = int.MaxValue, ProcessMode = ProcessModeEnum.Always });
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Engine.MaxFps = 0;
+        if (OS.GetCmdlineUserArgs().FirstOrDefault((a) => a.StartsWith("--bench-size=", StringComparison.Ordinal))?[13..].Split('x') is [var w, var h] &&
+            int.TryParse(w, out var wide) && int.TryParse(h, out var tall))
+        {
+            // (A window with a border is never larger than its screen.)
+            DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.Borderless, true);
+            DisplayServer.WindowSetSize(new Vector2I(wide, tall));
+        }
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         _game.Session.Sim.Pace = 0;
         PeopleView.Landed += OnLanded;
@@ -152,6 +171,11 @@ public partial class Bench : Node
             {
                 // The rest go about well behind the three.
                 (x, z) = (4 - i * 3, -6);
+            }
+            else if (cast == Cast.Club)
+            {
+                (x, z, yaw) = i < InTheClub.Length ? InTheClub[i] : (45 + Math.Cos(_clock * 0.4 + i) * 3, -5 + Math.Sin(_clock * 0.4 + i) * 1.5, Math.Atan2(-Math.Sin(_clock * 0.4 + i), Math.Cos(_clock * 0.4 + i) * 0.5));
+                action = i < InTheClub.Length ? null : "go";
             }
             else if (i < 3)
             {

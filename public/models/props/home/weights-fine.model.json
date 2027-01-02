@@ -1,0 +1,36 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/gym.py",
+  "stem": "home/weights-fine",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "back": [
+      0,
+      0.44,
+      -0.1
+    ],
+    "feet": [
+      0.26,
+      0,
+      0.6
+    ],
+    "left grip": [
+      -0.4,
+      0.95,
+      -0.27
+    ],
+    "right grip": [
+      0.4,
+      0.95,
+      -0.27
+    ]
+  },
+  "far": "HomeCopies",
+  "moving_parts": [
+    "Bar"
+  ]
+}

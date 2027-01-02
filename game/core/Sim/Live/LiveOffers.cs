@@ -93,6 +93,8 @@ public static class LiveOffers
         new("desk", new("homework", Upbringing.HOMEWORK, "work", "work", 35), Schoolwork),
         new("table", new("homework", Upbringing.HOMEWORK, "work", "sit", 35), Schoolwork),
         new("bed", new("homework", Upbringing.HOMEWORK, "work", "recline", 35), Schoolwork),
+        new("mat", Workouts.ALL.First((row) => row.OfferId == "yoga").Offer, Always),
+        new("mat", Workouts.ALL.First((row) => row.OfferId == "stretch").Offer, Always),
         new("bookcase", new("browse", BROWSE, "work", "read", 5), Always),
         new("bookcase", new("cookbook", COOKBOOK, "work", "read", 10), Always),
         new("bookcase", new("poetry", POETRY, "work", "read", 10), NightOwl),

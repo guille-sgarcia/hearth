@@ -89,11 +89,12 @@ public static class Happenings
         for (var day = from; day <= through; day++)
         {
             foreach (var item in PublicFor(day, Seasons.SeasonDaysOf(world))) Add(world, item);
+            if (Club.EveningOn(world, day) is { } evening) Add(world, evening);
         }
         if (through > town.PlannedThrough) town.PlannedThrough = through;
     }
 
-    static TownEvent Add(World world, TownEvent item)
+    internal static TownEvent Add(World world, TownEvent item)
     {
         var town = world.Town!;
         item.Id = $"ev{JsNumber.Format(town.Serial)}";
@@ -444,15 +445,18 @@ public static class Happenings
             var beside = places[(int)((h + (uint)tries) % (uint)places.Count)];
             if (!Grid.BodyBlocked(beside.X, beside.Z, 0.32, 0) && !world.Agents.Any((other) => other.Id != agent.Id && JsMath.Hypot(other.X - beside.X, other.Z - beside.Z) < 0.7)) return beside;
         }
-        for (var tries = 0; tries < 16; tries++)
+        // (In the lounge most of the ring is taken, so there every place on the floor is looked at, near and far.)
+        var club = item.Venue == Club.ID;
+        for (var tries = 0; tries < (club ? 208 : 16); tries++)
         {
             var k = h + (uint)tries * 7;
             var angle = (k % 360) * Math.PI / 180;
-            var r = inner + (k / 360 % 100) / 100.0 * (item.Radius - inner);
+            var r = club ? 0.3 + ((k / 360 + tries * 37) % 100) / 100.0 * (Club.ROOMY - 0.3) : inner + (k / 360 % 100) / 100.0 * (item.Radius - inner);
             var x = item.X + Math.Cos(angle) * r;
             var z = item.Z + Math.Sin(angle) * r;
             if (OnTheGreen.Takes(item, x, z)) continue;
             if (Grid.BodyBlocked(x, z, 0.32, 0)) continue;
+            if (club && (z > ClubPlan.LoungeZ - 0.5 || ClubPlan.ByTheGame(x, z))) continue;
             // Indoor music starts under the roof. Covered means weather moved an outdoor event there.
             if (item.Venue == "cinder-green" && !item.Indoors && !item.Covered && Layout.InsidePavilion(x, z) != null) continue;
             var crowded = world.Agents.Any((other) => other.Id != agent.Id && JsMath.Hypot(other.X - x, other.Z - z) < 0.75);

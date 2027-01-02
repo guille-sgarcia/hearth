@@ -39,7 +39,7 @@ public static partial class Actions
             return;
         }
         var label = item.Title;
-        var reach = WeddingReception.Place(world, item, agent) != null ? 0.3 : 0.9;
+        var reach = WeddingReception.Place(world, item, agent) != null || item.Kind == "school" ? 0.3 : 0.9;
         if (!stay && (JsMath.Hypot(spot!.X - agent.X, spot.Z - agent.Z) > reach || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6))
         {
             var walk = Followup.Idle($"To {Happenings.Named(world, item)}");
@@ -61,6 +61,7 @@ public static partial class Actions
         if (!item.Came.Contains(agent.Id))
         {
             item.Came.Add(agent.Id);
+            if (item.Venue == Club.ID) Club.PutDown(agent);
             world.Town!.Revision++;
             if (item.Kind == "school" || Happenings.Private(item)) return;
             var others = Happenings.There(world, item).Where((other) => other.Id != agent.Id).Select((other) => other.Id).Take(3).ToList();
@@ -68,6 +69,22 @@ public static partial class Actions
             Remember(world, agent, item.HostId == agent.Id ? $"Had people round for {Happenings.Named(world, item)}" : $"Went to {Happenings.Named(world, item)}{with}",
                 participants: others.Count > 0 ? others : null, weight: 24, slant: 0.45);
         }
+    }
+
+    /// <summary>To a spot in the club, by the desk; or stand a few minutes until a machine is free.</summary>
+    internal static bool WalkIn(World world, Agent agent, Spot to, string label)
+    {
+        var spot = ClearSpot(world, agent, to.X, to.Z, 0);
+        if (spot == null) return false;
+        Go(world, agent, spot.X, spot.Z, Followup.Idle(label));
+        return PostureOf(agent)?.Type == "go";
+    }
+
+    internal static void StandBy(World world, Agent agent, double minutes, string label)
+    {
+        var running = Channels.EnsureChannels(agent).Posture;
+        if (running != null) Commit(world, agent, running, null);
+        Take(agent, new Action { Type = "linger", Label = label, Remaining = minutes });
     }
 
     /// <summary>No bed, no sofa, no chair: home, to a spot by the wall, and down (<see cref="Makeshift"/>).</summary>
@@ -109,6 +126,14 @@ public static partial class Actions
     {
         if (action.Label == Makeshift.FLOOR) { SleepOnFloor(world, agent, action, simMinutes); return; }
         if (Jail.InCell(action)) { if (!Law.Kept(world, agent.Id)) Commit(world, agent, action, null); return; }
+        if (action.Label == Club.WAIT)
+        {
+            action.Remaining = (action.Remaining ?? 0) - simMinutes;
+            if (action.Remaining > 0) return;
+            Commit(world, agent, action, null);
+            PromoteQueue(world, agent);
+            return;
+        }
         if (action.Label == WAIT_FOR_SHOWER)
         {
             action.Remaining -= simMinutes;

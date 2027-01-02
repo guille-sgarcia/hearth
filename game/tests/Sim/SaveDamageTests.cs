@@ -60,6 +60,14 @@ public class SaveDamageTests
     }
 
     [Fact]
+    public void AStreetMissingFromTheMeetingPlacesIsRefusedBeforeAnyoneMeets()
+    {
+        var raw = JsonNode.Parse(SaveFormat.SaveWorld(Worlds.CreateLane()))!;
+        raw["world"]!["bondCity"]!.AsObject().Remove("places");
+        Assert.Throws<InvalidDataException>(() => SaveFormat.LoadWorld(raw.ToJsonString()));
+    }
+
+    [Fact]
     public void ACutOffSaveIsRefusedWhereverItWasCut()
     {
         var raw = Fixture("save-seed42-30h.json");

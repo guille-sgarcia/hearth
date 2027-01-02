@@ -1,0 +1,95 @@
+{
+  "class": "building",
+  "source": "art/fittings/shops.py",
+  "stem": "shells/ellison-stall",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      -2.9
+    ],
+    "doorway": [
+      0,
+      0.06,
+      -2.7
+    ],
+    "counter": [
+      -0.6,
+      0.95,
+      -0.2
+    ],
+    "range": [
+      -1.4,
+      0.91,
+      1.95
+    ],
+    "stand": [
+      1.4,
+      0.5,
+      0.16
+    ],
+    "table": [
+      2.1,
+      0.746,
+      -1.62
+    ]
+  },
+  "moving_parts": [
+    "path_front",
+    "w_w_base",
+    "w_w_upper",
+    "w_w_bars",
+    "w_w_glass",
+    "w_e_base",
+    "w_e_upper",
+    "w_e_bars",
+    "w_e_glass",
+    "w_n_base",
+    "w_n_upper",
+    "w_n_bars",
+    "w_n_glass",
+    "w_s_base",
+    "w_s_upper",
+    "w_s_bars",
+    "w_s_glass",
+    "w_s_case",
+    "door_l",
+    "door_l_glass",
+    "door_r",
+    "door_r_glass",
+    "front_shutters",
+    "front_sign",
+    "front_awning",
+    "yard_barrow",
+    "yard_barrel",
+    "roof_main",
+    "roof_flue",
+    "roof_hood",
+    "ceiling_slab",
+    "ceiling_beams",
+    "in_counter",
+    "goods_counter",
+    "in_range",
+    "goods_range",
+    "in_logs",
+    "in_bench",
+    "goods_bench",
+    "w_w_menu",
+    "w_w_hung",
+    "in_stand",
+    "goods_stand",
+    "in_pantry",
+    "goods_pantry",
+    "goods_sacks",
+    "in_table",
+    "goods_table",
+    "in_ledge",
+    "goods_ledge",
+    "goods_rugs",
+    "w_e_hung",
+    "w_w_curtains",
+    "w_e_curtains",
+    "w_n_hung"
+  ],
+  "far": "HomeCopies"
+}

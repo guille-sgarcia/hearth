@@ -26,6 +26,8 @@ public sealed class LaneDoors
         public required Node3D Node;
         public required string Structure;
         public float Rest;
+        /// <summary>-1 for the leaf of a pair that hangs on the other side, and so turns the other way.</summary>
+        public float Hand = 1;
         public float Angle;
         public float Speed;
         public AnimatableBody3D? Body;
@@ -50,7 +52,7 @@ public sealed class LaneDoors
     {
         foreach (var node in lane.Doors)
         {
-            var door = new Door { Node = node, Structure = HearthMeta.Structure(node), Rest = node.Rotation.Y };
+            var door = new Door { Node = node, Structure = HearthMeta.Structure(node), Rest = node.Rotation.Y, Hand = HearthMeta.Num(node, "hearth_hand") == -1 ? -1 : 1 };
             door.Body = MakeBody(node);
             _doors.Add(door);
         }
@@ -111,9 +113,10 @@ public sealed class LaneDoors
 
     /// <summary>
     /// Swing every door toward open or shut. A door of the structure the person is inside is put
-    /// away while the camera looks in from its street side (<paramref name="insideId"/>), as in play mode.
+    /// away while the camera looks in from its street side (<paramref name="insideId"/>), as in play mode;
+    /// a workplace's goes with its street wall, wherever the camera is.
     /// </summary>
-    public void Update(IReadOnlyList<Vector3> bodies, string? insideId, Vector3 camera, float dt)
+    public void Update(IReadOnlyList<Vector3> bodies, string? insideId, Vector3 camera, float dt, WallCutaway? cutaway = null)
     {
         foreach (var door in _doors)
         {
@@ -123,7 +126,8 @@ public sealed class LaneDoors
             {
                 if (new Vector2(b.X - at.X, b.Z - at.Z).Length() < Reach) { open = true; break; }
             }
-            var hidden = insideId is not null && door.Structure == insideId && camera.Z < at.Z;
+            var hidden = insideId is not null && door.Structure == insideId && camera.Z < at.Z
+                || cutaway?.FrontDown(door.Structure) == true;
             door.Node.Visible = !hidden;
             if (door.Body is not null) door.Body.ProcessMode = hidden ? Node.ProcessModeEnum.Disabled : Node.ProcessModeEnum.Inherit;
             var target = open && !hidden ? Open : 0f;
@@ -133,7 +137,7 @@ public sealed class LaneDoors
             else if (door.Open && door.Angle > -0.04f && !door.Opening) { door.Open = false; Moved?.Invoke(at, false); }
             (door.Angle, door.Speed) = Swing(door.Angle, door.Speed, target, dt);
             var r = door.Node.Rotation;
-            door.Node.Rotation = new Vector3(r.X, door.Rest + door.Angle, r.Z);
+            door.Node.Rotation = new Vector3(r.X, door.Rest + door.Angle * door.Hand, r.Z);
         }
     }
 }

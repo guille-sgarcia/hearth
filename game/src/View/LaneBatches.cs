@@ -60,6 +60,8 @@ public sealed partial class LaneBatches : Node3D
         public MeshInstance3D? Shadow;
         public Vector3 Origin;
         public Aabb Box;
+        /// <summary>One wall of a shell that is a batch too: it stands while that one has stepped aside.</summary>
+        public Batch? Of;
         public bool Ready;
         /// <summary>The batch draws; its nodes do not.</summary>
         public bool Standing;
@@ -125,6 +127,7 @@ public sealed partial class LaneBatches : Node3D
         shell.UnionWith(_lane.Dressings);
         shell.UnionWith(_lane.Canopies);
         foreach (var s in _lane.Structures.Values) shell.UnionWith(s.Jambs);
+        shell.UnionWith(_cutaway.Hung);
         var moving = new HashSet<Node>(_lane.Doors);
         var furnishings = new HashSet<Node>(BuiltinDrawing.Furniture(_lane));
         var byKey = new Dictionary<(string, bool, int), Batch>();
@@ -135,7 +138,7 @@ public sealed partial class LaneBatches : Node3D
             // (What the cutaway has put away for now belongs too: its batch is merged once it is back.)
             if (!mesh.IsVisibleInTree() && !(ofShell && _cutaway.Took(mesh))) return;
             if (mesh.MaterialOverride != null && mesh.MaterialOverride is not StandardMaterial3D) return;
-            if (!Batchable(mesh)) return;
+            if (!Batchable(mesh) || HasCopy(mesh, structure)) return;
             // A retint or a move invalidates only furnishings. A floor covered by a new
             // finish can disappear independently of the rest of the building, too.
             var furniture = inside && Under(mesh, furnishings);
@@ -173,9 +176,10 @@ public sealed partial class LaneBatches : Node3D
         {
             var structure = HearthMeta.Structure(root);
             foreach (var node in root.FindChildren("*", "MeshInstance3D", true, false))
-                Add((MeshInstance3D)node, structure, false, _lane.Structures.ContainsKey(structure));
+                Add((MeshInstance3D)node, structure, HearthMeta.Kind(root) == "front", _lane.Structures.ContainsKey(structure));
         }
 
+        AddClubWalls();
         _batches.RemoveAll((b) => b.Nodes.Count < 2);
         foreach (var batch in _batches)
         {
@@ -550,16 +554,33 @@ public sealed partial class LaneBatches : Node3D
     {
         if (!_begun && Frames() > 1) Begin();
         if (merge && (_waiting.Count > 0 || _flying > 0)) MergeNext(int.MaxValue);
+        // (Not before its own are merged: what is hidden then is left out of them.)
+        if (_clubReady |= _begun && _batches.TrueForAll((b) => b.Ready || b.Structure != Hearth.Core.Sim.Club.ID)) ClubRooms(eye, viewed == Hearth.Core.Sim.Club.ID);
         foreach (var batch in _batches)
         {
             if (!batch.Ready) continue;
+            // (After the batch it is a part of, which comes before it: never both.)
+            if (batch.Of is { } all)
+            {
+                Stand(batch, all.Ready && !all.Standing && batch.Structure == viewed && Whole(batch));
+                if (batch.Shadow is { } shade && shade.Visible != batch.Standing) shade.Visible = batch.Standing;
+                continue;
+            }
             if (batch.Stale || (batch.Shell && (!batch.Standing || batch.Structure == viewed || batch.Structure == near)))
             {
                 batch.Stale = false;
-                Stand(batch, Whole(batch));
+                var whole = Whole(batch);
+                if (whole && !batch.Standing) foreach (var part in _batches) if (part.Of == batch) Stand(part, false);
+                Stand(batch, whole);
+            }
+            if (batch.Inside && batch.Structure == Hearth.Core.Sim.Club.ID && batch.Standing)
+            {
+                var seen = batch.Structure == viewed || batch.Box.Grow(ClubShell.RoomsFrom).HasPoint(eye);
+                foreach (var node in batch.Drawn) if (node.Visible != seen) node.Visible = seen;
             }
             if (batch.Shadow == null) continue;
-            var casts = batch.Standing && (!batch.Inside || batch.Structure == viewed || batch.Box.Grow(InsideShadows).HasPoint(eye));
+            // (Nobody makes out through the Bellows' panes what a machine's shadow does.)
+            var casts = batch.Standing && (!batch.Inside || batch.Structure == viewed || batch.Structure != Hearth.Core.Sim.Club.ID && batch.Box.Grow(InsideShadows).HasPoint(eye));
             if (batch.Shadow.Visible != casts) batch.Shadow.Visible = casts;
         }
         if (merge && !Off && !_told && Done && (_told = true)) GD.Print($"Lane batches: ready; {_waiting.Count} waiting for their walls; {_batches.Sum((b) => b.Drawn.Sum((d) => d.Mesh.GetSurfaceCount()))} surfaces drawn, {_batches.Count((b) => b.Shadow != null)} shadows, {_batches.Count((b) => b.Standing)} standing");

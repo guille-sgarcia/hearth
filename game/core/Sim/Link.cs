@@ -15,7 +15,7 @@ namespace Hearth.Core.Sim;
 public static class Link
 {
     const string HOUSEHOLD_ID = "ash";
-    const string STREET_PLACE = "cinder-street";
+    internal const string STREET_PLACE = "cinder-street";
     static CityAnchor LotAnchor() => new(34, 9, 0);
 
     public static void AttachModules(World world)

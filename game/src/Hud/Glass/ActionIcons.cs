@@ -51,6 +51,10 @@ public static class ActionIcons
         ["write"] = "pencil-simple", ["plan"] = "calendar-dots", ["browse"] = "book", ["cookbook"] = "book", ["poetry"] = "book", ["sofa-chat"] = "chats", ["sofa-bed"] = "moon", ["chair-bed"] = "moon",
         ["baby-feed"] = "baby", ["baby-comfort"] = "baby", ["baby-change"] = "baby", ["baby-bed"] = "baby", ["baby-play"] = "baby", ["lane-supper"] = "fork-knife",
         ["go"] = "person-simple-walk", ["travel"] = "stairs",
+        // At the Bellows, and its machines at home.
+        ["tread-walk"] = "person-simple-walk", ["tread-run"] = "person-simple-walk", ["cycle"] = "barbell", ["press"] = "barbell", ["dumbbells"] = "barbell", ["pull-ups"] = "barbell", ["punch"] = "barbell",
+        ["yoga"] = "person-arms-spread", ["stretch"] = "person-arms-spread", ["club-day"] = "coins", ["club-join"] = "hand-coins", ["club-change"] = "t-shirt", ["club-back"] = "t-shirt",
+        ["club-water"] = "drop", ["club-drink"] = "wine", ["club-snack"] = "carrot", ["club-chess"] = "game-controller", ["club-dance"] = "music-notes", ["club-perch"] = "armchair", ["club-notices"] = "calendar-dots",
     };
 
     /// <summary>What to look for in the words, first match first; a word is met at the start of one of theirs.</summary>

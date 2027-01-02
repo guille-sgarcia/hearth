@@ -1,0 +1,31 @@
+{
+  "class": "furniture",
+  "source": "art/fittings/gym.py",
+  "stem": "home/treadmill-plain",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      0
+    ],
+    "feet": [
+      0,
+      0.18,
+      0.1
+    ],
+    "left grip": [
+      -0.34,
+      1.08,
+      -0.42
+    ],
+    "right grip": [
+      0.34,
+      1.08,
+      -0.42
+    ]
+  },
+  "far": "HomeCopies",
+  "moving_parts": [
+    "Belt"
+  ]
+}

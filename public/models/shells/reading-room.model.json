@@ -1,0 +1,95 @@
+{
+  "class": "building",
+  "source": "art/fittings/shops.py",
+  "stem": "shells/reading-room",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      -2.9
+    ],
+    "doorway": [
+      0,
+      0.06,
+      -2.7
+    ],
+    "lectern": [
+      0.42,
+      1.04,
+      0.3
+    ],
+    "cards": [
+      -1.5,
+      0.96,
+      2.1
+    ],
+    "bench": [
+      1.98,
+      0.4,
+      -1.085
+    ],
+    "desk": [
+      1.6,
+      0.67,
+      -1.085
+    ]
+  },
+  "moving_parts": [
+    "path_front",
+    "w_w_base",
+    "w_w_upper",
+    "w_w_bars",
+    "w_w_glass",
+    "w_e_base",
+    "w_e_upper",
+    "w_e_bars",
+    "w_e_glass",
+    "w_n_base",
+    "w_n_upper",
+    "w_n_bars",
+    "w_n_glass",
+    "w_s_base",
+    "w_s_upper",
+    "w_s_bars",
+    "w_s_glass",
+    "w_s_case",
+    "door_l",
+    "door_l_glass",
+    "door_r",
+    "door_r_glass",
+    "front_stone",
+    "front_sign",
+    "front_canopy",
+    "yard_books",
+    "yard_bench",
+    "path_chalk",
+    "roof_main",
+    "roof_bell",
+    "roof_flue",
+    "ceiling_slab",
+    "ceiling_lamps",
+    "in_lectern",
+    "goods_lectern",
+    "in_board",
+    "in_desks",
+    "goods_desks",
+    "in_desks_b",
+    "goods_desks_b",
+    "in_shelves",
+    "goods_books",
+    "in_ladder",
+    "in_catalogue",
+    "goods_catalogue",
+    "in_stove",
+    "in_corner",
+    "goods_corner",
+    "in_cubbies",
+    "goods_cubbies",
+    "w_e_hung",
+    "w_w_hung",
+    "w_w_blind",
+    "w_e_blind",
+    "goods_rugs"
+  ],
+  "far": "HomeCopies"
+}

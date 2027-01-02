@@ -123,7 +123,7 @@ public static class Grid
         if (Occupy.LiveBlocked(center, story)) return true;
         if (story != 0) return false;
         var omit = Occupy.OmittedStructures();
-        if (omit.Count > 0) return Layout.PointBlockedExcept(center.X, center.Z, null, Occupy.OmittedPieces(), omit);
+        if (omit.Count > 0 || ClubPlan.Stands && Layout.ByMovedTree(center.X, center.Z)) return Layout.PointBlockedExcept(center.X, center.Z, null, Occupy.OmittedPieces(), omit);
         return GRID[Index(ix, iz)] == 1;
     }
 

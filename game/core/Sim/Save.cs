@@ -48,7 +48,7 @@ public static class SaveFormat
         });
         // The appearance is derived from look + wearing and is never saved ([JsonIgnore] on Agent).
         Write(writer, "agents", world.Agents);
-        Write(writer, "objects", world.Objects);
+        Write(writer, "objects", typeScriptOnly ? world.Objects.Where((obj) => !Club.Is(obj)).ToList() : world.Objects);
         Write(writer, "relationships", world.Relationships);
         // Affinity saturation can erase the last remaining effect between nudges.
         if (!typeScriptOnly) foreach (var row in world.Society.Feelings) BondLedger.Trim(row);
@@ -82,7 +82,7 @@ public static class SaveFormat
 
     /// <summary>
     /// serializeWorld(world, savedAt): the save envelope as JSON text. `typeScriptOnly` leaves out
-    /// what the TypeScript never wrote (<c>town</c>), for comparing with the TypeScript's saves.
+    /// what the TypeScript never wrote (<c>town</c>, the club's pieces), for comparing with the TypeScript's saves.
     /// </summary>
     public static string SaveWorld(World world, string? savedAt = null, bool typeScriptOnly = false)
     {
@@ -263,8 +263,10 @@ public static class SaveFormat
         foreach (var infant in world.Life?.Family?.Infants ?? new()) if (infant.Look != null) PlayWardrobe.RefreshNight(infant.Look);
         Town.Ensure(world);
         BuildLife.SettleBath(world);
+        Club.Ensure(world);
         BuildLife.SyncBuiltins(world, loading: true);
         if (Broken(world) is { } broken) throw new InvalidDataException($"Save is damaged ({broken})");
+        ClearOfFittings(world);
         Upkeep.Labels(world);
         RunNote.Restore(world);
         Actions.JoinRoads(world);
@@ -282,6 +284,22 @@ public static class SaveFormat
         return world;
     }
 
+    /// <summary>How far before a workplace its bench, its barrow, its rail or the posts of its porch reach, and somebody beside them (m).</summary>
+    const double YARD = 1.85;
+
+    /// <summary>A workplace has been furnished since: whoever was saved where a piece now stands is on the clear floor beside it, and who was at work there is at their work.</summary>
+    static void ClearOfFittings(World world)
+    {
+        foreach (var agent in world.Agents)
+        {
+            if ((agent.Story ?? 0) != 0 || Workplaces.WORK_SITES.FirstOrDefault(room => agent.X > room.MinX && agent.X < room.MaxX && agent.Z > room.MinZ - YARD && agent.Z < room.MaxZ) is not { } site) continue;
+            if (site.Tools.Exists(tool => JsMath.Hypot(Math.Max(0, Math.Abs(agent.X - tool.X) - tool.Sx / 2), Math.Max(0, Math.Abs(agent.Z - tool.Z) - tool.Sz / 2)) < Grid.PINCH_RADIUS) &&
+                Actions.ClearSpot(world, agent, site.DoorX, agent.Z > site.MinZ ? site.UseZ - 1 : site.MinZ - YARD, 0) is { } clear) (agent.X, agent.Z) = (clear.X, clear.Z);
+            if (WorkSpots.Has(site) && agent.Action is { Type: "shift" } shift && shift.WorkplaceId == site.Id &&
+                !WorkSpots.Stands(site).Any(at => JsMath.Hypot(agent.X - at.X, agent.Z - at.Z) < .6)) Careers.Beside(world, agent, site);
+        }
+    }
+
     /// <summary>What a day cannot be played without and nothing above makes good: the first of it that is missing, or null.</summary>
     static string? Broken(World world)
     {
@@ -292,6 +310,9 @@ public static class SaveFormat
         if (world.Households.Any((home) => home?.Id == null || home.MemberIds == null || home.HomeChunkId == null)) return "a household";
         if (world.Relationships.Any((row) => row?.A == null || row.B == null)) return "a relationship";
         if (world.ActiveChunks == null) return "the street";
+        // Meetings away from a known venue fall back to the street.
+        if (world.BondCity.Places == null || !world.BondCity.Places.Any(p => p?.Id == Link.STREET_PLACE) ||
+            world.BondCity.Places.Any(p => p == null)) return "the neighbourhood's meeting places";
         if (world.Economy is not { Ledger: not null, Careers: not null, Stalls: not null, City.Places: not null } economy || economy.Careers.Any((c) => c == null) || economy.City.Places.Any((p) => p == null)) return "the town's money";
         if (economy.Households.Any((home) => home?.Employments == null || home.Employments.Any((job) => job?.CharacterId == null))) return "a job";
         foreach (var (id, model) in world.Buildings)

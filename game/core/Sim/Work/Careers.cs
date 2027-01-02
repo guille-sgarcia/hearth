@@ -562,6 +562,7 @@ public static partial class Careers
     internal static void Beside(World world, Agent agent, WorkSite site)
     {
         if (!On(world)) return;
+        if (WorkSpots.Take(world, agent, site)) return;
         foreach (var other in world.Agents)
         {
             if (other.Id == agent.Id || other.Action?.Type != "shift" || other.Action.WorkplaceId != site.Id) continue;
