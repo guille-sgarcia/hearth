@@ -1,0 +1,42 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_t42ao"]
+code = "shader_type spatial;
+uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_disable, hint_default_white;
+uniform vec3 tone : source_color = vec3(1.0);
+uniform vec4 canvas = vec4(0.0, 0.0, 1.0, 1.0);
+uniform float later = 0.0;
+varying vec2 spot;
+uniform vec3 bare : source_color = vec3(0.957, 0.937, 0.902);
+uniform float white = 1.0;
+uniform float done = 0.0;
+void vertex() { spot = (VERTEX.xy - canvas.xy) / canvas.zw; }
+float dice(vec2 at) { return fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453); }
+bool there(vec2 uv, vec2 cells, float salt, float far) {
+	uv.y += 0.012 * sin(uv.x * 19.0 + salt) + 0.006 * sin(uv.x * 47.0);
+	float row = floor(uv.y * cells.y);
+	float x = uv.x * cells.x + dice(vec2(row, salt));
+	vec2 cell = vec2(floor(x), row);
+	float turn = 0.62 * clamp(uv.y, 0.0, 1.0) + 0.30 * dice(cell + salt), along = fract(x);
+	if (dice(cell.yx + salt) > 0.5) along = 1.0 - along;
+	return along < (far - turn) / 0.08;
+}
+void fragment() {
+	// (From the top down; what hangs below the canvas is a pot on the ledge, and keeps its colour.)
+	vec2 at = vec2(spot.x, 1.0 - spot.y);
+	float far = done - later;
+	bool painted = there(at, vec2(2.3, 17.0), 3.0, far) || there(at, vec2(3.1, 11.0), 8.0, far - 0.05);
+	bool old = !there(at, vec2(1.2, 8.0), 5.0, white) || spot.y < -0.01;
+	ALBEDO = painted || old ? texture(picture, UV).rgb * tone : bare;
+	ROUGHNESS = 0.7;
+}"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_t42ao")
+shader_parameter/tone = null
+shader_parameter/canvas = null
+shader_parameter/later = null
+shader_parameter/bare = null
+shader_parameter/white = null
+shader_parameter/done = null

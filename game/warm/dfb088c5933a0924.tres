@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_31g45"]
+code = "shader_type spatial;
+render_mode cull_disabled, depth_draw_never, shadows_disabled;
+uniform float amount = 0.0;
+void fragment() {
+	vec2 p = UV - 0.5; float r = length(p) * 2.0, a = atan(p.y, p.x);
+	float arm = 0.5 + 0.5 * sin(a * 3.0 + r * 9.0 - TIME * 13.0);
+	ALBEDO = mix(vec3(0.62, 0.82, 0.86), vec3(0.98), arm * smoothstep(0.1, 0.6, r));
+	ROUGHNESS = 0.15; ALPHA = amount * smoothstep(1.0, 0.86, r) * (0.55 + 0.45 * arm);
+}"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_31g45")
+shader_parameter/amount = null

@@ -1,0 +1,26 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_joe6n"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform float amount = 0.0;
+varying float seen;
+void vertex() {
+	// Each drop is thrown up and out from where it lands, over and over, and turned to the eye.
+	float id = UV2.x * 91.7, born = TIME * 2.6 + fract(id * 0.731) * 9.0, t = fract(born), turn = fract(sin(floor(born) * 7.1 + id) * 4375.5) * 6.283;
+	float far = 0.03 + 0.11 * fract(id * 3.17), high = 0.05 + 0.11 * fract(id * 5.31);
+	vec3 at = VERTEX + vec3(cos(turn) * far * t, high * 4.0 * t * (1.0 - t), sin(turn) * far * t);
+	vec4 eye = MODELVIEW_MATRIX * vec4(at, 1.0);
+	eye.xy += (UV - 0.5) * 0.022 * (1.0 - 0.5 * t);
+	POSITION = PROJECTION_MATRIX * eye;
+	seen = (1.0 - t) * amount;
+}
+void fragment() {
+	ALBEDO = vec3(0.92, 0.97, 1.0);
+	ALPHA = 0.9 * seen * smoothstep(1.0, 0.3, length(UV - 0.5) * 2.0);
+}"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_joe6n")
+shader_parameter/amount = null

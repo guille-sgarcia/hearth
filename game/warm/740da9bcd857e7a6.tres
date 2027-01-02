@@ -2,8 +2,6 @@
 
 [resource]
 vertex_color_use_as_albedo = true
-albedo_color = Color(0.14694627, 0.22504595, 0.28440616, 1)
-metallic = 0.08
-roughness = 0.14
+roughness = 0.19
 emission_enabled = true
-emission = Color(0.2716998, 0.3133042, 0.3491902, 1)
+emission = Color(1, 0.8962439, 0.7083697, 1)

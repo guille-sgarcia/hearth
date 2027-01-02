@@ -1,0 +1,25 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_py5ct"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform float amount = 0.0;
+varying float id;
+void vertex() {
+	id = floor(UV2.x * 97.0);
+	vec4 eye = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	eye.x += (UV.x - 0.5) * 0.013;
+	POSITION = PROJECTION_MATRIX * eye;
+}
+void fragment() {
+	float way = fract(sin(id * 12.99) * 43758.5);
+	float run = fract(sqrt(UV.y + 0.02) * (5.0 + 2.0 * way) - TIME * (4.6 + 1.5 * way) + way * 7.0);
+	float drop = smoothstep(0.0, 0.2, run) * smoothstep(1.0, 0.5, run);
+	ALBEDO = vec3(0.90, 0.96, 1.0);
+	ALPHA = (0.14 + 0.6 * drop) * smoothstep(1.0, 0.2, abs(UV.x - 0.5) * 2.0) * step(UV.y, amount * 1.05);
+}"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_py5ct")
+shader_parameter/amount = null

@@ -1,0 +1,29 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_3yyvn"]
+code = "shader_type spatial;
+uniform vec2 low = vec2(-0.15, -0.1);
+uniform vec2 size = vec2(0.3, 0.2);
+uniform bool deep = false;
+varying vec2 at;
+void vertex() { at = (vec2(VERTEX.x, deep ? -VERTEX.z : VERTEX.y) - low) / size; }
+float pick(float n) { return fract(sin(n * 78.233) * 43758.5453); }
+void fragment() {
+	float written = TIME * 0.55, rows = 9.0;
+	float row = floor((1.0 - at.y) * rows), line = row + floor(max(0.0, written - 7.0));
+	float across = fract((1.0 - at.y) * rows);
+	float far = 0.35 + 0.5 * pick(line), now = clamp(written - line, 0.0, 1.0);
+	float ink = step(0.34, across) * step(across, 0.66) * step(0.08, at.x) * step(at.x, 0.08 + far * now) * step(0.16, pick(line * 31.0 + floor(at.x * 26.0)));
+	float caret = step(line, written) * step(written, line + 1.0) * step(abs(at.x - 0.08 - far * now - 0.012), 0.008) * step(0.22, across) * step(across, 0.78);
+	vec3 tone = mix(vec3(0.90, 0.93, 0.95), vec3(0.16, 0.24, 0.34), max(ink * 0.85, caret));
+	ALBEDO = tone * 0.2;
+	EMISSION = tone * 0.8;
+	ROUGHNESS = 0.3;
+}"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_3yyvn")
+shader_parameter/low = null
+shader_parameter/size = null
+shader_parameter/deep = null

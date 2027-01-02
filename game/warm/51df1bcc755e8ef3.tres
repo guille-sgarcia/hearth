@@ -3,7 +3,7 @@
 [resource]
 cull_mode = 2
 vertex_color_use_as_albedo = true
-albedo_color = Color(0.754477, 0.50989085, 0.3262238, 1)
-roughness = 0.48
+albedo_color = Color(0.52592665, 0.32206154, 0.21218328, 1)
+roughness = 0.46
 normal_enabled = true
 texture_filter = 5
