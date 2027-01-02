@@ -41,6 +41,8 @@ public partial class PeopleView : Node3D
         public bool Failed;
         /// <summary>This figure has just come and has not been stood in its place yet.</summary>
         public bool Fresh;
+        /// <summary>They were out of sight (in a cab): shown again, wherever that is, they come as anyone who was not here.</summary>
+        public bool Away;
         /// <summary>It has gone on from the figure they had, just as that stood: it is not to be stood anywhere first.</summary>
         public bool Took;
         /// <summary>Sat out on a shaped lawn (<see cref="SoleHeight"/>).</summary>
@@ -650,7 +652,8 @@ public partial class PeopleView : Node3D
         person.Puppet.Grown = agent.Grown && Growth.Grown(person.Look);
         person.Visible = !place.Hidden && !rig.Stale;
         KeepNear(rig, person);
-        if (place.Hidden) { rig.Duvet?.Release(); rig.Duvet = null; return; }
+        if (place.Hidden) { rig.Duvet?.Release(); rig.Duvet = null; rig.Away = true; return; }
+        if (rig.Away) (rig.Away, rig.Fresh, rig.Took) = (false, true, false);
         var story = (float)agent.Story;
         Attend(person);
         if (Posted.TryGetValue(rig.Id, out var post))

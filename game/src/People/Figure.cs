@@ -403,7 +403,7 @@ public partial class Figure : Node3D
         {
             Name = "Tongue", Mesh = new SphereMesh { Radius = 1, Height = 2, RadialSegments = 16, Rings = 8 }, Position = _tongueRest,
             Scale = new Vector3(arch * 0.6f, 0.0045f, arch * 0.8f), Visible = false,
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.04f, 0.008f, 0.01f), Roughness = 0.9f },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.27f, 0.115f, 0.11f), Roughness = 1, SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled, MetallicSpecular = 0 }, // (as dark as the throat it showed nothing but the sky it mirrored, and was slate)
         };
         HeadAttach.AddChild(_teeth);
         HeadAttach.AddChild(_lowerTeeth);

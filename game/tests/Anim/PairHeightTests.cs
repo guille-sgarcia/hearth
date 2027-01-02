@@ -113,15 +113,53 @@ public class PairHeightTests
         Assert.True(bad.Count == 0, string.Join("\n", bad));
     }
 
-    /// <summary>Let go of with an order to sit in the same frame, nobody's legs swing out from under them: down on their heels for a child, a foot went 480 mm in a frame.</summary>
+    /// <summary>
+    /// Let go of with an order to sit or to lie down in the same frame, nobody's legs swing out from under them: down on their heels for a child, a foot went 480 mm in a
+    /// frame. (Lying down by itself takes a tall one's foot 99 mm.)
+    /// </summary>
     [Theory]
     [InlineData("pick up")] [InlineData("hug")] [InlineData("kiss")] [InlineData("dance")]
-    public void ToldToSitInTheMiddleOfATouchNoFootLeaps(string kind)
+    public void ToldToSitOrLieInTheMiddleOfATouchNoFootLeaps(string kind)
     {
         BodiesInMotionTests.Person("jeans"); var bad = new List<string>();
         foreach (var (one, two) in kind == "pick up" ? new[] { ("soren", "pia"), ("tall", "boy") } : new[] { ("soren", "mira"), ("short", "tall") })
-            for (float at = 0.1f; at < 2.6f; at += 0.1f) { var q = Pairs.Quickest(kind, one, two, Pairs.Ending.Sat, at); if (q.Far > 0.11f) bad.Add($"{kind} {one}/{two} {at:0.0} s: {q.Far * 1000:0} mm in a frame ({q.What})"); }
+            foreach (var how in new[] { Pairs.Ending.Sat, Pairs.Ending.Laid }) for (float at = 0.1f; at < 2.6f; at += 0.1f) { var q = Pairs.Quickest(kind, one, two, how, at); if (q.Far > 0.11f) bad.Add($"{kind} {one}/{two} {how} {at:0.0} s: {q.Far * 1000:0} mm in a frame ({q.What})"); }
         Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
+
+    /// <summary>
+    /// A child who is lifted is held till they stand: the hands went first, and the child came down the last 20 to 30 cm by itself. Called off before the lifting
+    /// begins, nobody is lifted. (A foot that steps is up to 6 cm up.)
+    /// </summary>
+    [Theory]
+    [InlineData("soren", "pia")] [InlineData("tall", "boy")]
+    public void AChildIsHeldTillTheyStand(string one, string two)
+    {
+        BodiesInMotionTests.Person("jeans");
+        foreach (float at in new[] { -1, 0.9f, 1.1f, 1.2f, 1.3f, 1.5f, 1.8f, 2.5f })
+        {
+            var path = Pairs.Lift(one, two, at); float highest = path.Max(p => p.Up), gone = path.Where(p => MathF.Min(p.Left, p.Right) > 0.16f).Select(p => p.Up).DefaultIfEmpty(0).Max();
+            Assert.True(gone < 0.07f, $"{one}/{two} called off at {at}: no hand within 16 cm, and {gone * 1000:0} mm up");
+            if (at is > 0 and < 1.14f) Assert.True(highest < 0.07f, $"{one}/{two} called off at {at}: lifted {highest * 1000:0} mm all the same");
+            if (at is < 0 or > 1.5f) Assert.True(highest > 0.5f, $"{one}/{two} at {at}: {highest * 1000:0} mm");
+        }
+    }
+
+    /// <summary>In a hug the two heads lean to opposite sides, and for the most of it nobody looks straight ahead: the eyes are shut, or look down.</summary>
+    [Theory]
+    [InlineData("hug", "soren", "mira")] [InlineData("hug", "mira", "soren")] [InlineData("long hug", "soren", "mira")] [InlineData("long hug", "mira", "heavy")]
+    public void InAHugTheHeadsLeanAndTheEyesAreShut(string kind, string one, string two)
+    {
+        BodiesInMotionTests.Person("jeans"); var run = new Pairs(kind, one, two, true); var a = run.Lead; var b = run.Touch.Partner(a); int shut = 0, all = 0, ahead = 0;
+        while (run.Time < run.Act.In + run.Act.Seconds * 0.7f)
+        {
+            run.Step(); if (run.Time < run.Act.In) continue;
+            foreach (var p in new[] { a, b }) { all++; var (face, look) = run.Touch.Mien(p); if (ActFaces.For(face)!.Value.Lids > 1) shut++; else if (look is not { } at || at.Y > p.Head.Y - 0.3f) ahead++; }
+        }
+        // (To each one's own left, where the other's head is: they face each other, so those are opposite sides.)
+        float Left(Puppet p) => (p.Skeleton * p.Posing.Frames()[Bone.Head]).Basis.Y.Normalized().Dot(p.Skeleton.Basis.X.Normalized());
+        Assert.True(Left(a) is > 0.2f and < 0.5f && Left(b) is > 0.2f and < 0.5f, $"the heads lean {Left(a):0.00} and {Left(b):0.00}");
+        Assert.True(shut > 0.6f * all && ahead < 0.05f * all, $"shut {100 * shut / all} %, straight ahead {100 * ahead / all} %");
     }
 
     /// <summary>Called off before it lands, a shove throws nobody back.</summary>

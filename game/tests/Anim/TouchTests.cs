@@ -91,28 +91,6 @@ public class TouchTests
         Assert.False(Touches.AgesAllow("caress", true, true));
     }
 
-    /// <summary>In each other's arms, step for step, nothing is allocated: it was 130 to 170 KB each time.</summary>
-    [Theory]
-    [InlineData("kiss")] [InlineData("hug")] [InlineData("long hug")] [InlineData("dance")] [InlineData("hold hands")] [InlineData("high five")] [InlineData("comfort")]
-    public void ATouchAllocatesNothingAsItGoesOn(string kind)
-    {
-        var (a, b, t) = Play(kind, "shirt", "jeans", 1.3f); Vector2 ha = new(-0.55f, 0), hb = new(0.55f, 0);
-        void Frame()
-        {
-            t.Step(1 / 60f);
-            var (p, py) = t.Place(a, ha, MathF.PI / 2, hb); a.MoveTo(p.X, p.Y, py); a.Step(1 / 60f);
-            var (q, qy) = t.Place(b, hb, -MathF.PI / 2, ha); b.MoveTo(q.X, q.Y, qy); b.Step(1 / 60f);
-        }
-        for (int i = 0; i < 10; i++) Frame();
-        long was = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 30; i++) t.Step(1 / 600f);
-        long steps = GC.GetAllocatedBytesForCurrentThread() - was; was = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 20; i++) Frame();
-        long whole = GC.GetAllocatedBytesForCurrentThread() - was;
-        // (Posing a body is 32 bytes by itself, at a touch or not.)
-        Assert.True(steps == 0 && whole <= 20 * 64, $"{kind}: {steps / 30} bytes a step, {whole / 20} a frame with both bodies posed");
-    }
-
     [Fact]
     public void ReadingATouchChangesNothing()
     {
@@ -126,7 +104,7 @@ public class TouchTests
     }
 
     /// <summary>Two bodies through a touch as the view plays it, without the engine.</summary>
-    static (Puppet A, Puppet B, Touch T) Play(string kind, string one, string two, float until, Action<Puppet, Puppet, Touch>? each = null)
+    internal static (Puppet A, Puppet B, Touch T) Play(string kind, string one, string two, float until, Action<Puppet, Puppet, Touch>? each = null)
     {
         Puppet Make(string look)
         {

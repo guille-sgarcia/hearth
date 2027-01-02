@@ -39,7 +39,7 @@ public sealed class Pairs
     /// <summary>The bodies are posed only this often, as those far off are, though the touch goes on every frame.</summary>
     float _every, _rest;
     /// <summary>Both have been told to sit.</summary>
-    bool _sit;
+    bool _sit, _lie;
     // (The sim still has them at it.)
     bool _keep = true;
 
@@ -71,14 +71,14 @@ public sealed class Pairs
             // (Let go of, each is where they would be of themselves, as the view has it.)
             var (at, turn) = p.Touch == Touch ? Touch.Place(p, home, yaw, other) : (home, yaw);
             var (_, sat, seat) = p.Touch == Touch ? Touch.Carried(p) : (0, false, 0);
-            if (sat) { p.SeatHeight = seat; p.SetPose(PoseKind.Sit, 0.5f); } else if (_sit) { p.SeatHeight = 0.44f; p.SetPose(PoseKind.Sit, 0.5f); } else if (p.Kind == PoseKind.Sit && !Act.Beside) p.SetPose(PoseKind.Idle, 0.35f);
+            if (sat) { p.SeatHeight = seat; p.SetPose(PoseKind.Sit, 0.5f); } else if (_lie) { p.BedHeight = 0.5f; p.SetPose(PoseKind.Sleep, 0.5f); } else if (_sit) { p.SeatHeight = 0.44f; p.SetPose(PoseKind.Sit, 0.5f); } else if (p.Kind == PoseKind.Sit && !Act.Beside) p.SetPose(PoseKind.Idle, 0.35f);
             p.MoveTo(at.X, at.Y, turn); if (!pose) continue; p.Step(dt); m?.Sway(dt, new Vector3(0.3f, 0, 0.2f));
         }
     }
     public void Skin() { A.Skin(); B.Skin(); }
 
-    /// <summary>How a touch comes to its end: of itself, asked to (<see cref="Touch.End"/>), dropped between two frames, or dropped by an order to sit down in the same frame.</summary>
-    public enum Ending { Own, Asked, Dropped, Sat }
+    /// <summary>How a touch comes to its end: of itself, asked to (<see cref="Touch.End"/>), dropped between two frames, or dropped by an order to sit down, or to lie down, in the same frame.</summary>
+    public enum Ending { Own, Asked, Dropped, Sat, Laid }
     static readonly int[] Ends = [Bone.HandL, Bone.HandR, Bone.FootL, Bone.FootR];
     /// <summary>
     /// The furthest a hand or a foot goes in one frame, and the most that way changes from one frame to the next (metres): from before the touch begins until
@@ -92,7 +92,7 @@ public sealed class Pairs
         foreach (var (p, home, yaw) in new[] { (who[0], run._a, run._ya), (who[1], run._b, run._yb) }) { var had = p.Touch; p.Touch = null; for (int i = 0; i < 24; i++) { p.MoveTo(home.X, home.Y, yaw); p.Step(Dt); } p.Touch = had; }
         for (int f = 0; run.Time < until; f++)
         {
-            if (!ended && how != Ending.Own && run.Time >= at) { ended = true; if (how == Ending.Asked) run.Touch.End(); else { run.Touch.Alive = false; run.Touch.Release(); run._sit = how == Ending.Sat; } }
+            if (!ended && how != Ending.Own && run.Time >= at) { ended = true; if (how == Ending.Asked) run.Touch.End(); else { run.Touch.Alive = false; run.Touch.Release(); run._sit = how == Ending.Sat; run._lie = how == Ending.Laid; } }
             if (run.Touch.Done) run.Touch.Release();
             run.Step();
             for (int k = 0; k < 8; k++)
@@ -123,7 +123,7 @@ public sealed class Pairs
         for (int f = 0; run.Time < until; f++)
         {
             run._long = rate(f);
-            if (!ended && how != Ending.Own && run.Time >= at) { ended = true; if (how == Ending.Asked) run.Touch.End(); else { run.Touch.Alive = false; run.Touch.Release(); run._sit = how == Ending.Sat; } }
+            if (!ended && how != Ending.Own && run.Time >= at) { ended = true; if (how == Ending.Asked) run.Touch.End(); else { run.Touch.Alive = false; run.Touch.Release(); run._sit = how == Ending.Sat; run._lie = how == Ending.Laid; } }
             if (run.Touch.Done) run.Touch.Release();
             run.Step(); path.Add((run.Time, who.SelectMany(p => Ends.Select(b => p.Skeleton * p.Posing.Frames()[b].Origin)).ToArray()));
         }
@@ -150,6 +150,32 @@ public sealed class Pairs
             }
         }
         return (hands, what, feet);
+    }
+
+    /// <summary>
+    /// A pick-up called off <paramref name="at"/> seconds in (below 0: never): at each moment how high the child's feet are, how far off them each of the lead's palms is,
+    /// and how far up they are meant to be (<see cref="Touch.Lifted"/>).
+    /// </summary>
+    public static List<(float At, float Up, float Left, float Right, float Meant)> Lift(string one, string two, float at)
+    {
+        var run = new Pairs("pick up", one, two, true) { _keep = false }; var path = new List<(float, float, float, float, float)>(); bool ended = false; float floor = 0; var child = run._pb; var c = child.Plan.Contact; var j = child.Plan.Joints;
+        float whole = run.Act.In + run.Act.Seconds + run.Act.Out;
+        for (int f = 0; run.Time < (at < 0 ? whole : at + 2); f++)
+        {
+            if (!ended && at >= 0 && run.Time >= at) { ended = true; run.Touch.End(); }
+            if (run.Touch.Done) break;
+            run.Step(); var g = child.Posing.Frames(); var to = child.Skeleton; float s = to.Basis.Scale.X;
+            float sole = MathF.Min((to * g[Bone.FootL]).Origin.Y, (to * g[Bone.FootR]).Origin.Y); if (f == 0) floor = sole;
+            // (Their front and their back, and the thighs: the nearest of it.)
+            float Off(Vector3 palm)
+            {
+                float least = 9;
+                foreach (var q in c.Chest) { int b = c.BoneAt(q); var back = c.OnBack(q.X, q.Y).At; foreach (var of in new[] { q, back }) least = MathF.Min(least, (to * (g[b] * (of - j[b])) - palm).Length()); }
+                return least;
+            }
+            path.Add((run.Time, sole - floor, Off(Palm(run._pa, 1)), Off(Palm(run._pa, -1)), run.Touch.Lifted));
+        }
+        return path;
     }
 
     public static Vector3 Palm(Puppet p, int side)

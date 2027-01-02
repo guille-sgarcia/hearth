@@ -18,6 +18,9 @@ public static class ActFaces
         // (Shut quite, whatever is left of the mood's own.)
         ["kiss"] = new(Smile: 0.30f, BrowUp: 0.18f, Pucker: 0.30f, Lids: 1.3f, Saccades: 0.1f),
         ["kissed"] = new(Smile: 0.42f, BrowUp: 0.34f, Pucker: 0.22f, Lids: 1.3f, Saccades: 0.1f),
+        // (Held, and holding: the eyes shut, each in their own way.)
+        ["held"] = new(Smile: 0.45f, BrowUp: 0.42f, Lids: 1.25f, Saccades: 0.1f),
+        ["holding"] = new(Smile: 0.62f, BrowUp: 0.22f, Lids: 1.25f, Saccades: 0.1f),
         ["tender"] = new(Smile: 0.5f, BrowUp: 0.45f, Lids: 0.18f, Saccades: 0.6f),
         ["smile"] = new(Smile: 0.8f, BrowUp: 0.2f, Lids: 0.08f),
         ["surprise"] = new(BrowUp: 1, Jaw: 0.75f, Pucker: 0.25f, Saccades: 0.4f),
