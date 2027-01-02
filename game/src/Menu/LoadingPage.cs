@@ -113,6 +113,8 @@ public sealed partial class LoadingPage : CanvasLayer
         _words.Now();
     }
 
+    internal int ForcedDraws { get; private set; }
+
     /// <summary>In the middle of work that holds the main thread: draw the page and listen to the window, if that is so many milliseconds ago.</summary>
     public void Between(ulong least = 100)
     {
@@ -121,6 +123,7 @@ public sealed partial class LoadingPage : CanvasLayer
         // (After a long piece the bar catches up at once.)
         Move(Math.Clamp((now - _drawn) / 1000.0, 0.05, 1.5));
         StillOpening.Hear();
+        ForcedDraws++;
         RenderingServer.ForceDraw();
     }
 

@@ -231,10 +231,12 @@ public sealed partial class Preparing : Node
     /// Let the work already in that queue run while we can still redraw the page and
     /// hear the window. The usual checks in Look still decide readiness.
     /// </summary>
-    public static void CatchUp()
+    public static void CatchUp(View.LaneBatches? batches = null)
     {
         if (!BuildingTogether || _now is not { _steps: true } bar || Stopping) return;
-        var until = Time.GetTicksMsec() + 8000;
+        var began = Time.GetTicksMsec();
+        var until = began + 8000;
+        var draws = bar._page.ForcedDraws;
         var task = WorkerThreadPool.AddTask(Callable.From(() => { }), true, "Hearth waits for queued pipelines");
         if (task < 0) return;
         Pending.Add(task);
@@ -244,9 +246,11 @@ public sealed partial class Preparing : Node
             if (!Pending.Contains(task)) break;
             // A worker ahead of us may itself be waiting for the main thread.
             RenderingServer.ForceSync();
+            batches?.PrepareNext();
             bar._page.Between(200);
             Thread.Sleep(5);
         }
+        if (OS.IsStdOutVerbose()) GD.Print($"Preparing: queue wait {Time.GetTicksMsec() - began} ms, {bar._page.ForcedDraws - draws} forced draws, batches ready {batches?.Done}");
         if (Pending.Contains(task) && OS.IsStdOutVerbose()) GD.Print("Preparing: left the pipeline queue to finish beside the game");
     }
 
@@ -283,6 +287,8 @@ public sealed partial class Preparing : Node
         }
         _page.Say("Opening the shutters");
         var began = Time.GetTicksMsec();
+        var frames = Engine.GetProcessFrames();
+        var draws = _page.ForcedDraws;
         // (Twice: what the first round finds the world to need is asked for in the second.)
         for (var round = 0; round < 2; round++)
         {
@@ -297,6 +303,7 @@ public sealed partial class Preparing : Node
             }
             _done++;
         }
+        if (OS.IsStdOutVerbose()) GD.Print($"Preparing: before the street, {Engine.GetProcessFrames() - frames} process frames and {_page.ForcedDraws - draws} forced page draws");
         Making = false;
         _aside?.QueueFree();
         Through();
