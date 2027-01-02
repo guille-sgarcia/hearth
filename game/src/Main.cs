@@ -368,7 +368,11 @@ public partial class Main : Node3D
             _bench = new Bench(new Bench.Hooks { Session = _session, People = _people, Camera = _camera, View = _view, Air = _air, Look = (at) => _lookAt = at }, bench, benchShots, benchStops, benchFrames) { EffectCosts = benchEffects, Tries = benchTries, Moves = benchMoves };
             AddChild(_bench);
         }
-        ApplyPicture(picture);
+        // Preparing already applied this picture before the first draw. Setting the
+        // shadow filters again would clear pipelines the workers have just made.
+        if (preparing == null) ApplyPicture(picture);
+        else Hearth.Hud.Glass.Pane.Follow();
+        Preparing.CatchUp();
         bool Loading() => !_view.Batches.Done || _view.Materials.Flora is { Done: false } || PeopleView.Pending > 0 || _people.BuildQueue > 0;
         _hud.Loading = Loading;
         _hud.Unseen = () => _preparing != null || _waitingForDay;

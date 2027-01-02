@@ -219,6 +219,30 @@ public sealed partial class Preparing : Node
         bar._page.Between(Needed ? 30ul : 100);
     }
 
+    /// <summary>On the first start, the street and its pipelines are being built together.</summary>
+    static bool BuildingTogether => Making && !Ahead;
+
+    /// <summary>The first batch of pipelines is ready and the street is still off screen.</summary>
+    internal static bool Joining => BuildingTogether && _now is { _joining: true };
+    bool _joining;
+
+    /// <summary>
+    /// When a frame releases temporary shaders the engine waits for their pipelines.
+    /// Let the work already in that queue run while we can still redraw the page and
+    /// hear the window. The usual checks in Look still decide readiness.
+    /// </summary>
+    public static void CatchUp()
+    {
+        if (!BuildingTogether || _now is not { _steps: true } bar) return;
+        var task = WorkerThreadPool.AddTask(Callable.From(() => { }), true, "Hearth waits for queued pipelines");
+        while (!WorkerThreadPool.IsTaskCompleted(task))
+        {
+            bar._page.Between(200);
+            Thread.Sleep(5);
+        }
+        WorkerThreadPool.WaitForTaskCompletion(task);
+    }
+
     /// <summary>
     /// All of it stands. The first picture of it would wait for whatever is not made yet, so nothing of it is drawn before that is (<see cref="LookAside"/>):
     /// the bar goes on until the workers are through. Then, at a first start on Windows and Linux, until the picture runs smoothly.
@@ -241,6 +265,12 @@ public sealed partial class Preparing : Node
         {
             for (var i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             await Workers();
+            // Give the HUD its first draw in the second round, while 3D is still off.
+            if (round == 0 && BuildingTogether)
+            {
+                _joining = true;
+                GetViewport().CanvasCullMask = uint.MaxValue;
+            }
             _done++;
         }
         Making = false;
