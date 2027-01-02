@@ -152,7 +152,7 @@ def bakery():
     s.ceiling(s.finish('Ceiling_bakery', 'f6f1e4'))
     s.node('ceiling_beams')
     for z in (-1.6, .1, 1.5): s.b('@dark', -X+.11, X-.11, CEILING-.12, CEILING, z-.06, z+.06, .01)
-    for x, z in ((1.05, -.25), (1.05, .85), (-1.45, .2)): s.pendant(x, z, 1.92, green)
+    for x, z in ((1.05, -.25), (1.05, .85), (-1.45, .2)): s.pendant(x, z, 2.2, green)
 
     # ---- the oven: brick, an arched mouth with the fire behind it, its breast narrowing to the flue
     s.node('in_oven')
@@ -182,13 +182,16 @@ def bakery():
             s.b('93503d', min(x, .42 if x > 0 else -.42), max(x, .42 if x > 0 else -.42), 1.06+.4*sin(t)-.06, 1.37, 1.625, 1.66)
     for d in (-1, 1): s.b('cf8c70', d*.475-.078, d*.475+.078, .87, 1.06, 1.555, 1.645, .008)
     s.b('dcd2bb', -1.02, 1.02, 1.62, 1.69, 1.53, 2.59, .014)
+    # Carry the brickwork up from the oven to the overhead part of the flue.
+    throat = 2.2
+    s.b('c27a5e', -.93, .93, 1.69, throat, 1.81, 2.59, 0, brick)
     def narrow(x, y, z):
-        t = y/(CEILING-1.69)+.5
+        t = y/(CEILING-throat)+.5
         return (x*(1-.55*t), y, .39-(.39-z)*(1-.3*t)), 1
     # (It goes with the roof, or it hides the room from behind; the slab under it closes the oven then, the flue's mouth in it.)
     s.b('93503d', -.34, .34, 1.69, 1.702, 2.02, 2.46, .004); s.b('191a1b', -.27, .27, 1.7, 1.706, 2.08, 2.4)
     s.node('roof_breast')
-    s.box(brick, 'c27a5e', 0, (CEILING+1.69)/2, 2.2, 1.86, CEILING-1.69, .78, 0, 0, narrow)
+    s.box(brick, 'c27a5e', 0, (CEILING+throat)/2, 2.2, 1.86, CEILING-throat, .78, 0, 0, narrow)
     s.group = s.groups['in_oven']
     # An iron door folded back flat against the brick, a thermometer, a log store under the hearth.
     s.turned('3a424a', -.77, 1.07, 1.585, .32, .38, .022, .08, .01, 'ShopMetal')
@@ -737,8 +740,8 @@ def reading_room():
     s.ceiling(s.finish('Ceiling_reading-room', 'f6f1e4'))
     s.node('ceiling_lamps')
     for x, z in ((1.75, -.725), (1.75, 1.275), (-1.95, .5)):
-        s.pipe('3a424a', [(x, 2.2, z), (x, CEILING, z)], .01, 6); s.lathe(brass, x, 2.19, z, [(.07, 0), (.05, .05), (0, .06)], 14, 'ShopMetal')
-        s.lathe('ffe9bd', x, 1.97, z, [(0, 0), (.09, .03), (.14, .1), (.125, .18), (.065, .225)], 18, lit)
+        s.pipe('3a424a', [(x, 2.43, z), (x, CEILING, z)], .01, 6); s.lathe(brass, x, 2.42, z, [(.07, 0), (.05, .05), (0, .06)], 14, 'ShopMetal')
+        s.lathe('ffe9bd', x, 2.2, z, [(0, 0), (.09, .03), (.14, .1), (.125, .18), (.065, .225)], 18, lit)
 
     # ---- the class: a lectern, a board on wheels behind whoever teaches, four at two long desks
     s.node('in_lectern')
@@ -999,13 +1002,13 @@ def ellison_stall():
     # The hood over the pots: from the room seen from above it would be all there is.
     s.node('roof_hood')
     def narrow(x, y, z):
-        t = y/.62+.5
+        t = y/.30+.5
         return (x*(1-.45*t), y, .36-(.36-z)*(1-.4*t)), 1
-    s.box('ShopMetal', 'b98654', -1.4, 2.25, 2.22, 1.96, .62, .72, 0, 0, narrow); s.b('a5724a', -2.4, -.4, 1.88, 1.95, 1.85, 2.59, .01, 'ShopMetal')
+    s.box('ShopMetal', 'b98654', -1.4, 2.41, 2.22, 1.96, .30, .72, 0, 0, narrow); s.b('a5724a', -2.4, -.4, 2.2, 2.27, 1.85, 2.59, .01, 'ShopMetal')
     s.ceiling(s.finish('Ceiling_ellison-stall', 'f6f1e4'))
     s.node('ceiling_beams')
     for z in (-1.3, 1.2): s.b('@dark', -X+.11, X-.11, CEILING-.12, CEILING, z-.06, z+.06, .01)
-    for x, z in ((-2.05, -.45), (-.95, -.45), (1.4, .6), (2.1, -1.65)): s.pendant(x, z, 1.98, '8d3b35', .17)
+    for x, z in ((-2.05, -.45), (-.95, -.45), (1.4, .6), (2.1, -1.65)): s.pendant(x, z, 2.2, '8d3b35', .17)
 
     # ---- the counter, its keeper behind it and the street before
     s.node('in_counter')
