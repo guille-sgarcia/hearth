@@ -137,6 +137,7 @@ public static class Acts
 
         // ---- at work, and out in the lane
         new("shift", "focus", new[] { M("sort"), M("write standing", 0.6, "pen", "paper") }) { Asides = new[] { A("look up", "", 2), A("reach out", "", 2), A("wipe brow", "effort"), A("stretch", "yawn", 0.5) }, Every = 8 },
+        new("bake", "focus", new[] { M("sort", 3), M("load") }) { Asides = new[] { A("reach out", "focus", 2), A("wipe brow", "effort", 2), A("look up", "smile") }, Every = 7 },
         // (Each trade of the lane at its own bench: the view has them stand up to it.)
         new("harbor", "focus", new[] { M("write standing", 1, "pen", "paper") }) { Asides = new[] { A("look up", "", 2), A("scratch head", "puzzle"), A("nod", "") }, Every = 7 },
         new("bakery", "effort", new[] { M("knead", 1, "dough") }) { Asides = new[] { A("wipe brow", "effort"), A("huff", "") }, Every = 10 },

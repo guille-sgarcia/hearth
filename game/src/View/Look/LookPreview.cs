@@ -85,17 +85,14 @@ public partial class LookPreview : Node3D
         MaterialVariants.Watch(GetTree());
         var city = GD.Load<PackedScene>("res://models/cinder-lane.glb").Instantiate<Node3D>();
         city.Name = "CinderLane";
+        WorkplaceShells.Place(city);
         ClubShell.Place(city);
         AddChild(city);
-        var shells = new Node3D { Name = "WorkplaceShells" };
-        AddChild(shells);
-        WorkplaceShells.Place(shells);
         _camera = new OrbitCamera { Name = "Camera" };
         _lane = new LaneView(_state, city, _air, _camera) { ProcessPriority = -10 };
         var clock = System.Diagnostics.Stopwatch.StartNew();
         AddChild(_lane);
         GD.Print($"[look] lane ready in {clock.ElapsedMilliseconds} ms");
-        _lane.Batches.Also(shells);
         AddChild(_camera);
         _camera.Current = true;
         _season = new SeasonLook(_lane.Materials);

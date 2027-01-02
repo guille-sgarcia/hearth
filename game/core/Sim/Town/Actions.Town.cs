@@ -39,7 +39,7 @@ public static partial class Actions
             return;
         }
         var label = item.Title;
-        var reach = WeddingReception.Place(world, item, agent) != null ? 0.3 : 0.9;
+        var reach = WeddingReception.Place(world, item, agent) != null || item.Kind == "school" ? 0.3 : 0.9;
         if (!stay && (JsMath.Hypot(spot!.X - agent.X, spot.Z - agent.Z) > reach || JsMath.Hypot(item.X - agent.X, item.Z - agent.Z) > item.Radius + 0.6))
         {
             var walk = Followup.Idle($"To {Happenings.Named(world, item)}");

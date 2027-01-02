@@ -1,0 +1,96 @@
+{
+  "class": "building",
+  "source": "art/fittings/shops.py",
+  "stem": "shells/clinic",
+  "contacts": {
+    "floor": [
+      0,
+      0,
+      -2.9
+    ],
+    "doorway": [
+      0,
+      0.06,
+      -2.7
+    ],
+    "stool": [
+      0.4,
+      0.47,
+      0.45
+    ],
+    "desk edge": [
+      0.72,
+      0.75,
+      0.45
+    ],
+    "couch": [
+      -2.67,
+      0.7,
+      0.2
+    ],
+    "patient chair": [
+      1.08,
+      0.46,
+      -0.71
+    ]
+  },
+  "moving_parts": [
+    "path_front",
+    "w_w_base",
+    "w_w_upper",
+    "w_w_bars",
+    "w_w_glass",
+    "w_e_base",
+    "w_e_upper",
+    "w_e_bars",
+    "w_e_glass",
+    "w_n_base",
+    "w_n_upper",
+    "w_n_bars",
+    "w_n_glass",
+    "w_s_base",
+    "w_s_upper",
+    "w_s_bars",
+    "w_s_glass",
+    "w_s_case",
+    "door_l",
+    "door_l_glass",
+    "door_r",
+    "door_r_glass",
+    "front_name",
+    "front_boxes",
+    "front_canopy",
+    "front_sign",
+    "yard_rail",
+    "roof_main",
+    "roof_vent",
+    "ceiling_slab",
+    "ceiling_lamps",
+    "in_desk",
+    "goods_desk",
+    "in_seats",
+    "in_scales",
+    "in_couch",
+    "w_w_curtain",
+    "w_w_hung",
+    "in_counter",
+    "goods_counter",
+    "in_files",
+    "in_cabinet",
+    "goods_store",
+    "in_panes",
+    "goods_cabinet",
+    "w_n_hung",
+    "in_waiting",
+    "goods_waiting",
+    "in_leaflets",
+    "in_wheelchair",
+    "in_trolley",
+    "goods_trolley",
+    "goods_listen",
+    "goods_rugs",
+    "w_w_blind",
+    "w_e_hung"
+  ],
+  "far": "HomeCopies"
+}

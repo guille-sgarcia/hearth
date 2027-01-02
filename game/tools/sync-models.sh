@@ -15,7 +15,7 @@ mkdir -p "$dst"
 for f in cinder-lane.glb furniture.glb garage.glb driveway.glb person.glb human.bin; do
   newer "$src/$f" "$dst/$f"
 done
-# Workplace shells past the baked lane (clinic, reading room), authored in art/sculta.
+# The workplaces and the club that are buildings of their own, from art/fittings.
 mkdir -p "$dst/shells"
 newer "$src/shells/"*.glb "$dst/shells/"
 mkdir -p "$dst/props"

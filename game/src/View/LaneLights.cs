@@ -78,6 +78,12 @@ public sealed class LaneLights
                         omni.OmniRange = 7.5f;
                         lamp = new Lamp { Light = omni, Kind = "work", Structure = structure, Full = 1.2f, Same = 2.5f, Falloff = 1.4f, Gentlest = LampView.Overhead };
                         break;
+                    case "fire":
+                        // An oven's or a stove's mouth: near, low, without a shadow.
+                        omni.LightColor = new Color("#ff8a3c");
+                        omni.OmniRange = 2.6f;
+                        lamp = new Lamp { Light = omni, Kind = "fire", Structure = structure, Full = 1.5f };
+                        break;
                     case "hall":
                         // One for a long room, wide and without a shadow: several with one each cost more and left the middle dark.
                         omni.LightColor = new Color("#ffdcb8");
@@ -162,12 +168,15 @@ public sealed class LaneLights
             foreach (var door in structure.Doors)
             {
                 if (structure.Plan.Size == Vector2.Zero) continue;
+                // (A pair of doors has one pair of lamps.)
+                var pair = structure.Doors.Count == 2;
+                if (pair && door != structure.Doors[0]) continue;
                 // The door's own frame: it stands in the wall on the street side; out is away from the plan's centre.
                 var at = door.GlobalPosition;
                 var north = Mathf.Abs(at.Z - structure.Plan.Position.Y) > Mathf.Abs(at.Z - structure.Plan.End.Y);
                 var outZ = north ? 1f : -1f;
                 // The door node sits at the hinge; the opening's middle is about half a leaf along +x.
-                var middle = (at + door.GlobalBasis.X.Normalized() * 0.52f).X;
+                var middle = pair ? (at.X + structure.Doors[1].GlobalPosition.X) / 2 : (at + door.GlobalBasis.X.Normalized() * 0.52f).X;
                 foreach (var side in new[] { -1.18f, 1.18f })
                 {
                     var fixture = new Node3D { Name = "Sconce" };
@@ -234,6 +243,7 @@ public sealed class LaneLights
             {
                 "bed" => 1f,
                 "work" => 0.55f + dark * 0.45f,
+                "fire" => 0.25f + dark * 0.75f,
                 "hall" => 0.3f + dark * 0.7f,
                 // The web build's 0.6 + dark * 11: a faint glow by day, full at night. (By day it lights little and costs every pixel in the room.)
                 "" => 0.05f * (PictureSettings.Recipe.DayLamps ? 1 : Mathf.Clamp(dark * 20, 0, 1)) + dark * 0.95f,

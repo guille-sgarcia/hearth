@@ -105,6 +105,7 @@ public sealed partial class LaneBatches
         if (_toRead.Any((next) => next.Room == room)) return;
         _read.Remove(room);
         var (few, whole) = into;
+        var paint = HomeCopies.Painted;
         People.Quiet.Pool();
         Beside.Run(Task.Run(() =>
         {
@@ -112,7 +113,7 @@ public sealed partial class LaneBatches
             ImporterMesh Joined(HomeCopies.Gathered part)
             {
                 var mesh = new ImporterMesh();
-                mesh.AddSurface(Mesh.PrimitiveType.Triangles, part.Arrays(), null, null, HomeCopies.Painted);
+                mesh.AddSurface(Mesh.PrimitiveType.Triangles, part.Arrays(), null, null, paint);
                 mesh.GenerateLods(60, 25, new Godot.Collections.Array());
                 return mesh;
             }

@@ -73,7 +73,7 @@ public static class HomeCopies
         or "town-cab" or "town-patrol" or "bathroom/shower-stall" or "table" or "dining/dining-chair" or "television" or "living/television"
         or "club/bar" or "club/bike" or "club/board" or "club/cooler" or "club/desk" or "club/dumbbells" or "club/lockers" or "club/mat"
         or "club/press" or "club/pullup" or "club/punchbag" or "club/shower" or "club/sofa" or "club/treadmill"
-        or "shells/bellows-club"
+        or "shells/bellows-club" or "shells/bakery" or "shells/clinic" or "shells/reading-room" or "shells/ellison-stall"
         // (Held while something is done with them: <see cref="AddHeld"/>.)
         or "acts/apple" or "acts/barbell" or "acts/camera" or "acts/chessman" or "acts/dough" or "acts/dumbbell" or "acts/griddle" or "acts/handcuffs" or "acts/lap-towel" or "acts/laundry" or "acts/lowered-trousers" or "acts/notepad" or "acts/paddle" or "acts/pot" or "acts/sample-card" or "acts/sprigs" or "acts/swab";
 
@@ -213,7 +213,7 @@ public static class HomeCopies
     /// </summary>
     static (ArrayMesh Whole, ArrayMesh Few)? Join(Node3D root, List<MeshInstance3D> meshes, string stem)
     {
-        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink" or "shells/bellows-club" || stem.StartsWith("club/");
+        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink" || stem.StartsWith("shells/") || stem.StartsWith("club/");
         // Compatibility multiplies the sampled diffuse tile by the raw vertex
         // channel in display space. Only the original vertex paint is linear.
         bool display = matching && RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";

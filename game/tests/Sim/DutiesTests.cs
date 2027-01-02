@@ -66,7 +66,8 @@ public class DutiesTests
         world.Control!.Interact = true;
         SimLoop.Simulate(world, 0.05);
         Assert.Equal("shift", player.Action?.Type);
-        Assert.True(Actions.QueueWalk(world, player, player.X + 6, player.Z, player.Story ?? 0).Ok);
+        // (Out to the walk before the door.)
+        Assert.True(Actions.QueueWalk(world, player, player.X, 1.6, player.Story ?? 0).Ok);
         SimLoop.Simulate(world, 0.25);
         Assert.NotEqual("shift", player.Action?.Type);
         var before = player.Money;

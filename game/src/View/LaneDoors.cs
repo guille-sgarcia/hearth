@@ -26,6 +26,8 @@ public sealed class LaneDoors
         public required Node3D Node;
         public required string Structure;
         public float Rest;
+        /// <summary>-1 for the leaf of a pair that hangs on the other side, and so turns the other way.</summary>
+        public float Hand = 1;
         public float Angle;
         public float Speed;
         public AnimatableBody3D? Body;
@@ -50,7 +52,7 @@ public sealed class LaneDoors
     {
         foreach (var node in lane.Doors)
         {
-            var door = new Door { Node = node, Structure = HearthMeta.Structure(node), Rest = node.Rotation.Y };
+            var door = new Door { Node = node, Structure = HearthMeta.Structure(node), Rest = node.Rotation.Y, Hand = HearthMeta.Num(node, "hearth_hand") == -1 ? -1 : 1 };
             door.Body = MakeBody(node);
             _doors.Add(door);
         }
@@ -135,7 +137,7 @@ public sealed class LaneDoors
             else if (door.Open && door.Angle > -0.04f && !door.Opening) { door.Open = false; Moved?.Invoke(at, false); }
             (door.Angle, door.Speed) = Swing(door.Angle, door.Speed, target, dt);
             var r = door.Node.Rotation;
-            door.Node.Rotation = new Vector3(r.X, door.Rest + door.Angle, r.Z);
+            door.Node.Rotation = new Vector3(r.X, door.Rest + door.Angle * door.Hand, r.Z);
         }
     }
 }
