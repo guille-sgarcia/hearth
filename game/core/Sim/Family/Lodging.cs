@@ -113,7 +113,12 @@ public static class Lodging
             if (agent.Role == "player" || Why(world, agent) is not { } why) continue;
             if (Life.Hash(world, agent.Id, "leave", world.Clock.Day) > (why == "crowded" ? 0.6 : 0.22)) continue;
             // (Out of the played household nobody goes, unless the player has said so: "own_place" asks.)
-            if (LifeGoals.Played(world, agent)) { Director.Start(world, "own_place", agent.Id); continue; }
+            if (LifeGoals.Played(world, agent))
+            {
+                // Give the household a chance to answer before another mover or newcomer takes the house.
+                if (Director.Start(world, "own_place", agent.Id)) return true;
+                continue;
+            }
             Settle(world, agent, empty[0], true);
             return true;
         }
