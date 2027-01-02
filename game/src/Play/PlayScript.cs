@@ -934,6 +934,7 @@ public partial class PlayScript : Node
     /// <summary>
     /// <c>given need ID NAME VALUE</c> (hunger, energy, social, purpose, fun, hygiene) · <c>given purse MARKS</c> of the
     /// played household · <c>given arrears MARKS</c> · <c>given at ID x,z</c> · <c>given use ID OBJECT OFFER</c> · <c>given
+    /// floor ID</c>, to lie down on it at home, as without a bed · <c>given gone OBJECT</c>, a piece taken out of the world · <c>given
     /// guest ID</c>, come to the played person's door · <c>given bond ID AMOUNT</c>, friendship with the played person ·
     /// <c>given touch ID ID KIND</c>, two bodies put to a touch · <c>given post ID x,z[,yaw] [x,z]</c>, stood there (and walking to there), whatever the
     /// sim has them at · <c>given face ID EMOTION</c> · <c>given fond ID ID KIND</c>, a fond talk that goes with that touch ·
@@ -1055,6 +1056,8 @@ public partial class PlayScript : Node
                     var result = Actions.QueueUse(world, who, w[2], w[3]);
                     return result.Ok ? null : result.Reason;
                 }
+                case "floor" when Who(w[1]) is { } who: Actions.BeginIntent(world, who, new Intent { Type = "sleep", OfferId = Makeshift.FLOOR_ID }); return null;
+                case "gone": return world.Objects.RemoveAll((o) => o.Id == w[1]) > 0 ? null : "no such piece";
                 case "guest" when Who(w[1]) is { } who:
                 {
                     if (Hearth.Core.Sim.Layout.StructureById(me.HomeChunkId) is not { } house) return "no house";

@@ -70,8 +70,10 @@ someone pressed against a wall for hours. When the soak says "stuck", look at th
 
 - A wall 0.22 m thick on the edge of a grid cell touches neither cell's centre, so routes in an adopted house went through
   it (`Grid.WallBetween`), and someone in a blocked cell was started from the nearest free one, even outdoors (`NearestFreeFrom`).
-- A cell no body fits in was dear, not shut (`Grid.Squeezes`), and one where a body fits only off the centre was aimed at by its
+- A cell no body fits in was dear, not shut, and one where a body fits only off the centre was aimed at by its
   centre (`Actions.Roomy`).
+- A cell counted as open when a body fits somewhere in it, though only at one end: the way between a placed sink and the wall was
+  tried until the net ended it. Now a body has to get from the side it came in by to the side it leaves by (`Grid.GoesThrough`).
 - On waking, a bench or a shift left somewhere else was taken up again: a person was put on a bench across the lane, still marked
   as upstairs, or worked a shift in a bedroom, in everyone's way (`Actions.Commit`).
 - A walk to a happening is weighed again every three minutes and began afresh each time, by way of the walker's own door, so
@@ -80,6 +82,8 @@ someone pressed against a wall for hours. When the soak says "stuck", look at th
 
 - Someone creeping sideways along a corner was always a hair nearer, so no way round was looked for (`Actions.ProgressGo`: a
   tenth of the step at least).
+- Out of sight at night, whoever is not in bed chooses afresh on the hour, and a long walk home to eat was dropped each time
+  (`Away.CatchUpDay`): someone hungry on the way to a meal is let get there.
 - Not every "stuck" is a walk that is blocked. The soak looks once an hour, and someone going to and fro can be at the same
   spot each time. Replay the save made before it, a substep at a time. Nia, exhausted in a house with no bed, had every wash
   broken off for being exhausted; Mira went from one empty friend's house to the other; a stranger asked to a party was turned
@@ -99,14 +103,13 @@ work. Nobody is moved, and the player's person is left alone. A use means someth
 
 `Makeshift`: with no bed at home that can be reached and is not slept in, the sofa, else a chair, else the floor. Energy stops
 at 80, 65 and 55, and the mood says why. The player finds the first two on the piece's own menu.
+On the floor they lie where the whole body has room (`Makeshift.LyingRoom`). `no-bed.txt` takes stills of a chair and the floor.
 
 A load puts the house's own pieces where the shell has them without anyone letting go (`BuildLife.SyncBuiltins`, `loading`).
 
 ## Known faults
 
-- Placed furniture can leave a gap that each grid cell passes and a body does not (between a sink and the wall in Ash House,
-  seed 17 at 8.9,5.2): the way through it is tried until the net ends it.
+- Two people standing idle in a passage someone needs still stop them until the net does (seed 17, in Ash House's kitchen).
 - In a soak a played person once began the orchard's shift in the street, how is not known. An arrival now has to be at the workplace.
-- For one step after a purse is spent from late in it, the money shown is the old amount; the next step puts it right.
 - `first-hour.txt` has no shift in it.
 - `--pick=raised` (it runs `--headless` with `--build="adopt;done"`): a click at the middle of the plant goes past it to the floor.

@@ -156,6 +156,8 @@ public static class Live
             return null;
         if (agent.Channels?.Hands is { Verb: "eat", From.Kind: "food" }) return "plate";
         var action = agent.Action;
+        // (Lying on the floor asleep, the plate they had carried is put aside.)
+        if (action is { Type: "linger", Verb: "sleep" }) return null;
         if (action?.Type == "use")
         {
             if (action.Clip == "read") return "book";

@@ -6,6 +6,12 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Routes that fit, and nights without a bed (`game/`), 2 Jan 2027
+
+- **Routes:** a route only goes where a body gets all the way through (`Grid.GoesThrough`). In a crowded Ash House kitchen 336 of 2,832 routes had a gap too narrow to pass, and people stopped at it; now none do.
+- **No bed:** whoever sleeps on the floor finds room for the whole body and holds no plate; asleep in a chair, their eyes are shut. Script: `scripts/no-bed.txt`.
+- **Also:** somebody hungry and on the way to a meal at night is not turned round on the hour; the money shown is right at once when two purses are put together.
+
 ## Plants and furniture (25 Dec 2026)
 
 - **Plants:** six species of tree with branches, leaves, blossom, autumn colour and bare winter crowns; clipped hedges, bushes, flower beds, ivy and roses on eleven walls; birds, butterflies, fireflies and falling leaves. The street view on High gains 30k triangles and 19 draws and loses 34k shadow triangles. `--flora=off` leaves them out. Notes: `docs/swarm/PLANTS.md`.

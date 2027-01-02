@@ -883,6 +883,8 @@ public static partial class Life
                     leases = leases.Select((lease) => lease.OccupantHouseholdId == src.Id ? lease with { OccupantHouseholdId = null } : lease).ToList();
                 }
                 world.Economy = world.Economy with { Households = homes, Leases = leases };
+                // (Two purses put together show on everybody's own figure at once.)
+                if (Rhythm.On(world)) Link.MirrorPurse(world);
             }
         }
         foreach (var person in world.BondCity?.People ?? new List<Hearth.Core.Relationships.Person>())

@@ -748,7 +748,13 @@ public partial class PeopleView : Node3D
                 (x, z) = person.LieOn(bed.Shape, floor, bed.Duvet != null);
                 yaw = bed.Shape.Yaw;
             }
-            else person.BedHeight = place.Seat;
+            else
+            {
+                // On the bare floor: curled up on one side, the head on an arm. (The last bed's length and cover were kept.)
+                person.BedHeight = place.Seat;
+                person.Puppet.PillowRise = 0.08f;
+                (person.Puppet.Posing.Covered, person.Puppet.Posing.LegRoom) = (false, 0.5f);
+            }
         }
         if (OnFloor.TryGetValue(rig.Id, out bool down) && down) (place.Kind, place.Seat) = (PoseKind.Sit, Little.FloorSeat);
         rig.Home = (new Vector2(x, z), yaw, place.Kind);
@@ -827,7 +833,9 @@ public partial class PeopleView : Node3D
         // The face and the carriage: the sim's emotion, a reaction to a fresh memory.
         var strength = agent.EmotionStrength > 0 ? (float)agent.EmotionStrength
             : FaceMap.StrengthFrom(agent.Emotion, (float)agent.Hunger, (float)agent.Energy, (float)agent.Social, (float)agent.Purpose, (float)agent.Fun, (float)agent.Hygiene, (float)agent.Comfort);
-        person.Mood = Felt.TryGetValue(agent.Id, out var felt) ? FaceMap.For(felt, 1) : FaceMap.For(agent.Emotion, strength);
+        // (Asleep on a seat, eyes shut and the head sunk: only lying down did that, and they sat and stared all night.)
+        person.Mood = place.Sleeping && person.Kind == PoseKind.Sit ? FaceMap.Table["asleep"] with { Droop = 1, Slump = 1 }
+            : Felt.TryGetValue(agent.Id, out var felt) ? FaceMap.For(felt, 1) : FaceMap.For(agent.Emotion, strength);
         if (agent.MemoryStamp > rig.MemoryStamp)
         {
             // (The first sight of someone is not news.)
