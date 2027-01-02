@@ -380,6 +380,10 @@ for y0, y1 in ((.40,1.02), (1.12,2.15)): put(GLASS, 'd6e8ec', -.62, .605, y0, y1
 
 if __name__ == '__main__':
     path = 'public/models/shells/bellows-club.glb'
+    # Each wall and floor draws in its base colour or tile. Only the shingles also appear
+    # after another surface (on the vent), so Godot keeps their individual shades.
+    for material in (SLAB, OAK, RUBBER, TILE, SIDING, PLASTER, TRIM, GLASS, MIRROR, DECOR):
+        p.first(material)
     p.save(path, {'hearth_kind': 'floor'}, 'building')
     # The lane reads an untextured colour as it was picked on a screen (LaneMaterials), so it is written down that way.
     raw = (ROOT/path).read_bytes()
