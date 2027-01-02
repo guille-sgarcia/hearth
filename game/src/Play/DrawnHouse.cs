@@ -414,7 +414,7 @@ public sealed partial class DrawnHouse
         }
         var ease = closed && OverLane ? 1f : 1f - Mathf.Exp(-dt * 9f);
         var lowered = new HashSet<string>();
-        var open = OverLane ? model.AdoptedStructureId is { } lot && _view.Cutaway.OpenRoof == lot : inside && mode != WallMode.Up;
+        var open = !closed && (OverLane ? model.AdoptedStructureId is { } lot && _view.Cutaway.OpenRoof == lot : inside && mode != WallMode.Up);
         // (The roofs first: what hangs from a ceiling goes by them.)
         foreach (var piece in _pieces)
         {
@@ -438,7 +438,8 @@ public sealed partial class DrawnHouse
                 visible = mode != WallMode.Down && !piece.Partition && normal.Dot(eye - node.GlobalPosition) >= 0;
             if (node.Visible != visible) node.Visible = visible;
             // What hangs from a ceiling is off with it: a lamp in the air over the open rooms hides what is under it.
-            if (piece.Overhead && visible && piece.Hanging == open) Hang(node, piece.Hanging = !open);
+            var hanging = !(visible && open);
+            if (piece.Overhead && piece.Hanging != hanging) Hang(node, piece.Hanging = hanging);
             // Out of physics too, or a click would land on the hidden floor overhead.
             var process = above ? Node.ProcessModeEnum.Disabled : Node.ProcessModeEnum.Inherit;
             if (node.ProcessMode != process) node.ProcessMode = process;
@@ -498,6 +499,13 @@ public sealed partial class DrawnHouse
     {
         foreach (var node in BuildKit.Walk(lamp))
             if (node != lamp && node is GeometryInstance3D or CollisionObject3D && ((Node3D)node).Visible != shown) ((Node3D)node).Visible = shown;
+    }
+
+    static bool IsHanging(Node3D lamp)
+    {
+        foreach (var node in BuildKit.Walk(lamp))
+            if (node != lamp && node is GeometryInstance3D or CollisionObject3D && !((Node3D)node).Visible) return false;
+        return true;
     }
     /// <summary>The colour the lane's own cut walls take, so a stub among them matches (the walls' paint is a surface override).</summary>
     static void Tint(Node3D wall, bool cut)
@@ -572,7 +580,7 @@ public sealed partial class DrawnHouse
             // openings only if the entire segment still lies under the lane roof.
             indoors |= wall != null && Hearth.Core.Sim.BuildLife.InteriorPartition(wallId) &&
                 UnderRoof(wall.A) && UnderRoof(wall.B);
-            _pieces.Add(new Piece(node, kind, story, wallId, partition, indoors, (float)(wall?.Height ?? 2.4), wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B)) { Mount = mount, Overhead = overhead });
+            _pieces.Add(new Piece(node, kind, story, wallId, partition, indoors, (float)(wall?.Height ?? 2.4), wall == null ? 0 : (float)Geom.Dist(wall.A, wall.B)) { Mount = mount, Overhead = overhead, Hanging = !overhead || IsHanging(node) });
         }
     }
 
