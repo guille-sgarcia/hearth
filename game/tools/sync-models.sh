@@ -20,6 +20,19 @@ mkdir -p "$dst/shells"
 newer "$src/shells/"*.glb "$dst/shells/"
 mkdir -p "$dst/props"
 newer "$src/props/." "$dst/props/"
+# Give the generated copy its screen material at import. Godot fills in the
+# other defaults and caches the result even when only the script changes.
+laptop="$dst/props/study/laptop.glb.import"
+if [[ "$here/tools/laptop.gd" -nt "$laptop" ]] || ! grep -qF 'import_script/path="res://tools/laptop.gd"' "$laptop"; then
+  cat > "$laptop" <<'EOF'
+[remap]
+importer="scene"
+type="PackedScene"
+
+[params]
+import_script/path="res://tools/laptop.gd"
+EOF
+fi
 # The building kit (src/building/assets): walls, roofs, openings, stairs, floors and the pieces
 # build mode places. Copied whole so a new kit file needs no change here.
 mkdir -p "$dst/building"
