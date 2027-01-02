@@ -416,6 +416,7 @@ public class TellsTests : IDisposable
         // Before their eyes: to them, and after them.
         (them.X, them.Z, them.Story) = (10.5, 8, 0);
         Assert.Equal(new Believed.Spotted(10.5, 8, 0, null), Believed.Seek(world, who));
+        Assert.Null(Believed.Out(world, who));
         // With dark stories off, always.
         (them.X, them.Z) = (home.X, home.Z);
         Crime.SetDark(world, "off");
@@ -553,6 +554,50 @@ public class TellsTests : IDisposable
         all.AddRange(Hearth.Core.Creator.CreatorDraft.NeighboursOf(world, me.HouseholdId).Select((person) => $"knows {person}"));
         if (PoliceDay.View(world) is { } duty) all.AddRange(duty.Choices.Select((choice) => $"duty {choice.Label} {choice.Detail}"));
         return all.Order(StringComparer.Ordinal).ToList();
+    }
+
+    [Fact]
+    public void OnlyPeoplePresentCanSeeOrBeSeenBetweenSightingRecords()
+    {
+        var world = CrimeSample.Lane();
+        Crime.SetDark(world, "everyone");
+        (world.Clock.Day, world.Clock.Minute) = (4, 16 * 60 + 5);
+        var me = Player(world);
+        var mate = world.Agents.First(a => a != me && Grown.Is(a));
+        Life.Relocate(world, mate, me.HouseholdId);
+        var guest = world.Agents.First(a => a.HouseholdId != me.HouseholdId && Grown.Is(a));
+        foreach (var eye in world.Agents.Where(a => a.HouseholdId == me.HouseholdId))
+            (eye.X, eye.Z) = (60, 0);
+        (mate.X, mate.Z, guest.X, guest.Z) = (10, 8, 11, 8);
+        var state = Crime.StateOf(world);
+        state.SeenBy = me.HouseholdId;
+        var last = Life.Now(world) - 400;
+        foreach (var id in new[] { mate.Id, guest.Id })
+        {
+            state.LastSeen[id] = last;
+            state.LastSpot[id] = new SeenSpot { X = 26, Z = -4 };
+        }
+
+        // Only the housemate can see the guest. Reading a card must not write a sighting.
+        Assert.Null(Believed.Out(world, guest.Id));
+        Assert.Equal(last, state.LastSeen[guest.Id]);
+        var dead = Dead(world, mate.Id);
+        Assert.Null(Believed.In(dead, () => Believed.Out(dead, guest.Id)));
+        Assert.Equal(last, Crime.StateOf(dead).LastSeen[guest.Id]);
+        Assert.Equal(26, Crime.StateOf(dead).LastSpot[guest.Id].X);
+        // The saved copy never supplies a new sighting or a position to follow.
+        Assert.Equal(26, Believed.In(dead, () => Believed.Seek(dead, guest.Id))!.X);
+        dead.Clock.Minute += 400;
+        Assert.StartsWith("Last seen", Believed.In(dead, () => Believed.Out(dead, guest.Id)));
+        Assert.NotNull(Believed.In(dead, () => Believed.Seek(dead, guest.Id))!.Line);
+
+        // Coming home sees the live housemate immediately, never their saved copy.
+        foreach (var lane in new[] { world, dead }) (Player(lane).X, Player(lane).Z) = (9, 8);
+        string? Missing(World lane) => Seen(lane, Player(lane)).Members.Single(row => row.Id == mate.Id).Missing;
+        Assert.Null(Missing(world));
+        Assert.StartsWith("Last seen", Missing(dead));
+        Assert.Equal((26.0, -4.0), (Believed.Seek(dead, mate.Id)!.X, Believed.Seek(dead, mate.Id)!.Z));
+        Assert.Equal(last, state.LastSeen[mate.Id]);
     }
 
     /// <summary>A walk over an evening: those of the played house see each other, and nobody is written down as unseen who is before their eyes.</summary>

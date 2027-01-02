@@ -19,6 +19,8 @@ public sealed class Left : JsObject
     public Economy.Employment? Job { get; set; }
     /// <summary>The other side of a private conversation in the instant before it ended.</summary>
     public Action? Reply { get; set; }
+    /// <summary>People the household could see through this member in that instant, for the HUD only.</summary>
+    public List<string>? InView { get; set; }
     /// <summary>What they chose to do last, and why: a line on their card that no save has.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string? Why { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public string? WhyWhat { get; set; }
@@ -71,6 +73,10 @@ public static class Believed
         };
         // (Whoever is played when it happens: it is not them any more.)
         left.Who.Role = "resident";
+        // Keep the other cards steady when a housemate disappears between checks.
+        // Do not write a new sighting or reveal anybody's position at that moment.
+        if (world.Life?.Crime?.SeenBy == agent.HouseholdId && Family.Played(world, agent.HouseholdId))
+            left.InView = world.Agents.Where(other => Sees(agent, other, Trail.PlaceOf(other))).Select(other => other.Id).ToList();
         if (Channels.LiveTalk(agent)?.PartnerId is { } partner &&
             Life.Find(world, partner)?.Action is { Type: "talk" } reply && reply.PartnerId == id)
             left.Reply = JsJson.CloneExact(reply);
@@ -205,6 +211,15 @@ public static class Believed
 
     static bool Sees(Agent eye, Agent other, string place) => eye.Id != other.Id && (place != "cinder-street" && Trail.PlaceOf(eye) == place || Sight.Sees(eye, other, Sight.RANGE));
 
+    // Between sighting records, trust what the household sees now. A saved copy
+    // temporarily on the HUD can neither see nor be seen.
+    static bool Visible(World world, Agent other)
+    {
+        if (Unfound(world, other.Id) != null || world.Agents.Find(agent => agent.Role == "player") is not { } me) return false;
+        var place = Trail.PlaceOf(other);
+        return world.Agents.Exists(eye => eye.HouseholdId == me.HouseholdId && Unfound(world, eye.Id) == null && Sees(eye, other, place));
+    }
+
     /// <summary>
     /// Every ten minutes, while dark stories are on: whom those of the played house have before their eyes, and where. Of whoever was killed it goes on
     /// saying when that was, as of somebody who is only out.
@@ -254,9 +269,16 @@ public static class Believed
         var now = Life.Now(world);
         var seen = state.LastSeen.TryGetValue(id, out var at) ? at : (double?)null;
         if (now - seen <= 10) return null;
+        if (state.Bodies.Count > 0 && state.Bodies.Exists(body => body.At == now && body.HouseholdId == state.SeenBy &&
+            body.Left?.InView?.Contains(id) == true)) return null;
         return In(world, () =>
         {
-            if (world.Agents.Find((agent) => agent.Id == id) is { } agent && AtWork(world, agent) is { } job) return $"At work until {Time.FormatClock(job.End)}";
+            if (world.Agents.Find((agent) => agent.Id == id) is { } agent)
+            {
+                var job = AtWork(world, agent);
+                if ((job != null || now - seen >= UNSEEN) && Visible(world, agent)) return null;
+                if (job != null) return $"At work until {Time.FormatClock(job.End)}";
+            }
             return now - seen >= UNSEEN ? $"Last seen at {When(world, seen!.Value)}" : null;
         });
     }
@@ -273,7 +295,7 @@ public static class Believed
         Spotted Here(Agent agent) => new(agent.X, agent.Z, agent.Story ?? 0, null);
         var there = world.Agents.Find((agent) => agent.Id == id);
         if (!Matters(world) || there != null && (there.Role == "player" || Law.Kept(world, id))) return there == null ? null : Here(there);
-        if (there != null && world.Agents.Find((agent) => agent.Role == "player") is { } me && Trail.PlaceOf(there) is var place && world.Agents.Exists((eye) => eye.HouseholdId == me.HouseholdId && Sees(eye, there, place))) return Here(there);
+        if (there != null && Visible(world, there)) return Here(there);
         return In(world, () =>
         {
             if (world.Agents.Find((agent) => agent.Id == id) is not { } agent) return null;
