@@ -475,18 +475,13 @@ public partial class Thumbs : Node
     static Node3D? Subject(Card card)
     {
         var kit = BuildKit.Shared;
-        Node3D? Roof(string stem, string? material = null, string? hide = "_slate", float squash = 1)
+        Node3D Roof(string form, string covering)
         {
-            var roof = kit.Make(stem);
-            if (roof == null) return null;
-            if (hide != null && BuildKit.FindSuffix(roof, hide) is { } off) off.Visible = false;
-            if (material != null)
-            {
-                var (from, name) = material == "Tile" || material == "Grout" ? ("floor-tile", material) : ("roof", material);
-                if (kit.MaterialNamed(from, name) is { } m && BuildKit.FindSuffix(roof, "_shingle") is MeshInstance3D slope) slope.MaterialOverride = m;
-            }
-            roof.Scale = new Vector3(2.4f, squash, 1);
-            roof.RotationDegrees = new Vector3(0, -37, 0);
+            var roof = new Node3D { RotationDegrees = new Vector3(0, -37, 0) };
+            var (color, siding) = (HouseholdView.TileColor(kit, covering), HouseholdView.Skin("clapboard"));
+            if (form == "hip") HouseholdView.HipRoof(roof, 5, 4, 1.2f, color);
+            else if (form == "shed") HouseholdView.ShedRoof(roof, 5, 4, 1.2f, color, siding);
+            else HouseholdView.GableRoof(roof, 5, 4, form == "flat" ? 0.17f : 1.2f, color, siding);
             return roof;
         }
         Node3D? Floor(string stem)
@@ -555,14 +550,14 @@ public partial class Thumbs : Node
             case "roof":
             case "roof-shingle":
             case "roof-gable":
-                return Roof("roof");
-            case "roof-shed": return Roof("roof-shed");
-            case "roof-hip": return kit.Has("hip") ? Roof("hip", hide: null) : Roof("roof");
-            case "roof-tile": return Roof("roof", "Tile");
-            case "roof-flat": return Roof("roof", squash: 0.14f);
-            case "roof-shingle-dark": return Roof("roof", "ShingleDark");
-            case "roof-slate": return Roof("roof", hide: "_shingle");
-            case "roof-grout": return Roof("roof", "Grout");
+                return Roof("gable", "shingle");
+            case "roof-shed": return Roof("shed", "shingle");
+            case "roof-hip": return Roof("hip", "shingle");
+            case "roof-flat": return Roof("flat", "shingle");
+            case "roof-tile": return Roof("gable", "tile");
+            case "roof-shingle-dark": return Roof("gable", "shingle-dark");
+            case "roof-slate": return Roof("gable", "slate");
+            case "roof-grout": return Roof("gable", "grout");
             case "stairs": return kit.Make("stair");
             case "foundation": return kit.Make("foundation");
             case "path": return kit.Make("path");

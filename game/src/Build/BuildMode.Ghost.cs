@@ -124,6 +124,7 @@ public partial class BuildMode
             }
         }
         HideFootprintGuide();
+        HideGroundGhost();
         _previewStage = 0;
         _checkedPiece = null;
         _recheckAfter = null;
@@ -340,6 +341,32 @@ public partial class BuildMode
         bar.Visible = true;
     }
 
+    Node3D? _runRoof;
+    float _runRoofLength;
+
+    /// <summary>A roof as it will stand there: the size and covering <see cref="Propose"/> gives it.</summary>
+    void SetRoof(Vec2 a, Vec2 b)
+    {
+        var length = (float)Geom.Dist(a, b);
+        if (_runRoof == null || !GodotObject.IsInstanceValid(_runRoof) || Mathf.Abs(_runRoofLength - length) > 0.001f)
+        {
+            if (_runRoof != null && GodotObject.IsInstanceValid(_runRoof)) { _runRoot!.RemoveChild(_runRoof); _runRoof.QueueFree(); }
+            _runRoof = new Node3D();
+            _runRoofLength = length;
+            HouseholdView.GableRoof(_runRoof, length, 4, 1.2f, HouseholdView.TileColor(BuildKit.Shared, "shingle"), HouseholdView.Skin("clapboard"));
+            _runRoot!.AddChild(_runRoof);
+        }
+        _runRoof.Position = new Vector3((float)a.X, (float)((Math.Max(0, _level) + 1) * 2.4), (float)a.Z);
+        _runRoof.Rotation = new Vector3(0, HouseholdView.WallYaw(a, b), 0);
+        _runRoof.Visible = true;
+        foreach (var node in BuildKit.Walk(_runRoof))
+            if (node is GeometryInstance3D part)
+            {
+                part.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                part.MaterialOverride = _ghostOk ? OkRunMaterial() : BadGhostMaterial();
+            }
+    }
+
     void SetPlate(int idx, Vec2 a, Vec2 b, float bottom, float top)
     {
         var bar = _runBars[idx];
@@ -366,6 +393,7 @@ public partial class BuildMode
         _ghostScreen = _mouse;
         var card = _tool;
         var model = _session.Model;
+        if (card.Tool != "terrain") HideGroundGhost();
         if (card.Kind != null)
         {
             var stem = HouseholdView.StemOf(card.Kind, card.Catalog);
@@ -417,6 +445,7 @@ public partial class BuildMode
             var node = Ghost("run:" + card.Tool, EnsureRunRoot);
             if (node == null) return;
             foreach (var bar in _runBars) bar.Visible = false;
+            if (_runRoof != null) _runRoof.Visible = false;
             var floor = _level > 0 ? (float)Stories.CanonicalFloorY(_level) : 0f;
             switch (card.Tool)
             {
@@ -435,8 +464,8 @@ public partial class BuildMode
                     SetPlate(0, start, end, floor - 0.18f, floor + 0.02f);
                     break;
                 case "roof":
-                    var eave = (float)((Math.Max(0, _level) + 1) * 2.4);
-                    SetBar(0, start, Geom.Dist(start, end) > 0.3 ? end : new Vec2(start.X + 0.3, start.Z), eave, 1.2f, 4f);
+                    if (Geom.Dist(start, end) > 0.3) SetRoof(start, end);
+                    else SetBar(0, start, new Vec2(start.X + 0.05, start.Z), 0, 2.4f, 0.1f);
                     break;
                 default:
                     var height = card.Tool switch { "path" => 0.05f, "hedge" => 0.78f, "rail" => 0.55f, _ => 0.9f };
@@ -504,7 +533,7 @@ public partial class BuildMode
             var hit = WallUnder(r, _level);
             hitPart = hit != null ? $"{hit.WallId}@{Math.Round(hit.Along, 2)}" : "none";
         }
-        var cacheKey = $"{_world.BuildRevision}|{_tool.Id}|{_level}|{at.X:0.##},{at.Z:0.##}|{_yaw:0.###}|{_previewFinish ?? ""}|{_draft?.X:0.##},{_draft?.Z:0.##}|{_runHeight:0.##}|{Math.Round(Money)}|{hitPart}";
+        var cacheKey = $"{_world.BuildRevision}|{_tool.Id}|{_level}|{at.X:0.##},{at.Z:0.##}|{_yaw:0.###}|{_previewFinish ?? ""}|{(_tool.Tool == "terrain" ? _ground : "")}|{_draft?.X:0.##},{_draft?.Z:0.##}|{_runHeight:0.##}|{Math.Round(Money)}|{hitPart}";
         if (cacheKey == _checkCacheKey && Slip != null)
         {
             _hud.PlaceSlipOnly();
@@ -543,6 +572,7 @@ public partial class BuildMode
         if (_ghost != null && wasOk != _ghostOk) ApplyGhostLook();
         if (tool.Kind != null && tool.Footprint is { } fp) UpdateFootprintGuide(at, fp.Width, fp.Depth, _yaw, fits);
         else if (tool.Tool == "stairs") UpdateFootprintGuide(at, 1.0, 3.2, _yaw, fits);
+        else if (tool.Tool == "terrain") ShowGroundGhost(at, fits && canPay);
 
         var worldPos = _ghost != null && GodotObject.IsInstanceValid(_ghost) && _ghost.Visible
             ? _ghost.GlobalPosition + new Vector3(0, 0.55f, 0)

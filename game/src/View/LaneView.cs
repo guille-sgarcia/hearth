@@ -179,6 +179,7 @@ public partial class LaneView : Node3D
         if ((Opened == null) != (viewed == null)) Air.RoomContacts(viewed != null);
         Opened = viewed;
         Rain.Open(viewed);
+        Probes.Open(viewed);
         Materials.Glass.Open(viewed != null && Lane.Structures.TryGetValue(viewed, out var opened) ? opened.Plan : null);
         Rain.Stir(eye, Wind.Now, look.Wet, look.Storm);
 
