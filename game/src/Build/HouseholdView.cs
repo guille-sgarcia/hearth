@@ -45,7 +45,7 @@ public partial class HouseholdView : Node3D
             var shapes = new Shapes();
             var transform = mesh.GlobalTransform;
             var local = transform.AffineInverse();
-            var faces = mesh.Mesh.GetFaces();
+            var faces = Hearth.View.FoldingWall.MeshOf(mesh)!.GetFaces();
             for (int i = 0; i < faces.Length; i += 3)
             {
                 var a = transform * faces[i];
@@ -69,7 +69,7 @@ public partial class HouseholdView : Node3D
                 }
             }
             if (shapes.Empty) continue;
-            var paint = new MeshInstance3D { Mesh = shapes.Commit(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            var paint = shapes.Sheet();
             mesh.AddChild(paint);
             add(paint);
         }
@@ -734,6 +734,8 @@ void fragment() {
             }
             var copy = (MeshInstance3D)mesh.Duplicate(0);
             details.AddChild(copy);
+            // (The wall it is copied from may be down, and what hangs on it folded.)
+            copy.Basis = mesh.Basis.Scaled(new Vector3(1, 1 / mesh.Basis.Y.Length(), 1));
             copy.Position = new Vector3((float)along, at.Y, outward * ((float)wall.Thickness / 2 + half.Z));
             copy.Visible = true;
             if (copy.GetNodeOrNull<OmniLight3D>("Sconce/PorchLight") is { } light)

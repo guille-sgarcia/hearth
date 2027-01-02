@@ -76,6 +76,7 @@ public partial class LaneView : Node3D
         LaneFixtures.Place(Lane, this);
         Play.Preparing.Step();
         Cutaway = new WallCutaway(Lane);
+        Cutaway.Ahead();
         Play.Preparing.Step();
         Batches = new LaneBatches(Lane, Materials, Cutaway);
         AddChild(Batches);

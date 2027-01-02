@@ -12,7 +12,7 @@ namespace Hearth.View;
 /// ceiling are off. Out in the yard beside a house, any wall or roof of it between
 /// the camera and the person is put away. Porch roofs and awnings go while they hide
 /// the person. Walls ease between standing, stub and away over about half a second,
-/// and a stub takes on a walnut tint so it reads as cut, not as a bench.
+/// and a stub has a flat top of one colour, so it reads as cut, not as a bench.
 /// </summary>
 public sealed class WallCutaway
 {
@@ -26,16 +26,16 @@ public sealed class WallCutaway
     const float SinkRate = 1.5f;
     /// <summary>Heights above the feet sighted at (knees, hands, chest, crown) when deciding what hides a person.</summary>
     static readonly float[] SightHeights = { 0.5f, 1.0f, 1.5f, 1.75f };
-    static readonly Color CutTint = new("#8a7766");
 
     enum Goal { Show, Cut, Hide }
 
     sealed class Rest
     {
-        public float Sy, Py, Base, Top, ParentY, Span;
+        public float Sy, Py, Base, Top, ParentY, Span, CutAt;
         public Vector3 Centre;
         public Aabb Box;
-        public bool Stubbed, Hidden, Easing, Tinted;
+        public bool Stubbed, Hidden, Easing;
+        public required FoldingWall Fold;
         // (Read from the node's properties once: asked of every wall of the lane each frame.)
         public string Structure = "", Face = "";
         public bool Exterior;
@@ -43,11 +43,11 @@ public sealed class WallCutaway
     }
 
     readonly LaneIndex _lane;
+    readonly StubMeshes _stubs = new();
     readonly HashSet<MeshInstance3D> _surrounds = new();
     readonly List<(MeshInstance3D Solid, MeshInstance3D Layer)> _layers = new();
     readonly Dictionary<MeshInstance3D, Rest> _rest = new();
     readonly Dictionary<MeshInstance3D, (Goal Goal, float Floor)> _goals = new();
-    static readonly Dictionary<Material, Material> CutOf = new();
     readonly List<(MeshInstance3D Mesh, List<MeshInstance3D> Walls)> _dressings = new();
     readonly List<(MeshInstance3D Mesh, Aabb Box)> _canopies = new();
     readonly List<(MeshInstance3D Mesh, string Structure)> _roofs = new();
@@ -109,6 +109,29 @@ public sealed class WallCutaway
         }
     }
 
+    /// <summary>Everything a house can have cut, cut before anyone walks into one. (Called once the lane stands as it is going to.)</summary>
+    public void Ahead()
+    {
+        var walls = new List<(Mesh, float)>();
+        foreach (var house in _lane.Structures.Values)
+        {
+            var floor = FloorOf(house);
+            foreach (var list in new[] { house.Walls, house.Jambs })
+                foreach (var wall in list)
+                    if (wall.Mesh is { } mesh && RestOf(wall) is { Cap: null } rest && !Sliver(rest, floor)) walls.Add((mesh, CutOfWall(rest, floor)));
+        }
+        foreach (var (mesh, _) in _dressings)
+            if (IsCorner(mesh) && mesh.Mesh is { } board && RestOf(mesh) is var rest && _lane.Structures.TryGetValue(rest.Structure, out var house))
+                walls.Add((board, CutOfWall(rest, FloorOf(house))));
+        _stubs.Ahead(walls);
+    }
+
+    /// <summary>Window trim, sill and glass (anything that starts above the stub's top) and a wall too short to read as one: they go, rather than stay as a floating sill.</summary>
+    static bool Sliver(Rest rest, float floor) => rest.Base > floor + StubRise - 0.04f || rest.Span < ShortStub;
+
+    /// <summary>Where a wall is cut, in its own frame.</summary>
+    static float CutOfWall(Rest rest, float floor) => (Mathf.Max(rest.Base, floor) + StubRise - rest.ParentY - rest.Py) / rest.Sy;
+
     Rest RestOf(MeshInstance3D mesh)
     {
         if (_rest.TryGetValue(mesh, out var rest)) return rest;
@@ -128,13 +151,20 @@ public sealed class WallCutaway
             Face = HearthMeta.Str(mesh, "hearth_facing"),
             Exterior = HearthMeta.Num(mesh, "hearth_exterior") == 1,
             Cap = CapOf(mesh),
+            Fold = new FoldingWall(_stubs, mesh),
         };
         _rest[mesh] = rest;
         return rest;
     }
 
     /// <summary>Whether the cutaway has this mesh as the file does: whole, in its place and its own colours.</summary>
-    public bool AtRest(MeshInstance3D mesh) => !_rest.TryGetValue(mesh, out var rest) || !(rest.Stubbed || rest.Hidden || rest.Easing || rest.Tinted);
+    public bool AtRest(MeshInstance3D mesh) => !_rest.TryGetValue(mesh, out var rest) || !(rest.Stubbed || rest.Hidden || rest.Easing);
+
+    /// <summary>How much of a wall over its cut is standing: 1 all of it, 0 none. (A wall put away is squashed whole.)</summary>
+    public float Up(MeshInstance3D wall) => _rest.TryGetValue(wall, out var rest) ? rest.Fold.Rise * wall.Scale.Y / rest.Sy : 1;
+
+    /// <summary>Walls that came down without having been cut ahead: each costs its frame the cutting.</summary>
+    public int Late => _stubs.Late;
 
     /// <summary>The structure whose roof and ceiling are off this frame, or null.</summary>
     public string? OpenRoof { get; private set; }
@@ -192,6 +222,7 @@ public sealed class WallCutaway
     /// <returns>The structure in view (the one whose walls are cut), or null.</returns>
     public string? Update(Vector3? player, Vector3 camera, WallMode mode, float dt)
     {
+        _stubs.Finish(1.5);
         _goals.Clear();
         var inside = player is { } p ? _lane.Inside(p.X, p.Z) : null;
         var beside = inside is null && player is { } q ? _lane.HouseBeside(q.X, q.Z) : null;
@@ -306,10 +337,32 @@ public sealed class WallCutaway
         {
             var shown = true;
             foreach (var wall in walls) if (Lowered(wall, _surrounds.Contains(mesh))) { shown = false; break; }
+            if (!shown && IsCorner(mesh) && walls.TrueForAll((wall) => wall.Visible && RestOf(wall) is { Hidden: false, Stubbed: true } || !Lowered(wall, false))) shown = CutCorner(mesh, step);
+            else if (shown && RestOf(mesh).Stubbed) RaiseCorner(mesh, step);
             Put(mesh, shown);
         }
 
         return viewed?.Id;
+    }
+
+    static bool IsCorner(MeshInstance3D mesh) => mesh.Name.ToString().Contains("-house_corner_");
+
+    /// <summary>The board over a house's corner closes the two stubs as it closed the two walls. (It is too narrow to be one by itself.)</summary>
+    bool CutCorner(MeshInstance3D corner, float step)
+    {
+        var rest = RestOf(corner);
+        if (!_lane.Structures.TryGetValue(rest.Structure, out var house)) return false;
+        rest.CutAt = CutOfWall(rest, FloorOf(house));
+        rest.Stubbed = true;
+        rest.Easing = !rest.Fold.To(0, step, rest.CutAt);
+        return true;
+    }
+
+    void RaiseCorner(MeshInstance3D corner, float step)
+    {
+        var rest = RestOf(corner);
+        rest.Easing = !rest.Fold.To(1, step, rest.CutAt);
+        if (!rest.Easing) rest.Stubbed = false;
     }
 
     static float FloorOf(LaneStructure s) => s.FloorTop > 0.05f ? s.FloorTop : 0.34f;
@@ -330,7 +383,7 @@ public sealed class WallCutaway
         var rest = RestOf(wall);
         // A window edit retires one run without cutting the door alongside it.
         if (!rest.Stubbed && !rest.Hidden) return !surround && !wall.Visible;
-        return wall.Scale.Y < rest.Sy * 0.62f;
+        return wall.Scale.Y < rest.Sy * 0.62f || rest.Fold.Rise < 0.9f;
     }
 
     void Step(MeshInstance3D m, Goal goal, float floorY, float step, float least)
@@ -342,19 +395,24 @@ public sealed class WallCutaway
             {
                 const float k = 0.02f;
                 rest.Hidden = true;
+                // (What lies along the top of a wall goes with the roof, or it hangs in the air while the wall folds under it.)
+                if (rest.Cap == "cap")
+                {
+                    m.Visible = false;
+                    rest.Easing = false;
+                    return;
+                }
                 // (It goes into the floor and does not creep there: eased alone, the last of it lay about the house for half a second as bright slabs.)
                 float left = (m.Scale.Y / rest.Sy - k) / (1 - k);
                 var there = Blend(m, rest.Sy * k, (rest.Base - rest.ParentY) * (1 - k) + k * rest.Py, left > 0 ? Mathf.Min(1, step + least / left) : 1);
                 rest.Easing = !there;
                 m.Visible = !there;
-                if (there) Tint(m, rest, false);
                 return;
             }
             case Goal.Show:
             {
-                var there = Blend(m, rest.Sy, rest.Py, step);
+                var there = Blend(m, rest.Sy, rest.Py, step) & rest.Fold.To(1, step, rest.CutAt);
                 m.Visible = true;
-                Tint(m, rest, false);
                 rest.Easing = !there;
                 if (there)
                 {
@@ -365,9 +423,7 @@ public sealed class WallCutaway
             }
             default:
             {
-                // Window trim, sill and glass (anything that starts above the stub's top) and a sliver of wall
-                // too short to read as one go away rather than being squashed into a floating sill.
-                if (rest.Base > floorY + StubRise - 0.04f || rest.Span < ShortStub)
+                if (Sliver(rest, floorY))
                 {
                     m.Visible = false;
                     rest.Stubbed = true;
@@ -375,13 +431,13 @@ public sealed class WallCutaway
                     rest.Easing = false;
                     return;
                 }
-                var floor = Mathf.Max(rest.Base, floorY);
-                var k = Mathf.Clamp((floor + StubRise - rest.Base) / Mathf.Max(0.01f, rest.Top - rest.Base), 0.02f, 1f);
-                var there = Blend(m, rest.Sy * k, (rest.Base - rest.ParentY) * (1 - k) + k * rest.Py, step);
+                // Cut, not squashed: what is below the cut stays as it was built, and what is above folds down to it.
+                rest.CutAt = CutOfWall(rest, floorY);
+                var there = Blend(m, rest.Sy, rest.Py, step) & rest.Fold.To(0, step, rest.CutAt);
                 m.Visible = true;
                 rest.Stubbed = true;
+                rest.Hidden = false;
                 rest.Easing = !there;
-                Tint(m, rest, true);
                 return;
             }
         }
@@ -391,6 +447,7 @@ public sealed class WallCutaway
     {
         var s = m.Scale;
         var p = m.Position;
+        if (s.Y == sy && p.Y == py) return true;
         s.Y += (sy - s.Y) * step;
         p.Y += (py - p.Y) * step;
         var there = Mathf.Abs(s.Y - sy) < 0.012f && Mathf.Abs(p.Y - py) < 0.012f;
@@ -402,33 +459,5 @@ public sealed class WallCutaway
         m.Scale = s;
         m.Position = p;
         return there;
-    }
-
-    /// <summary>Give a stubbed wall the cut colour (or its own back).</summary>
-    void Tint(MeshInstance3D m, Rest rest, bool cut)
-    {
-        if (rest.Tinted == cut || m.Mesh is null) return;
-        rest.Tinted = cut;
-        for (var i = 0; i < m.Mesh.GetSurfaceCount(); i++)
-        {
-            if (!cut)
-            {
-                m.SetSurfaceOverrideMaterial(i, null);
-                continue;
-            }
-            if (m.Mesh.SurfaceGetMaterial(i) is not { } own) continue;
-            m.SetSurfaceOverrideMaterial(i, AsCut(own));
-        }
-    }
-
-    /// <summary>A wall's material as its stub wears it.</summary>
-    public static Material AsCut(Material any)
-    {
-        if (CutOf.TryGetValue(any, out var tinted)) return tinted;
-        // (A stub of a finished wall is plain: its boards would be squashed with it.)
-        if ((any as BaseMaterial3D ?? LaneMaterials.Authored(any)) is not { } own) return any;
-        var copy = (BaseMaterial3D)own.Duplicate();
-        copy.AlbedoColor = copy.AlbedoColor.Lerp(CutTint, 0.55f);
-        return CutOf[any] = copy;
     }
 }
