@@ -77,6 +77,7 @@ public static class Acts
         new("toilet", "", new[] { M("wait seated") }) { Asides = new[] { A("look up", "") }, Every = 12 },
         new("toilet, undone", "", new[] { M("wait seated", 1, "lap towel", "lowered trousers") }) { Asides = new[] { A("look up", "") }, Every = 12 },
         new("load clothes", "focus", new[] { M("open drum", 1, "washing on arm"), M("fill drum", 1.9, "washing"), M("shut drum", 1), M("set dial", 1) }) { InOrder = true },
+        new("change clothes", "focus", new[] { M("fold in hands", 1, "towel in hand") }),
         new("fold clothes", "focus", new[] { M("open drum", 1), M("empty drum", 1.5, "washing"), M("shut drum", 1, "washing on other arm"), M("fold in hands", 1.5, "towel in hand") }) { InOrder = true },
 
         // ---- the house
@@ -212,7 +213,7 @@ public static class Acts
             switch (label)
             {
                 case Club.WATER: case Club.DRINK: case Club.SNACK: return BY_ID["picnic"];
-                case Club.CHANGE: case Club.BACK: return BY_ID["fold clothes"];
+                case Club.CHANGE: case Club.BACK: return BY_ID["change clothes"];
                 case Club.PAY: case Club.JOIN: return BY_ID["write"];
                 case LiveOffers.COOK_ANGRY: return BY_ID["cook angrily"];
                 case LiveOffers.COOK_FAMILY: case LiveOffers.COOK_MEAL: return BY_ID["cook with care"];

@@ -51,8 +51,11 @@ public static class Autonomy
     {
         if (agent.Role != "player" || agent.Life is not { } life) return;
         life.IdleSince = null;
+        // An order for the child under direct control takes priority over sitting in class.
+        var inClass = agent.Action is { Type: "linger", EventId: { } eventId } &&
+            Happenings.EventById(world, eventId)?.Kind == "school";
         // (Sent about by a story, also with autonomy off, they turn round for the player.)
-        if (!PlayingSelf(agent) && !(agent.Action?.Type == "go" && Errands.At(world, agent)) && !WeddingReception.Here(world, agent) && !TouchPause.Active(agent) &&
+        if (!inClass && !PlayingSelf(agent) && !(agent.Action?.Type == "go" && Errands.At(world, agent)) && !WeddingReception.Here(world, agent) && !TouchPause.Active(agent) &&
             agent.Action is not { Type: "go", EventId: not null }) return;
         life.SelfDirected = null;
         life.Why = life.WhyWhat = "";
