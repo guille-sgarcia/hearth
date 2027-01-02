@@ -195,7 +195,7 @@ public static partial class Care
             // got up again, and never sleep nor come. Somebody else hears it then.)
             // Whoever did not go last goes now. The played person gets up only when there is nobody else.
             // (At what the player told them, they are called from it only when nobody else has come, and go back to it after.)
-            var able = grown.Where((agent) => agent.Role != "player" && (Consent.Yields(agent, Consent.Breaks.Wish) || crying >= HELP / 2) && Autonomy.MayThink(world, agent) && agent.Needs.Hunger > 8 && agent.Needs.Energy > 6 && !(agent.Life?.Tend > now))
+            var able = grown.Where((agent) => agent.Role != "player" && (Consent.Yields(agent, Consent.Breaks.Wish) || crying >= HELP / 2) && (Autonomy.MayThink(world, agent) || Unasked(world, agent)) && agent.Needs.Hunger > 8 && agent.Needs.Energy > 6 && !(agent.Life?.Tend > now))
                 .OrderBy((agent) => (Consent.Told(agent) ? 8 : 0) + (agent.Id == infant.Carer ? 1 : 0) + (Family.PersonOf(world, infant.Id)?.Parents.Contains(agent.Id) == true ? 0 : 2) + (AsleepNow(agent) ? 0.5 : 0))
                 .ThenBy((agent) => agent.Id, StringComparer.Ordinal).FirstOrDefault();
             if (able != null)
@@ -273,8 +273,11 @@ public static partial class Care
         infant.Carer = helper.Id;
         var parents = Family.GrownAt(world, infant.HouseholdId);
         // (At the player's own home it is counted only where it was the player's doing.)
-        var counts = !Family.Played(world, infant.HouseholdId) || ByThePlayer(world, infant);
-        if (counts) infant.Missed += 1;
+        var played = Family.Played(world, infant.HouseholdId);
+        var counts = !played || ByThePlayer(world, infant);
+        // (What was missed in a house while nobody played it, and while somebody did, are not counted together.)
+        if (counts && infant.Missed > 0 && infant.Elsewhere == played) infant.Missed = 0;
+        if (counts) (infant.Missed, infant.Elsewhere) = (infant.Missed + 1, !played);
         infant.Dear[helper.Id] = (infant.Dear.TryGetValue(helper.Id, out var dear) ? dear : 0) + 2;
         Life.Remember(world, helper, "helped", $"Looked in on {first}, who was crying", null, 0.3, 40);
         foreach (var parent in parents)

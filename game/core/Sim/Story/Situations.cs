@@ -53,6 +53,8 @@ public sealed record StoryAnswer(string Id, Func<StoryView, string> Label, strin
     /// when the other one is of the player's household, who has not been asked.
     /// </summary>
     public bool Asks { get; init; }
+    /// <summary>What it says under it where that hangs on how things are; else <see cref="Hint"/>.</summary>
+    public Func<StoryView, string>? Now { get; init; }
 }
 
 /// <summary>
@@ -74,6 +76,8 @@ public sealed record Situation(string Id, string Title, double Weight, Func<Stor
     public Func<StoryView, string> Unanswered { get; init; } = (v) => $"{v.M} did nothing about it";
     /// <summary>What becomes of it when nobody says anything, as the card tells it beforehand.</summary>
     public string Else { get; init; } = "nothing is done";
+    /// <summary>The same where that hangs on how things are.</summary>
+    public Func<StoryView, string>? ElseNow { get; init; }
     /// <summary>What there is to go and do.</summary>
     public StoryDoing[] Errands { get; init; } = Array.Empty<StoryDoing>();
     /// <summary>The hours of the day it can come up, and the minutes there are to answer.</summary>

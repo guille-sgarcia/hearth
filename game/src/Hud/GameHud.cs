@@ -908,6 +908,7 @@ public partial class GameHud : CanvasLayer
         pages.Forget();
         family.Forget();
         story.Forget();
+        work.Forget();
         aside.Forget();
     }
 
@@ -1034,12 +1035,12 @@ public partial class GameHud : CanvasLayer
             ("talk.Paint", (s) => talk.Paint(s)),
             ("goals.Paint", (s) => goals.Paint(s)),
             ("purse.Paint", (s) => purse.Paint(s)),
+            ("work.Paint", (s) => work.Paint(s)),
             ("story.Paint", (s) => story.Paint(s)),
             ("aside.Paint", (s) => aside.Paint(s)),
             ("family.CheckQuestion", (s) => family.CheckQuestion(s.Family?.Ask)),
             ("family.Paint", (s) => family.Paint(s)),
             ("justice.Paint", (s) => justice.Paint(s)),
-            ("work.Paint", (s) => work.Paint(s)),
             ("person.Paint", (s) => person.Paint()),
         ];
 

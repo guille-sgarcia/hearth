@@ -1166,6 +1166,7 @@ public static partial class Actions
                 PantryId = next.PantryId,
                 UntilRested = next.UntilRested,
                 Label = next.Label,
+                Tries = next.Tries,
             };
             var probe = new Action { Type = "use", ObjectId = obj.Id, Verb = next.Verb, Clip = next.Clip, Remaining = next.Hold, Stage = "hold" };
             var channels = Channels.EnsureChannels(agent);
@@ -1187,6 +1188,7 @@ public static partial class Actions
                 var hands = agent.Channels?.Hands;
                 if (hands?.Type == "use" && hands.ObjectId == obj.Id) return;
                 Tell($"Can't find a way to the {obj.Label.ToLowerInvariant()}");
+                Consent.Later(world, agent, next);
                 continue;
             }
             Go(world, agent, approach.X, approach.Z, followup, obj.Id, StoryOf(obj));
@@ -1197,6 +1199,7 @@ public static partial class Actions
                 Channels.RunningActivities(agent).Any(action => action.Type == "use" && action.ObjectId == obj.Id);
             if (started) return;
             Tell($"Can't find a way to the {obj.Label.ToLowerInvariant()}");
+            Consent.Later(world, agent, next);
         }
         agent.Queue = queue;
     }

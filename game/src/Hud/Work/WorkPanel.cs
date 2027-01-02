@@ -43,8 +43,9 @@ public sealed class WorkPanel : InfoPanel
             skills.AddChild(card.Card);
         }
 
-        // (It waits for one of its two answers and there is no "not now" at work: so no x that would not close it.)
-        Ask = new GlassPanel("At work", AskWidth) { Name = "WorkAsk", Visible = false, Stays = true };
+        // (Put by with its x, it is one of the notices until it is taken up again or its time is over.)
+        Ask = new GlassPanel("At work", AskWidth) { Name = "WorkAsk", Visible = false };
+        Ask.Closed += () => { putBy = up; Again(); };
         askBody = Ask.Body;
     }
 
@@ -86,14 +87,50 @@ public sealed class WorkPanel : InfoPanel
         if (hud.State != null) hud.Post(new HudCommand.Work(hud.State.AgentId, what, target));
     }
 
-    void PaintAsk(HudState s, WorkAsk? ask)
+    /// <summary>What came up at work, was put by, and waits still.</summary>
+    public WorkAsk? PutBy { get; private set; }
+    /// <summary>The same with its name in front: "Mira, at the Harbor".</summary>
+    public string PutByTitle { get; private set; } = "";
+    string putBy = "", up = "";
+
+    /// <summary>The notice was pressed: the card is up again.</summary>
+    internal void TakeUp()
     {
-        var key = ask == null ? "" : $"{ask.Id}|{ask.Who}|{ask.Name}|{ask.Place}";
+        putBy = "";
+        Again();
+        Nav.Into(askBody.GetChildren().OfType<GlassCard>().FirstOrDefault(), Ask);
+    }
+
+    /// <summary>Another day was put in: nothing of the one before is left standing.</summary>
+    internal void Forget()
+    {
+        (asked, putBy, up, PutBy) = ("", "", "", null);
+        Kit.Gone(Ask);
+    }
+
+    void Again()
+    {
+        if (hud.State is not { } s) return;
+        PaintAsk(s, s.WorkAsk);
+        hud.story.Paint(s);
+        hud.aside.Paint(s);
+        hud.LayoutFixed();
+    }
+
+    void PaintAsk(HudState s, WorkAsk? waits)
+    {
+        if (waits == null) putBy = "";
+        var whose = waits == null ? "" : waits.Name.Length > 0 ? waits.Name : s.Name.Split(' ')[0];
+        PutByTitle = waits == null ? "" : $"{whose}, at the {waits.Place}";
+        PutBy = waits != null && $"{waits.Id}|{waits.Who}" == putBy ? waits : null;
+        var ask = PutBy == null ? waits : null;
+        if (ask != null) up = $"{ask.Id}|{ask.Who}";
+        var key = ask == null ? "" : $"{ask.Id}|{ask.Who}|{PutByTitle}";
         if (key == asked) return;
         asked = key;
         if (ask == null) { Kit.Show(Ask, false); return; }
         HudParts.Clear(askBody);
-        Ask.Title = ask.Name.Length > 0 ? $"{ask.Name}, at the {ask.Place}" : $"At the {ask.Place}";
+        Ask.Title = PutByTitle;
         askBody.AddChild(StoryCardView.Words(ask.Text, 19, 560, Kit.Ink, AskWidth - 52));
         foreach (var (answer, which) in new[] { (ask.First, "first"), (ask.Second, "second") })
         {

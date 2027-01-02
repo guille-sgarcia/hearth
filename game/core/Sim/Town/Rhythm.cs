@@ -93,6 +93,30 @@ public static class Rhythm
         return Math.Max(240 * (m >= 12 * 60 || m < 2 * 60 ? 1 : 0.5), until);
     }
 
+    /// <summary>
+    /// Minutes until they must be up for work, less than nothing once they should be; null with no work to get up for before noon. Nobody lies down for longer than that. (A good bed
+    /// ends the night early: a baker up at three, with an hour to go, lay down again for the four hours the shortest sleep of a night takes, and slept into the shift.)
+    /// </summary>
+    static double? UntilWork(World world, Agent agent)
+    {
+        if (Commute.Schedule(world, agent) is not { } job) return null;
+        var m = Wrap(world.Clock.Minute);
+        var day = m >= 12 * 60 ? world.Clock.Day + 1 : world.Clock.Day;
+        if (!Town.WorkDay(job.Site.CareerId, day) || agent.Life?.OffDay == day || agent.Life?.LeftWork == day || day == world.Clock.Day && m >= job.Start) return null;
+        return (day - world.Clock.Day) * 1440 + WakeMinute(world, agent, day) - m;
+    }
+
+    /// <summary>The least anybody lies down for, and the night a good bed may shorten.</summary>
+    const double MOMENT = 5, NIGHT = 120;
+
+    /// <summary>How long a night's sleep that begins now lasts.</summary>
+    static double Night(World world, Agent agent, string? bedId)
+    {
+        var less = HomePurse.SleepLess(world, bedId);
+        if (UntilWork(world, agent) is not { } left) return Math.Max(240, UntilWake(world, agent) - less);
+        return left - less >= NIGHT ? left - less : Math.Max(MOMENT, left);
+    }
+
     static bool Asleep(Action? action) => action?.Type is "use" or "linger" && action.Verb == "sleep";
 
     public static void Tick(World world, double simMinutes)
@@ -111,8 +135,10 @@ public static class Rhythm
                 if (posture!.UntilRested != false && ((posture.Clip ?? "sleep") == "sleep" || Makeshift.Rest(posture.Label) != null) && (NightHours(minute) || Upbringing.Bedtime(agent) is { } early && Family.On(world) && minute >= early - 30))
                 {
                     posture.UntilRested = false;
-                    posture.Remaining = Math.Max(240, UntilWake(world, agent) - HomePurse.SleepLess(world, posture.ObjectId));
+                    posture.Remaining = Night(world, agent, posture.ObjectId);
                 }
+                // (And a nap in the morning, which is over when they are rested.)
+                else if (posture.UntilRested != false && minute is >= 4.5 * 60 and < 12 * 60 && UntilWork(world, agent) is { } left && posture.Remaining > Math.Max(MOMENT, left)) posture.Remaining = Math.Max(MOMENT, left);
                 if (posture.UntilRested == false)
                 {
                     agent.Needs.Hunger = Needs.ClampNeed(agent.Needs.Hunger + SLEEP_HUNGER * simMinutes);

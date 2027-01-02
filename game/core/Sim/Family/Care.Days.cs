@@ -101,7 +101,7 @@ public static partial class Care
             var row = Arranged(world, home);
             if (played && Minder(world, home, day) is { } minder)
             {
-                if (row!.On != day) Open(row, day);
+                Begin(world, home, row!, day);
                 // (Promised for today is for today, whatever comes up. The night itself does not count: work found at midnight is known by morning.)
                 row.Booked = world.Clock.Minute >= DAWN ? true : null;
                 continue;
@@ -116,13 +116,20 @@ public static partial class Care
             if (Commute.WorkTrip(stays.Action) && Consent.Yields(stays, Consent.Breaks.Wish)) { Actions.CancelAction(world, stays); stays.Commute = null; stays.ThinkAt = Life.Now(world); }
             if (!played) continue;
             row = Settle(state, home, row ?? new Minding());
-            if (row.On != day) Open(row, day);
+            Begin(world, home, row, day);
             row.Stays = stays.Id;
             Actions.Notify(world, $"{Life.First(stays)} is at home with {Names(world, home)} today{(row.Days < PAID_DAYS ? ", on part pay" : "")}");
         }
     }
 
-    static void Open(Minding row, double day) => (row.On, row.Stays, row.Stayed, row.Minded, row.Booked) = (day, null, 0, 0, null);
+    /// <summary>The row is for this day from now on. What there was of the one before is settled first, whoever comes to it first: at midnight that is who stays at home the next day,
+    /// and the day before was wiped out unpaid, the half pay and the childminder's marks both.</summary>
+    static void Begin(World world, string home, Minding row, double day)
+    {
+        if (row.On == day) return;
+        if (row.On != null) SettleUp(world, home, row);
+        (row.On, row.Stays, row.Stayed, row.Minded, row.Booked) = (day, null, 0, 0, null);
+    }
 
     /// <summary>Each minute of it counts, for whoever is at home instead of at work and for the childminder: changing it back and forth is paid and costs by what was used.</summary>
     static void Keep(World world, FamilyState state, double day, double minutes)
@@ -130,11 +137,12 @@ public static partial class Care
         if (state.Minding is not { } all) return;
         foreach (var (home, row) in all)
         {
-            if (row.On is { } on && on != day) { SettleUp(world, home, row); Open(row, day); }
-            if (row.On == null) Open(row, day);
+            Begin(world, home, row, day);
             if (row.Paid == day || !(minutes > 0)) continue;
             if (Family.InfantsAt(world, home).Any((one) => one.Day == true && one.StaysWith == MINDER)) row.Minded += minutes;
-            if (row.Stays != null && Find(world, row.Stays) is { } stays && stays.HouseholdId == home && stays.Life?.OffDay == day && Commute.Schedule(world, stays) is { } job && world.Clock.Minute >= job.Start && world.Clock.Minute < job.End) row.Stayed += minutes;
+            if (row.Stays != null && Find(world, row.Stays) is { } stays && stays.HouseholdId == home && stays.Life?.OffDay == day && Commute.Schedule(world, stays) is { } job && world.Clock.Minute >= job.Start && world.Clock.Minute < job.End
+                // (For the time they are at home. Sent to work by hand all the same, or there still, those hours are paid as work; and out on the Green they are not with anybody.)
+                && Commute.AtHome(stays)) row.Stayed += minutes;
         }
     }
 
@@ -145,13 +153,14 @@ public static partial class Care
         row.Paid = row.On;
         if (row.Stayed > 0 && Find(world, row.Stays) is { } stays && Commute.Schedule(world, stays) is { } job)
         {
-            var pay = Math.Floor(LeavePay(world, stays, row) * Math.Min(1, row.Stayed / Math.Max(1, job.End - job.Start)) + 0.05);
+            // (To the nearest mark: cut down, a morning at home came to nothing after all, and had been called part pay.)
+            var pay = Math.Floor(LeavePay(world, stays, row) * Math.Min(1, row.Stayed / Math.Max(1, job.End - job.Start)) + 0.5);
             if (pay > 0)
             {
                 row.Days += 1;
                 Link.DepositWage(world, stays, pay);
                 Feedback.Money(world, stays.Id, pay, "Part pay, at home with a little one");
-                Actions.Notify(world, $"{pay.Written()} marks of part pay for {Life.First(stays)}'s day at home");
+                Actions.Notify(world, $"{pay.Written()} {(pay == 1 ? "mark" : "marks")} of part pay for {Life.First(stays)}'s day at home");
             }
         }
         if (row.Minded <= 0 || Raising(world, home).FirstOrDefault() is not { } parent) return;
@@ -198,6 +207,30 @@ public static partial class Care
         if (def.Find(new StoryView(world, def, me, null, null, null)) is not { } at) return false;
         Director.Raise(world, new StoryView(world, def, me, at.Other, at.Third, at.What) { Ref = at.Ref });
         return true;
+    }
+
+    /// <summary>What staying at home brings in now: half pay, for as many days as there are left of it.</summary>
+    internal static string PartPay(World world, string household) => (PAID_DAYS - (Arranged(world, household)?.Days ?? 0)) switch
+    {
+        <= 0 => "Without pay: the five days of half pay are used up",
+        1 => "Half pay for one more day, then none",
+        < PAID_DAYS and var left => $"Half pay for {(left > 3 ? "four" : left > 2 ? "three" : "two")} more days, then none",
+        _ => "Half pay for five days, then none",
+    };
+
+    /// <summary>What goes on when nobody says anything: what was settled before, or they see to it among themselves.</summary>
+    internal static (string Else, Func<string, string> Said) AsItIs(World world, string household)
+    {
+        var (row, grown) = (Arranged(world, household), Raising(world, household));
+        string First(string? id) => Family.NameOf(world, id ?? "").Split(' ')[0];
+        return row?.Kind switch
+        {
+            "paid" => ("the childminder goes on coming", (what) => $"The childminder goes on having {what}"),
+            "kin" => ($"{First(row.Who)} goes on having them", (what) => $"{First(row.Who)} goes on having {what}"),
+            "home" => ($"{First(row.Who)} goes on staying at home", (what) => $"{First(row.Who)} goes on staying at home with {what}"),
+            _ when grown.Count == 1 => ($"{Life.First(grown[0])} stays at home", (what) => $"{Life.First(grown[0])} stays at home with {what}"),
+            _ => ("one of them stays at home, and they take turns", (what) => $"Somebody stays at home with {what}, a day each in turn"),
+        };
     }
 
     /// <summary>It has been settled: from now on, and from this morning if nobody has had to leave yet.</summary>
@@ -268,7 +301,7 @@ public static partial class Care
     static void Hand(World world, string home, List<Infant> left, string minder, double day, double now)
     {
         var row = Arranged(world, home)!;
-        if (row.On != day) Open(row, day);
+        Begin(world, home, row, day);
         // (Once a day is enough to say so.)
         var told = left.All((one) => one.CaredAt >= day * 1440 && one.Carer == minder);
         foreach (var infant in left)
@@ -323,12 +356,19 @@ public static partial class Care
         var house = Households.HouseholdById(world, home)?.HomeChunkId;
         if (house == null || (CotOf(world, home) is { } cot ? (cot.UseX, cot.UseZ, cot.Story ?? 0) : Hearth.Core.Building.Occupy.WalkField().Entries.TryGetValue(house, out var door) ? (door.Inside.X, door.Inside.Z, 0.0) : ((double, double, double)?)null) is not { } to) return;
         bool Bound(Agent agent) => Channels.RunningActivities(agent).Any((action) => action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board" or "arrive") || SocialModel.PostureOf(agent) is "work" or "wash" || Hunger.Eating(world, agent) || Errands.Holds(world, agent);
-        var comes = grown.Where((agent) => (agent.Role != "player" || Autonomy.PlayingSelf(agent)) && Autonomy.Acts(agent) && Consent.Yields(agent, left.Any((one) => one.Crying is { } since && now - since > HELP / 2) ? Consent.Breaks.Danger : Consent.Breaks.Wish) && !Bound(agent))
+        var comes = grown.Where((agent) => (agent.Role != "player" || Autonomy.PlayingSelf(agent)) && (Autonomy.Acts(agent) || Unasked(world, agent)) && Consent.Yields(agent, left.Any((one) => one.Crying is { } since && now - since > HELP / 2) ? Consent.Breaks.Danger : Consent.Breaks.Wish) && !Bound(agent))
             .OrderBy((agent) => Director.Engaged(world, agent) ? 1 : 0).ThenBy((agent) => Math.Abs(agent.X - to.Item1) + Math.Abs(agent.Z - to.Item2)).ThenBy((agent) => agent.Id, StringComparer.Ordinal).FirstOrDefault();
         if (comes == null) return;
         Actions.SendAbout(world, comes, to.Item1, to.Item2, to.Item3, label);
         comes.ThinkAt = now + 5;
     }
+
+    /// <summary>
+    /// They have been set to do nothing by themselves, and the player has gone on to another house: with a little one at home they see to it all the same, as anybody does in
+    /// a house that nobody plays, and to what they need themselves for it. Nobody is there to tell them.
+    /// </summary>
+    internal static bool Unasked(World world, Agent agent) => world.Life?.Family is { Infants.Count: > 0 } state && !world.LifeOff && agent.Role != "player" && !Autonomy.Acts(agent) && Grown.Is(agent)
+        && state.Infants.Exists((infant) => infant.HouseholdId == agent.HouseholdId) && !Family.Played(world, agent.HouseholdId);
 
     // ---- what comes of leaving them alone
 
@@ -350,6 +390,8 @@ public static partial class Care
         var row = state.Neglect?.GetValueOrDefault(home);
         // (What was said to neighbours, or on a card nobody had before them, was not said to the player.)
         if (row != null && (now - row.At > FORGOTTEN * 1440 || played && row.Shown < row.Stage && Director.StateOf(world).Open.All((ask) => ask.Kind is not ("left_alone" or "last_word")))) row = null;
+        // (Only what happens while the player plays this house is the player's doing: what was said to them stands as it is meanwhile, and nothing is added to it.)
+        if (!played && row is { Shown: > 0 }) { infant.Missed = 0; return; }
         if (row is { Due: not null }) { row.Again = true; return; }
         if (infant.Missed < (row == null ? TOO_OFTEN : TOO_OFTEN / 2)) return;
         if (row != null && now - row.At < 720) return;

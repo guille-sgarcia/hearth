@@ -249,7 +249,8 @@ public sealed partial class AsideColumn : VBoxContainer
             (e.Day - s.Day) * 1440 + e.Start - s.Minute is > 0 and <= 30);
         // (Something that came up and was put by: it waits for its answer here.)
         var waiting = hud.story.PutBy;
-        var next = $"{s.AgentId}|{waiting?.Id}|{waiting?.By}|{item?.Id}|{s.Question != null}|{s.Reminder}|{s.WorkReminder}|{string.Join("/", live.Select(a => a.Id + a.Text + (a.Id == "rent" ? $"{s.Marks:0}" : "")))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
+        var atWork = hud.work.PutBy;
+        var next = $"{s.AgentId}|{atWork?.Id}|{hud.work.PutByTitle}|{waiting?.Id}|{waiting?.By}|{item?.Id}|{s.Question != null}|{s.Reminder}|{s.WorkReminder}|{string.Join("/", live.Select(a => a.Id + a.Text + (a.Id == "rent" ? $"{s.Marks:0}" : "")))}|{string.Join("/", s.Help.Select(h => h.ObjectId + h.Offer + h.Need.Id))}";
         if (next == stamp)
         {
             return;
@@ -300,6 +301,12 @@ public sealed partial class AsideColumn : VBoxContainer
             later.Pressed += () => { passed = item.Id; Paint(hud.State!); };
             Card("Soon", Inside(Disc("music-notes"), item.Title, item.When, later,
                 Answer("Go", "person-simple-walk", () => hud.Post(new HudCommand.Walk(s.AgentId, item.X, item.Z, 0)), main: true)));
+        }
+        if (atWork != null)
+        {
+            var up = Answer("Answer it", "briefcase", hud.work.TakeUp, main: true);
+            up.Name = "WorkFolded";
+            Card("WorkWaits", Inside(Disc("briefcase"), hud.work.PutByTitle, atWork.By, null, up));
         }
         if (waiting != null)
         {

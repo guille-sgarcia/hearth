@@ -132,6 +132,9 @@ public sealed class QueuedUse : JsObject
     public string? After { get; set; }
     /// <summary>The sim minute they began to wait outside a bathroom for this (<see cref="Washroom"/>); null otherwise.</summary>
     public double? Since { get; set; }
+    /// <summary>They could not get there before: how often, and the sim minute before which they do not try again (<see cref="Consent.Later"/>).</summary>
+    public double? Tries { get; set; }
+    public double? From { get; set; }
 }
 
 /// <summary>`{ place: "work", workplaceId } | { place: "home" }`.</summary>
@@ -179,6 +182,9 @@ public sealed class Followup : JsObject
     bool? _untilRested;
     public string? PartnerId { get => _partnerId; set { if (value != null) JsJson.NoteKey(this, "partnerId"); _partnerId = value; } }
     string? _partnerId;
+    /// <summary>How often they set out for it before and could not get there (<see cref="QueuedUse.Tries"/>).</summary>
+    public double? Tries { get => _tries; set { if (value != null) JsJson.NoteKey(this, "tries"); _tries = value; } }
+    double? _tries;
     public CommuteAim? Aim { get => _aim; set { if (value != null) JsJson.NoteKey(this, "aim"); _aim = value; } }
     CommuteAim? _aim;
     public string? By { get => _by; set { if (value != null) JsJson.NoteKey(this, "by"); _by = value; } }

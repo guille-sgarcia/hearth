@@ -376,6 +376,7 @@ public static partial class Actions
             Notify(world, blocker != null ? $"{FirstName(blocker)} is in the way" : $"Can't find a way to {home?.Name ?? "the house"}");
         }
         StepClear(world, agent);
+        Consent.Balked(world, agent, walk);
         FailRoute(world, agent, next, walk);
     }
 

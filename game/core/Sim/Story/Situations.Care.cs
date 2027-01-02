@@ -76,8 +76,8 @@ public static partial class Situations
             (v) => Career(v, v.Me) == null ? $"{v.What} cannot be left alone on a day when everybody has work to go to."
                 : v.Other != null ? $"{v.M} and {v.O} both have work to go to, and {v.What} cannot be left alone." : $"{v.M} has work to go to, and {v.What} cannot be left alone.",
             (v) => $"Whatever you choose holds until you change it at the cot.",
-            A("me", (v) => $"{v.M} stays at home", "Half pay for five days, then none", (v) => 0.4, (v) => { Care.Settled(v.World, v.Me, "home", v.Me.Id); return $"{v.M} stays at home with {v.What} on working days"; }),
-            A("other", (v) => $"{v.O} stays at home", "Half pay for five days, then none", (v) => 0.4, (v) => { Care.Settled(v.World, v.Me, "home", v.Other!.Id); return $"{v.O} stays at home with {v.What} on working days"; }).When((v) => v.Other != null),
+            A("me", (v) => $"{v.M} stays at home", "Half pay for five days, then none", (v) => 0.4, (v) => { Care.Settled(v.World, v.Me, "home", v.Me.Id); return $"{v.M} stays at home with {v.What} on working days"; }) with { Now = (v) => Care.PartPay(v.World, v.Me.HouseholdId) },
+            A("other", (v) => $"{v.O} stays at home", "Half pay for five days, then none", (v) => 0.4, (v) => { Care.Settled(v.World, v.Me, "home", v.Other!.Id); return $"{v.O} stays at home with {v.What} on working days"; }).When((v) => v.Other != null) with { Now = (v) => Care.PartPay(v.World, v.Me.HouseholdId) },
             A("kin", (v) => $"Ask {v.T} to have them", "Costs nothing, but they will not have every day free", (v) => 0.5, (v) =>
             {
                 Care.Settled(v.World, v.Me, "kin", v.Third!.Id);
@@ -87,10 +87,11 @@ public static partial class Situations
             A("paid", "A childminder", $"{Care.FEE.Written()} marks for each working day", (v) => 0.3, (v) => { Care.Settled(v.World, v.Me, "paid", null); return $"{v.What} {(Journaled(v.What) ? "go" : "goes")} to a childminder while everybody is at work"; }).When((v) => Purse(v, v.Me) >= Care.FEE))
         {
             Else = "one of them stays at home, and they take turns",
+            ElseNow = (v) => Care.AsItIs(v.World, v.Me.HouseholdId).Else,
             Called = true,
             Still = (v) => LifeGoals.Played(v.World, v.Me) && Small(v) != null,
             Past = (v) => $"{v.What} {(Journaled(v.What) ? "need" : "needs")} nobody to mind them any more",
-            Unanswered = (v) => $"Nothing was said about it. Somebody stays at home with {v.What}, a day each in turn",
+            Unanswered = (v) => $"Nothing was said about it. {Care.AsItIs(v.World, v.Me.HouseholdId).Said(v.What!)}",
         };
 
         yield return new("left_alone", "A word about the little one", 1, (v) => null,
