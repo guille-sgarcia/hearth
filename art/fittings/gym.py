@@ -69,17 +69,25 @@ def metals(p, steel=True):
 
 def ground(p):
     """Godot forgets the vertex paint of a mesh's first material, so that one keeps its lightest tone as its own colour."""
+    # A material shared with a later surface keeps its corner paint, even on a moving part.
+    painted = {m for group in p.groups.values() for m in list(group)[1:]}
     for m in {next(iter(group)) for group in p.groups.values() if group}:
         parts = [group[m][0] for group in p.groups.values() if m in group]
-        if p.materials[m][3] == 'oak' or m in p.diffuse or m in p.base_colors: continue
-        top = tuple(max(v[3][k] for part in parts for v in part) for k in range(3))
-        p.base_colors[m] = top
-        for part in parts: part[:] = [(*v[:3], tuple(a/b if b else 0 for a, b in zip(v[3], top))) for v in part]
+        if p.materials[m][3] != 'oak' and m not in p.diffuse and m not in p.base_colors:
+            top = tuple(max(v[3][k] for part in parts for v in part) for k in range(3))
+            p.set_base(m, top)
+            if m in painted:
+                for part in parts: part[:] = [(*v[:3], tuple(a/b if b else 0 for a, b in zip(v[3], top))) for v in part]
+        if m not in painted: p.first(m)
 
 
 def write(p, path, contacts, moving=(), on=()):
     """Save, hang the parts of `on` (child, parent) on their parent, and put the contract beside it."""
     ground(p)
+    # Swatches can change the casing, wood and upholstery, leaving the fittings and loose items alone.
+    colour = {'GymShell': 'body', 'gym_wood': 'wood', 'gym_cloth': 'cloth', 'gym_mat_cloth': 'cloth'}
+    if p.name == 'ClubSofa': colour['GymTowel'] = 'cloth'
+    for m in p.materials: p.part(m, colour.get(m, 'none'))
     where = f'public/models/{path}.glb'
     p.save(where, {'hearth_kind': 'prop'})
     if on:
