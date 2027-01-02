@@ -250,6 +250,7 @@ void fragment() {
         foreach (var r in Land.Paved) Fill(r.X - 0.06f, r.Y - 0.06f, r.Z + 0.06f, r.W + 0.06f);
         foreach (var s in lane.Structures.Values) if (s.Plan.Size != Vector2.Zero && s.Kind != StructureKind.Street) Fill(s.Plan.Position.X - 0.3f, s.Plan.Position.Y - 0.3f, s.Plan.End.X + 0.3f, s.Plan.End.Y + 0.3f);
         foreach (var site in Hearth.Core.Sim.Workplaces.WORK_SITES) Fill((float)site.MinX - 0.3f, (float)site.MinZ - 0.3f, (float)site.MaxX + 0.3f, (float)site.MaxZ + 0.3f);
+        Fill((float)Hearth.Core.Sim.ClubPlan.MinX - 0.3f, (float)Hearth.Core.Sim.ClubPlan.MinZ - 0.3f, (float)Hearth.Core.Sim.ClubPlan.MaxX + 0.3f, (float)Hearth.Core.Sim.ClubPlan.MaxZ + 0.3f);
         foreach (var (mesh, _) in lane.Meshes)
         {
             var name = LaneMaterials.Authored(mesh.Mesh?.GetSurfaceCount() > 0 ? mesh.GetActiveMaterial(0) : null)?.ResourceName ?? "";

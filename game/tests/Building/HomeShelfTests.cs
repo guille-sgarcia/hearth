@@ -58,7 +58,7 @@ public class HomeShelfTests
     [Fact]
     public void EveryCardHasAModelThatFillsItsFootprint()
     {
-        Assert.Equal(60, All.Count());
+        Assert.Equal(68, All.Count());
         // (A card is found by its id, whichever shelf it is on.)
         var ids = Catalog.BuildShelf(new List<string>()).Select((e) => e.Id).ToList();
         Assert.All(All, (entry) => Assert.Equal(1, ids.Count((id) => id == entry.Id)));
@@ -93,7 +93,7 @@ public class HomeShelfTests
     public void EachKindComesPlainGoodAndFineAndEachIsAnotherThing()
     {
         var kinds = HomeShelf.GRADED.GroupBy((e) => e.Id[..e.Id.LastIndexOf('-')]).ToList();
-        Assert.Equal(new[] { "bed", "sofa", "chair", "table", "stove", "fridge", "sink", "bath", "desk", "tv", "lamp" }, kinds.Select((k) => k.Key));
+        Assert.Equal(new[] { "bed", "sofa", "chair", "table", "stove", "fridge", "sink", "bath", "desk", "tv", "lamp", "treadmill", "weights" }, kinds.Select((k) => k.Key));
         foreach (var kind in kinds)
         {
             var three = kind.ToList();

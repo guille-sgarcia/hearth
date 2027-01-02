@@ -612,6 +612,8 @@ public static partial class Actions
         }
         Decisions.NoteUsed(world, agent, objectId);
         var kind = FinishedKind(verb, clip);
+        // (A body at work for its own sake: a set, a locker or a drink there is leisure, not the day's work.)
+        if (kind == "work" && (Club.Is(obj) || Workouts.Of(label) != null)) kind = obj?.Kind == "shower" ? "wash" : "fun";
         var gain = Needs.UseGain(verb, clip);
         var also = new List<string>();
         if (gain.Comfort >= 0.3) also.Add("comfort");

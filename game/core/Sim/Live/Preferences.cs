@@ -74,6 +74,7 @@ public sealed partial record Disposition
     public double Preference(World w, Agent a, Intent i, SimObject? obj, Agent? other)
     {
         if (i.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true) return Bias(i);
+        if (i.OfferId == Club.GO_ID) return w.Clock.Minute < 17 * 60 ? 0 : Club.Pull(Id);
         var fixture = obj == null ? "" : ObjectActions.FixtureOf(obj);
         var sameHome = other?.HouseholdId == a.HouseholdId;
         if (other != null && Life.RomanceOf(w, a.Id, other.Id) == "ex") return Id == "grudge-holder" ? -55 : -12;

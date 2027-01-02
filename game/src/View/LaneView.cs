@@ -165,7 +165,8 @@ public partial class LaneView : Node3D
             Camera.Ignore = new Godot.Collections.Array<Rid>(Collision.SolidsOf(_ignored));
         }
 
-        Doors.Update(State.Bodies, inside, eye, dt);
+        Doors.Update(State.Bodies, inside, eye, dt, Cutaway);
+        foreach (var (workplace, front) in Lights.Fronts) front.Visible = !Cutaway.FrontDown(workplace);
         // Warm indoor windows and lanterns glow at dusk/night and also on gloomy rainy days.
         var glow = Mathf.Max(dark, look.Wet ? 0.72f : 0f);
         Lights.Update(State, glow, viewed ?? inside);

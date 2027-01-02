@@ -48,7 +48,7 @@ public static class HomeCopies
         ResourceName = "fitting_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = false, Roughness = .7f
     });
 
-    static StandardMaterial3D Painted => _painted ??= Even(new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f });
+    internal static StandardMaterial3D Painted => _painted ??= Even(new StandardMaterial3D { ResourceName = "home_copy", VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.7f });
 
     /// <summary>
     /// As it will be once it is in the tree, before anything is made with it. Evened out only then, its first shader had been asked for already, was let go of with the next piece, and the
@@ -71,6 +71,9 @@ public static class HomeCopies
         or "sofa" or "living/sofa" or "living/armchair" or "living/coffee-table"
         or "bed" or "pantry" or "cupboard" or "stereo" or "desk" or "seat" or "larder" or "hood" or "microwave" or "wall-oven" or "dishwasher" or "bin" or "dining/host-chair" or "study/office-chair" or "study/guitar" or "acts/fork" or "acts/knife" or "acts/turner" or "acts/pen" or "acts/toothbrush"
         or "town-cab" or "town-patrol" or "bathroom/shower-stall" or "table" or "dining/dining-chair" or "television" or "living/television"
+        or "club/bar" or "club/bike" or "club/board" or "club/cooler" or "club/desk" or "club/dumbbells" or "club/lockers" or "club/mat"
+        or "club/press" or "club/pullup" or "club/punchbag" or "club/shower" or "club/sofa" or "club/treadmill"
+        or "shells/bellows-club"
         // (Held while something is done with them: <see cref="AddHeld"/>.)
         or "acts/apple" or "acts/barbell" or "acts/camera" or "acts/chessman" or "acts/dough" or "acts/dumbbell" or "acts/griddle" or "acts/handcuffs" or "acts/lap-towel" or "acts/laundry" or "acts/lowered-trousers" or "acts/notepad" or "acts/paddle" or "acts/pot" or "acts/sample-card" or "acts/sprigs" or "acts/swab";
 
@@ -210,7 +213,7 @@ public static class HomeCopies
     /// </summary>
     static (ArrayMesh Whole, ArrayMesh Few)? Join(Node3D root, List<MeshInstance3D> meshes, string stem)
     {
-        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink";
+        bool matching = stem is "washer" or "dryer" or "fridge" or "bookcase" or "study/bookshelf" or "kitchen/sink" or "shells/bellows-club" || stem.StartsWith("club/");
         // Compatibility multiplies the sampled diffuse tile by the raw vertex
         // channel in display space. Only the original vertex paint is linear.
         bool display = matching && RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
