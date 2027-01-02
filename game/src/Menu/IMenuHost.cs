@@ -10,6 +10,8 @@ namespace Hearth.Menu;
 public interface IMenuHost
 {
     SaveSlots Slots { get; }
+    Hud.StoryOptions? Stories => null;
+    void ChangeStories(Hud.JusticeAction change) { }
     /// <summary>The day being played, for the head of the pause menu; null on the title screen.</summary>
     SaveCard? Day { get; }
     /// <summary>Open the saved game the player was shown and play it. Null when it is open, else what went wrong.</summary>

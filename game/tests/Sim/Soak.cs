@@ -314,9 +314,15 @@ public sealed class Soak
             if (world.Economy.Households.SelectMany((h) => h.Employments).Count((j) => j.CharacterId == id) > 1) Fault("job", id, "has two jobs");
 
             // In one place, doing one thing with their body.
-            var uses = Channels.ActivitiesOf(agent).Where((a) => a.Type == "use").Select((a) => a.ObjectId).Distinct().ToList();
-            foreach (var use in uses)
-                if (world.Objects.All((o) => o.Id != use) && Channels.ActivitiesOf(agent).All((a) => a.ObjectId != use || a.From == null)) Fault("gone", id, $"uses {use}, which is not there");
+            foreach (var action in Channels.ActivitiesOf(agent).Where(a => a.Type == "use"))
+            {
+                // The hands channel points at the shift site for packed meals.
+                // Validate that reference against both the job in progress and the site list.
+                var use = action.ObjectId;
+                if (action.Label == Workday.Lunch && action.Verb == "eat" && action.Clip == "eat" &&
+                    agent.Action is { Type: "shift" } shift && shift.WorkplaceId == use && Workplaces.WorkSiteById(use) != null) continue;
+                if (action.From == null && world.Objects.All(o => o.Id != use)) Fault("gone", id, $"uses {use}, which is not there");
+            }
             if ((agent.Queue?.Count ?? 0) > 60) Fault("queue", id, $"{agent.Queue!.Count} things listed");
         }
         foreach (var obj in world.Objects)

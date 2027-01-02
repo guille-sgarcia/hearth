@@ -1,6 +1,7 @@
 using System;
 using Godot;
 using Hearth.Anim;
+using Station = Hearth.Anim.Station;
 using Hearth.Core.Sim;
 
 namespace Hearth.People;

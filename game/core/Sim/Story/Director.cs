@@ -74,6 +74,16 @@ public static class Director
         return null;
     }
 
+    /// <summary>
+    /// Off the lane, and nobody knows it yet: killed, and not found (core/Sim/Crime). Whatever is open with them is not spoken of until they
+    /// are. That they cannot be had, said at the minute, would be the hour of it, which only one person knows.
+    /// </summary>
+    internal static bool Unfound(World world, string? id) => id != null && world.Life?.Crime is { Bodies.Count: > 0 } state && state.Bodies.Exists((body) => body.Who == id);
+    internal static bool Unfound(World world, string me, string? other, string? third) => Unfound(world, me) || Unfound(world, other) || Unfound(world, third);
+
+    /// <summary>Whether something can come up for them, or be about them: not from a cell, nor out on what a dark plan, a hearing or the way to a cell has them do.</summary>
+    internal static bool Free(World world, Agent? agent) => agent?.Life != null && !Law.Kept(world, agent.Id) && !Plots.Holds(world, agent);
+
     /// <summary>Whether a result on its way is one the game still knows how to tell.</summary>
     internal static bool Known(string? kind, string? answer) =>
         kind != null && answer != null && (kind.StartsWith("work:", StringComparison.Ordinal) ? WorkMoments.Returns(kind[5..], answer) : Situations.Def(kind)?.Answer(answer)?.Later != null);
@@ -92,7 +102,7 @@ public static class Director
         Farewells(world, state);
         if (state.Open.Count > 0) foreach (var ask in state.Open.ToList())
         {
-            var view = See(world, ask)!;
+            if (See(world, ask) is not { } view) continue;
             if (Consent.Ours(world, ask.Me)) ask.Left = null;
             else
             {
@@ -121,7 +131,12 @@ public static class Director
         Errands.Tick(world, state);
         if (!halfHour) return;
         var hour = Commute.MinuteOfDay(world.Clock.Minute) / 60;
-        if (hour is >= 8 and < 21.5) foreach (var row in state.Later.Where((row) => now >= row.Due).ToList()) Come(world, state, row);
+        if (hour is >= 8 and < 21.5) foreach (var row in state.Later.Where((row) => now >= row.Due).ToList())
+            {
+                // (What comes of it waits for whoever is locked in, and for whoever nobody has found yet.)
+                if (Unfound(world, row.Me, row.Other, row.Third) || Law.Kept(world, row.Me) || Law.Kept(world, row.Other) || Law.Kept(world, row.Third)) continue;
+                Come(world, state, row);
+            }
         Endings.Tick(world, state);
         if (state.NextOwn != double.MaxValue && !state.Open.Any((ask) => Consent.Ours(world, ask.Me)) && (now >= state.NextOwn || now >= LastOwn(world, state) + OWN_GAP * 1440 && now > OWN_GAP * 1440))
         {
@@ -170,6 +185,7 @@ public static class Director
 
     static StoryView? See(World world, string kind, string meId, string? otherId, string? thirdId, string? what)
     {
+        if (Unfound(world, meId, otherId, thirdId)) return null;
         var (me, other, third) = (Find(world, meId), Find(world, otherId), Find(world, thirdId));
         if (Situations.Def(kind) is not { } def || me?.Life == null || otherId != null && other?.Life == null || thirdId != null && third?.Life == null) return null;
         return new StoryView(world, def, me, other, third, what);
@@ -189,37 +205,65 @@ public static class Director
         foreach (var visit in world.Visits) if (Find(world, visit.GuestId) is { } guest && guest.HouseholdId != visit.HostHouseholdId) Note(visit.HostHouseholdId);
     }
 
-    /// <summary>Somebody it was about has died, or gone: it is said to stop there, and stops.</summary>
+    /// <summary>
+    /// Somebody it was about has died, gone, or been locked in: it is said to stop there, and stops. (What was to come of something already done
+    /// waits for whoever is locked in: they come out again.) Of somebody nobody has found yet nothing is said till they are: <see cref="Unfound(World, string?)"/>.
+    /// </summary>
     static void Farewells(World world, StoryState state)
     {
-        bool Whole(string me, string? other, string? third) => Find(world, me) != null && (other == null || Find(world, other) != null) && (third == null || Find(world, third) != null);
+        var cells = world.Life?.Crime?.Custody.Count > 0;
+        bool Gone(string? id) => id != null && Find(world, id) == null;
+        bool Out(string? id) => Gone(id) || cells && Law.Kept(world, id);
         // (Every minute, and nearly always for nothing: looked over before anything is made for it.)
         var whole = true;
-        foreach (var row in state.Open) whole &= Whole(row.Me, row.Other, row.Third);
-        foreach (var row in state.Errands) whole &= Whole(row.Me, row.Other, row.Third);
-        foreach (var row in state.Later) whole &= Whole(row.Me, row.Other, row.Third);
+        foreach (var row in state.Open) whole &= !(Out(row.Me) || Out(row.Other) || Out(row.Third));
+        foreach (var row in state.Errands) whole &= !(Out(row.Me) || Out(row.Other) || Out(row.Third));
+        foreach (var row in state.Later) whole &= !(Gone(row.Me) || Gone(row.Other) || Gone(row.Third));
         if (whole) return;
-        var broken = new List<(string Id, string Kind, string Me, string? Other, string? Third)>();
-        foreach (var (kind, me, about) in state.Errands.Where((row) => !Whole(row.Me, row.Other, row.Third)).Select((row) => (row.Kind, row.Me, row.Ref)).Concat(state.Later.Where((row) => !Whole(row.Me, row.Other, row.Third)).Select((row) => (row.Kind, row.Me, row.Ref))).ToList()) Situations.Undone(world, kind, me, about);
+        bool Ends(Func<string?, bool> lost, string me, string? other, string? third) => (lost(me) || lost(other) || lost(third)) && !Unfound(world, me, other, third);
+        var broken = new List<(string Id, string Kind, string Me, string? Other, string? Third, double? Asked)>();
+        foreach (var (kind, me, about) in state.Errands.Select((row) => (row.Kind, row.Me, row.Other, row.Third, row.Ref)).Concat(state.Later.Select((row) => (row.Kind, row.Me, row.Other, row.Third, row.Ref)))
+            .Where((row) => Ends(Gone, row.Me, row.Other, row.Third)).Select((row) => (row.Kind, row.Me, row.Ref)).ToList()) Situations.Undone(world, kind, me, about);
         var back = new Dictionary<string, string>();
-        foreach (var ask in state.Open.Where((row) => !Whole(row.Me, row.Other, row.Third)).ToList()) { state.Open.Remove(ask); broken.Add((ask.Id, ask.Kind, ask.Me, ask.Other, ask.Third)); }
-        foreach (var row in state.Errands.Where((row) => !Whole(row.Me, row.Other, row.Third)).ToList()) { state.Errands.Remove(row); back[row.Id] = back.GetValueOrDefault(row.Id, "") + Errands.Settle(world, row); broken.Add((row.Id, row.Kind, row.Me, row.Other, row.Third)); }
-        foreach (var row in state.Later.Where((row) => !Whole(row.Me, row.Other, row.Third)).ToList()) { state.Later.Remove(row); broken.Add((row.Id, row.Kind, row.Me, row.Other, row.Third)); }
+        foreach (var ask in state.Open.Where((row) => Ends(Out, row.Me, row.Other, row.Third)).ToList()) { state.Open.Remove(ask); broken.Add((ask.Id, ask.Kind, ask.Me, ask.Other, ask.Third, ask.Since)); }
+        foreach (var row in state.Errands.Where((row) => Ends(Out, row.Me, row.Other, row.Third)).ToList()) { back[row.Id] = back.GetValueOrDefault(row.Id, "") + Errands.Drop(world, state, row); broken.Add((row.Id, row.Kind, row.Me, row.Other, row.Third, null)); }
+        foreach (var row in state.Later.Where((row) => Ends(Gone, row.Me, row.Other, row.Third)).ToList()) { state.Later.Remove(row); broken.Add((row.Id, row.Kind, row.Me, row.Other, row.Third, null)); }
         foreach (var row in broken.DistinctBy((row) => row.Id))
         {
             var all = new[] { row.Me, row.Other, row.Third }.Where((id) => id != null).Select((id) => id!).ToList();
-            var here = all.Where((id) => Find(world, id) != null).ToList();
-            if (here.Count == 0) continue;
-            var gone = all.First((id) => Find(world, id) == null);
-            var (name, left) = (Family.NameOf(world, gone), Family.NameOf(world, here[0]));
-            var dead = Family.PersonOf(world, gone)?.Died != null;
-            var line = dead ? $"{name} died with something still open between them and {left}. It stays as it was" : $"{name} has left the lane, and what {name} and {left} had begun has gone no further";
+            // (Whoever is gone for good says more about how it ended than whoever is locked in.)
+            var lost = all.FirstOrDefault(Gone) ?? all.First(Out);
+            var here = all.Where((id) => !Out(id)).ToList();
+            var name = Family.NameOf(world, lost);
+            var how = !Gone(lost) ? "locked" : Family.PersonOf(world, lost)?.Died == null ? "left" : Killed(world, lost) ? "killed" : "died";
+            string line;
+            if (here.Count > 0)
+            {
+                var left = Family.NameOf(world, here[0]);
+                line = how switch
+                {
+                    "locked" => $"{name} is locked in at the station, and what {name} and {left} had begun stops there",
+                    "left" => $"{name} has left the lane, and what {name} and {left} had begun has gone no further",
+                    _ => $"{name} {(how == "killed" ? "was killed" : "died")} with something still open between them and {left}. It stays as it was",
+                };
+                Life.Remember(world, Find(world, here[0])!, "story", how switch { "locked" => $"{name} was locked in before it was finished", "left" => $"{name} left before it was finished", _ => $"Never got to the end of it with {name}" }, null, -0.2, 40);
+            }
+            else
+            {
+                // Theirs alone: a word of it to the household it lay in front of, and to nobody else.
+                if (row.Asked == null) { if (back.GetValueOrDefault(row.Id, "").Length == 0) continue; }
+                line = how switch { "locked" => $"{name} is locked in at the station, and what they had to decide is left undecided", "left" => $"{name} has left the lane with something still undecided", _ => $"{name} {(how == "killed" ? "was killed" : "died")} with something still undecided. Nobody has to decide it now" };
+            }
             line += back.GetValueOrDefault(row.Id, "");
             if (state.Past.LastOrDefault((past) => past.Id == row.Id) is { } was) was.Came = line;
-            Life.Remember(world, Find(world, here[0])!, "story", dead ? $"Never got to the end of it with {name}" : $"{name} left before it was finished", null, -0.2, 40);
-            Life.Tell(world, line, here, here.Any((id) => LifeGoals.Played(world, Find(world, id)!)), "story", 48);
+            else if (row.Asked is { } at) state.Past.Add(new StoryPast { Id = row.Id, Kind = row.Kind, Me = row.Me, Other = row.Other, Third = row.Third, Answer = "", Day = Math.Floor(at / 1440), At = at, Line = line });
+            if (state.Past.Count > KEEP) state.Past.RemoveAt(0);
+            Life.Tell(world, line, here.Count > 0 ? here : new List<string> { lost }, row.Asked != null || here.Any((id) => LifeGoals.Played(world, Find(world, id)!)), "story", 48);
         }
     }
+
+    /// <summary>By somebody's hand, as the lane knows by now.</summary>
+    static bool Killed(World world, string id) => world.Life?.Crime?.Cases.Exists((item) => item.Kind == "killing" && item.Victim == id && item.State != "hidden") == true;
 
     /// <summary>The player said nothing: nothing is done, and nothing comes of it.</summary>
     static void Silent(World world, StoryView view, double at)
@@ -245,7 +289,7 @@ public static class Director
     /// <summary>Not now: they are asleep, at work or on the way there, or out at something that is not to be broken into.</summary>
     static bool Taken(World world, Agent agent)
     {
-        if (SocialModel.PostureOf(agent) == "sleep" || Upbringing.InClass(world, agent) != null) return true;
+        if (!Free(world, agent) || SocialModel.PostureOf(agent) == "sleep" || Upbringing.InClass(world, agent) != null) return true;
         foreach (var action in Channels.RunningActivities(agent))
             if (action.Type is "shift" or "ride" || action.Next?.Type is "shift" or "board" || action.Next?.Verb == "sleep") return true;
         return Engaged(world, agent) || Expect.Of(world, agent.Id) is { } due && due.Due - Life.Now(world) < 720;
@@ -309,6 +353,7 @@ public static class Director
                 if (theirs || times >= (parched ? 3 : 2)) continue;
                 if (hour < def.Hours.From || hour >= def.Hours.To || lately.Contains(def.Id) || def.Young == Grown.Is(agent) || def.Young && Aging.YearsOf(agent) < 8) continue;
                 if (def.Find(new StoryView(world, def, agent, null, null, null)) is not { } at) continue;
+                if (!Castable(world, at)) continue;
                 if (!own && ByNature(new StoryView(world, def, agent, at.Other, at.Third, at.What) { Ref = at.Ref }) == null) continue;
                 if (at.Other != null && busy.Contains(at.Other.Id) || at.Third != null && busy.Contains(at.Third.Id)) continue;
                 // (Of two people it fits, sometimes the one and sometimes the other; and rather something new than something had before.)
@@ -321,6 +366,9 @@ public static class Director
         Raise(world, found.FirstOrDefault((row) => (roll -= row.Weight) < 0) is { View: not null } picked ? picked.View : found[^1].View);
         return true;
     }
+
+    /// <summary>Everybody it would be about is there for it.</summary>
+    static bool Castable(World world, Found at) => (at.Other == null || Free(world, at.Other)) && (at.Third == null || Free(world, at.Third));
 
     /// <summary>It comes up: put to the player if it is their household's, else answered there and then.</summary>
     internal static void Raise(World world, StoryView view)
@@ -340,8 +388,8 @@ public static class Director
     /// <summary>Set one going now, if it holds for this person (a test, a preview, a script). False when it does not.</summary>
     public static bool Start(World world, string kind, string meId)
     {
-        if (!On(world) || Situations.Def(kind) is not { } def || Find(world, meId) is not { Life: not null } me || StateOf(world).Open.Count((ask) => Consent.Ours(world, ask.Me)) >= AT_ONCE) return false;
-        if (def.Young == Grown.Is(me) || def.Find(new StoryView(world, def, me, null, null, null)) is not { } at) return false;
+        if (!On(world) || Situations.Def(kind) is not { } def || Find(world, meId) is not { Life: not null } me || StateOf(world).Open.Count((ask) => Consent.Ours(world, ask.Me)) >= AT_ONCE || !Free(world, me)) return false;
+        if (def.Young == Grown.Is(me) || def.Find(new StoryView(world, def, me, null, null, null)) is not { } at || !Castable(world, at)) return false;
         Raise(world, new StoryView(world, def, me, at.Other, at.Third, at.What) { Ref = at.Ref });
         return true;
     }
@@ -359,7 +407,7 @@ public static class Director
         if (world.Life?.Story?.Open.FirstOrDefault((one) => Consent.Ours(world, one.Me)) is not { } ask || See(world, ask) is not { } view || !view.Def.Still(view))
         {
             foreach (var agent in world.Agents)
-                if (agent.Life?.Goals?.Now != null && LifeGoals.Played(world, agent) && LifeGoals.Turning(world, agent) is { } turn)
+                if (agent.Life?.Goals?.Now != null && !Law.Kept(world, agent.Id) && LifeGoals.Played(world, agent) && LifeGoals.Turning(world, agent) is { } turn)
                     return new StoryCard(GOAL + agent.Id, "goal", turn.Title, agent.Id, null, $"{Life.First(agent)} has got this far, and there are two ways on.", turn.Question, turn.Choices, 0) { By = LifeGoals.UNHURRIED };
             return null;
         }
@@ -373,7 +421,7 @@ public static class Director
     const double SHORT = 240;
 
     /// <summary>Is there something to answer that will not wait long: a card of the evening, or the day's at work?</summary>
-    public static bool Pressing(World world) => !world.LifeOff && (WorkMoments.Waiting(world) != null || world.Life?.Story?.Open.Any((ask) => Consent.Ours(world, ask.Me) && Situations.Def(ask.Kind)?.Waits <= SHORT) == true);
+    public static bool Pressing(World world) => !world.LifeOff && (WorkMoments.Waiting(world) != null || world.Life?.Story?.Open.Any((ask) => Consent.Ours(world, ask.Me) && !Unfound(world, ask.Me, ask.Other, ask.Third) && Situations.Def(ask.Kind)?.Waits <= SHORT) == true);
 
     /// <summary>
     /// The pace the clock should have: down to the ordinary one when something pressing comes up, and back to what it was (kept in <paramref name="held"/>) once it is

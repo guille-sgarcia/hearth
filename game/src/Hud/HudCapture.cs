@@ -80,7 +80,14 @@ public static class HudCapture
     {
         var cached = Last.GetOrCreateValue(world);
         if (cached.View != null && cached.Key == Key(world, controlledId, cardTarget)) return cached.View;
-        var view = SocialModel.ReadTogether(world, () => Read(world, controlledId, cardTarget));
+        // (As it is believed to be: nobody on it is missing whom nobody has found. What can be seen to be empty is, though: a chair, and who is within reach.)
+        var view = Believed.In(world, () => SocialModel.ReadTogether(world, () => Read(world, controlledId, cardTarget)));
+        if (view != null && world.Life?.Crime?.Bodies.Count > 0 && world.Agents.Find((agent) => agent.Id == view.AgentId) is { } me)
+            view = view with
+            {
+                Prompt = PromptFor(world, me, out var near), Reach = near,
+                Card = cardTarget == null ? null : CardFor(world, me, cardTarget),
+            };
         cached.Key = Key(world, controlledId, cardTarget);
         return cached.View = view;
     }
@@ -133,27 +140,28 @@ public static class HudCapture
             var activity = person.Channels is { } channels ? channels.Posture ?? channels.Hands ?? channels.Attention : person.Action;
             var run = activity == null ? null : DescribeRunning(world, person, activity,
                 id => world.Objects.FirstOrDefault(o => o.Id == id)?.Label ?? "");
+            var away = Believed.Out(world, person.Id);
             return new HudBond(row.Other.Id, FirstName(row.Other.Name), word, title, Life.PairLabel(world, player.Id, row.Other.Id))
                 {
                     Closeness = ((int)Math.Round(mine.Closeness), (int)Math.Round(theirs.Closeness)),
                     Friend = Life.BondOf(world, player.Id, person.Id)?.Stage is "friend" or "good_friend" or "close_friend",
-                    FullName = person.Name, Activity = run?.Label ?? SocialModel.PostureOf(person) switch
+                    FullName = person.Name, Activity = away ?? run?.Label ?? SocialModel.PostureOf(person) switch
                     {
                         "sleep" => "Asleep", "wash" => "Washing", "eat" => "Eating", "sit" => "Sitting",
                         "walk" => "Walking", "work" => "Working", "talk" => "Talking", _ => "Free"
                     },
-                    Place = run?.Place is { Length: > 0 } placeName ? placeName : Layout.ChunkContaining(person.X, person.Z)?.Name ?? "Cinder Lane",
+                    Place = away != null ? "" : run?.Place is { Length: > 0 } placeName ? placeName : Layout.ChunkContaining(person.X, person.Z)?.Name ?? "Cinder Lane",
                     Kin = Family.On(world) ? Family.Relation(world, player.Id, person.Id) : "",
                     ApologyId = SocialStories.ApologyId(world, player, person),
                     Memories = ReactionHistory.Strongest(player, row.Other.Id)
                 };
         }).ToList();
-
         var memberIds = home?.MemberIds ?? new List<string> { player.Id };
         var members = memberIds.Select((id) => world.Agents.FirstOrDefault((a) => a.Id == id))
             .Where((a) => a != null)
             .Select((a) => new HudMember(a!.Id, a.Name, string.IsNullOrEmpty(a.Wearing?.Occasion) ? null : a.Wearing.Occasion)
             {
+                Missing = a.Id == player.Id ? null : Believed.Out(world, a.Id),
                 Emotion = a.Life?.Feeling?.Name ?? a.Emotion?.Name ?? "content",
                 Low = Needs.ShownNeedIds(a).Select((id) => (Id: id, Value: Needs.ShownNeedValue(a, id))).OrderBy((n) => n.Value).FirstOrDefault() is { Id: { } low, Value: < 25 } ? low : "",
                 Doing = bonds.FirstOrDefault((b) => b.AgentId == a.Id)?.Activity ?? "",
@@ -167,7 +175,7 @@ public static class HudCapture
                 .Select((a) => new HudMember(a.Id, a.Name, null))
                 .ToList())).ToList();
 
-        var duties = Workplaces.WORK_SITES.Select((site) => Duties.DutyViewOf(world, site.Id)).Where((v) => v != null).Select((v) => v!).ToList();
+        var duties = Workplaces.AllSites.Select((site) => Duties.DutyViewOf(world, site.Id)).Where((v) => v != null).Select((v) => v!).ToList();
         var onShift = player.Action?.Type == "shift" ? player.Action.WorkplaceId : null;
         var here = onShift ?? Workplaces.InsideWorkplace(player.X, player.Z)?.Id ?? "";
         // (In a shop as a customer they are not on duty there.)
@@ -690,7 +698,7 @@ public static class HudCapture
             var last = action.Waypoints is { Count: > 0 } w ? w[^1] : null;
             var story = agent.Story ?? 0;
             if (last?.Story != null && last.Story != story) return (last.Story > story ? "Go upstairs" : "Go downstairs", "", "walk");
-            if (!string.IsNullOrEmpty(next.Label)) return (next.Label!, "", "walk");
+            if (Actions.WalkOf(agent, next.Label) is { } walk) return (walk, "", "walk");
             return null;
         }
         if (action.Type == "go" && next?.Type == "use")
@@ -700,6 +708,8 @@ public static class HudCapture
         if (action.Type == "use") return (action.Label ?? Fallback(action.Verb, action.Clip), name(action.ObjectId), action.Stage ?? "hold");
         // (A row of its own, or the stop on a lunch eaten at work would seem to be all there is and end the shift with it.)
         if (action.Type == "shift") return ("Working", Workplaces.WorkSiteById(action.WorkplaceId ?? "")?.Name ?? "", "hold");
+        // (Over to a neighbour's, or up to somebody for a word: a resident on such a walk is walking too, and can be stopped like on any other.)
+        if (action.Type == "go" && agent.Role != "player" && Actions.WalkOf(agent, null) is { } about) return (about, "", "walk");
         return null;
     }
 
@@ -716,7 +726,10 @@ public static class HudCapture
         return string.IsNullOrEmpty(word) ? "" : char.ToUpperInvariant(word[0]) + word[1..];
     }
 
-    public static HudCard? CardFor(World world, Agent player, string target)
+    public static HudCard? CardFor(World world, Agent player, string target) =>
+        target.StartsWith(SocialOffers.PERSON_TARGET, StringComparison.Ordinal) ? Believed.In(world, () => CardOf(world, player, target)) : CardOf(world, player, target);
+
+    static HudCard? CardOf(World world, Agent player, string target)
     {
         if (target.StartsWith(GROUND))
         {

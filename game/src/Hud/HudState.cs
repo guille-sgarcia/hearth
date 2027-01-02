@@ -92,6 +92,8 @@ public sealed record HudMember(string Id, string Name, string? Occasion)
     public string Low { get; init; } = "";
     /// <summary>What they are doing ("Cook a meal").</summary>
     public string Doing { get; init; } = "";
+    /// <summary>What the house can say of them while they are out of sight: "At work until 13:00", "Last seen at 20:00" (<see cref="Believed.Out"/>). Null: nothing to say.</summary>
+    public string? Missing { get; init; }
 }
 
 /// <summary>A household on the lane, for the Homes menu.</summary>

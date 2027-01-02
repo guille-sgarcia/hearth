@@ -34,7 +34,9 @@ public static partial class HomeHousing
         return house + (sell ? Math.Floor(pieces.Sum(p => p.Paid ?? 0) * 0.75) : 0);
     }
 
-    public static List<HomeOffer> Homes(World world, string householdId, bool buy = false, bool sell = false)
+    public static List<HomeOffer> Homes(World world, string householdId, bool buy = false, bool sell = false) => Believed.In(world, () => HomesNow(world, householdId, buy, sell));
+
+    static List<HomeOffer> HomesNow(World world, string householdId, bool buy, bool sell)
     {
         var home = Households.HouseholdById(world, householdId);
         var purse = world.Economy.Households.FirstOrDefault(h => h.Id == householdId);
@@ -51,7 +53,7 @@ public static partial class HomeHousing
             var beds = world.Objects.Count(o => o.ChunkId == id && o.Unreachable != true && ObjectActions.FixtureOf(o) == "bed");
             string? reason = null;
             if (home.HomeChunkId == id) reason = "You live here";
-            else if (world.Households.Any(h => h.HomeChunkId == id && h.MemberIds.Count > 0)) reason = "Occupied";
+            else if (world.Households.Any(h => h.HomeChunkId == id && h.MemberIds.Count > 0) || Crime.Unfound(world, id)) reason = "Occupied";
             else if (world.PlotOwners.ContainsKey(id) && !owned) reason = "Already owned";
             else if (HomePlots.Find(id) != null && HomePlots.Missing(world.Buildings[id]) is { } missing) reason = missing;
             else if (home.MemberIds.Count == 0) reason = "Nobody to move";

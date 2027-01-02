@@ -105,7 +105,7 @@ public static class Autonomy
         if (Rhythm.On(world) && Workplaces.WorkSiteById(job.WorkplaceId) is { } site &&
             Duties.DutyWindow(job.WorkplaceId, false) is { } hours)
         {
-            var career = Economy.Catalog.CAREERS.First(c => c.Id == job.CareerId);
+            var career = Careers.CareerOf(job.CareerId)!;
             var block = Life.PaidStep(world, agent.Id, career)!.BlockSimSeconds / Shift.ECONOMY_SECONDS_PER_SIM_MINUTE;
             var travel = Commute.Today(world, agent) is { } today ? Commute.Plan(world, agent, today).Minutes
                 : Decisions.WalkMinutes(agent, site.UseX, site.UseZ);
@@ -237,7 +237,7 @@ public static class Autonomy
         if (intent.OfferId?.StartsWith("trait:", StringComparison.Ordinal) == true && influences.Count > 0)
             return $"{influences[0].Name} · {influences[0].Motive}";
         var memory = intent.Type == "seek" && intent.PartnerId is { } partner
-            ? SocialStories.Reason(agent, partner) ?? agent.Memory.Where(m => m.About == partner && m.Slant > 0)
+            ? SocialStories.Reason(agent, partner) ?? agent.Memory.Where(m => m.About == partner && m.Slant > 0 && !Secrets.Is(m))
                 .OrderByDescending(m => m.Weight * m.Slant).FirstOrDefault() : null;
         if (intent.Type == "event" && Happenings.EventById(world, intent.EventId) is { Kind: "plan_date" or "wedding" } meeting)
             named.Add($"Invited: {meeting.Title}");

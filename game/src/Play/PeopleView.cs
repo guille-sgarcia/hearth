@@ -1055,6 +1055,8 @@ public partial class PeopleView : Node3D
     Vector3? LookFor(Rig rig, Person person, in AgentSnapshot agent, Placement place, SimSnapshot snap)
     {
         if (place.Sleeping || rig.Boards != null || rig.Shower != null || rig.Bath != null || rig.Whirl < 1) return null;
+        if (agent.Attention == "search-ground")
+            return new Vector3((float)agent.X + MathF.Sin((float)agent.Yaw), rig.Floor, (float)agent.Z + MathF.Cos((float)agent.Yaw));
         if (rig.ReactLeft > 0)
         {
             rig.ReactLeft -= (float)_dt;

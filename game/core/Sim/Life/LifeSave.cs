@@ -96,8 +96,8 @@ public static class LifeSave
     }
 
     /// <summary>
-    /// Somebody has left the lane, or a home has: what names them in the lane's odds and ends (a repair asked for, a table
-    /// kept, who has seen the new kitchen) goes too, as it would when the day is next opened.
+    /// Somebody has left the lane, or a home has emptied: what still names them is let go at once, by the same rules as
+    /// loading, so a game that is loaded goes on exactly like the one that kept running.
     /// </summary>
     internal static void LetGo(World world)
     {
@@ -120,6 +120,7 @@ public static class LifeSave
     {
         var state = world.Life;
         if (state == null) return;
+        Careers.CleanRungs(world);
         SocialStories.CleanQuestion(world);
         Moments.Clean(world);
         var ids = new HashSet<string>(world.Agents.Select((agent) => agent.Id));
@@ -193,6 +194,8 @@ public static class LifeSave
         Journal.Repair(state);
         ReactionHistory.Repair(state);
         FamilySave.Clean(world, state);
+        CrimeSave.Clean(world, state);
+        PoliceDay.Clean(world);
         StorySave.Clean(world, state);
         if (state.Scenes != null)
         {

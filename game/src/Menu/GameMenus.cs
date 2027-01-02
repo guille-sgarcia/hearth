@@ -83,6 +83,15 @@ public sealed partial class GameMenus : Node, IMenuHost
 
     PlaySession Session => on.Session;
     public SaveSlots Slots => Session.Slots;
+    public StoryOptions? Stories => onTitle ? null : Session.State?.Justice?.Options;
+    public void ChangeStories(JusticeAction change)
+    {
+        if (!onTitle && Session.State is { } state)
+        {
+            Session.Post(new JusticeRequest(state.AgentId, null, change));
+            Session.CaptureHud();
+        }
+    }
     public SaveCard? Day { get; private set; }
     bool Elsewhere => on.Build.Active || CreatorMode.IsOpen;
     /// <summary>A menu is up in the middle of a day, which stands still behind it.</summary>

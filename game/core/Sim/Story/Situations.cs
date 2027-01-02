@@ -136,7 +136,7 @@ public static partial class Situations
     /// <summary>The situation's own dice: the same throw however often it is asked.</summary>
     static bool Luck(StoryView v, string what, double chance) => Life.Hash(v.World, v.Me.Id + v.Def.Id, what, v.Since > 0 ? v.Since : Math.Floor(v.World.Clock.Day)) < chance;
 
-    static IEnumerable<Agent> Others(StoryView v) => v.World.Agents.Where((agent) => agent.Id != v.Me.Id && agent.Life != null);
+    static IEnumerable<Agent> Others(StoryView v) => v.World.Agents.Where((agent) => agent.Id != v.Me.Id && agent.Life != null && !Law.Kept(v.World, agent.Id));
     static IEnumerable<Agent> Neighbours(StoryView v) => Others(v).Where((agent) => agent.HouseholdId != v.Me.HouseholdId);
     static IEnumerable<Agent> Mates(StoryView v) => Others(v).Where((agent) => agent.HouseholdId == v.Me.HouseholdId);
     static IEnumerable<Agent> GrownOf(IEnumerable<Agent> agents) => agents.Where((agent) => Grown.Is(agent));

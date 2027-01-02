@@ -161,7 +161,7 @@ public static class Live
             if (action.Clip == "read") return "book";
             if (action.Clip is "eat" or "dish") return "plate";
         }
-        if (agent.Carried?.Kind == "food") return "plate";
+        if (agent.Carried?.Kind == "food" && action?.Type != "shift" && !Commute.WorkTrip(action)) return "plate";
         // (An empty one they have put down where they ate: it is in their hands again on the way to where it is washed.)
         if (agent.Carried?.Kind == "dish" && (action is { Type: "use", Clip: "rinse" } || action is { Type: "go", Next.Clip: "rinse" })) return "plate";
         if (agent.Life?.Carry is { } carry && (agent.Life.CarryUntil ?? 0) > Life.Now(world) && (carry != "baby" || Care.InArms(world, agent))) return carry;

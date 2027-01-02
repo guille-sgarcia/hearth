@@ -52,6 +52,7 @@ public static class Expect
     {
         if (!Family.On(world)) return "Not here";
         if (!Grown.Is(a) || !Grown.Is(b)) return "Adults only";
+        if (Law.Kept(world, a.Id) || Law.Kept(world, b.Id)) return "Not from a cell";
         if (Life.RomanceOf(world, a.Id, b.Id) is not ("partners" or "living")) return "Not a couple";
         if (Of(world, a.Id) != null || Of(world, b.Id) != null) return "Already expecting";
         var state = Family.StateOf(world);

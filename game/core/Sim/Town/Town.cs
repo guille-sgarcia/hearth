@@ -171,7 +171,7 @@ public static class Town
                 if (seen.TryGetValue(job.CharacterId, out var was) && job.StepIndex > was)
                 {
                     var person = world.Agents.FirstOrDefault((agent) => agent.Id == job.CharacterId);
-                    var career = Hearth.Core.Economy.Catalog.CAREERS.FirstOrDefault((item) => item.Id == job.CareerId);
+                    var career = Careers.CareerOf(job.CareerId);
                     var step = career != null && job.StepIndex < career.Steps.Count ? career.Steps[(int)job.StepIndex] : null;
                     if (person != null) Post(world, "work", step != null ? $"{person.Name.Split(' ')[0]} got promoted to {step.Title.ToLowerInvariant()}" : $"{person.Name.Split(' ')[0]} got promoted", new List<string> { person.Id });
                 }

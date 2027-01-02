@@ -40,7 +40,7 @@ public static partial class Life
         if (bond.Union is "engaged" or "married") return bond.Union == "married" ? "Married" : "Engaged";
         var romance = bond.Romance == "attracted" ? "" : RomanceLabel(bond.Romance);
         if (romance.Length > 0 && bond.Romance != "ex") return romance;
-        var feud = FeudLabel(bond.Feud);
+        var feud = bond.Sworn != null ? "Sworn enemies" : FeudLabel(bond.Feud);
         if (feud.Length > 0) return feud;
         var stage = StageLabel(bond.Stage);
         return bond.Romance == "ex" ? $"Ex · {stage}" : stage;
@@ -258,6 +258,7 @@ public static partial class Life
         "offended" => $"{teller} felt slighted by {about}",
         "cooked" => slant >= 0 ? $"{teller} says {about} loved the meal" : $"{teller} says {about} turned up their nose at dinner",
         "visited" => $"{teller} felt welcome at {about}’s place",
+        _ when Mourning.Phrase(kind, teller, about) is { } said => said,
         _ => slant >= 0 ? $"{teller} speaks well of {about}" : $"{teller} has a grudge against {about}",
     };
 
@@ -572,10 +573,10 @@ public static partial class Life
             offers.Add(new("present", $"Give a real present · {JsNumber.Format(HomePurse.PRESENT)} marks"));
     }
 
-    static double PurseOf(World world, Agent agent) =>
+    internal static double PurseOf(World world, Agent agent) =>
         world.Economy?.Households.FirstOrDefault((home) => home.Id == agent.HouseholdId)?.Marks ?? agent.Money;
 
-    static void Spend(World world, Agent agent, double marks)
+    internal static void Spend(World world, Agent agent, double marks)
     {
         if (world.Economy == null) return;
         var homes = world.Economy.Households.ToList();
@@ -893,6 +894,7 @@ public static partial class Life
             world.Households.Remove(from!);
             world.Visits.RemoveAll((visit) => visit.HostHouseholdId == from!.Id);
             world.Life?.Tidy.Remove(from!.Id);
+            LifeSave.LetGo(world);
             world.Life?.Works?.Table.Remove(fromId);
             if (world.Life?.Meals is { } meals && meals.RemoveAll((meal) => meal.HouseholdId == from!.Id) > 0 && meals.Count == 0) world.Life.Meals = null;
             foreach (var key in world.Life?.Purse?.Had.Keys.Where((k) => k.StartsWith(from!.Id + ":", StringComparison.Ordinal)).ToList() ?? new()) world.Life!.Purse!.Had.Remove(key);

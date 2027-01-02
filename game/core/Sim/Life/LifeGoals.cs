@@ -164,7 +164,7 @@ public static partial class LifeGoals
     static Economy.Career? CareerOf(GoalView v)
     {
         var job = Life.EconomyHomeOf(v.World, v.Me.Id)?.Employments.FirstOrDefault((j) => j.CharacterId == v.Me.Id);
-        return job == null ? null : Economy.Catalog.CAREERS.FirstOrDefault((c) => c.Id == job.CareerId);
+        return job == null ? null : Careers.CareerOf(job.CareerId);
     }
 
     static string WorkPlace(GoalView v) => CareerOf(v) is { } career ? Life.WorkName(career.Id) : "work";
@@ -178,7 +178,7 @@ public static partial class LifeGoals
         double total = 0;
         foreach (var job in world.Economy?.Households.FirstOrDefault((h) => h.Id == agent.HouseholdId)?.Employments ?? new List<Economy.Employment>())
         {
-            var career = Economy.Catalog.CAREERS.FirstOrDefault((c) => c.Id == job.CareerId);
+            var career = Careers.CareerOf(job.CareerId);
             var step = career?.Steps.ElementAtOrDefault((int)Math.Max(0, job.StepIndex));
             if (career == null || step == null || !(step.BlockSimSeconds > 0)) continue;
             total += step.Marks * Math.Floor((career.ShiftEndSeconds - career.ShiftStartSeconds) / step.BlockSimSeconds);
@@ -790,8 +790,9 @@ public static partial class LifeGoals
         if (world.LifeOff || agent.Life == null) return (false, "");
         if (Hosting(world, agent) is { } held) return (false, $"{held.Title} is already {(held.State == "on" ? "on" : "planned")}");
         if (Home(See(world, agent, "listen")!) is not { } home) return (false, "There is no home to host at");
-        var guests = world.Agents.Where((a) => a.Id != agent.Id && a.HouseholdId != agent.HouseholdId && Life.FeudOf(world, agent.Id, a.Id) == ""
-            && (SocialModel.Feelings(world, a.Id, agent.Id).Familiarity >= 10 || Relationships.AffinityBetween(world, agent.Id, a.Id) >= 5)).Select((a) => a.Id).ToList();
+        // (Everybody they would ask, for all they know. Who cannot come does not come.)
+        var guests = Believed.In(world, () => world.Agents.Where((a) => a.Id != agent.Id && a.HouseholdId != agent.HouseholdId && Life.FeudOf(world, agent.Id, a.Id) == ""
+            && (SocialModel.Feelings(world, a.Id, agent.Id).Familiarity >= 10 || Relationships.AffinityBetween(world, agent.Id, a.Id) >= 5)).Select((a) => a.Id).ToList());
         if (guests.Count == 0) return (false, "They know nobody to ask yet");
         if (!Link.SpendPurse(world, agent, HostCost(world), agent.HomeChunkId, "host")) return (false, $"Food and drink come to {JsNumber.Format(HostCost(world))} marks, and the purse is short");
         var minute = world.Clock.Minute % 1440;
@@ -802,6 +803,7 @@ public static partial class LifeGoals
             Link.DepositWage(world, agent, HostCost(world));
             return (false, "It cannot be held here");
         }
+        Believed.Asked(world, item, guests);
         return (true, $"{guests.Count} asked to {Happenings.Named(world, item)}, {(today ? "this evening" : "tomorrow")} at {Time.FormatClock(item.Start)}");
     }
 

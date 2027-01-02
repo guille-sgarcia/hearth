@@ -225,6 +225,7 @@ public static class SaveFormat
     static World Repair(World world, bool legacyRoles)
     {
         foreach (var agent in world.Agents) RepairAgent(agent, world);
+        foreach (var body in world.Life?.Crime?.Bodies ?? new()) if (body?.Left?.Who is { Id.Length: > 0 } unfound) RepairAgent(unfound, world);
         if (legacyRoles) SocialStories.RestoreRoles(world);
         world.Objects = RefreshFurniture(world.Objects);
         world.SchemaVersion = SimSchema.SCHEMA_VERSION;
@@ -243,7 +244,7 @@ public static class SaveFormat
         HomeHousing.EnsureTenure(world);
         world.Buildings ??= new();
         world.PlotOwners = (world.PlotOwners ?? new()).Where(p => HomePlots.Find(p.Key) != null && world.Buildings.ContainsKey(p.Key)
-            && world.Households.Any(h => h.Id == p.Value && h.MemberIds.Count > 0)
+            && world.Households.Any(h => h.Id == p.Value && (h.MemberIds.Count > 0 || Crime.Unfound(world, h.HomeChunkId)))
             && !world.Households.Any(h => h.HomeChunkId == p.Key && h.MemberIds.Count > 0)).ToDictionary();
         if (world.Buildings.Count == 0) world.Building = Link.EmptyLot();
         if (world.BuildingLot == null || !world.Buildings.ContainsKey(world.BuildingLot)) world.BuildingLot = world.Buildings.Keys.First();
@@ -415,7 +416,7 @@ public static class SaveFormat
         "ride" => Whole(action.Aim) && Walkable(action.Waypoints) && Actions.OnItsWay(action),
         "use" => action.ObjectId != null && action.Verb != null && (action.Clip == null || ObjectActions.ENTER_SECONDS.ContainsKey(action.Clip)) && Finite(action.Remaining) && (action.StageTime == null || Finite(action.StageTime)),
         "talk" => action.PartnerId != null && Finite(action.Remaining),
-        "shift" => action.WorkplaceId != null && Finite(action.Banked),
+        "shift" => action.WorkplaceId != null && Finite(action.Banked) && (action.Waypoints == null || Walkable(action.Waypoints)),
         null or "" => false,
         _ => true,
     });
@@ -789,6 +790,13 @@ public static class AppSave
         {
             var bytes = Bytes(source);
             var world = World(bytes, out var version);
+            // Only upgrade a played slot, never an in-memory copy for build mode.
+            // Keep an explicit opt-out when bringing the station to an older game.
+            if (Careers.On(world) && world.Life?.Police == null && Crime.PettyAsked(world) != false)
+            {
+                Life.Ensure(world);
+                PoliceDay.Register(world);
+            }
             // (A save from before homes had lots is kept as it was, once.)
             var backup = Path.Combine(directory, name + ".v2");
             if (version == 2 && !File.Exists(backup)) Hearth.Core.Menu.SafeFile.Write(backup, bytes);

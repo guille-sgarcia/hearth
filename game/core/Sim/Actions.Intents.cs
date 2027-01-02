@@ -477,7 +477,7 @@ public static partial class Actions
         }
         if (next.Type == "idle")
         {
-            var destination = replacing?.EventId ?? (next.Label == "Go here" ? WeddingReception.WalkedIn(world, agent)?.Id : null);
+            var destination = replacing?.EventId ?? (next.Label == SENT ? WeddingReception.WalkedIn(world, agent)?.Id : null);
             if (destination is { } attending && Happenings.EventById(world, attending) is { State: "planned" or "on" })
             {
                 Commit(world, agent, replacing, null);

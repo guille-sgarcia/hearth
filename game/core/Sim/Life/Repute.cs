@@ -37,6 +37,7 @@ public static class Repute
         new("badcook", "Burns dinner", false, -3, 2),
         new("flirt", "A flirt", false, 0, 2),
         new("faithless", "Not to be trusted in love", false, -4, 2),
+        new("jailed", "Has been in jail", false, -8, 3),
     };
 
     /// <summary>What to note on a memory passed on, so it still speaks for the person when read back.</summary>
@@ -80,6 +81,7 @@ public static class Repute
             "offended" => memory.Text.Contains("came on too strong", StringComparison.Ordinal) ? "flirt" : "quarrelsome",
             "turned_away" or "snubbed" => "cold",
             "flirt" => "flirt",
+            "dark_convicted" => "jailed",
             "jealous" => "faithless",
             "saw_couple" when !good => "faithless",
             _ => null,
@@ -157,6 +159,7 @@ public static class Repute
             "cold" => $"{who} got the cold shoulder from {them}",
             "flirt" => $"{who} {(first.Count == 1 ? "has" : "have")} been flirted with by {them}",
             "faithless" => $"{who} saw {them} with someone else",
+            "jailed" => $"{who} {(first.Count == 1 ? "has" : "have")} not forgotten what {them} did",
             _ => who,
         };
         return Cap(line) + tail;

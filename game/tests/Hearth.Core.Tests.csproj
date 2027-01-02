@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <LangVersion>latest</LangVersion>
-    <DefineConstants>$(DefineConstants);HEARTH_NO_ENGINE</DefineConstants>
+    <DefineConstants>$(DefineConstants);HEARTH_NO_ENGINE;HEARTH_CASES;HEARTH_PLOTS;HEARTH_POLICE;HEARTH_JAIL;HEARTH_LEADS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
@@ -33,6 +33,7 @@
     <Compile Include="../src/Build/BuildQuote.cs" Link="ViewLogic/Build/BuildQuote.cs" />
     <Compile Include="../src/Build/Cards.cs" Link="ViewLogic/Build/Cards.cs" />
     <Compile Include="../src/Hud/HudCapture.cs;../src/Hud/HudSimCommands.cs;../src/Hud/IHudSession.cs;../src/Hud/HudState.cs;../src/Hud/Pressed.cs;../src/Hud/RingOffers.cs;../src/Hud/JournalCapture.cs;../src/Hud/FamilyCapture.cs;../src/Hud/Work/WorkCapture.cs" Link="ViewLogic/Hud/%(Filename)%(Extension)" />
+    <Compile Include="../src/Hud/PanelFold.cs" Link="ViewLogic/Hud/PanelFold.cs" />
     <Compile Include="../src/Hud/CardPlace.cs" Link="ViewLogic/Hud/CardPlace.cs" />
     <Compile Include="../src/Hud/Justice/JusticeData*.cs" Link="ViewLogic/Hud/%(Filename)%(Extension)" />
     <Compile Include="../src/Hud/Glass/KitRules.cs;../src/Hud/Glass/FaceCheck.cs;../src/Hud/Glass/ActionIcons.cs;../src/Hud/Glass/ChoiceRing.cs" Link="ViewLogic/Hud/%(Filename)%(Extension)" />

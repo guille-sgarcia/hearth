@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Godot;
 using Hearth.Anim;
+using Station = Hearth.Anim.Station;
 using Hearth.Core.Sim;
 using Hearth.MotionTool;
 using Hearth.People;

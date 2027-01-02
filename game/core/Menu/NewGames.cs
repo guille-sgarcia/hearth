@@ -29,6 +29,8 @@ public sealed record StartHouse(string Id, string Name, string Occupants, int Sl
 /// <param name="Seed">Which lane: the classic's own, or any whole number for another cast.</param>
 public sealed record NewGame(string Lane, double Seed)
 {
+    public string Dark { get; init; } = Crime.NEW_GAMES;
+    public bool Petty { get; init; } = true;
     public string? HouseholdId { get; init; }
     public string? AgentId { get; init; }
     /// <summary>A household of the player's own, moved in on the first morning; it is played instead of <see cref="HouseholdId"/>.</summary>
@@ -98,13 +100,13 @@ public static class NewGames
     /// <exception cref="ArgumentException">The household cannot begin (<see cref="HouseholdPlan.Problem"/> says why).</exception>
     public static World Begin(NewGame game, double? chance = null)
     {
-        if (game.Own == null && game.Lane != FRESH) return Begin(game.Seed, game.HouseholdId, game.AgentId, chance);
+        if (game.Own == null && game.Lane != FRESH) return Start(Worlds.CreateFurnishedLane(game.Seed), game.HouseholdId, game.AgentId, chance, game);
         if (game.Own?.Problem() is { } wrong) throw new ArgumentException(wrong);
         var world = Lane(game.Lane, game.Seed, game.Own);
         if (game.Own is not { } plan)
         {
             Fit(world, game);
-            return Start(world, game.HouseholdId, game.AgentId, chance);
+            return Start(world, game.HouseholdId, game.AgentId, chance, game);
         }
         var house = HouseFor(world, plan).Id;
         Casting.Vacate(world, house);
@@ -117,7 +119,7 @@ public static class NewGames
         Casting.MovedIn(world, ids);
         Fit(world, game);
         foreach (var agent in world.Agents) Moods.Refresh(world, agent);
-        return Start(world, null, null, chance);
+        return Start(world, null, null, chance, game);
     }
 
     /// <summary>The houses of a lane of other people, fitted out for whoever lives in them by now. (The classic lane's are already.)</summary>
@@ -128,7 +130,7 @@ public static class NewGames
         foreach (var agent in world.Agents) Moods.Refresh(world, agent);
     }
 
-    static World Start(World world, string? householdId, string? agentId, double? chance)
+    static World Start(World world, string? householdId, string? agentId, double? chance, NewGame? game = null)
     {
         if (chance is { } luck && double.IsFinite(luck)) world.Rng = Math.Floor(Math.Clamp(luck, 0, 1) * 2147483646) + 1;
         if (householdId != null) Households.SwitchHousehold(world, householdId);
@@ -143,6 +145,7 @@ public static class NewGames
         }
         Guide.Begin(world);
         Care.Begin(world);
+        Crime.Begin(world, game?.Dark ?? Crime.NEW_GAMES, game?.Petty ?? true);
         return world;
     }
 

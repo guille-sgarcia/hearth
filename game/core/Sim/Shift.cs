@@ -47,7 +47,7 @@ public static class Shift
 
     public static bool CareerWindowOpen(double minuteOfDay, string careerId)
     {
-        var career = Catalog.CAREERS.FirstOrDefault((item) => item.Id == careerId);
+        var career = Careers.CareerOf(careerId ?? "");
         if (career == null) return false;
         var minute = ((minuteOfDay % 1440) + 1440) % 1440;
         return minute >= career.ShiftStartSeconds / 60 && minute < career.ShiftEndSeconds / 60;
@@ -75,8 +75,9 @@ public static class Shift
         var action = agent.Action;
         if (action?.Type != "shift") return 0;
         var site = Workplaces.WorkSiteById(action.WorkplaceId);
-        var career = Catalog.CAREERS.FirstOrDefault((item) => item.Id == site?.CareerId);
+        var career = Careers.CareerOf(site?.CareerId ?? "");
         var step = Life.PaidStep(world, agent.Id, career);
+        if (site?.Id == Station.Id && !Careers.HasPoliceRank(world, agent, PoliceDuty.Desk)) return 0;
         agent.Needs.Purpose = Math.Min(100, agent.Needs.Purpose + 2.4 * simMinutes);
         if (site == null || career == null || step == null) return 0;
         if (world.MoneyMode == "tracked" || PaidWhileRunning(world, agent.Id)) return 0;
@@ -138,6 +139,8 @@ public static class Shift
     public static void BeginShift(Agent agent, string workplaceId, World? world = null)
     {
         var site = Workplaces.WorkSiteById(workplaceId);
+        if (world != null && Law.Kept(world, agent.Id)) return;
+        if (workplaceId == Station.Id && (world == null || !Careers.HasPoliceRank(world, agent, PoliceDuty.Desk))) return;
         // (Told to go on with the one they are on: its hour runs on.)
         var part = agent.Role == "player" && agent.Action is { Type: "shift" } on && on.WorkplaceId == workplaceId ? on.Banked ?? 0 : 0;
         if (agent.Life is { } life)
@@ -178,12 +181,13 @@ public static class Jobs
         if (MoneyModeOf(world) != "simple" || !(simMinutes > 0)) return;
         foreach (var agent in world.Agents)
         {
-            if (!LettingShiftRun(world, agent.Id)) continue;
+            if (!LettingShiftRun(world, agent.Id) || Law.Kept(world, agent.Id)) continue;
             var job = Careers.JobNow(world, agent.Id);
             var site = job != null ? Workplaces.WorkSiteById(job.WorkplaceId) : null;
-            var career = Catalog.CAREERS.FirstOrDefault((item) => item.Id == job?.CareerId);
+            var career = Careers.CareerOf(job?.CareerId ?? "");
             var step = Life.PaidStep(world, agent.Id, career);
             if (job == null || site == null || career == null || step == null) continue;
+            if (site.Id == Station.Id && !Careers.HasPoliceRank(world, agent, PoliceDuty.Desk)) continue;
             var now = world.Clock.Day * 1440 + world.Clock.Minute;
             var worked = Shift.MinutesInShift(now - simMinutes, simMinutes, career.ShiftStartSeconds / 60, career.ShiftEndSeconds / 60);
             if (agent.Action?.Type != "shift" && worked > 0)

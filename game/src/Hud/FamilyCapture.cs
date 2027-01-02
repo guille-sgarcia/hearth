@@ -98,7 +98,7 @@ public static class FamilyCapture
     static IReadOnlyDictionary<string, HudKin> KinOf(World world, FamilyState state)
     {
         var couples = world.Life!.Bonds.Where((bond) => bond.Romance is "partners" or "living").Select((bond) => bond.A + bond.B + bond.Romance);
-        var key = $"{state.People.Count}|{state.Infants.Count}|{world.Agents.Count}|{Math.Floor(Life.Now(world) / 720)}|{string.Join(",", couples)}|{string.Join(",", state.Infants.Select((infant) => infant.Name))}";
+        var key = $"{state.People.Count}|{state.Infants.Count}|{world.Agents.Count}|{world.Life!.Crime?.Bodies.Count}|{Math.Floor(Life.Now(world) / 720)}|{string.Join(",", couples)}|{string.Join(",", state.Infants.Select((infant) => infant.Name))}";
         if (kept is { } last && ReferenceEquals(last.Of, state) && last.Key == key) return last.Kin;
         var kin = state.People.ToDictionary((person) => person.Id, (person) => new HudKin(person.Id, person.Name, FamilyTree.Around(world, person.Id)));
         kept = (state, key, kin);

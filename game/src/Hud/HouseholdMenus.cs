@@ -334,7 +334,7 @@ public sealed class HouseholdMenus : InfoPanel
             if (bond?.Closeness is { } pair) closeness.Share = (float)pair.Mine / 100;
             var kin = bond?.Kin ?? "";
             var status = bond == null ? "You" : Status(bond);
-            var doing = bond?.Activity ?? member?.Doing ?? "";
+            var doing = member?.Missing ?? bond?.Activity ?? member?.Doing ?? "";
             if (last != (name, kin, status, doing, bond?.Closeness?.Mine))
             {
                 last = (name, kin, status, doing, bond?.Closeness?.Mine);
@@ -361,7 +361,7 @@ public sealed class HouseholdMenus : InfoPanel
         (shown, dressed, player) = (bond, member, state.Name);
         var name = member?.Name ?? NameOf(bond!);
         heading.Set(name, bond == null ? "You" : Relation(bond.Kin, Status(bond)));
-        Say(place, bond == null ? "" : Activity(bond));
+        Say(place, member?.Missing ?? (bond == null ? "" : Activity(bond)));
         if (bond?.Closeness is { } pair)
         {
             mine.Set(state.People.GetValueOrDefault(state.AgentId)?.First ?? state.Name, pair.Mine);

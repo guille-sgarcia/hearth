@@ -22,6 +22,9 @@ The first command creates an editable example in art/fittings, its GLB and a .mo
 3. **Night.** Check the controls against the body and the silhouette against the room. Try the piece in the actual game. Test the door swing, use point, seat, hand grip or wearable attachment, swatches and saved placement. Keep stair treads and walk clearances exact.
 4. **Far.** Compare with play. Reject a white copy, a missing roof or a floating accessory. Register the stem in HomeCopies.Has and declare HomeCopies in the sidecar. A new distance system needs its own runtime audit before adoption. Match the four HUD-free views on every revision. For buildings, vehicles and large street pieces also inspect a doorway or moving joint up close.
 
+Buildings may declare `far: levels` and `maxFarShare` up to 0.5. Each imported group must have mesh levels and retain its paint at distance.
+Count every surface against the triangle share, including unsimplified trim. Hide Rooms and its fittings from outside.
+
 ## Near budgets
 
 Class | Triangles | Materials | Softened corners

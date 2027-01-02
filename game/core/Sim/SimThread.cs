@@ -49,6 +49,8 @@ public readonly record struct AgentSnapshot(
     /// <summary>The channels' running activities by type (posture, hands, attention), as readChannels gives them.</summary>
     public string? Posture { get; init; }
     public string? Attention { get; init; }
+    /// <summary>On their way somewhere on foot, whatever it is part of: along a route, or steered by the player.</summary>
+    public bool Walking { get; init; }
     /// <summary>The next point of their way is on another floor.</summary>
     public bool Climbing { get; init; }
     /// <summary>Where their way ends (not a number without one): the view has them dressed before it leads out of the house.</summary>
@@ -155,6 +157,8 @@ public sealed class SimSnapshot
     public List<ObjectSnapshot> Objects { get; } = new();
     /// <summary>The children too small to be about on their own (Family).</summary>
     public List<InfantSnapshot> Infants { get; } = new();
+    /// <summary>Public scene locations and phases, without actor identities.</summary>
+    public IReadOnlyList<CrimeScene> Scenes { get; internal set; } = Array.Empty<CrimeScene>();
     /// <summary>Recent knocks from visitors calling at house doors (transient audio cue).</summary>
     public List<DoorKnock> DoorKnocks { get; } = new();
     public List<string> ActiveChunks { get; } = new();
@@ -218,10 +222,11 @@ public sealed class SimSnapshot
                 Wearing = agent.Wearing.Occasion,
                 Fitness = Skills.Level(agent, "fitness"),
                 Posture = body.Posture?.Type,
-                Attention = body.Attention?.Type,
+                Attention = action is { PoliceOrder.Task: "search", Waypoints: null } ? "search-ground" : body.Attention?.Type,
                 Climbing = action?.Waypoints is { Count: > 0 } way && (way[0].Story ?? agent.Story ?? 0) != (agent.Story ?? 0),
                 GoalX = action?.Waypoints is { Count: > 0 } there ? there[^1].X : double.NaN,
                 GoalZ = action?.Waypoints is { Count: > 0 } last ? last[^1].Z : double.NaN,
+                Walking = action?.Waypoints is { Count: > 0 } || agent.Role == "player" && world.Control is { } steer && (steer.WishX != 0 || steer.WishZ != 0),
                 Speaking = SocialModel.IsSpeaking(agent),
                 Mood = Needs.MoodLabel(agent),
                 HouseholdId = agent.HouseholdId,
@@ -230,7 +235,7 @@ public sealed class SimSnapshot
                 MemorySlant = Newest(agent)?.Slant ?? 0,
                 Queue = agent.Queue is { Count: > 0 } queue ? queue.ConvertAll((item) => item.Label).ToArray() : System.Array.Empty<string>(),
                 MoodScore = agent.Life?.Mood ?? 0,
-                MoodCause = agent.Life?.Shown is { Count: > 0 } shown ? shown[0].Label : "",
+                MoodCause = Secrets.Open(agent)?.Label ?? "",
                 LifeStage = LifeStages.StageOf(agent), DrawnStage = LifeStages.Drawn(agent), Grown = Hearth.Core.Sim.Grown.Is(agent),
                 PartnerOf = Life.PartnerOf(world, agent.Id),
             }.WithLive(world, agent));
@@ -251,6 +256,8 @@ public sealed class SimSnapshot
             });
         }
         LittleView.Fill(world, Infants);
+        Scenes = world.Life?.Crime is { } crime && (crime.Plans.Count != 0 || crime.Cases.Count != 0)
+            ? Crime.Scenes(world) : Array.Empty<CrimeScene>();
         DoorKnocks.Clear();
         double nowMin = world.Clock.Day * 1440 + world.Clock.Minute;
         foreach (var knock in world.DoorKnocks)

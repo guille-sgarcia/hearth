@@ -165,8 +165,11 @@ public partial class TownLife : Node3D
         _riders.Clear();
         foreach (var agent in _session.Snapshot.Agents)
             if (agent.Action == "ride" || agent.Posture == "ride")
+            {
                 _riders.Add(new Rider(agent.Id, (float)agent.X, (float)agent.Z, (float)agent.Yaw,
                     agent.Stage switch { Actions.GETTING_IN => CabStage.In, Actions.GETTING_OUT => CabStage.Out, _ => CabStage.Drives }, (float)agent.StageTime));
+                _rides.SetPolice(agent.Id, agent.Action == "shift", false);
+            }
         _rides.Sync(_riders, (float)delta, LampClock.Darkness(_state.Hour) > 0.4f, eye);
         DrawDrivers(eye);
     }
