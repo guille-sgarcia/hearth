@@ -589,8 +589,10 @@ public partial class PeopleView : Node3D
             }
             // The look moved on while this one was cut: cut the newer one.
             if (rig.WantKey != done.Key && rig.LookRef != null) Queue(rig, rig.LookRef);
-            // (One a frame: read back from disk, several can be ready at once.)
-            break;
+            // While only the loading page is drawn, give all the residents already
+            // read from disk to the renderer together. In play, still one a frame.
+            if (!KeepsShapes || !Preparing.Joining) break;
+            Preparing.Between();
         }
     }
 

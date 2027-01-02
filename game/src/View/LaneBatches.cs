@@ -236,7 +236,7 @@ public sealed partial class LaneBatches : Node3D
     /// <summary>Frames shown so far (frames run, with no display to show them on).</summary>
     public static ulong Frames() => Headless ? Engine.GetProcessFrames() : (ulong)Engine.GetFramesDrawn();
 
-    /// <summary>Read one batch's meshes a frame (that is the main thread's part) and hand them to a worker.</summary>
+    /// <summary>Read one batch's meshes on the main thread and hand them to a worker.</summary>
     void Start(Batch batch)
     {
         _flying++;
@@ -519,6 +519,29 @@ public sealed partial class LaneBatches : Node3D
     }
 
     /// <summary>
+    /// While the loading page waits for pipelines, work on the batches already
+    /// chosen by the lane. Leave visibility to the next cutaway update.
+    /// </summary>
+    internal void PrepareNext()
+    {
+        if (_begun && !Off && (_waiting.Count > 0 || _flying > 0)) MergeNext(2);
+    }
+
+    void MergeNext(int limit)
+    {
+        // Merged only as the file has it: a house whose walls are down waits until they are up again.
+        if (_flying < limit && _waiting.FindIndex(Whole) is >= 0 and var next)
+        {
+            var batch = _waiting[next];
+            _waiting.RemoveAt(next);
+            Start(batch);
+        }
+        Batch? ready = null;
+        lock (_lock) if (_finished.Count > 0) ready = _finished.Dequeue();
+        if (ready != null) Finish(ready);
+    }
+
+    /// <summary>
     /// After the cutaway has had its say this frame: each batch stands in for its nodes, or steps aside for them.
     /// <paramref name="near"/> and <paramref name="viewed"/> are the structures the cutaway may be working on.
     /// A call also takes the merging one step on, unless <paramref name="merge"/> is off (a frame with enough to do already).
@@ -526,20 +549,7 @@ public sealed partial class LaneBatches : Node3D
     public void Update(Vector3 eye, string? viewed, string? near, bool merge = true)
     {
         if (!_begun && Frames() > 1) Begin();
-        if (merge && (_waiting.Count > 0 || _flying > 0))
-        {
-            // Merged only as the file has it: a house whose walls are down waits until they are up again.
-            if (_waiting.FindIndex(Whole) is >= 0 and var next)
-            {
-                var batch = _waiting[next];
-                _waiting.RemoveAt(next);
-                Start(batch);
-            }
-            Batch? ready = null;
-            lock (_lock) if (_finished.Count > 0) ready = _finished.Dequeue();
-            if (ready != null) Finish(ready);
-            if (!_told && Done && (_told = true)) GD.Print($"Lane batches: ready; {_waiting.Count} waiting for their walls; {_batches.Sum((b) => b.Drawn.Sum((d) => d.Mesh.GetSurfaceCount()))} surfaces drawn, {_batches.Count((b) => b.Shadow != null)} shadows, {_batches.Count((b) => b.Standing)} standing");
-        }
+        if (merge && (_waiting.Count > 0 || _flying > 0)) MergeNext(int.MaxValue);
         foreach (var batch in _batches)
         {
             if (!batch.Ready) continue;
@@ -552,6 +562,7 @@ public sealed partial class LaneBatches : Node3D
             var casts = batch.Standing && (!batch.Inside || batch.Structure == viewed || batch.Box.Grow(InsideShadows).HasPoint(eye));
             if (batch.Shadow.Visible != casts) batch.Shadow.Visible = casts;
         }
+        if (merge && !Off && !_told && Done && (_told = true)) GD.Print($"Lane batches: ready; {_waiting.Count} waiting for their walls; {_batches.Sum((b) => b.Drawn.Sum((d) => d.Mesh.GetSurfaceCount()))} surfaces drawn, {_batches.Count((b) => b.Shadow != null)} shadows, {_batches.Count((b) => b.Standing)} standing");
     }
 
     /// <summary>For a debugging run: each batch that has stepped aside, and the first of its nodes that is not as it was merged.</summary>

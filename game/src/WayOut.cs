@@ -142,14 +142,13 @@ public static class WayOut
     static void Drain()
     {
         var clock = Stopwatch.StartNew();
-        var turn = false;
-        var ours = WorkerThreadPool.AddTask(Callable.From(() => Volatile.Write(ref turn, true)), false, "Hearth is the last in the queue");
-        while (!Volatile.Read(ref turn) && clock.ElapsedMilliseconds < Full * 1000)
+        var ours = WorkerThreadPool.AddTask(Callable.From(() => { }), false, "Hearth is the last in the queue");
+        while ((!WorkerThreadPool.IsTaskCompleted(ours) || !Play.Preparing.CollectTasks()) && clock.ElapsedMilliseconds < Full * 1000)
         {
             RenderingServer.ForceSync();
             Thread.Sleep(2);
         }
-        if (!Volatile.Read(ref turn)) CutShort($"Shaders were still in the making after {Full} s, and the engine cannot end before they are done", Note, AppVersion.Full);
+        if (!WorkerThreadPool.IsTaskCompleted(ours) || !Play.Preparing.CollectTasks()) CutShort($"Shaders were still in the making after {Full} s, and the engine cannot end before they are done", Note, AppVersion.Full);
         WorkerThreadPool.WaitForTaskCompletion(ours);
         if (clock.ElapsedMilliseconds > 250) GD.Print($"Way out: waited {clock.ElapsedMilliseconds / 1000.0:0.0} s for shaders in the making");
     }

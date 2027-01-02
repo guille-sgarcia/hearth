@@ -67,7 +67,7 @@ public sealed partial class Preparing : Node
     public override void _Process(double delta)
     {
         // (The street is put together between two pictures. One in the middle of that: it broke off, and the log says where.)
-        if (_building) Broken();
+        if (_building && !Stopping) Broken();
         // (Nobody has played yet: there is no day to save.)
         if (WayOut.Told) StillOpening.Leave();
         StillOpening.Heard();
@@ -219,6 +219,57 @@ public sealed partial class Preparing : Node
         bar._page.Between(Needed ? 30ul : 100);
     }
 
+    /// <summary>On the first start, the street and its pipelines are being built together.</summary>
+    static bool BuildingTogether => Making && !Ahead;
+
+    /// <summary>The first batch of pipelines is ready and the street is still off screen.</summary>
+    internal static bool Joining => BuildingTogether && _now is { _joining: true };
+    bool _joining;
+
+    /// <summary>
+    /// When a frame releases temporary shaders the engine waits for their pipelines.
+    /// Let the work already in that queue run while we can still redraw the page and
+    /// hear the window. The usual checks in Look still decide readiness.
+    /// </summary>
+    public static void CatchUp(View.LaneBatches? batches = null)
+    {
+        if (!BuildingTogether || _now is not { _steps: true } bar || Stopping) return;
+        var began = Time.GetTicksMsec();
+        var until = began + 8000;
+        var draws = bar._page.ForcedDraws;
+        var task = WorkerThreadPool.AddTask(Callable.From(() => { }), true, "Hearth waits for queued pipelines");
+        if (task < 0) return;
+        Pending.Add(task);
+        while (!Stopping && Time.GetTicksMsec() < until)
+        {
+            CollectTasks();
+            if (!Pending.Contains(task)) break;
+            // A worker ahead of us may itself be waiting for the main thread.
+            RenderingServer.ForceSync();
+            batches?.PrepareNext();
+            bar._page.Between(200);
+            Thread.Sleep(5);
+        }
+        if (OS.IsStdOutVerbose()) GD.Print($"Preparing: queue wait {Time.GetTicksMsec() - began} ms, {bar._page.ForcedDraws - draws} forced draws, batches ready {batches?.Done}");
+        if (Pending.Contains(task) && OS.IsStdOutVerbose()) GD.Print("Preparing: left the pipeline queue to finish beside the game");
+    }
+
+    static bool Stopping => WayOut.Told || WayOut.Closing;
+
+    // Main thread only. A deadline ends the pause, not ownership of the task.
+    // This outlives the page so a late completion can be taken in play or at shutdown.
+    static readonly List<long> Pending = new();
+    internal static bool CollectTasks()
+    {
+        for (var i = Pending.Count - 1; i >= 0; i--)
+        {
+            if (!WorkerThreadPool.IsTaskCompleted(Pending[i])) continue;
+            WorkerThreadPool.WaitForTaskCompletion(Pending[i]);
+            Pending.RemoveAt(i);
+        }
+        return Pending.Count == 0;
+    }
+
     /// <summary>
     /// All of it stands. The first picture of it would wait for whatever is not made yet, so nothing of it is drawn before that is (<see cref="LookAside"/>):
     /// the bar goes on until the workers are through. Then, at a first start on Windows and Linux, until the picture runs smoothly.
@@ -236,13 +287,23 @@ public sealed partial class Preparing : Node
         }
         _page.Say("Opening the shutters");
         var began = Time.GetTicksMsec();
+        var frames = Engine.GetProcessFrames();
+        var draws = _page.ForcedDraws;
         // (Twice: what the first round finds the world to need is asked for in the second.)
         for (var round = 0; round < 2; round++)
         {
             for (var i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             await Workers();
+            if (Stopping) return;
+            // Give the HUD its first draw in the second round, while 3D is still off.
+            if (round == 0 && BuildingTogether)
+            {
+                _joining = true;
+                GetViewport().CanvasCullMask = uint.MaxValue;
+            }
             _done++;
         }
+        if (OS.IsStdOutVerbose()) GD.Print($"Preparing: before the street, {Engine.GetProcessFrames() - frames} process frames and {_page.ForcedDraws - draws} forced page draws");
         Making = false;
         _aside?.QueueFree();
         Through();
@@ -296,17 +357,22 @@ public sealed partial class Preparing : Node
     /// </summary>
     async Task Workers()
     {
-        var hands = Math.Max(1, OS.GetProcessorCount());
-        int come = 0, gone = 0;
-        var tasks = new List<long>();
-        for (var i = 0; i < hands; i++) tasks.Add(WorkerThreadPool.AddTask(Callable.From(() =>
+        if (Stopping) return;
+        var limit = ProjectSettings.GetSetting("threading/worker_pool/max_threads").AsInt32();
+        var hands = limit < 0 ? OS.GetProcessorCount() : Math.Min(limit, OS.GetProcessorCount());
+        var until = Time.GetTicksMsec() + 10000;
+        int come = 0;
+        for (var i = 0; i < hands; i++)
         {
-            Interlocked.Increment(ref come);
-            for (var waited = 0; Volatile.Read(ref come) < hands && Volatile.Read(ref gone) == 0 && !WayOut.Closing && waited < 2000; waited++) Thread.Sleep(5);
-            Interlocked.Increment(ref gone);
-        }), true, "Hearth waits for the shaders"));
-        while (Volatile.Read(ref gone) == 0) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        foreach (var task in tasks) WorkerThreadPool.WaitForTaskCompletion(task);
+            var task = WorkerThreadPool.AddTask(Callable.From(() =>
+            {
+                Interlocked.Increment(ref come);
+                while (Volatile.Read(ref come) < hands && !Stopping && Time.GetTicksMsec() < until) Thread.Sleep(5);
+            }), true, "Hearth waits for the shaders");
+            if (task >= 0) Pending.Add(task);
+        }
+        while (!Stopping && Time.GetTicksMsec() < until && !CollectTasks())
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
     /// <summary>Asked of the engine's loader and not taken yet.</summary>
@@ -318,7 +384,7 @@ public sealed partial class Preparing : Node
     /// Nothing of the bar's is being loaded. (The engine's own threads do the loading, never one of ours: C# makes its half of an engine object when it first
     /// meets it, and two threads doing that at once brought the engine down, about one start in forty.)
     /// </summary>
-    public static bool Idle => _now is not { } bar || !bar._asked.Exists(Loading);
+    public static bool Idle => CollectTasks() && (_now is not { } bar || !bar._asked.Exists(Loading));
 
     /// <summary>Take what has been loaded, on the main thread; all that is C#'s about it happens here.</summary>
     void Take(string file)
