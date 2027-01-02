@@ -41,17 +41,17 @@ def shelf(p, inside, metal, y, wide, back, face):
     b = p.box
     # (It ends short of the racks in the door.)
     b(inside, GLASS, 0, y, (back + face - .054) / 2, wide - .018, .010, face - back - .124)
-    b(metal, 'c9cccb', 0, y + .002, face - .088, wide - .018, .020, .012, .004)
+    b(metal, 'c9cccb', 0, y + .002, face - .088, wide - .018, .020, .012)
 
 
 def bottle(p, m, tone, cap, x, y, z, h, r=.030):
-    p.turned(m, tone, x, y, z, [(r * .86, 0), (r, .010), (r, h * .58), (r * .46, h * .80), (r * .42, h * .93)], count=8, shade_lo=.84)
-    p.disc(m, cap, x, y + h * .93, z, r * .52, h * .07, 8, True)
+    p.turned(m, tone, x, y, z, [(r * .9, 0), (r, h * .58), (r * .46, h * .80), (r * .42, h * .93)], count=6, shade_lo=.84)
+    p.disc(m, cap, x, y + h * .93, z, r * .52, h * .07, 6, True)
 
 
 def jar(p, m, tone, x, y, z, h, r=.036, lid='c9a45c'):
-    p.turned(m, tone, x, y, z, [(r * .9, 0), (r, .008), (r, h - .024), (r * .84, h - .012)], count=8, shade_lo=.84)
-    p.disc(m, lid, x, y + h - .013, z, r * .92, .014, 8, True)
+    p.turned(m, tone, x, y, z, [(r * .92, 0), (r, h - .024), (r * .84, h - .012)], count=6, shade_lo=.84)
+    p.disc(m, lid, x, y + h - .013, z, r * .92, .014, 6, True)
 
 
 def heap(p, m, tones, x, y, z, r=.032):
@@ -60,20 +60,20 @@ def heap(p, m, tones, x, y, z, r=.032):
         a = i * 2.4
         q = .055 * (i % 4 + 1) / 4 if i else 0
         up = .030 if i > 4 else 0
-        p.turned(m, tone, x + q * 1.5 * cos(a), y + up, z + q * sin(a), [(r * .35, 0), (r * .86, r * .36), (r, r * .95), (r * .84, r * 1.5), (r * .3, r * 1.86)], count=8, shade_lo=.82)
+        p.turned(m, tone, x + q * 1.5 * cos(a), y + up, z + q * sin(a), [(r * .4, 0), (r, r * .68), (r * .92, r * 1.38), (r * .35, r * 1.86)], count=6, shade_lo=.82)
 
 
 def box_of(p, m, tone, band, x, y, z, w, h, d):
-    p.box(m, tone, x, y + h / 2, z, w, h, d, .006)
+    p.box(m, tone, x, y + h / 2, z, w, h, d)
     p.box(m, band, x, y + h * .55, z + d / 2 + .0005, w * .76, h * .34, .004)
 
 
 def crisper(p, inside, metal, y, h, wide, back, face, z):
     b = p.box
-    b(inside, 'd9e7e2', 0, y + h / 2, (back + face - .054) / 2, wide - .030, h, face - back - .134, .008)
+    b(inside, 'd9e7e2', 0, y + h / 2, (back + face - .054) / 2, wide - .030, h, face - back - .134)
     b(metal, 'c9cccb', 0, y + h * .74, face - .088, .20, .016, .016, .005)
     for k, (x, tone) in enumerate(((-.16, '7fa85a'), (-.05, '9cbf68'), (.07, 'd4703f'), (.17, '8fb262'))):
-        b(inside, tone, x * wide / .6, y + h - .004, (back + face) / 2 - .02 * (k % 2), .085, .030, .16, .012, .3 * (k - 1.5))
+        b(inside, tone, x * wide / .6, y + h - .004, (back + face) / 2 - .02 * (k % 2), .085, .030, .16, 0, .3 * (k - 1.5))
 
 
 def door(p, node, paint, inside, seam, tone, w, y0, y1, face, thick, racks=(), r=.020):
@@ -99,14 +99,14 @@ def note(p, m, x, y, z, w, h, paper, pin, lines=0, angle=0.0):
     p.box(m, paper, x, y, z + .003, w, h, .004, 0, angle)
     for k in range(lines):
         p.box(m, '7b8280', x - .006 * (k % 2), y + h * .18 - k * .024, z + .0055, w * (.66 - .1 * (k % 2)), .008, .002, 0, angle)
-    p.turn(m, pin, x, y + h / 2 - .012, z + .003, [(.014, 0), (.014, .009), (0, .012)], 12)
+    p.turn(m, pin, x, y + h / 2 - .012, z + .003, [(.014, 0), (.014, .009), (0, .012)], 8)
 
 
 def coils(p, m, wide, y0, y1, back, n):
     for i in range(n):
         y = y0 + (y1 - y0) * i / n
         s = 1 - 2 * (i % 2)
-        p.tube(m, '37322e', [(-s * wide, y, back - .010), (s * wide, y, back - .010), (s * (wide + .020), y + .022, back - .010), (s * (wide + .020), y + (y1 - y0) / n - .018, back - .010)], .009, 6)
+        p.tube(m, '37322e', [(-s * wide, y, back - .010), (s * wide, y, back - .010), (s * (wide + .020), y + .022, back - .010), (s * (wide + .020), y + (y1 - y0) / n - .018, back - .010)], .009, 4)
 
 
 def plain():
@@ -137,11 +137,11 @@ def plain():
     box_of(p, inside, 'f0c75e', 'c4583f', .030, .406, .03, .115, .055, .075)
     jar(p, inside, 'a8413a', .150, .406, -.01, .120)
     jar(p, inside, 'd9913f', .195, .406, -.10, .135)
-    p.turned(inside, 'd9774f', -.115, .661, -.01, [(.060, 0), (.092, .012), (.096, .054), (.088, .060)], count=18, shade_lo=.82)
-    p.turned(inside, 'f0e6cc', -.115, .719, -.01, [(.098, 0), (.098, .010), (.060, .026), (.016, .034), (.016, .050)], count=18)
-    b(inside, 'cdb38a', .115, .685, .02, .175, .048, .105, .008)
-    for k in range(10):
-        p.turned(inside, 'f0dcc0', .047 + .034 * (k % 5), .700, -.004 + .046 * (k // 5), [(.012, 0), (.016, .014), (.006, .034)], count=6)
+    p.turned(inside, 'd9774f', -.115, .661, -.01, [(.060, 0), (.092, .012), (.096, .054), (.088, .060)], count=12, shade_lo=.82)
+    p.turned(inside, 'f0e6cc', -.115, .719, -.01, [(.098, 0), (.098, .010), (.060, .026), (.016, .034), (.016, .050)], count=12)
+    b(inside, 'cdb38a', .115, .685, .02, .175, .048, .105)
+    for k in range(6):
+        p.turned(inside, 'f0dcc0', .055 + .055 * (k % 3), .700, -.004 + .046 * (k // 3), [(.012, 0), (.016, .014), (.006, .034)], count=5)
     box_of(p, inside, '86b3c9', 'f2f1ea', -.120, .972, -.03, .20, .075, .22)
     box_of(p, inside, 'dfe9ec', 'c4583f', .105, .972, -.02, .19, .110, .21)
     box_of(p, inside, '8fae6a', 'f2f1ea', -.115, 1.048, -.03, .18, .070, .20)
@@ -194,10 +194,10 @@ def good():
     heap(p, inside, ('c9543f', 'd8623f', 'c24b3a', 'd8a23f', 'c9543f', 'd8623f'), .020, .406, -.01)
     jar(p, inside, 'a8413a', .165, .406, .02, .130)
     jar(p, inside, '6f8f4e', .235, .406, -.06, .150)
-    p.turned(inside, '4f7f8c', -.155, .666, -.01, [(.066, 0), (.104, .014), (.110, .062), (.100, .068)], count=18, shade_lo=.82)
-    p.turned(inside, 'f0e6cc', -.155, .732, -.01, [(.112, 0), (.112, .010), (.068, .028), (.018, .038), (.018, .056)], count=18)
+    p.turned(inside, '4f7f8c', -.155, .666, -.01, [(.066, 0), (.104, .014), (.110, .062), (.100, .068)], count=12, shade_lo=.82)
+    p.turned(inside, 'f0e6cc', -.155, .732, -.01, [(.112, 0), (.112, .010), (.068, .028), (.018, .038), (.018, .056)], count=12)
     box_of(p, inside, 'f0c75e', 'c4583f', .050, .666, .02, .125, .060, .085)
-    b(inside, 'e9c46a', .195, .702, -.02, .120, .072, .110, .010, .2)
+    b(inside, 'e9c46a', .195, .702, -.02, .120, .072, .110, 0, .2)
     for k, tone_ in enumerate(('e6dbc0', 'b98345', '8e4f36', 'd9c08c')):
         jar(p, inside, tone_, -.215 + .095 * k, .921, -.05 + .05 * (k % 2), .125 + .015 * (k % 3))
     box_of(p, inside, 'cdb38a', '7f9a90', .205, .921, -.02, .130, .105, .150)
@@ -209,14 +209,14 @@ def good():
     # Three pots of herbs on a tray: thyme, parsley, basil.
     b(herbs, '9f7a55', -.080, 1.783, -.020, .360, .018, .180, .006)
     for s in (-1, 1):
-        b(herbs, '8a6746', -.080, 1.794, -.020 + s * .084, .360, .020, .012, .004)
+        b(herbs, '8a6746', -.080, 1.794, -.020 + s * .084, .360, .020, .012)
     for k, (tone_, high) in enumerate((('5d8a50', .070), ('497244', .084), ('6f9a55', .062))):
         x = -.195 + .115 * k
-        p.turned(herbs, 'ae6b4e', x, 1.792, -.020, [(.030, 0), (.041, .052), (.046, .053), (.046, .066), (.038, .067)], count=12, shade_lo=.8)
-        for n in range(7):
+        p.turned(herbs, 'ae6b4e', x, 1.792, -.020, [(.030, 0), (.041, .052), (.046, .053), (.046, .066)], count=8, shade_lo=.8)
+        for n in range(5):
             a = n * 2.4
-            q = .010 + .0048 * n
-            p.turned(herbs, tone_, x + q * cos(a), 1.850 + high * (1 - n / 9) * .62, -.020 + q * sin(a), [(.006, 0), (.023, .016), (.009, .042)], count=6, shade_lo=.7)
+            q = .010 + .0058 * n
+            p.turned(herbs, tone_, x + q * cos(a), 1.850 + high * (1 - n / 7) * .62, -.020 + q * sin(a), [(.006, 0), (.023, .016), (.009, .042)], count=5, shade_lo=.7)
     low = door(p, 'DoorLow', metal, inside, seam, steel, w, .072, 1.182, face, .058, (.290, .580, .860), .018)
     bar(p, metal, -.270, .880, low, .470, True, .0125, .050)
     top = door(p, 'DoorTop', metal, inside, seam, steel, w, 1.196, 1.764, face, .058, (), .018)

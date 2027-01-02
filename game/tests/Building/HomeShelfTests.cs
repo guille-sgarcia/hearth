@@ -31,16 +31,22 @@ public class HomeShelfTests
         var max = new[] { -99.0, -99, -99 };
         var triangles = 0;
         var materials = new List<string>();
-        foreach (var part in root.GetProperty("meshes").EnumerateArray().SelectMany((m) => m.GetProperty("primitives").EnumerateArray()))
+        var meshes = root.GetProperty("meshes");
+        foreach (var node in root.GetProperty("nodes").EnumerateArray())
         {
-            var at = accessors[part.GetProperty("attributes").GetProperty("POSITION").GetInt32()];
-            for (var i = 0; i < 3; i++)
+            if (!node.TryGetProperty("mesh", out var meshIndex)) continue;
+            var offset = node.TryGetProperty("translation", out var tr) ? new[] { tr[0].GetDouble(), tr[1].GetDouble(), tr[2].GetDouble() } : new[] { 0.0, 0, 0 };
+            foreach (var part in meshes[meshIndex.GetInt32()].GetProperty("primitives").EnumerateArray())
             {
-                min[i] = Math.Min(min[i], at.GetProperty("min")[i].GetDouble());
-                max[i] = Math.Max(max[i], at.GetProperty("max")[i].GetDouble());
+                var at = accessors[part.GetProperty("attributes").GetProperty("POSITION").GetInt32()];
+                for (var i = 0; i < 3; i++)
+                {
+                    min[i] = Math.Min(min[i], at.GetProperty("min")[i].GetDouble() + offset[i]);
+                    max[i] = Math.Max(max[i], at.GetProperty("max")[i].GetDouble() + offset[i]);
+                }
+                triangles += accessors[part.GetProperty("indices").GetInt32()].GetProperty("count").GetInt32() / 3;
+                materials.Add(root.GetProperty("materials")[part.GetProperty("material").GetInt32()].GetProperty("name").GetString()!);
             }
-            triangles += accessors[part.GetProperty("indices").GetInt32()].GetProperty("count").GetInt32() / 3;
-            materials.Add(root.GetProperty("materials")[part.GetProperty("material").GetInt32()].GetProperty("name").GetString()!);
         }
         return new Model(min, max, triangles, materials);
     }

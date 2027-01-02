@@ -20,7 +20,7 @@ public class GoalForksTests
     {
         var w = Worlds.CreateLane(3);
         Life.Ensure(w);
-        Director.StateOf(w).NextAt = 1e9;
+        (Director.StateOf(w).NextAt, Director.StateOf(w).NextOwn) = (1e9, 1e9);
         foreach (var agent in w.Agents) (agent.Action, agent.Channels, agent.Queue) = (null, null, new List<QueuedUse>());
         w.Society.Groups.Clear();
         return w;
