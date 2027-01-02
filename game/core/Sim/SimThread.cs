@@ -211,8 +211,9 @@ public sealed class SimSnapshot
             {
                 Verb = action?.Verb,
                 Dish = agent.Carried?.Kind == "dish",
-                Stage = action?.Stage,
-                StageTime = action?.StageTime ?? 0,
+                // (Who talks in a car is getting in or out of it all the same.)
+                Stage = (body.Posture is { Type: "ride" } ? body.Posture : action)?.Stage,
+                StageTime = (body.Posture is { Type: "ride" } ? body.Posture : action)?.StageTime ?? 0,
                 HoldLeft = action?.Type == "use" ? action.Remaining ?? -1 : -1,
                 Wearing = agent.Wearing.Occasion,
                 Fitness = Skills.Level(agent, "fitness"),
@@ -334,6 +335,11 @@ public sealed class SimThread : IDisposable
     /// <summary>How long one substep of the sim takes on its thread, in milliseconds (an eased average).</summary>
     public double SubstepMs => Volatile.Read(ref substepMs);
     double substepMs;
+
+    /// <summary>What it has run since the start, in every world it had: sim minutes, substeps, and the time those took.</summary>
+    public (double Minutes, long Steps, double Ms) Worked => (Volatile.Read(ref minutesRun), Volatile.Read(ref stepsRun), Volatile.Read(ref spentMs));
+    double minutesRun, spentMs;
+    long stepsRun;
     readonly Stopwatch stepClock = new();
 
     /// <summary>
@@ -494,6 +500,9 @@ public sealed class SimThread : IDisposable
             stepClock.Restart();
             SimLoop.Simulate(world, SUBSTEP);
             var ms = stepClock.Elapsed.TotalMilliseconds;
+            Volatile.Write(ref spentMs, spentMs + ms);
+            Volatile.Write(ref minutesRun, minutesRun + SUBSTEP * world.Clock.TimeScale);
+            Volatile.Write(ref stepsRun, stepsRun + 1);
             Volatile.Write(ref substepMs, substepMs <= 0 ? ms : substepMs + (ms - substepMs) * 0.1);
             owed -= SUBSTEP;
             substeps += 1;

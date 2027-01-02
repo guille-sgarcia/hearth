@@ -167,6 +167,7 @@ public static class SimLoop
         }
         foreach (var groupId in SocialModel.TickConversations(world, simMinutes)) Actions.FinishSocial(world, groupId);
         Actions.ApplyGroupShift(world);
+        if (Rhythm.On(world)) Actions.TalkOffTheRoad(world);
         LaneShop.OperateShop(world, simMinutes);
         Study.PracticeSkill(world, simMinutes);
         Jobs.SettleRunningShifts(world, simMinutes);

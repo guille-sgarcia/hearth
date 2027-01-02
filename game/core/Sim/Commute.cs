@@ -75,25 +75,27 @@ public static class Commute
         return job;
     }
 
+    // At faster paces rounding each corner consumes a longer step.
+    internal static double Corners(World world) => 5 + Math.Max(1, world.Clock.TimeScale / Time.DEFAULT_TIMESCALE);
+
     // The resident lead is a minimum. A longer ride also needs time to reach the
     // street and walk from the stop. Allow for getting out of the house and the
     // pause between choices, then give the player a stable five-minute clock time.
-    internal static WorkJourney Plan(World world, Agent agent, CommuteJob job, bool onFoot = false, Spot? afterUse = null)
+    internal static WorkJourney Plan(World world, Agent agent, CommuteJob job, bool onFoot = false, Spot? afterUse = null, double? afterStory = null)
     {
         var site = job.Site;
         if (onFoot)
         {
-            // A direct walk joins the lane at the house door. The cab graph
-            // goes back to a junction, a detour the pedestrian never makes.
+            // From the house door along the pavement, and straight across the road
+            // if it is on the other side. The cab graph goes back to a junction,
+            // a detour the pedestrian never makes.
             var start = AtHome(agent) ? HomeDoor(agent) :
                 Layout.InsideClosedHouse(agent.X, agent.Z) is { } host && Households.DoorStep(host.Id) is { } door
                     ? new Spot(door.X, door.Z) : new Spot(agent.X, agent.Z);
             var metres = double.Hypot(agent.X - start.X, agent.Z - start.Z) +
-                double.Hypot(site.DoorX - start.X, start.Z) + site.MinZ;
+                Math.Abs(site.DoorX - start.X) + Math.Abs(start.Z) + site.MinZ;
             var duration = metres * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
-            // At faster paces rounding each corner consumes a longer step.
-            var turns = 5 + Math.Max(1, world.Clock.TimeScale / Time.DEFAULT_TIMESCALE);
-            return new(job, "walk", duration, job.Start - Math.Ceiling(duration + turns));
+            return new(job, "walk", duration, job.Start - Math.Ceiling(duration + Corners(world)));
         }
         // The horizontal distance alone can already guarantee the ride.
         var from = afterUse ?? new Spot(agent.X, agent.Z);
@@ -118,6 +120,8 @@ public static class Commute
                 minutes = Time.DEFAULT_TIMESCALE * (walk / Actions.WALK_SPEED + route.Seconds);
             }
         }
+        var floor = afterUse != null ? afterStory ?? 0 : agent.Story ?? 0;
+        if (floor != 0 && Rhythm.On(world)) minutes += Actions.StairsBetween(from, floor, HomeDoor(agent), 0) * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
         var margin = agent.Role != "player" ? 4 + 12 * Needs.TraitAxis(agent.Traits.Diligence, .5) : 18;
         // Keep the same deadline in rain. On a fine day any time actually
         // left over after boarding can go towards walking the last stretch.

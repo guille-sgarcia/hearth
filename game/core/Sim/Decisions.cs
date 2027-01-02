@@ -465,7 +465,9 @@ public static class Decisions
             else if (leaveIn > 0 && intent.Type is not ("job" or "care" or "wander") &&
                 !(intent.Type == "eat" && motives.Hunger < 40 || intent.Type == "sleep" && motives.Energy < 30 ||
                   intent.Type == "wash" && motives.Hygiene < 30) &&
-                2 * WalkMinutes(world, agent, intent) + 15 > leaveIn) return;
+                (2 * WalkMinutes(world, agent, intent) + 15 > leaveIn ||
+                 // (A book up in the loft is the way there, the reading and the way back down.)
+                 intent.ObjectId != null && Commute.Today(world, agent) is { } today && !Workday.Fits(world, agent, today, intent))) return;
             if (played)
             {
                 if (!Autonomy.Allows(world, agent, intent)) return;

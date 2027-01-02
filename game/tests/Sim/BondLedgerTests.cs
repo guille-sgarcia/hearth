@@ -218,8 +218,12 @@ public class BondLedgerTests(ITestOutputHelper log)
                     if (r.Kind != "away") covered++;
                     if (r.Basis == "bond")
                         foreach (var c in ReactionHistory.Explain(w, r).Causes)
-                            Assert.Contains(w.Agents.Single(a => a.Id == c.HolderId).Memory, m =>
-                                m.Id == c.Id && m.Repaired != true && m.Text == c.Text);
+                        {
+                            var kept = w.Agents.Single(a => a.Id == c.HolderId).Memory.Find(m => m.Id == c.Id);
+                            Assert.True(kept != null && kept.Repaired != true && kept.Text == c.Text,
+                                $"Seed {seed} day {w.Clock.Day} {Time.FormatClock(w.Clock.Minute)}: {r.ActorId} {r.Kind} {r.TargetId} at {r.At:F1} (now {Life.Now(w):F1}) because {c.HolderId} {c.Id} \"{c.Text}\"; " +
+                                (kept == null ? "no longer remembered" : $"now \"{kept.Text}\", repaired {kept.Repaired}"));
+                        }
                     var t = ReactionHistory.Explain(w, r);
                     var via = t.Causes.Any(c => c.Heard != null && c.From?.Text != null);
                     foreach (var link in t.Causes.Where(c => c.Heard != null))

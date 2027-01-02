@@ -221,6 +221,13 @@ public static partial class Life
             From = from,
             Fade = fade ?? (heard != null ? HEARD_FADE : NOTABLE_FADE),
         };
+        // So must a refusal and what led to it: "asked for space" is no reason to forget why.
+        if (kind == "said_no" && world.Life?.RecentReactions?.LastOrDefault() is { Kind: "refuse" } refusal && refusal.ActorId == agent.Id && refusal.At == now)
+        {
+            Memories.Keep(agent, memory, refusal.Causes);
+            Journal.FromMemory(world, agent, memory);
+            return memory;
+        }
         // A reply and its evidence must coexist at least through this exchange.
         // (So must a decision between two and what it was made on: getting back together pushed out the memory of the evening that brought it about.)
         var reaction = kind is "warn" or "apology_for" or "reconcile" or "breakup" ? world.Life?.RecentReactions?.LastOrDefault() : null;

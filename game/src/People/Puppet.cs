@@ -139,6 +139,7 @@ public sealed class Puppet
     {
         (Kind, Ground, Slope, Space, Root, Lift) = (old.Kind, old.Ground, old.Slope, old.Space, old.Root, old.Lift);
         (StillWalkSpeed, SeatFloor, SeatHeight, BedHeight, PlantFeet, LookTarget, Little, Grown) = (old.StillWalkSpeed, old.SeatFloor, old.SeatHeight, old.BedHeight, old.PlantFeet, old.LookTarget, old.Little, old.Grown);
+        CabTravel = old.CabTravel;
         (Carried, StepsUp, Within) = (old.Carried, old.StepsUp, old.Within);
         (_yaw, _wantYaw, _aimYaw, _visualY, _turn, _base, _lift) = (old._yaw, old._wantYaw, old._aimYaw, old._visualY, old._turn, old._base, old._lift);
         _came = old._came;
@@ -167,6 +168,9 @@ public sealed class Puppet
         Anim.TakeFrom(old.Anim);
         Same(old);
     }
+
+    /// <summary>How far something has carried them, a car they sit in. Their hair and clothes go along with it and do not stream behind.</summary>
+    public Vector3 CabTravel;
 
     readonly Unbroken _unbroken = new();
     // (Which touch it was the last time, 0 for none; and who with, for as long as they are there at all: a touch that is over, and a body that is gone, are let go of.)
@@ -539,6 +543,7 @@ public sealed class Puppet
     public Around Around(Vector3 wind, float near = 1)
     {
         var world = Skeleton;
+        world.Origin -= CabTravel;
         var seat = new Ledge();
         float floor = (Space * Root).Origin.Y;
         if (Kind == PoseKind.Sleep) seat = new Ledge { On = true, Top = floor + BedHeight, Edge = Ledge.Endless, Forward = System.Numerics.Vector3.UnitZ };
@@ -548,6 +553,7 @@ public sealed class Puppet
             // (The seat ends a hand's breadth behind the knees, whatever it is: a chair, a stool, a sofa.)
             var g = Posing.Frames();
             var ahead = (Space * Root).Basis.Z.Normalized();
+            // (In the frame the cloth is in, which has not been carried.)
             float knees = MathF.Min((world * g[Bone.ShinL].Origin).Dot(ahead), (world * g[Bone.ShinR].Origin).Dot(ahead));
             seat = new Ledge { On = true, Top = floor + SeatHeight, Edge = knees - 0.1f * Plan.Marks.Scale, Forward = BodyShell.Num(ahead) };
         }

@@ -15,16 +15,19 @@ internal readonly record struct CarPose(double X, double Z, double Hx, double Hz
 /// </summary>
 internal static class Road
 {
-    /// <summary>Half a car: a little more than the drawn cab and the patrol car take up.</summary>
+    /// <summary>
+    /// Half a car. The ones that are drawn (art/fittings/street.py) are a little larger, with bumpers, trim and mirrors; the lines
+    /// below are far enough from the kerbs and from each other for those too.
+    /// </summary>
     public const double HALF_WIDTH = 0.58, HALF_LENGTH = 1.3;
     /// <summary>From the middle of the car to the rear axle, which is what follows the line in a bend.</summary>
-    public const double AXLE = 0.72;
+    public const double AXLE = 0.78;
     public const double NORTH_KERB = -3.18, SOUTH_KERB = -9.5, WEST = -42, EAST = 120;
     public const double MIDDLE = (NORTH_KERB + SOUTH_KERB) / 2;
     /// <summary>How far from the middle of the road a car's middle is when it stands at a kerb, and when it drives.</summary>
-    const double STAND = 2.34, DRIVE = 0.89;
-    /// <summary>Where people wait for a car, and where they step out: on the pavement by its door.</summary>
-    const double WAIT = 3.61;
+    const double STAND = 2.29, DRIVE = 0.77;
+    /// <summary>Where people wait for a car, and where they step out: on the pavement by its door, clear of the corners of one that pulls in.</summary>
+    const double WAIT = 3.71;
 
     public static double StandZ(bool north) => north ? MIDDLE + STAND : MIDDLE - STAND;
     public static double DriveZ(bool north) => north ? MIDDLE + DRIVE : MIDDLE - DRIVE;
@@ -34,7 +37,7 @@ internal static class Road
     static double Facing(bool north) => north ? 1 : -1;
 
     // From the kerb out to the driving line, or back in: two arcs, wide enough that the nose stays off the pavement.
-    const double SWERVE_RADIUS = 8.3;
+    const double SWERVE_RADIUS = 10.6;
     static readonly double SwerveCos = 1 - (STAND - DRIVE) / (2 * SWERVE_RADIUS);
     static readonly double SwerveSin = Math.Sqrt(1 - SwerveCos * SwerveCos);
     static readonly double SwerveAngle = JsTrig.Atan2(SwerveSin, SwerveCos);
@@ -45,7 +48,7 @@ internal static class Road
     const double TURN_RADIUS = (STAND + DRIVE) / 2;
     const double TURN_WAY = Math.PI * TURN_RADIUS;
     /// <summary>What the nose needs beyond the rear axle where it turns round.</summary>
-    const double TURN_ROOM = 3.1;
+    const double TURN_ROOM = 3.2;
 
     public const double SWERVE_SPEED = 4.6, TURN_SPEED = 3.1, PICK_UP = 3.6, BRAKE = 4.5;
 
@@ -144,7 +147,7 @@ internal static class Road
         }
 
         /// <summary>About how long it takes, in seconds, with a moment for the others on the road.</summary>
-        public double Seconds => 2.5 + Out / (_turn0 ? TURN_SPEED : SWERVE_SPEED) + _cruise / Actions.RIDE_SPEED +
+        public double Seconds => 2.5 + Actions.GET_IN + Actions.GET_OUT + Out / (_turn0 ? TURN_SPEED : SWERVE_SPEED) + _cruise / Actions.RIDE_SPEED +
             (_turn1 ? 2 * SwerveWay / SWERVE_SPEED + TURN_WAY / TURN_SPEED : SwerveWay / SWERVE_SPEED);
     }
 
@@ -170,6 +173,21 @@ internal static class Road
         var dir = toX >= x ? 1 : -1;
         return (x - dir * SwerveX, dir > 0, SwerveWay);
     }
+
+    /// <summary>On the carriageway, not on a pavement.</summary>
+    public static bool On(double x, double z) => z > SOUTH_KERB && z < NORTH_KERB && x > WEST && x < EAST;
+
+    /// <summary>Of a straight step on foot, the metres that go along the road and the metres that go across it.</summary>
+    public static (double Along, double Across) OnFoot(double ax, double az, double bx, double bz)
+    {
+        var across = Math.Max(0, Math.Min(Math.Max(az, bz), NORTH_KERB) - Math.Max(Math.Min(az, bz), SOUTH_KERB));
+        var wide = Math.Abs(bz - az);
+        if (wide < 1e-9) return (az > SOUTH_KERB && az < NORTH_KERB ? Math.Abs(bx - ax) : 0, 0);
+        return (Math.Abs(bx - ax) * across / wide, across);
+    }
+
+    /// <summary>How far along the road somebody who crosses it may end up: nearly straight over.</summary>
+    public static double Slant(double across) => 0.25 * across + 0.1;
 
     /// <summary>Two cars nearer each other than they may be: room in front, behind and beside is counted in.</summary>
     public static bool TooNear(in CarPose a, in CarPose b, double ends, double sides)

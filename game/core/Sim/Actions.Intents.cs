@@ -288,6 +288,28 @@ public static partial class Actions
         Go(world, agent, door.X, door.Z, next);
     }
 
+    /// <summary>What the stairs add to a way on foot from one floor to another, in metres, over going straight to what is beneath or above.</summary>
+    internal static double StairsBetween(Spot from, double story, Spot to, double toStory)
+    {
+        if (story == toStory || ClimbChain(story, toStory) is not { } chain) return 0;
+        var (at, here, metres) = (from, story, 0.0);
+        void Go(double x, double z)
+        {
+            metres += Math.Abs(x - at.X) + Math.Abs(z - at.Z);
+            at = new(x, z);
+        }
+        foreach (var stair in chain)
+        {
+            var up = stair.FromStory == here;
+            var (first, last) = up ? (stair.Foot, stair.Land) : (stair.Land, stair.Foot);
+            Go(first.X, first.Z);
+            Go(last.X, last.Z);
+            here = up ? stair.ToStory : stair.FromStory;
+        }
+        Go(to.X, to.Z);
+        return Math.Max(0, metres - Math.Abs(to.X - from.X) - Math.Abs(to.Z - from.Z));
+    }
+
     static void Depart(World world, Agent agent, CommuteAim aim, string mode)
     {
         var goal = Commute.AlightAt(agent, aim);

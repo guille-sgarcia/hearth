@@ -27,8 +27,19 @@ internal static class Workday
         // Taking a snack out of the fridge queues the eating itself.
         if (offer.Clip == "snack") duration += UseMinutes("eat", 4);
         var spot = ObjectActions.ApproachOf(w, obj, a.Id, offer.Clip);
-        var there = Decisions.WalkMinutes(a, spot.X, spot.Z);
-        var due = Commute.Plan(w, a, job, afterUse: new Spot(spot.X, spot.Z)).LeaveBy;
+        var floor = obj.Story ?? 0;
+        var there = Decisions.WalkMinutes(a, spot.X, spot.Z) +
+            Actions.StairsBetween(new Spot(a.X, a.Z), a.Story ?? 0, new Spot(spot.X, spot.Z), floor) * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
+        // What is cooked is carried to the table and eaten there, and the table may be at the other end of the house.
+        if (offer.Clip == "cook" && Actions.TableFor(w, a, obj) is { } table)
+        {
+            var seat = ObjectActions.ApproachOf(w, table.Object, a.Id, table.Offer.Clip);
+            duration += UseMinutes(table.Offer.Clip, Disposition.Stay(w, a, table.Offer)) +
+                (Math.Abs(seat.X - spot.X) + Math.Abs(seat.Z - spot.Z)) * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
+            spot = seat;
+            floor = table.Object.Story ?? 0;
+        }
+        var due = Commute.Plan(w, a, job, afterUse: new Spot(spot.X, spot.Z), afterStory: floor).LeaveBy;
         return w.Clock.Minute + there + duration <= due;
     }
 
@@ -54,9 +65,9 @@ internal static class Workday
         if (!Autonomy.Full(a) || a.Needs.Hunger < 26 || a.Needs.Energy < 45) return false;
         var left = job.Start - w.Clock.Minute;
         var metres = Math.Abs(job.Site.UseX - a.X) + Math.Abs(a.Z) + job.Site.UseZ;
-        var spare = left - metres * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED;
-        // Allow four sim minutes for corners and the entrance before committing to a walk.
-        if (spare < 4 || spare > 7 + 10 * Needs.TraitAxis(a.Traits.Diligence, .5)) return false;
+        // (Along the pavement and straight over the road there is no corner to cut any more.)
+        var spare = left - metres * Time.DEFAULT_TIMESCALE / Actions.WALK_SPEED - Commute.Corners(w);
+        if (spare < 0 || spare > 7 + 10 * Needs.TraitAxis(a.Traits.Diligence, .5)) return false;
         return !Weathers.WeatherOf(w).Wet && a.Motives is not { Hygiene: < 20 };
     }
 
@@ -122,7 +133,7 @@ internal static class Workday
         static bool OnFoot(Agent p) => p.Action is { Type: "go", EventId: null, Next.Type: "idle" or "arrive" or "board" or "visit" or "use" } &&
             p.Action.Next.Verb is not ("sleep" or "care") && p.Needs.Energy > 25 &&
             p.Role == "resident" && Autonomy.Full(p) && p.SocialCooldown <= 0 && p.Queue is not { Count: > 0 } &&
-            Channels.LiveTalk(p) == null && p.Needs.Hunger > 22 && !Live.TalkedOut(p);
+            Channels.LiveTalk(p) == null && !Road.On(p.X, p.Z) && p.Needs.Hunger > 22 && !Live.TalkedOut(p);
 
         void Stop(Agent who, Agent friend)
         {
