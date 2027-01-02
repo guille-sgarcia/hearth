@@ -6,6 +6,13 @@ On 19 Dec 2026, `cd game && dotnet build && dotnet test tests` built with 0 erro
 
 The golden traces stopped being checked against the TypeScript sim at that change. They are C#-owned snapshots now (`HEARTH_REGEN_GOLDEN=1` rewrites them, see [game/README.md](../game/README.md)). Saves written by the TypeScript build still load.
 
+## Bug hunt, last round (`game/`), 25 Dec 2026
+
+- **Routes:** a route now only goes where a body gets all the way through (`Grid.GoesThrough`). Before, 416 of 2,856 routes on the lane had a gap too narrow to pass.
+- **Also fixed:** a hungry person pacing all night without eating; someone frozen in mid-walk after another was chosen; sleeping in the desk chair or on the floor; small differences between a saved and a loaded game; the money shown after a late gift.
+- **Checked:** 1,275 tests, the first-hour and no-bed play scripts, and four 28-day soaks without a fault.
+- **Open:** the safety net freed someone five times in those soaks, cause unknown; the slowest single step is about 100 to 140 ms, up from 50 to 75. Notes: `docs/soak-and-saves.md`.
+
 ## Plants and furniture (25 Dec 2026)
 
 - **Plants:** six species of tree with branches, leaves, blossom, autumn colour and bare winter crowns; clipped hedges, bushes, flower beds, ivy and roses on eleven walls; birds, butterflies, fireflies and falling leaves. The street view on High gains 30k triangles and 19 draws and loses 34k shadow triangles. `--flora=off` leaves them out. Notes: `docs/swarm/PLANTS.md`.
